@@ -5,8 +5,8 @@ Standing user rules: [GOAL.md](GOAL.md).
 
 ## Summary
 Gluon is an open-source compatibility tool, equivalent to Valve's Proton, that runs single-player
-Windows games on Apple Silicon Macs. It is selectable as "Gluon" in the native macOS Steam client and
-does not depend on CrossOver. It reuses Wine (winemac.drv), Proton's launcher/lsteamclient ideas and
+Windows games on Apple Silicon Macs. It is selectable as "Gluon" in the native macOS Steam client.
+It reuses Wine (winemac.drv), Proton's launcher/lsteamclient ideas and
 NotProton's enabler, and ships DXMT, DXVK, vkd3d-proton and KosmicKrisp. D3DMetal is never redistributed;
 users import it with `scripts/import-gptk.sh`.
 
@@ -20,6 +20,7 @@ users import it with `scripts/import-gptk.sh`.
 - Everything (docs, code comments, commit messages, script output) is in English.
 - Pin every dependency in `deps.lock`.
 - One commit per milestone or significant sub-deliverable.
+- Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line ≤ 72 chars, lowercase, no trailing period.
 - Never commit proprietary binaries (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must be empty.
 - Do not use "Proton", "Steam", "Mac" or "Apple" in artifact names.
 - **ASK THE USER before installing/uninstalling anything on the host (Homebrew, etc.) or touching anything outside this repo (including Steam.app).** Record pending requests in `docs/STATUS.md` under "User actions".

@@ -1,5 +1,7 @@
 # Architecture
 
+Gluon is inspired by NotProton, but it is built on upstream Wine instead of CrossOver.
+
 ## Flow
 ```
 Steam.app ──(enabler dylib loaded)──> Steam Play enabled, "Gluon" listed

@@ -1,14 +1,14 @@
 # Progress
 
 ## Current state
-Active milestone: M0 done (docs), M1 not started. Reference sources cloned into `third_party/` (gitignored). DXMT v0.80 release downloaded to `build/dl/`. Nothing builds yet.
+Active milestone: M1 done (Wine 11.0 x86_64 built into `dist/gluon/` and verified with `wine cmd /c ver`). Next is M2 verification (DXMT D3D11 + graphics staging) and M3 (`lsteamclient` / `steam-shim`).
 
 ## Next step
-Waiting for the user to approve host tool installation (see `docs/STATUS.md` "User actions"). Then: install `cmake`/`meson` if approved, build Wine 11.0 for x86_64 under Rosetta into `dist/gluon/` via `scripts/build.sh` (see `docs/ARCHITECTURE.md`).
+Stage DXMT/DXVK/vkd3d-proton with `winemetal.so` rpath fix, verify `D3D11 via DXMT` passes offscreen readback, and commit M2.
 
 ## Open decisions / blockers
-- Permission to install/keep Homebrew build tools.
-- Full Xcode (Metal toolchain) is not installed; only needed to build DXMT/KosmicKrisp from source.
+- KosmicKrisp Mesa driver has no prebuilt release in `procrastinine/maclauncher-kosmickrisp`; building from source requires `llvm`, `libclc`, `spirv-tools` (not yet requested from user).
 
 ## Log
-- 2026-11-29 — Antigravity — M0: architecture, licenses, agent files, deps.lock, gitignore, license choice (GPL-3.0-or-later). Commit: see next entry once recorded.
+- 2026-11-29 — Antigravity — M1: Wine 11.0 built for `x86_64-apple-darwin` (`--enable-archs=i386,x86_64`) into `dist/gluon/`; `wine cmd /c ver` passed (`Microsoft Windows 10.0.19045`). Added Conventional Commits rule to `AGENTS.md`.
+- 2026-11-29 — Antigravity — M0: architecture, licenses, agent files, `deps.lock`, `.gitignore`, GPL-3.0-or-later license. Commit: `8d56ddc`.

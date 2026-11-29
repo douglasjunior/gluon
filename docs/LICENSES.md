@@ -23,7 +23,6 @@ Components are shipped as separate binaries, so their own licenses continue to a
 | FreeType | FTL / GPLv2 | Yes |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports with `scripts/import-gptk.sh` using their own Apple ID download |
 | Steam client | Valve, proprietary | Never |
-| CrossOver | CodeWeavers, proprietary | Never; Gluon does not depend on it |
 
 ## Rules
 - No proprietary binary may be committed (guarded by `.gitignore`; verify with `git ls-files | grep -Ei 'd3dmetal|crossover'`).
