@@ -24,7 +24,8 @@ case "$GAME" in
   *) echo "unknown game $GAME" >&2; exit 2;;
 esac; [ -n "${WINEDEBUG:-}" ] && export WINEDEBUG
 OUT="$ROOT/build/bench"; mkdir -p "$OUT"
-BASE="$(basename "$EXE")"; PFX="$ST/steamapps/compatdata/$APPID/pfx"
+DIST="${GLUON_DIST:-$ROOT/dist/gluon}"; CROOT="${BENCH_COMPAT_ROOT:-$ST/steamapps/compatdata}"
+BASE="$(basename "$EXE")"; PFX="$CROOT/$APPID/pfx"
 STAMP="$(date +%H%M%S)-$GAME-$TAG"
 if pgrep -f "$BASE" >/dev/null; then echo "bench: $BASE already running, aborting" >&2; exit 3; fi
 busy=$(pgrep -f "make|clang" | wc -l | tr -d ' ')
@@ -36,14 +37,14 @@ caffeinate -d -u -t $((WARMUP + DURATION + 150)) &
 CAFFPID=$!
 /usr/bin/log stream --style compact --predicate 'eventMessage CONTAINS "metal-HUD:" AND subsystem == "com.apple.metal.hud"' >"$OUT/$STAMP.hud" 2>&1 &
 LOGPID=$!
-env STEAM_COMPAT_DATA_PATH="$ST/steamapps/compatdata/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$ST" \
+env STEAM_COMPAT_DATA_PATH="$CROOT/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$ST" \
     SteamAppId="$APPID" SteamGameId="$APPID" MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 \
-    GLUON_LOG_FILE="$OUT/$STAMP.out" "$ROOT/dist/gluon/gluon" waitforexitandrun "./$BASE" >"$OUT/$STAMP.out" 2>&1 &
+    GLUON_LOG_FILE="$OUT/$STAMP.out" "$DIST/gluon" waitforexitandrun "./$BASE" >"$OUT/$STAMP.out" 2>&1 &
 LPID=$!
 cleanup() {
   [ -n "${GPID:-}" ] && kill "$GPID" 2>/dev/null
   kill "$LPID" "$LOGPID" "$CAFFPID" 2>/dev/null
-  WINEPREFIX="$PFX" "$ROOT/dist/gluon/bin/wineserver" -k 2>/dev/null
+  WINEPREFIX="$PFX" "$DIST/bin/wineserver" -k 2>/dev/null
   sleep 2
 }
 trap cleanup EXIT
