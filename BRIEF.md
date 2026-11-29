@@ -68,6 +68,10 @@ the way NotProton does it, but WITHOUT depending on CrossOver.
 - M5 — Manual validation (done by the user, not by you): write `docs/TESTING-STEAM.md` with
   step-by-step instructions to install the enabler and the runner, pick "Gluon" in a free single-player
   DX11 game's Properties in Steam.app, and verify it runs.
+- M6 — Guided Setup Wizard (CLI/GUI): a friendly, non-technical interactive CLI or native macOS GUI
+  that guides the user step-by-step through installing and configuring Gluon (prerequisites, runner,
+  enabler, Steam setup), and for GPTK/D3DMetal opens `https://developer.apple.com/download/all/?q=game`
+  in the user's browser, explains what to download, and runs `scripts/import-gptk.sh` automatically.
 
 ## Progress tracking & agent handoff
 This project may be continued by different AI agents (Claude Code, Antigravity, others). State must
