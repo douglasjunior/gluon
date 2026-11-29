@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Gluon launcher, adapted from Valve's `proton` script for macOS.
+
+Usage: gluon <verb> <program> [args...]
+Verbs: waitforexitandrun, run, runinprefix, getcompatpath, getnativepath.
+Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
+(dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.realpath(__file__))
+LIB = os.path.join(ROOT, "lib")
+DEFAULTS = {"GLUON_D3D9": "dxvk", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dmetal"}
+
+
+def backend(name):
+    return os.environ.get(name, DEFAULTS[name]).lower()
+
+
+def install_dlls(prefix, srcdir, names):
+    """Copies native DLLs (DXVK, vkd3d-proton) into the prefix, 64-bit and 32-bit."""
+    for sub64, sub32 in (("x64", "x32"), ("x64", "x86"), ("x86_64-windows", "i386-windows")):
+        for sub, target in ((sub64, "system32"), (sub32, "syswow64")):
+            src = os.path.join(srcdir, sub)
+            dst = os.path.join(prefix, "drive_c", "windows", target)
+            if not os.path.isdir(src) or not os.path.isdir(dst):
+                continue
+            for name in names:
+                f = os.path.join(src, name + ".dll")
+                if os.path.exists(f):
+                    shutil.copy2(f, os.path.join(dst, name + ".dll"))
+
+
+def build_env(env):
+    env = dict(env)
+    overrides = []
+    dllpath = []
+    d3d9, d3d11, d3d12 = backend("GLUON_D3D9"), backend("GLUON_D3D11"), backend("GLUON_D3D12")
+    if d3d12 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
+        sys.stderr.write("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
+        d3d12 = "vkd3d"
+    env["GLUON_RESOLVED"] = "%s,%s,%s" % (d3d9, d3d11, d3d12)
+
+    if d3d11 == "dxmt":
+        dllpath.append(os.path.join(LIB, "dxmt"))      # builtin DLLs: d3d11, dxgi, d3d10core, winemetal
+        overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
+    elif d3d11 == "dxvk":
+        dllpath.append(os.path.join(LIB, "wined3d"))
+        overrides += ["d3d11=n,b", "d3d10core=n,b", "dxgi=n,b"]
+    else:
+        dllpath.append(os.path.join(LIB, "wined3d"))
+    if d3d9 == "dxvk":
+        overrides += ["d3d9=n,b"]
+    if d3d12 == "vkd3d":
+        overrides += ["d3d12=n,b", "d3d12core=n,b"]
+    elif d3d12 == "d3dmetal":
+        dllpath.append(os.path.join(LIB, "gptk"))
+
+    if dllpath:
+        env["WINEDLLPATH"] = ":".join(dllpath + [env["WINEDLLPATH"]] if env.get("WINEDLLPATH") else dllpath)
+    if overrides:
+        env["WINEDLLOVERRIDES"] = ";".join(overrides) + ";" + env.get("WINEDLLOVERRIDES", "")
+    icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
+    if os.path.exists(icd):
+        env["VK_DRIVER_FILES"] = icd
+    env["DYLD_FALLBACK_LIBRARY_PATH"] = LIB + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    compat = env.get("STEAM_COMPAT_DATA_PATH")
+    if compat:
+        env["WINEPREFIX"] = os.path.join(compat, "pfx")
+    return env, (d3d9, d3d11, d3d12)
+
+
+def main(argv):
+    if len(argv) < 2:
+        sys.stderr.write(__doc__)
+        return 2
+    verb, args = argv[1], argv[2:]
+    if verb in ("getcompatpath", "getnativepath"):
+        print(args[0] if args else "")
+        return 0
+    if verb not in ("waitforexitandrun", "run", "runinprefix"):
+        sys.stderr.write("gluon: unknown verb %s\n" % verb)
+        return 2
+    env, (d3d9, d3d11, d3d12) = build_env(os.environ)
+    wine = [os.path.join(ROOT, "bin", "wine")]
+    if os.environ.get("GLUON_ARCH", "rosetta") == "rosetta":
+        wine = ["arch", "-x86_64"] + wine
+    prefix = env.get("WINEPREFIX")
+    if prefix:
+        os.makedirs(prefix, exist_ok=True)
+        if not os.path.isdir(os.path.join(prefix, "drive_c")):
+            boot_env = dict(env)
+            boot_env["WINEDLLOVERRIDES"] = "mscoree,mshtml=;" + boot_env.get("WINEDLLOVERRIDES", "")
+            subprocess.call(wine + ["wineboot", "-u"], env=boot_env)
+        if d3d11 == "dxmt":
+            install_dlls(prefix, os.path.join(LIB, "dxmt"), ["d3d11", "d3d10core", "dxgi", "winemetal"])
+        elif d3d11 == "dxvk":
+            install_dlls(prefix, os.path.join(LIB, "dxvk"), ["d3d11", "d3d10core", "dxgi"])
+        if d3d9 == "dxvk":
+            install_dlls(prefix, os.path.join(LIB, "dxvk"), ["d3d9"])
+        if d3d12 == "vkd3d":
+            install_dlls(prefix, os.path.join(LIB, "vkd3d-proton"), ["d3d12", "d3d12core"])
+    return subprocess.call(wine + args, env=env)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
