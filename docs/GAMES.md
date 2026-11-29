@@ -15,7 +15,7 @@ Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through t
 - **The Witcher 3 (next-gen, D3D12):**
   - Use **borderless**, not exclusive fullscreen. Exclusive fullscreen (`FullScreenMode=2` in `dx12user.settings`) loses keyboard focus under winemac; borderless (`FullScreenMode=1`) works.
   - A per-game quirk skips the REDlauncher (`redprelauncher.exe` / `redlauncher.exe`), which crashes under Wine, and runs `bin/x64_dx12/witcher3.exe` directly. It also sets `GLUON_D3D11=d3dmetal`, because DXMT's `dxgi.dll` breaks `D3D12CreateDevice`. Disable quirks with the launch option `GLUON_NO_QUIRKS=1 %command%`.
-  - Steam overlay (Shift+Tab, FPS counter) and Steam Cloud saves were verified on this title; gameplay was reached.
+  - Steam overlay (Shift+Tab, FPS counter) and Steam Cloud saves were verified on this title in both directions (751 saves downloaded; a new in-game save uploaded with `Upload complete, result OK`); gameplay was reached.
   - Performance is the weak spot: with the auto-detected settings (FSR Auto, ray tracing on) early gameplay ran at about 10–30 fps (14.4 fps average in one bench sample). With the **Low** preset at **1080p**, **FSR Quality**, ray tracing off and no frame generation, the user measured about **45 fps** on average in an in-game scene (Steam overlay FPS counter, Apple M5).
   - Requires the default **Gluon** variant; **Gluon (Wine 11)** cannot run D3DMetal.
 - "Verified" means it ran on one machine. Your results may differ.
