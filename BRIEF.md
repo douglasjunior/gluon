@@ -72,6 +72,10 @@ the way NotProton does it, but WITHOUT depending on CrossOver.
   that guides the user step-by-step through installing and configuring Gluon (prerequisites, runner,
   enabler, Steam setup), and for GPTK/D3DMetal opens `https://developer.apple.com/download/all/?q=game`
   in the user's browser, explains what to download, and runs `scripts/import-gptk.sh` automatically.
+- M7 — Native ARM64 + FEX-Emu (Rosetta-free): build Wine `arm64ec` (`aarch64-apple-darwin`) with
+  FEX-Emu (`libarm64ecfex.dll`/`libwow64fex.dll`), native `arm64` DXMT (`aarch64-unix/winemetal.so`)
+  and native `arm64` KosmicKrisp so the entire Unix/Metal/Vulkan stack runs natively on Apple Silicon
+  with minimal emulation overhead.
 
 ## Progress tracking & agent handoff
 This project may be continued by different AI agents (Claude Code, Antigravity, others). State must

@@ -1,0 +1,41 @@
+# Gluon
+
+Gluon is an open-source compatibility tool that runs single-player Windows games on Apple Silicon
+Macs. It appears as "Gluon" in the compatibility tool picker of the native macOS Steam client.
+It is inspired by NotProton and built on upstream Wine rather than CrossOver.
+
+## What you need for each graphics API
+| Graphics API | Backend in Gluon | What you need |
+|---|---|---|
+| **DirectX 12** *(high priority — most modern games)* | **D3DMetal** (default) or vkd3d-proton (experimental) | **Import Apple GPTK** via `./scripts/import-gptk.sh --open` and `./scripts/import-gptk.sh <dmg>` (free Apple ID download; never bundled) |
+| **DirectX 11** | **DXMT** (default) | Included in `./scripts/build.sh` (100% open-source, works out of the box) |
+| **DirectX 9 / 10** | **DXVK + KosmicKrisp** (default) or `wined3d` fallback | DXVK is included; KosmicKrisp requires building Mesa + Vulkan-Loader (see `docs/STATUS.md`) |
+| **Vulkan** | **KosmicKrisp** | Requires Mesa KosmicKrisp + Wine built with Vulkan-Loader (see `docs/STATUS.md`) |
+
+## Quick start
+```bash
+./scripts/build.sh                             # builds Wine, DXMT, enabler, lsteamclient into dist/gluon/
+./scripts/smoke.sh                             # prints PASS/FAIL/SKIP per backend
+./scripts/import-gptk.sh --open                # opens Apple's GPTK download page (for DirectX 12)
+./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg
+./scripts/install-steam.sh --dry-run           # preview Steam registration (run without --dry-run to apply)
+```
+Prerequisites: Xcode Command Line Tools, Rosetta 2, `mingw-w64`, `bison`, `flex`, `pkg-config`, `cmake`, `meson`, `ninja`.
+Build scripts never install host packages automatically; they stop and tell you what is missing.
+
+## Backend selection
+| Variable | Values | Default |
+|---|---|---|
+| `GLUON_D3D9` | `dxvk`, `wined3d` | `dxvk` |
+| `GLUON_D3D11` | `dxmt`, `dxvk`, `d3dmetal`, `wined3d` | `dxmt` |
+| `GLUON_D3D12` | `d3dmetal`, `vkd3d` | `d3dmetal` (falls back to `vkd3d` if GPTK is not imported) |
+| `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` |
+
+## Documentation
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components and flow
+- [docs/LICENSES.md](docs/LICENSES.md) — licenses and redistribution rules
+- [docs/STATUS.md](docs/STATUS.md) — milestone state, diagnoses, user actions
+- [docs/TESTING-STEAM.md](docs/TESTING-STEAM.md) — Steam setup & manual validation (M5)
+- [docs/PROGRESS.md](docs/PROGRESS.md) — agent handoff log
+
+Gluon is licensed under GPL-3.0-or-later. D3DMetal (Game Porting Toolkit) is never redistributed.

@@ -1,16 +1,34 @@
 # Status
 
-| Milestone | State |
-|---|---|
-| M0 Research & architecture | Docs written |
-| M1 Wine build | Not started (blocked on build tools approval) |
-| M2 Graphics | Not started |
-| M3 Steam integration | Not started |
-| M4 Smoke & docs | Not started |
-| M5 Steam testing doc | Not started |
+| Milestone | State | Notes |
+|---|---|---|
+| M0 Research & architecture | Done (`8d56ddc`) | `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `deps.lock` |
+| M1 Wine build | Done (`066e559`) | Wine 11.0 (`x86_64` under Rosetta 2, WoW64 `i386,x86_64`); `wine cmd /c ver` passes |
+| M2 Graphics | Done (`75141da`) | DXMT v0.80 (`D3D11 via DXMT` passes on Apple M5), DXVK v3.2, vkd3d-proton v3.1, `import-gptk.sh`, D3D samples |
+| M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
+| M4 Smoke & docs | Done | `./scripts/smoke.sh` exits 0; `README.md`, `docs/STATUS.md` up to date |
+| M5 Steam testing doc | Ready for user | `docs/TESTING-STEAM.md` + `scripts/install-steam.sh` (manual run by user) |
+| M6 Guided Setup Wizard | Planned | Non-technical CLI/GUI setup wizard opening Apple's GPTK download page and guiding installation |
+| M7 Native ARM64 + FEX-Emu | Planned | Rosetta-free `arm64ec` Wine + FEX + native `arm64` DXMT/KosmicKrisp for peak Apple Silicon performance |
+
+## Smoke test results (`./scripts/smoke.sh`)
+- `PASS wine cmd /c ver` — Wine 11.0 boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
+- `PASS D3D11 via DXMT` — Verified on `Apple M5 (vendor 0x106b)` at `D3D_FEATURE_LEVEL_11_0` (max `11_1`), reading back `51 153 204 255`.
+- `SKIP D3D9 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
+- `SKIP D3D11 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
+- `SKIP D3D12 via vkd3d-proton` — KosmicKrisp not staged.
+- `SKIP D3D12 via D3DMetal` — GPTK not imported (`./scripts/import-gptk.sh`).
+
+## Technical diagnoses
+- **KosmicKrisp / DXVK / vkd3d-proton (`SKIP`):** `procrastinine/maclauncher-kosmickrisp` (`01afe442d9186433a7a60d0527ad0ae8209f58eb`) has no prebuilt GitHub release tarball. `llvm`, `libclc`, and `spirv-tools` are now installed on the host, and Metal Toolchain (`xcrun -f metal`) is available; however, Wine 11.0 in M1 was configured without `Vulkan-Loader` (`Wine was built without Vulkan support`), and building KosmicKrisp + `Vulkan-Loader` natively in `arm64` aligns directly with M7 (native ARM64 + FEX-Emu).
+- **`steam-shim` (`steam.exe`):** Skipped in `scripts/build-steam.sh` because Homebrew `mingw-w64` GCC 16.2 `<cwchar>` conflicts with Wine 11.0's `include/msvcrt` headers (`fwide`/`mbsinit`/`vfwscanf` not declared). Re-enable anytime with `GLUON_BUILD_SHIM=1`.
+- **D3D12 priority:** Most modern games require **DirectX 12**. Importing Apple's Game Porting Toolkit (D3DMetal) is strongly recommended until M7/KosmicKrisp + vkd3d-proton is enabled.
 
 ## User actions
-- **Approve host tool installation.** Homebrew packages installed before the permission rule existed: `bison`, `flex`, `mingw-w64`, `ninja`, `pkgconf` (+ dependencies). Still needed and not yet installed: `cmake`, `meson`. Decide: keep and approve, or uninstall.
-- Download Apple's Game Porting Toolkit with your own Apple ID and run `scripts/import-gptk.sh <path>` to enable D3DMetal.
-- Manual validation in Steam.app (see `docs/TESTING-STEAM.md`, written in M5).
-- Existing `/Applications/Steam.app/Contents/MacOS/notproton.dylib` was found; Gluon will not touch it.
+- **Test a DirectX 11 game in Steam right now (M5):**
+  1. Run `./scripts/install-steam.sh --dry-run` to preview, then `./scripts/install-steam.sh` (asks confirmation before linking `~/Library/Application Support/Steam/compatibilitytools.d/gluon`).
+  2. Follow [docs/TESTING-STEAM.md](TESTING-STEAM.md) to pick **Gluon** in a free single-player DX11 game's Properties and launch it.
+  *(Note: `/Applications/Steam.app/Contents/MacOS/notproton.dylib` already exists on this host; Gluon never modifies `Steam.app`.)*
+- **Enable DirectX 12 games via D3DMetal (strongly recommended):**
+  1. Run `./scripts/import-gptk.sh --open` (opens `https://developer.apple.com/download/all/?q=game`) and download the GPTK `.dmg` with your Apple ID.
+  2. Run `./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg`.

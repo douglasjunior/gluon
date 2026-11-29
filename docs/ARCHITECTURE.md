@@ -22,7 +22,7 @@ Graphics backend ──> Metal ──> Windows game
 | Portable Proton patches | Compatibility fixes without Linux dependencies | Reused/rebased in `patches/wine/` |
 | Synchronization | Proton's fsync/esync need Linux futex; replacement is msync-style (mach semaphores/ulock). Fallback: Wine default sync, documented in STATUS.md | Rewrite / fallback |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
-| x86 translation | Rosetta 2 default; FEX as per-game option (`GLUON_ARCH=fex`) | External |
+| x86 translation | Rosetta 2 (M1–M5 baseline); native ARM64 Wine `arm64ec` + FEX-Emu planned as M7 (`GLUON_ARCH=fex`) for minimal emulation | External |
 | DXMT | D3D10/11 → Metal (default D3D11) | Reused (release binaries, pinned) |
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (default D3D9/10) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
