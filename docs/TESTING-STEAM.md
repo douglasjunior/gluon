@@ -37,10 +37,19 @@ ad-hoc re-signs `Steam.app` (run it from your own Terminal so macOS App Manageme
 `/Applications/Steam.app`; undo anytime with `./scripts/install-steam.sh --uninstall-enabler`).
 If you prefer not to modify `Steam.app`, try `./gluon-cli launch-steam`.
 
+## Optional: register "Gluon (Wine 11)" (upstream Wine 11)
+```bash
+./scripts/build.sh --wine=upstream                 # builds dist/gluon-wine11 (long; log in build/logs/)
+GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh    # expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP
+./scripts/install-steam.sh --with-wine11 --skip-gptk   # links compatibilitytools.d/gluon-wine11 (consent-gated)
+./scripts/install-steam.sh --uninstall-wine11      # removes only that symlink
+```
+Restart Steam afterwards. This variant has no msync and no D3DMetal (DirectX 12 via GPTK is unsupported there); use it for D3D9/D3D11 games that behave better on stock Wine 11.
+
 ## Select Gluon and test a game
 1. Restart Steam.
 2. Install a free single-player DirectX 11 (or DirectX 12 if GPTK is imported) game.
-3. Right-click the game → **Properties** → **Compatibility** → check **Force the use of a specific Steam Play compatibility tool** → select **Gluon**.
+3. Right-click the game → **Properties** → **Compatibility** → check **Force the use of a specific Steam Play compatibility tool** → select **Gluon** (default CodeWeavers base) or, if registered, **Gluon (Wine 11)** (upstream Wine 11). The choice is per game, so you can compare both on the same title (each game gets its own prefix per tool run; delete `compatdata/<appid>/pfx` when switching variants if the prefix misbehaves).
 4. Press **Play** and verify the game window opens and renders.
 5. To verify backend logs, set Launch Options to:
    `GLUON_D3D11=dxmt WINEDEBUG=+loaddll %command%`

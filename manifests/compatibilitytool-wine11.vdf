@@ -1,0 +1,13 @@
+"compatibilitytools"
+{
+  "compat_tools"
+  {
+    "gluon-wine11"
+    {
+      "install_path" "."
+      "display_name" "Gluon (Wine 11)"
+      "from_oslist"  "windows"
+      "to_oslist"    "macos"
+    }
+  }
+}

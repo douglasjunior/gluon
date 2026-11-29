@@ -1,12 +1,22 @@
 #!/bin/bash
 # Imports the user's own Game Porting Toolkit runtime into dist/gluon/lib/gptk/.
-# Usage: ./scripts/import-gptk.sh <path-to-GPTK .dmg or extracted folder>
+# Usage: ./scripts/import-gptk.sh [--dist <dir>] <path-to-GPTK .dmg or extracted folder>
+#   --dist <dir>  target dist directory (default dist/gluon). Note: D3DMetal only works on the default
+#                 CodeWeavers-based variant; the "Gluon (Wine 11)" dist (dist/gluon-wine11) cannot use it.
 #        ./scripts/import-gptk.sh --open   (opens Apple's download page in your browser)
 # Nothing is downloaded and nothing from the toolkit is ever committed (lib/gptk/ is gitignored).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist/gluon"
+if [ "${1:-}" = "--dist" ]; then
+  [ -n "${2:-}" ] || { echo "ERROR: --dist needs a directory" >&2; exit 2; }
+  DIST="$(cd "$2" 2>/dev/null && pwd)" || { echo "ERROR: dist directory $2 not found" >&2; exit 1; }
+  shift 2
+fi
+if [ "$(cat "$DIST/share/gluon/variant" 2>/dev/null)" = "upstream" ]; then
+  echo "WARNING: $DIST is the upstream Wine 11 variant; D3DMetal is not supported there (see docs/STATUS.md)." >&2
+fi
 DEST="$DIST/lib/gptk"
 SRC="${1:-}"
 if [ "$SRC" = "--open" ]; then
@@ -19,7 +29,7 @@ if [ "$SRC" = "--open" ]; then
   echo "  ./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg"
   exit 0
 fi
-[ -n "$SRC" ] || { sed -n '2,5p' "$0"; exit 2; }
+[ -n "$SRC" ] || { sed -n '2,7p' "$0"; exit 2; }
 [ -e "$SRC" ] || { echo "ERROR: $SRC not found" >&2; exit 1; }
 
 m1="" m2=""

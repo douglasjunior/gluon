@@ -1,5 +1,6 @@
 # Pinned dependencies. Format: name | source | ref | commit-or-sha256
 wine-cx         | https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz | 26.3.0 (sources/wine, Wine 11.0-based) | sha256:ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872
+wine-upstream  | https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz | wine-11.0 (optional variant, build.sh --wine=upstream; git tag commit db11d0fe6a169c457e23d007e20404643d067aa8) | sha256:c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701
 notproton       | https://github.com/NotProtonNot/NotProton.git            | main              | 2f9cad4da992abaa67641200e5098d37c9e79bb9
 notproton-lsc   | Proton commit used by NotProton's lsteamclient fetch     | -                 | 164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca
 dxmt-source     | https://github.com/3Shain/dxmt.git                       | main              | faa73e4a0686e432ce5d3bb99a02b5363d76885c

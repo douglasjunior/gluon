@@ -8,6 +8,8 @@ fixme (stock Wine default). An explicit WINEDEBUG always wins. GLUON_LOG_FILE ov
 Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
+The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;
+the upstream variant has no msync and no D3DMetal support (GLUON_D3D12=d3dmetal falls back, with a message).
 """
 import os
 import shutil
@@ -16,11 +18,41 @@ import sys
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 LIB = os.path.join(ROOT, "lib")
+
+def wine_variant():
+    try:
+        with open(os.path.join(ROOT, "share", "gluon", "variant")) as f:
+            return f.read().strip() or "cx"
+    except OSError:
+        return "cx"
+
+
+VARIANT = wine_variant()
 DEFAULTS = {"GLUON_D3D9": "wined3d", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dmetal"}
 
 
-def backend(name):
-    return os.environ.get(name, DEFAULTS[name]).lower()
+# Per-app fixes keyed by SteamAppId (Proton-style). Values are env defaults; an exported variable always wins.
+#  292030 The Witcher 3 (next-gen, DX12): its D3D12 path needs D3DMetal's own dxgi.dll. With the default DXMT dxgi
+#  loaded, D3D12CreateDevice jumps through a NULL pointer (page fault at 0020019008070C10 after the Streamline
+#  plugins unload), which looks like an NVIDIA Streamline/nvapi problem but is not.
+APP_QUIRKS = {
+    "292030": {"GLUON_D3D11": "d3dmetal"},
+}
+
+
+def apply_quirks(env, args):
+    """Applies APP_QUIRKS, and the generic rule that a game launched from a *dx12* directory is a D3D12 title."""
+    app = env.get("SteamAppId") or env.get("SteamGameId") or ""
+    for k, v in APP_QUIRKS.get(app, {}).items():
+        env.setdefault(k, v)
+    exe_dir = os.path.basename(os.path.dirname(args[0])).lower() if args else ""
+    if "dx12" in exe_dir:
+        env.setdefault("GLUON_D3D11", "d3dmetal")
+    return env
+
+
+def backend(name, env=os.environ):
+    return env.get(name, DEFAULTS[name]).lower()
 
 
 def install_dlls(prefix, srcdir, names):
@@ -53,22 +85,33 @@ def tune_env(env):
     env.setdefault("DXMT_LOG_LEVEL", "error")
     # msync (Mach-semaphore esync/fsync equivalent shipped by the CodeWeavers Wine base): ~+19% FPS on DX11 games.
     # GLUON_MSYNC=0 disables it; an explicit WINEMSYNC always wins.
-    if "WINEMSYNC" not in env and env.get("GLUON_MSYNC", "1") != "0":
+    if VARIANT == "cx" and "WINEMSYNC" not in env and env.get("GLUON_MSYNC", "1") != "0":
         env["WINEMSYNC"] = "1"
     return env
 
 
-def build_env(env):
-    env = tune_env(dict(env))
+def build_env(env, args=()):
+    env = apply_quirks(tune_env(dict(env)), args)
     overrides = []
     dllpath = []
-    d3d9, d3d11, d3d12 = backend("GLUON_D3D9"), backend("GLUON_D3D11"), backend("GLUON_D3D12")
+    d3d9, d3d11, d3d12 = backend("GLUON_D3D9", env), backend("GLUON_D3D11", env), backend("GLUON_D3D12", env)
     icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
     if d3d9 == "dxvk" and not os.path.exists(icd):
         d3d9 = "wined3d"
+    if VARIANT == "upstream":
+        # D3DMetal needs the CodeWeavers macOS %gs model (PE code calls unix functions directly); see docs/STATUS.md.
+        if d3d12 == "d3dmetal":
+            d3d12 = "vkd3d" if os.path.exists(icd) else "wined3d"
+            sys.stderr.write("gluon: D3DMetal is not supported on the upstream Wine 11 variant, using %s for D3D12 "
+                             "(use the default \"Gluon\" tool for D3DMetal)\n" % d3d12)
+        if d3d11 == "d3dmetal":
+            d3d11 = "dxmt"
+            sys.stderr.write("gluon: D3DMetal is not supported on the upstream Wine 11 variant, using dxmt for D3D11\n")
     if d3d12 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
         sys.stderr.write("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
         d3d12 = "vkd3d"
+    if d3d11 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
+        d3d11 = "dxmt"
     env["GLUON_RESOLVED"] = "%s,%s,%s" % (d3d9, d3d11, d3d12)
 
     if d3d11 == "dxmt":
@@ -138,7 +181,7 @@ def main(argv):
     if verb not in ("waitforexitandrun", "run", "runinprefix"):
         sys.stderr.write("gluon: unknown verb %s\n" % verb)
         return 2
-    env, (d3d9, d3d11, d3d12) = build_env(os.environ)
+    env, (d3d9, d3d11, d3d12) = build_env(os.environ, args)
     wine = [os.path.join(ROOT, "bin", "wine")]
     if os.environ.get("GLUON_ARCH", "rosetta") == "rosetta":
         # /usr/bin/arch is SIP-protected and strips DYLD_* variables; re-apply them via env after it.

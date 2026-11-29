@@ -19,7 +19,8 @@ case "$GAME" in
   little-nightmares) APPID=424840; EXE="steamapps/common/Little Nightmares/Atlas/Binaries/Win64/LittleNightmares.exe";;
   guacamelee)        APPID=275390; : "${WINEDEBUG:=-all,+fps}";   # D3D9/GL: no Metal HUD, use wined3d's fps channel
                       EXE="steamapps/common/DrinkBox_Game4/Game.exe";;
-  witcher3)          APPID=292030; EXE="steamapps/common/The Witcher 3/bin/x64/witcher3.exe";;
+  witcher3)          APPID=292030; EXE="steamapps/common/The Witcher 3/bin/x64/witcher3.exe"
+                      [ -e "$ST/$EXE" ] || EXE="steamapps/common/The Witcher 3/bin/x64_dx12/witcher3.exe";;
   *:*)               APPID="${GAME%%:*}"; EXE="${GAME#*:}";;
   *) echo "unknown game $GAME" >&2; exit 2;;
 esac; [ -n "${WINEDEBUG:-}" ] && export WINEDEBUG

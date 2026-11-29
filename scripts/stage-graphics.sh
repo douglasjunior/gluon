@@ -7,7 +7,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DL="$ROOT/build/dl"
-LIB="$ROOT/dist/gluon/lib"
+LIB="${DIST:-$ROOT/dist/gluon}/lib"
 mkdir -p "$DL" "$LIB"
 
 DXMT_URL=https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz

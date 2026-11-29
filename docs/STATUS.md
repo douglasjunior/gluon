@@ -3,7 +3,7 @@
 | Milestone | State | Notes |
 |---|---|---|
 | M0 Research & architecture | Done (`8d56ddc`) | `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `deps.lock` |
-| M1 Wine build | Done (`066e559`), base switched to CodeWeavers LGPL Wine 26.3.0 (2026-11-29) | `x86_64` under Rosetta 2, WoW64 `i386,x86_64`; `wine cmd /c ver` passes. Old upstream Wine 11 build kept locally in `dist/gluon-wine11` (not tracked) |
+| M1 Wine build | Done (`066e559`), base switched to CodeWeavers LGPL Wine 26.3.0 (2026-11-29) | `x86_64` under Rosetta 2, WoW64 `i386,x86_64`; `wine cmd /c ver` passes. Upstream Wine 11 remains available as the optional `--wine=upstream` variant (`dist/gluon-wine11`, not tracked) |
 | M2 Graphics | Done (`75141da`) | DXMT v0.80 (`D3D11 via DXMT` passes on Apple M5), DXVK v3.2, vkd3d-proton v3.1, `import-gptk.sh`, D3D samples |
 | M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
 | M4 Smoke & docs | Done (`883db12`) | `./scripts/smoke.sh` exits 0; `README.md`, `docs/STATUS.md` up to date |
@@ -13,6 +13,9 @@
 
 ## Wine base switch (2026-11-29)
 Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (build: `scripts/build.sh`, ~11 min from scratch on this machine). Verified on the new `dist/gluon`: smoke PASS (ver, D3D11/DXMT, D3D12/D3DMetal); Captain Spirit via `steam://run` (1470x956 window, ~270% CPU); Guacamelee! (32-bit D3D9) 120 fps and Little Nightmares ~103 fps via the same `gluon waitforexitandrun` path (`scripts/bench.sh`). Launcher defaults added: `WINEMSYNC=1`, `winedbg.exe=d`, `mscoree,mshtml=` (a prefix created by another Wine build hangs forever in `wine.inf` at the Mono/Gecko prompt otherwise). Old upstream-Wine-11 dist kept at `dist/gluon-wine11` (untracked backup, safe to delete).
+
+## Optional Wine 11 variant (2026-11-29)
+`./scripts/build.sh --wine=upstream` rebuilds upstream WineHQ `wine-11.0` (pinned in `deps.lock` as `wine-upstream`, patches in `patches/wine-upstream/`) into `dist/gluon-wine11`, registered in Steam as **Gluon (Wine 11)** via `./scripts/install-steam.sh --with-wine11`. Known limits: no msync, no D3DMetal (see the `%gs` diagnosis below). The launcher reads `share/gluon/variant` and falls back automatically. Smoke on this variant: see `docs/PROGRESS.md`.
 
 ## Game compatibility (Steam path, 2026-11-29)
 D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f4803a3`):
@@ -27,9 +30,13 @@ D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f480
 | Guacamelee! STCE (275390) | D3D9 / wined3d | Played by the user via Steam |
 | Captain Spirit (845070) | D3D11 / DXMT | Via `steam://run`: ran ~90 s at ~280% CPU with a 1470x956 onscreen window, no `Unhandled`/MessageBox/metal-view errors; main menu confirmed visually in an earlier manual run |
 | Little Nightmares (424840) | D3D11 / DXMT | Opened via `steam://run` (confirmed visually by the user) |
+| The Witcher 3 next-gen (292030, `bin/x64_dx12`) | D3D12 / D3DMetal | Runs through `gluon waitforexitandrun` with the default NVIDIA Streamline `sl.*.dll` and builtin `nvapi64` loaded: 1470x956 onscreen window, ~190-250% CPU, no `Unhandled`. First `scripts/bench.sh witcher3` sample (startup/menu scene, not gameplay): 14.4 fps avg, ~2.4 GB RSS. Needs the per-app quirk below |
+
+### The Witcher 3 (D3D12) root cause (2026-11-29)
+The `Unhandled page fault on execute access to 0020019008070C10` was **not** NVIDIA Streamline or nvapi (disabling `nvapi64`, then `sl.*` plugins via `WINEDLLOVERRIDES`, crashed identically; Streamline just fails its GPU check, unloads its plugins and the game goes on to `D3D12CreateDevice`). It is a DLL mix: with the default `GLUON_D3D11=dxmt` the prefix gets DXMT's `dxgi.dll`, while GPTK's `d3d12.dll` calls `CreateDXGIFactory2` expecting D3DMetal's own `dxgi.dll`, so a unix dispatch pointer is NULL (the `0020019008070C10` value is the garbage SEH handler read while unwinding the `rip=0` call). A 10-line DXGI+`D3D12CreateDevice` test crashes the same way unless `GLUON_D3D11=d3dmetal` (what `smoke.sh` uses). Fix: `launcher/gluon` `APP_QUIRKS` (`292030` -> `GLUON_D3D11=d3dmetal`) plus a generic rule (exe in a `*dx12*` directory -> D3DMetal dxgi/d3d11); an exported `GLUON_D3D11` always wins, and without GPTK it falls back to DXMT. Limitation: a title that uses both D3D11 and D3D12 cannot get DXMT and D3DMetal's dxgi at the same time.
 
 ## Performance (2026-11-29)
-`WINEDEBUG=-all` default in the launcher (+15-30% FPS on Captain Spirit / Guacamelee A/B), persistent per-app DXMT shader cache, `scripts/bench.sh` harness (Metal HUD log based). Details, rejected items (msync does not apply to Wine 11) and caveats (display must be awake for HUD FPS) in `docs/PERFORMANCE.md`. The Witcher 3 benchmark is pending its Steam download.
+`WINEDEBUG=-all` default in the launcher (+15-30% FPS on Captain Spirit / Guacamelee A/B), persistent per-app DXMT shader cache, `scripts/bench.sh` harness (Metal HUD log based). Details, rejected items (msync does not apply to Wine 11) and caveats (display must be awake for HUD FPS) in `docs/PERFORMANCE.md`. The Witcher 3 (DX12, D3DMetal) benchmark target now falls back to `bin/x64_dx12`.
 
 ## Smoke test results (`./scripts/smoke.sh`)
 - `PASS wine cmd /c ver` — CodeWeavers Wine 26.3.0 (Wine 11.0-based) boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
@@ -61,6 +68,7 @@ D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f480
   2. Run `./scripts/install-steam.sh` (or `./gluon-cli install-steam`) in your **own macOS Terminal** (macOS App Management TCC blocks background agents from modifying `/Applications/Steam.app/Contents/Info.plist` with `Operation not permitted`).
   3. Reopen Steam, right-click a Windows game (e.g., *The Witcher 3: Wild Hunt — Remastered* for DirectX 11 via DXMT) → **Properties → Compatibility** → **Force the use of a specific Steam Play compatibility tool** → **Gluon** → **Play**.
   *(Undo anytime with `./scripts/install-steam.sh --uninstall-enabler`, or test without modifying `Steam.app` via `./gluon-cli launch-steam`.)*
-- **Enable DirectX 12 games via D3DMetal (strongly recommended):**
+- **Optional: add "Gluon (Wine 11)" to the Steam picker:** after `./scripts/build.sh --wine=upstream`, run `./scripts/install-steam.sh --with-wine11 --skip-gptk` in your own Terminal (symlinks `dist/gluon-wine11` into `compatibilitytools.d/gluon-wine11`; undo with `--uninstall-wine11`), then restart Steam.
+- **Enable DirectX 12 games via D3DMetal** (strongly recommended):**
   1. Run `./scripts/import-gptk.sh --open` (opens `https://developer.apple.com/download/all/?q=game`) and download the GPTK `.dmg` with your Apple ID.
   2. Run `./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg`.

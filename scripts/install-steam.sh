@@ -3,12 +3,18 @@
 # Never modifies Steam.app or ~/Library/Application Support/Steam without explicit [y/N] consent.
 #
 # Usage: ./scripts/install-steam.sh [--dry-run] [--skip-gptk] [--yes] [--uninstall-enabler]
+#                                   [--with-wine11] [--uninstall-wine11]
+#   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool (upstream Wine 11,
+#                       built with ./scripts/build.sh --wine=upstream)
+#   --uninstall-wine11  remove only the gluon-wine11 symlink from compatibilitytools.d
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist/gluon"
 STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
 TARGET="$STEAM_COMPAT/gluon"
+DIST11="$ROOT/dist/gluon-wine11"
+TARGET11="$STEAM_COMPAT/gluon-wine11"
 STEAM_APP="/Applications/Steam.app"
 PLIST="$STEAM_APP/Contents/Info.plist"
 PLIST_BAK="$HOME/Library/Application Support/gluon/Info.plist.before-gluon"
@@ -21,12 +27,16 @@ DRY_RUN=0
 SKIP_GPTK=0
 AUTO_YES=0
 UNINSTALL=0
+WITH_WINE11=0
+UNINSTALL_WINE11=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --skip-gptk) SKIP_GPTK=1 ;;
     --yes) AUTO_YES=1 ;;
     --uninstall-enabler) UNINSTALL=1 ;;
+    --with-wine11) WITH_WINE11=1 ;;
+    --uninstall-wine11) UNINSTALL_WINE11=1 ;;
   esac
 done
 
@@ -38,6 +48,19 @@ ask() {
   read -r -p "$prompt [y/N] " ans
   [[ "$ans" =~ ^[Yy]$ ]]
 }
+
+if [ "$UNINSTALL_WINE11" = 1 ]; then
+  say "Removing the optional Gluon (Wine 11) tool link"
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "[dry-run] would remove symlink $TARGET11"
+  elif [ -L "$TARGET11" ] && ask "   Remove symlink $TARGET11?"; then
+    rm -f "$TARGET11"
+    say "   Removed $TARGET11 (dist/gluon-wine11 is untouched)."
+  else
+    say "   Nothing removed (no symlink at $TARGET11, or declined)."
+  fi
+  exit 0
+fi
 
 if [ "$UNINSTALL" = 1 ]; then
   say "Restoring Steam.app to its original state"
@@ -80,6 +103,24 @@ elif ask "   Create/update symlink $TARGET?"; then
   say "   Installed: $TARGET"
 else
   say "   Skipped symlink creation."
+fi
+
+if [ "$WITH_WINE11" = 1 ]; then
+  say "2b. Register Gluon (Wine 11) in Steam compatibilitytools.d (optional upstream Wine 11 variant)"
+  if [ ! -x "$DIST11/gluon" ]; then
+    say "   dist/gluon-wine11 is not built; run ./scripts/build.sh --wine=upstream first. Skipping."
+  else
+    say "   Link: $TARGET11 -> $DIST11"
+    if [ "$DRY_RUN" = 1 ]; then
+      echo "[dry-run] would run: mkdir -p \"$STEAM_COMPAT\" && ln -sfn \"$DIST11\" \"$TARGET11\""
+    elif ask "   Create/update symlink $TARGET11?"; then
+      mkdir -p "$STEAM_COMPAT"
+      ln -sfn "$DIST11" "$TARGET11"
+      say "   Installed: $TARGET11 (undo with: ./scripts/install-steam.sh --uninstall-wine11)"
+    else
+      say "   Skipped symlink creation."
+    fi
+  fi
 fi
 
 say "3. Enable Steam Play in Steam.app (reversible)"

@@ -1,11 +1,12 @@
 #!/bin/bash
-# Builds the Gluon enabler dylib, lsteamclient (PE + Unix) and gluon_bridge.exe into dist/gluon/.
+# Builds the Gluon enabler dylib, lsteamclient (PE + Unix) and gluon_bridge.exe into dist/gluon/ (or $DIST).
+# DIST, WINE_SRC and WINE_BUILD may be set by build.sh to target another Wine variant.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DIST="$ROOT/dist/gluon"
+DIST="${DIST:-$ROOT/dist/gluon}"
 OUT="$DIST/lib"
-WINE_SRC="$ROOT/third_party/wine-cx"
-WINE_BUILD="$ROOT/build/wine-cx"
+WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
+WINE_BUILD="${WINE_BUILD:-$ROOT/build/wine-cx}"
 NP="$ROOT/third_party/NotProton"
 JOBS="$(sysctl -n hw.ncpu)"
 export PATH="/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
@@ -22,7 +23,7 @@ codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
 mkdir -p "$DIST/share/signatures/macos.arm64"
 cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
 
-[ -d "$WINE_BUILD" ] || { echo "WARN: build/wine-cx missing, skipping lsteamclient/gluon_bridge"; exit 0; }
+[ -d "$WINE_BUILD" ] || { echo "WARN: $WINE_BUILD missing, skipping lsteamclient/gluon_bridge"; exit 0; }
 
 # 2. lsteamclient (tree copied into the Wine source by scripts/prepare-lsteamclient.sh before configure)
 LSC_TREE="$NP/build/lsteamclient"
@@ -42,7 +43,7 @@ cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamcli
 # `make install` leaves a ~4 KB stub lsteamclient.so; only a real build is large.
 if [ "$(stat -f%z "$OUT/wine/x86_64-unix/lsteamclient.so" 2>/dev/null || echo 0)" -lt 100000 ]; then
   echo "==> lsteamclient (unix x86_64)"
-  LSC_OBJ="$ROOT/build/lsteamclient-unix"
+  LSC_OBJ="$ROOT/build/lsteamclient-unix-$(basename "$WINE_BUILD")"
   mkdir -p "$LSC_OBJ"
   cpps=$(sed -n 's/^[[:space:]]*\([A-Za-z0-9_]*\.cpp\)[[:space:]]*\\*$/\1/p' "$LSC_TREE/Makefile.in")
   export CXXFLAGS="-arch x86_64 -mmacosx-version-min=15.0 -I$WINE_BUILD/dlls/lsteamclient -I$WINE_SRC/dlls/lsteamclient -I$WINE_BUILD/include -I$WINE_SRC/include -D__WINESRC__ -DSTEAM_API_EXPORTS -Dprivate=public -Dprotected=public -DWINE_UNIX_LIB -DWINE_NO_INLINE_STRING -Wno-pragma-pack -fPIC -fasynchronous-unwind-tables -O2"
