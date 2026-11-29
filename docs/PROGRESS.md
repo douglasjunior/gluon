@@ -1,10 +1,10 @@
 # Progress
 
 ## Current state
-Active milestone: M0–M4 complete; M5 first game (*Guacamelee!*, D3D9/wined3d) playable via Steam; M5 guide (`docs/TESTING-STEAM.md` + `scripts/install-steam.sh`) ready for user validation. `./scripts/build.sh` exits 0 and `./scripts/smoke.sh` exits 0 (`wine cmd /c ver` = PASS, `D3D11 via DXMT` = PASS; DXVK+KosmicKrisp, vkd3d-proton, D3DMetal = SKIP with diagnoses in `docs/STATUS.md`).
+M0–M4 complete. D3D11 via DXMT works for windowed games through the Steam path: *Captain Spirit* (845070) runs with a window and reached its main menu; *Little Nightmares* (424840) opens (user-confirmed); *Guacamelee!* (D3D9/wined3d) is playable. Root causes fixed in `da0d86f` and `f4803a3` (lsteamclient symbols, steamclient64 dialog, GnuTLS/schannel, DXMT metal view export, `DYLD_*` stripped by `arch`). nettle/GnuTLS are pinned in `deps.lock` with sha256 verification.
 
 ## Next step
-User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `docs/TESTING-STEAM.md`), optional GPTK import for DirectX 12 (`./scripts/import-gptk.sh --open`), then begin M7 (Native ARM64 Wine `arm64ec` + FEX-Emu + native KosmicKrisp) and M6 (Guided Setup Wizard).
+Evaluate the CodeWeavers LGPL Wine base (spike in progress in `third_party/wine-cx`). Decided and applied: D3D10 = DXMT, D3D9 default = wined3d until KosmicKrisp is built (`GLUON_D3D9=dxvk` is opt-in). Then DX12 (D3DMetal import / M7) and M6 wizard.
 
 ## Open decisions / blockers
 - User manual Steam test (M5) and optional Apple ID GPTK download for D3D12.
@@ -12,6 +12,7 @@ User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `d
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
+- 2026-11-29 — Claude (Sonnet subagents) — D3D11/DXMT windowed games work via Steam: fixed lsteamclient missing string helpers (`da0d86f`) and winemac.drv `macdrv_functions` export for DXMT, x86_64 GnuTLS for schannel, builtin steamclient64, `DYLD_*` re-applied after `arch` (`f4803a3`). Steam-path tests: Captain Spirit ran with window (~280% CPU); Little Nightmares opened (user-confirmed). Pinned nettle/gnutls (sha256-verified), added licenses, D3D9 default now explicit `wined3d`, D3D10 via DXMT.
 - 2026-11-29 — Claude — M5 first playable game: *Guacamelee! STCE* (275390, 32-bit D3D9 via wined3d) launched from Steam with Gluon and was played by the user. Fixed `lsteamclient.so` failing to dlopen (`lstrlenW`/`lstrcpynA` undefined under `-DWINE_NO_INLINE_STRING`, which made the first unix call fault as "Access violation in steamclient_init") via `components/lsteamclient-compat/compat.c`; added `gluon_bridge.exe` (live `ActiveProcess` pid), lsteamclient registry/path wiring in `launcher/gluon`. *Captain Spirit* (845070, UE4 DX11) now passes Steam init but hangs at 0% CPU without a window (under investigation).
 - 2026-11-29 — Antigravity — M5 live enabler check: moved `Info.plist.before-gluon` backup outside `Steam.app` (`~/Library/Application Support/gluon/`), deployed enabler into `/Applications/Steam.app`, relaunched Steam, and verified in `notproton.log` that `CCompatManager` force-enabled Steam Play and mapped app `292030` (*The Witcher 3*) to `gluon`.
 - 2026-11-29 — Antigravity — M3/M6 enabler: built full Dobby-based universal `libgluon_enabler.dylib` (`NotProton/dylib` + Dobby `5dfc854`), added `./gluon-cli launch-steam`, and added reversible `Steam.app` enabler install + `--uninstall-enabler` to `scripts/install-steam.sh`. Commit: `a18de87`.

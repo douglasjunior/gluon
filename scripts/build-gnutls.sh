@@ -11,10 +11,18 @@ OUT="${DIST:-$ROOT/dist/gluon}"
 JOBS="$(sysctl -n hw.ncpu)"
 NETTLE=nettle-3.10.1
 GNUTLS=gnutls-3.8.9
+# sha256 pins (mirrored in deps.lock)
+NETTLE_SHA=b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
+GNUTLS_SHA=69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed
+verify() { # file expected-sha256
+  local got; got="$(shasum -a 256 "$1" | awk '{print $1}')"
+  [ "$got" = "$2" ] || { echo "sha256 mismatch for $1: got $got, expected $2" >&2; exit 1; }
+}
 mkdir -p "$DL" "$LOGS" "$PFX" "$OUT/lib"
 if [ -f "$PFX/lib/libgnutls.30.dylib" ]; then echo "gnutls already built"; else
   [ -f "$DL/$NETTLE.tar.gz" ] || curl -fsSL -o "$DL/$NETTLE.tar.gz" "https://ftp.gnu.org/gnu/nettle/$NETTLE.tar.gz"
   [ -f "$DL/$GNUTLS.tar.xz" ] || curl -fsSL -o "$DL/$GNUTLS.tar.xz" "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/$GNUTLS.tar.xz"
+  verify "$DL/$NETTLE.tar.gz" "$NETTLE_SHA"; verify "$DL/$GNUTLS.tar.xz" "$GNUTLS_SHA"
   export CC="clang -arch x86_64" CXX="clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET=15.0
   export CFLAGS="-O2 -mmacosx-version-min=15.0" LDFLAGS="-mmacosx-version-min=15.0"
   B="$ROOT/build/deps-src"; rm -rf "$B"; mkdir -p "$B"; tar -C "$B" -xf "$DL/$NETTLE.tar.gz"; tar -C "$B" -xf "$DL/$GNUTLS.tar.xz"

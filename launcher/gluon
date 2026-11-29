@@ -13,7 +13,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 LIB = os.path.join(ROOT, "lib")
-DEFAULTS = {"GLUON_D3D9": "dxvk", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dmetal"}
+DEFAULTS = {"GLUON_D3D9": "wined3d", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dmetal"}
 
 
 def backend(name):

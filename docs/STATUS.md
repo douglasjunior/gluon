@@ -11,6 +11,20 @@
 | M6 Guided Setup Wizard | CLI ready (`./gluon-cli`) | Interactive CLI (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) |
 | M7 Native ARM64 + FEX-Emu | Planned | Rosetta-free `arm64ec` Wine + FEX + native `arm64` DXMT/KosmicKrisp for peak Apple Silicon performance |
 
+## Game compatibility (Steam path, 2026-11-29)
+D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f4803a3`):
+- `lsteamclient.so` unresolved symbols (`lstrlenW`/`lstrcpynA`) -> string helpers in `components/lsteamclient-compat`.
+- Missing `steamclient64.dll` dialog -> lsteamclient installed as builtin `steamclient64`/`steamclient`.
+- No schannel TLS -> x86_64 GnuTLS + nettle built by `scripts/build-gnutls.sh`, shipped in `dist/gluon/lib`.
+- DXMT "Failed to create metal view" -> `winemac.drv` patch exports `macdrv_functions` on Wine 11.
+- `DYLD_*` stripped by SIP-protected `/usr/bin/arch` -> launcher re-applies them after `arch`.
+
+| Game | Backend | Result |
+|---|---|---|
+| Guacamelee! STCE (275390) | D3D9 / wined3d | Played by the user via Steam |
+| Captain Spirit (845070) | D3D11 / DXMT | Via `steam://run`: ran ~90 s at ~280% CPU with a 1470x956 onscreen window, no `Unhandled`/MessageBox/metal-view errors; main menu confirmed visually in an earlier manual run |
+| Little Nightmares (424840) | D3D11 / DXMT | Opened via `steam://run` (confirmed visually by the user) |
+
 ## Smoke test results (`./scripts/smoke.sh`)
 - `PASS wine cmd /c ver` — Wine 11.0 boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
 - `PASS D3D11 via DXMT` — Verified on `Apple M5 (vendor 0x106b)` at `D3D_FEATURE_LEVEL_11_0` (max `11_1`), reading back `51 153 204 255`.

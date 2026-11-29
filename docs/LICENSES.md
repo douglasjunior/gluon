@@ -20,6 +20,8 @@ Components are shipped as separate binaries, so their own licenses continue to a
 | FEX-Emu (optional) | MIT | Not bundled; user-provided |
 | Rosetta 2 | Apple, proprietary | Not bundled; installed by macOS |
 | MoltenVK-free Vulkan loader (Khronos) | Apache-2.0 | Yes |
+| nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in `dist/gluon/lib` |
+| GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in `dist/gluon/lib` |
 | FreeType | FTL / GPLv2 | Yes |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports with `scripts/import-gptk.sh` using their own Apple ID download |
 | Steam client | Valve, proprietary | Never |

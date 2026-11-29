@@ -9,3 +9,5 @@ dxvk            | https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-
 vkd3d-proton    | https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst | v3.1 | sha256:b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b
 kosmickrisp     | https://github.com/procrastinine/maclauncher-kosmickrisp | main              | 01afe442d9186433a7a60d0527ad0ae8209f58eb
 dobby           | https://github.com/jmpews/Dobby.git                      | -                 | 5dfc8546954ce3b3198132ab13fddb89ee92cdd7
+nettle          | https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz     | 3.10.1            | sha256:b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
+gnutls          | https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz | 3.8.9       | sha256:69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed
