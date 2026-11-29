@@ -11,7 +11,7 @@ STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
 TARGET="$STEAM_COMPAT/gluon"
 STEAM_APP="/Applications/Steam.app"
 PLIST="$STEAM_APP/Contents/Info.plist"
-PLIST_BAK="$STEAM_APP/Contents/Info.plist.before-gluon"
+PLIST_BAK="$HOME/Library/Application Support/gluon/Info.plist.before-gluon"
 ENABLER_SRC="$DIST/lib/libgluon_enabler.dylib"
 ENABLER_DST="$STEAM_APP/Contents/MacOS/libgluon_enabler.dylib"
 SIG_SRC="$DIST/share/signatures/macos.arm64"
@@ -91,6 +91,11 @@ if [ "$DRY_RUN" = 1 ]; then
   echo "[dry-run] would back up $PLIST -> $PLIST_BAK, copy $ENABLER_SRC -> $ENABLER_DST, set DYLD_INSERT_LIBRARIES, and codesign -f -s - $STEAM_APP"
 elif ask "   Install reversible Steam Play enabler into $STEAM_APP?"; then
   [ -d "$SIG_SRC" ] && { mkdir -p "$SIG_DST"; cp -f "$SIG_SRC"/*.json "$SIG_DST/"; }
+  mkdir -p "$(dirname "$PLIST_BAK")"
+  if [ -f "$STEAM_APP/Contents/Info.plist.before-gluon" ]; then
+    [ -f "$PLIST_BAK" ] || mv -f "$STEAM_APP/Contents/Info.plist.before-gluon" "$PLIST_BAK"
+    rm -f "$STEAM_APP/Contents/Info.plist.before-gluon"
+  fi
   [ -f "$PLIST_BAK" ] || cp -p "$PLIST" "$PLIST_BAK"
   cp -f "$ENABLER_SRC" "$ENABLER_DST"
   /usr/libexec/PlistBuddy -c "Add :LSEnvironment dict" "$PLIST" 2>/dev/null || true

@@ -7,7 +7,7 @@
 | M2 Graphics | Done (`75141da`) | DXMT v0.80 (`D3D11 via DXMT` passes on Apple M5), DXVK v3.2, vkd3d-proton v3.1, `import-gptk.sh`, D3D samples |
 | M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
 | M4 Smoke & docs | Done (`883db12`) | `./scripts/smoke.sh` exits 0; `README.md`, `docs/STATUS.md` up to date |
-| M5 Steam testing doc | Ready for user | `docs/TESTING-STEAM.md` + `scripts/install-steam.sh` (manual run by user) |
+| M5 Steam testing doc | Verified in Steam | `docs/TESTING-STEAM.md` + `scripts/install-steam.sh`; enabler loaded in `Steam.app` and mapped *The Witcher 3* (`292030`) to **Gluon** |
 | M6 Guided Setup Wizard | CLI ready (`./gluon-cli`) | Interactive CLI (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) |
 | M7 Native ARM64 + FEX-Emu | Planned | Rosetta-free `arm64ec` Wine + FEX + native `arm64` DXMT/KosmicKrisp for peak Apple Silicon performance |
 
