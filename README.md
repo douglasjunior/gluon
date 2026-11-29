@@ -13,6 +13,12 @@ It is inspired by NotProton and built on upstream Wine rather than CrossOver.
 | **Vulkan** | **KosmicKrisp** | Requires Mesa KosmicKrisp + Wine built with Vulkan-Loader (see `docs/STATUS.md`) |
 
 ## Quick start
+Use the interactive CLI so you do not need to memorize individual scripts:
+```bash
+./gluon-cli                                    # interactive menu (setup, build, smoke, GPTK, Steam)
+./gluon-cli setup                              # step-by-step guided setup wizard
+```
+Or run individual commands directly:
 ```bash
 ./scripts/build.sh                             # builds Wine, DXMT, enabler, lsteamclient into dist/gluon/
 ./scripts/smoke.sh                             # prints PASS/FAIL/SKIP per backend

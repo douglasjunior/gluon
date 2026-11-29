@@ -12,20 +12,16 @@ You can run the guided installer script or follow the manual steps below.
 - **DirectX 9 / 10 & Vulkan:** `wined3d` works out of the box for D3D9; DXVK / vkd3d-proton require
   KosmicKrisp + Wine Vulkan support (see [docs/STATUS.md](STATUS.md)).
 
-## Option A — Guided installer (recommended)
-1. Build and smoke-test Gluon:
-   ```bash
-   ./scripts/build.sh
-   ./scripts/smoke.sh
-   ```
-2. Preview what the installer will do (no changes made):
-   ```bash
-   ./scripts/install-steam.sh --dry-run
-   ```
-3. Run the installer and confirm each prompt:
-   ```bash
-   ./scripts/install-steam.sh
-   ```
+## Option A — Guided CLI (recommended)
+Run the interactive menu or step-by-step setup wizard:
+```bash
+./gluon-cli setup
+```
+Or preview/apply Steam registration directly:
+```bash
+./gluon-cli install-steam --dry-run
+./gluon-cli install-steam
+```
 
 ## Option B — Manual installation
 ```bash

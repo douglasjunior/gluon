@@ -8,7 +8,7 @@
 | M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
 | M4 Smoke & docs | Done (`883db12`) | `./scripts/smoke.sh` exits 0; `README.md`, `docs/STATUS.md` up to date |
 | M5 Steam testing doc | Ready for user | `docs/TESTING-STEAM.md` + `scripts/install-steam.sh` (manual run by user) |
-| M6 Guided Setup Wizard | Planned | Non-technical CLI/GUI setup wizard opening Apple's GPTK download page and guiding installation |
+| M6 Guided Setup Wizard | CLI ready (`./gluon-cli`) | Interactive CLI (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) |
 | M7 Native ARM64 + FEX-Emu | Planned | Rosetta-free `arm64ec` Wine + FEX + native `arm64` DXMT/KosmicKrisp for peak Apple Silicon performance |
 
 ## Smoke test results (`./scripts/smoke.sh`)

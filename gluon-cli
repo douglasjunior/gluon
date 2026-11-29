@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Gluon interactive CLI: guides setup, builds, tests, GPTK import, and Steam registration.
+
+Usage:
+  ./gluon-cli                       Launch interactive menu
+  ./gluon-cli setup                 Run step-by-step guided setup wizard
+  ./gluon-cli status                Show live status and graphics API requirements
+  ./gluon-cli build [--clean]       Build Gluon into dist/gluon/
+  ./gluon-cli smoke                 Run smoke tests (PASS/FAIL/SKIP)
+  ./gluon-cli import-gptk [--open|<path>]  Import Apple Game Porting Toolkit for D3D12
+  ./gluon-cli install-steam [--dry-run]    Register Gluon in Steam (asks confirmation)
+"""
+import glob
+import os
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.realpath(__file__))
+DIST = os.path.join(ROOT, "dist", "gluon")
+STEAM_LINK = os.path.expanduser("~/Library/Application Support/Steam/compatibilitytools.d/gluon")
+
+
+def run_script(name, *args):
+    return subprocess.call([os.path.join(ROOT, "scripts", name), *args])
+
+
+def ask_yn(prompt):
+    try:
+        return input(f"{prompt} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def find_gptk_dmg():
+    patterns = [
+        os.path.expanduser("~/Downloads/*Game*Porting*Toolkit*.dmg"),
+        os.path.expanduser("~/Downloads/*GPTK*.dmg"),
+    ]
+    hits = [p for pat in patterns for p in glob.glob(pat)]
+    return sorted(hits)[-1] if hits else None
+
+
+def show_status():
+    checks = [
+        ("Wine 11.0 (Rosetta x86_64)", os.path.isfile(os.path.join(DIST, "bin", "wine")), "run ./gluon-cli build"),
+        ("DirectX 11 (DXMT)", os.path.isdir(os.path.join(DIST, "lib", "dxmt")), "included in build"),
+        ("DirectX 12 (D3DMetal / GPTK)", os.path.isdir(os.path.join(DIST, "lib", "gptk")), "optional: ./gluon-cli import-gptk"),
+        ("Vulkan / DXVK (KosmicKrisp)", os.path.isfile(os.path.join(DIST, "lib", "vulkan", "kosmickrisp_icd.json")), "planned in M7 (ARM64+FEX)"),
+        ("Steam tool link", os.path.islink(STEAM_LINK) or os.path.isdir(STEAM_LINK), "run ./gluon-cli install-steam"),
+    ]
+    print("\n=== Gluon Status ===")
+    for label, ok, hint in checks:
+        mark = "READY" if ok else "MISSING"
+        print(f"  [{mark:7}] {label}" + ("" if ok else f"  ({hint})"))
+    print("\nGraphics API requirements:")
+    print("  - DirectX 12 (high priority for modern games): D3DMetal via Apple GPTK (./gluon-cli import-gptk)")
+    print("  - DirectX 11: DXMT (built-in, ready out of the box)")
+    print("  - DirectX 9/10 & Vulkan: wined3d for D3D9; DXVK/vkd3d-proton require KosmicKrisp (M7)\n")
+
+
+def cmd_import_gptk(args):
+    if args and args[0] == "--open":
+        return run_script("import-gptk.sh", "--open")
+    if args:
+        return run_script("import-gptk.sh", args[0])
+    dmg = find_gptk_dmg()
+    if dmg:
+        print(f"Found toolkit image: {dmg}")
+        if ask_yn("Import it now?"):
+            return run_script("import-gptk.sh", dmg)
+    print("DirectX 12 games work best with Apple's Game Porting Toolkit (free Apple ID download).")
+    if ask_yn("Open Apple's download page in your browser now?"):
+        run_script("import-gptk.sh", "--open")
+    path = input("Enter path to downloaded .dmg (or press Enter to skip): ").strip().strip("'\"")
+    if not path:
+        print("Skipped GPTK import.")
+        return 0
+    return run_script("import-gptk.sh", os.path.expanduser(path))
+
+
+def cmd_setup():
+    show_status()
+    missing_tools = [t for t in ("clang", "x86_64-w64-mingw32-gcc", "bison", "flex", "make") if not shutil.which(t)]
+    if missing_tools:
+        print("Missing host build tools:", ", ".join(missing_tools))
+        print("Install them first (e.g. via Homebrew), then re-run ./gluon-cli setup.")
+        return 1
+    if not os.path.isfile(os.path.join(DIST, "bin", "wine")):
+        if ask_yn("Step 1/4: Build Gluon into dist/gluon/ now?"):
+            rc = run_script("build.sh")
+            if rc != 0:
+                return rc
+    else:
+        print("Step 1/4: Gluon is already built in dist/gluon/.")
+    if not os.path.isdir(os.path.join(DIST, "lib", "gptk")):
+        if ask_yn("Step 2/4: Set up DirectX 12 support (Apple GPTK / D3DMetal)?"):
+            cmd_import_gptk([])
+    else:
+        print("Step 2/4: GPTK / D3DMetal already imported.")
+    if ask_yn("Step 3/4: Run smoke tests (./scripts/smoke.sh)?"):
+        run_script("smoke.sh")
+    if ask_yn("Step 4/4: Register Gluon in Steam (interactive confirmation)?"):
+        run_script("install-steam.sh")
+    print("\nDone. See docs/TESTING-STEAM.md to pick 'Gluon' in a game's Properties in Steam.")
+    return 0
+
+
+def menu():
+    while True:
+        show_status()
+        print("Choose an action:")
+        print("  1) Guided setup wizard (recommended)")
+        print("  2) Build / update Gluon (./scripts/build.sh)")
+        print("  3) Run smoke tests (./scripts/smoke.sh)")
+        print("  4) Import Apple GPTK for DirectX 12 (./scripts/import-gptk.sh)")
+        print("  5) Register Gluon in Steam (./scripts/install-steam.sh)")
+        print("  6) Preview Steam registration (--dry-run)")
+        print("  0) Exit")
+        try:
+            choice = input("> ").strip()
+        except EOFError:
+            return 0
+        actions = {
+            "1": cmd_setup,
+            "2": lambda: run_script("build.sh"),
+            "3": lambda: run_script("smoke.sh"),
+            "4": lambda: cmd_import_gptk([]),
+            "5": lambda: run_script("install-steam.sh"),
+            "6": lambda: run_script("install-steam.sh", "--dry-run"),
+        }
+        if choice == "0" or choice.lower() in ("q", "exit"):
+            return 0
+        if choice in actions:
+            actions[choice]()
+        else:
+            print("Invalid choice.")
+
+
+def main(argv):
+    if not argv:
+        return menu()
+    cmd, rest = argv[0], argv[1:]
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if cmd == "status":
+        show_status()
+        return 0
+    if cmd == "setup":
+        return cmd_setup()
+    if cmd == "build":
+        return run_script("build.sh", *rest)
+    if cmd == "smoke":
+        return run_script("smoke.sh", *rest)
+    if cmd == "import-gptk":
+        return cmd_import_gptk(rest)
+    if cmd == "install-steam":
+        return run_script("install-steam.sh", *rest)
+    print(f"Unknown command: {cmd}\n", file=sys.stderr)
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
