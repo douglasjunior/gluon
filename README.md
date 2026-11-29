@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="#-quick-start"><b>Quick Start</b></a> ·
   <a href="#-why-gluon">Why</a> ·
+  <a href="#-quick-start"><b>Quick Start</b></a> ·
   <a href="#-verified-games">Games</a> ·
   <a href="#-how-it-works">How It Works</a> ·
   <a href="#-wine-variants">Variants</a> ·
@@ -26,6 +26,20 @@
 </p>
 
 ---
+
+## 💡 Why Gluon?
+
+- 🍎 **Built for the native Steam client.** Shows up as **Gluon** (and optionally **Gluon (Wine 11)**, see [variants](#-wine-variants)) in the compatibility picker. It can also be the Steam Play default: games with a native macOS build still run natively, the rest go through Gluon.
+- 🍷 **LGPL Wine, source only.** The base is CodeWeavers' public LGPL Wine 26.3.0 source, downloaded and checksum-verified at build time. No CrossOver binaries are used or shipped.
+- ⚡ **msync.** Mach-semaphore synchronization from the Wine base, on by default.
+- 🎮 **A graphics backend per API.** DXMT for Direct3D 10/11 (straight to Metal), D3DMetal for Direct3D 12, wined3d for Direct3D 9.
+- 🔒 **D3DMetal is never redistributed.** You import your own copy of Apple's Game Porting Toolkit with `scripts/import-gptk.sh`. Nothing proprietary is committed to this repository.
+- ☁️ **Steam Cloud saves.** Cloud roots resolve inside the game's prefix, so saves sync.
+- 🖥️ **Steam overlay works.** Shift+Tab and the FPS counter work, including D3DMetal titles.
+- 🩹 **Per-game quirks, Proton-style.** A small table of per-app fixes (environment defaults, executable replacement) keyed by Steam app id. See [Per-game quirks](#per-game-quirks).
+- 🧪 **Benchmark harness.** `scripts/bench.sh` launches a game exactly like Steam does and records FPS, CPU and memory.
+- 🧰 **Optional upstream Wine 11 variant** built from WineHQ's `wine-11.0` tarball, side by side with the default.
+- 🔭 **Roadmap beyond Rosetta 2.** Native ARM64 Wine with FEX-Emu is planned.
 
 ## 🚀 Quick Start
 
@@ -67,20 +81,6 @@ Prefer a guided flow? `./gluon-cli setup` walks through every step, and `./gluon
 Don't want to modify `Steam.app` at all? Try `./gluon-cli launch-steam`, which attempts non-modifying injection. Other flags: `--dry-run` (preview), `--skip-gptk`, `--yes`. Full manual steps are in [docs/TESTING-STEAM.md](docs/TESTING-STEAM.md).
 
 </details>
-
-## 💡 Why Gluon?
-
-- 🍎 **Built for the native Steam client.** Shows up as **Gluon** (and optionally **Gluon (Wine 11)**, see [variants](#-wine-variants)) in the compatibility picker. It can also be the Steam Play default: games with a native macOS build still run natively, the rest go through Gluon.
-- 🍷 **LGPL Wine, source only.** The base is CodeWeavers' public LGPL Wine 26.3.0 source, downloaded and checksum-verified at build time. No CrossOver binaries are used or shipped.
-- ⚡ **msync.** Mach-semaphore synchronization from the Wine base, on by default.
-- 🎮 **A graphics backend per API.** DXMT for Direct3D 10/11 (straight to Metal), D3DMetal for Direct3D 12, wined3d for Direct3D 9.
-- 🔒 **D3DMetal is never redistributed.** You import your own copy of Apple's Game Porting Toolkit with `scripts/import-gptk.sh`. Nothing proprietary is committed to this repository.
-- ☁️ **Steam Cloud saves.** Cloud roots resolve inside the game's prefix, so saves sync.
-- 🖥️ **Steam overlay works.** Shift+Tab and the FPS counter work, including D3DMetal titles.
-- 🩹 **Per-game quirks, Proton-style.** A small table of per-app fixes (environment defaults, executable replacement) keyed by Steam app id. See [Per-game quirks](#per-game-quirks).
-- 🧪 **Benchmark harness.** `scripts/bench.sh` launches a game exactly like Steam does and records FPS, CPU and memory.
-- 🧰 **Optional upstream Wine 11 variant** built from WineHQ's `wine-11.0` tarball, side by side with the default.
-- 🔭 **Roadmap beyond Rosetta 2.** Native ARM64 Wine with FEX-Emu is planned.
 
 ## 🎮 Verified Games
 
