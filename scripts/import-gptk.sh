@@ -6,7 +6,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEST="$ROOT/dist/gluon/lib/gptk"
+DIST="$ROOT/dist/gluon"
+DEST="$DIST/lib/gptk"
 SRC="${1:-}"
 if [ "$SRC" = "--open" ]; then
   open "https://developer.apple.com/download/all/?q=game"
@@ -21,20 +22,47 @@ fi
 [ -n "$SRC" ] || { sed -n '2,5p' "$0"; exit 2; }
 [ -e "$SRC" ] || { echo "ERROR: $SRC not found" >&2; exit 1; }
 
-mnt=""
-cleanup() { [ -z "$mnt" ] || hdiutil detach -quiet "$mnt" || true; }
+m1="" m2=""
+cleanup() {
+  [ -z "$m2" ] || { hdiutil detach -quiet "$m2" || true; rmdir "$m2" 2>/dev/null || true; }
+  [ -z "$m1" ] || { hdiutil detach -quiet "$m1" || true; rmdir "$m1" 2>/dev/null || true; }
+}
 trap cleanup EXIT
 
 if [ -f "$SRC" ] && [[ "$SRC" == *.dmg ]]; then
-  mnt="$(mktemp -d /tmp/gluon-gptk.XXXXXX)"
-  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$SRC"
-  SRC="$mnt"
+  m1="$(mktemp -d /tmp/gluon-gptk1.XXXXXX)"
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$m1" "$SRC"
+  SRC="$m1"
+  inner="$(find "$m1" -maxdepth 2 -name '*Evaluation*.dmg' -print -quit 2>/dev/null || true)"
+  if [ -n "$inner" ]; then
+    m2="$(mktemp -d /tmp/gluon-gptk2.XXXXXX)"
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$m2" "$inner"
+    SRC="$m2"
+  fi
 fi
 
-ext="$(find "$SRC" -type d -path '*lib/external' -print -quit 2>/dev/null || true)"
-[ -n "$ext" ] || { echo "ERROR: no lib/external folder found in the toolkit" >&2; exit 1; }
+redist="$(find "$SRC" -maxdepth 3 -type d -path '*/redist/lib' -print -quit 2>/dev/null || true)"
+ext="$(find "$SRC" -maxdepth 4 -type d -path '*/lib/external' -print -quit 2>/dev/null || true)"
 
-mkdir -p "$DEST"
-ditto "$ext" "$DEST"
+rm -rf "$DEST"
+if [ -n "$redist" ]; then
+  mkdir -p "$DEST"
+  ditto "$redist" "$DEST"
+elif [ -n "$ext" ]; then
+  mkdir -p "$DEST/external"
+  ditto "$ext" "$DEST/external"
+else
+  echo "ERROR: no redist/lib or lib/external folder found in the toolkit" >&2
+  exit 1
+fi
+
+# Move Wine's own d3d12.dll out of lib/wine/ so WINEDLLPATH can select GPTK cleanly.
+for arch in x86_64-windows i386-windows; do
+  if [ -f "$DIST/lib/wine/$arch/d3d12.dll" ]; then
+    mkdir -p "$DIST/lib/wined3d/$arch"
+    mv -f "$DIST/lib/wine/$arch/d3d12.dll" "$DIST/lib/wined3d/$arch/d3d12.dll"
+  fi
+done
+
 echo "Imported the Direct3D runtime from your toolkit into $DEST"
-echo "Select it with GLUON_D3D12=d3dmetal (or GLUON_D3D11=d3dmetal)."
+echo "Select it with GLUON_D3D12=d3dmetal (default) or GLUON_D3D11=d3dmetal."

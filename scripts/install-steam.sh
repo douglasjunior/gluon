@@ -2,7 +2,7 @@
 # Interactive installer for Gluon in macOS Steam.
 # Never modifies Steam.app or ~/Library/Application Support/Steam without explicit [y/N] consent.
 #
-# Usage: ./scripts/install-steam.sh [--dry-run]
+# Usage: ./scripts/install-steam.sh [--dry-run] [--skip-gptk]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,7 +11,13 @@ STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
 TARGET="$STEAM_COMPAT/gluon"
 STEAM_APP="/Applications/Steam.app"
 DRY_RUN=0
-[ "${1:-}" = "--dry-run" ] && DRY_RUN=1
+SKIP_GPTK=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --skip-gptk) SKIP_GPTK=1 ;;
+  esac
+done
 
 say() { echo "==> $*"; }
 ask() {
@@ -23,15 +29,17 @@ ask() {
 
 [ -x "$DIST/gluon" ] || { echo "ERROR: dist/gluon not built yet. Run ./scripts/build.sh first." >&2; exit 1; }
 
-say "1. Check DirectX 12 (GPTK / D3DMetal)"
-if [ -d "$DIST/lib/gptk" ]; then
-  say "   GPTK runtime is already imported in dist/gluon/lib/gptk/."
-else
-  say "   GPTK is NOT imported yet (required for most modern DirectX 12 games)."
-  if ask "   Open Apple's Game Porting Toolkit download page in your browser now?"; then
-    "$ROOT/scripts/import-gptk.sh" --open
+if [ "$SKIP_GPTK" = 0 ]; then
+  say "1. Check DirectX 12 (GPTK / D3DMetal)"
+  if [ -d "$DIST/lib/gptk" ]; then
+    say "   GPTK runtime is already imported in dist/gluon/lib/gptk/."
   else
-    say "   You can import it anytime with: ./scripts/import-gptk.sh --open"
+    say "   GPTK is NOT imported yet (required for most modern DirectX 12 games)."
+    if ask "   Open Apple's Game Porting Toolkit download page in your browser now?"; then
+      "$ROOT/scripts/import-gptk.sh" --open
+    else
+      say "   You can import it anytime with: ./scripts/import-gptk.sh --open"
+    fi
   fi
 fi
 

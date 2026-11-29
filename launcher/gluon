@@ -47,6 +47,9 @@ def build_env(env):
     if d3d11 == "dxmt":
         dllpath.append(os.path.join(LIB, "dxmt"))      # builtin DLLs: d3d11, dxgi, d3d10core, winemetal
         overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
+    elif d3d11 == "d3dmetal":
+        dllpath.append(os.path.join(LIB, "gptk", "wine"))
+        overrides += ["d3d11=b", "dxgi=b"]
     elif d3d11 == "dxvk":
         dllpath.append(os.path.join(LIB, "wined3d"))
         overrides += ["d3d11=n,b", "d3d10core=n,b", "dxgi=n,b"]
@@ -57,7 +60,8 @@ def build_env(env):
     if d3d12 == "vkd3d":
         overrides += ["d3d12=n,b", "d3d12core=n,b"]
     elif d3d12 == "d3dmetal":
-        dllpath.append(os.path.join(LIB, "gptk"))
+        dllpath.append(os.path.join(LIB, "gptk", "wine"))
+        overrides += ["d3d12=b", "d3d12core=b"]
 
     if dllpath:
         env["WINEDLLPATH"] = ":".join(dllpath + [env["WINEDLLPATH"]] if env.get("WINEDLLPATH") else dllpath)
@@ -66,7 +70,11 @@ def build_env(env):
     icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
     if os.path.exists(icd):
         env["VK_DRIVER_FILES"] = icd
-    env["DYLD_FALLBACK_LIBRARY_PATH"] = LIB + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    gptk_ext = os.path.join(LIB, "gptk", "external")
+    lib_paths = [LIB] + ([gptk_ext] if os.path.isdir(gptk_ext) else [])
+    env["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(lib_paths) + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    if os.path.isdir(gptk_ext):
+        env["DYLD_FALLBACK_FRAMEWORK_PATH"] = gptk_ext + ":" + env.get("DYLD_FALLBACK_FRAMEWORK_PATH", "")
     compat = env.get("STEAM_COMPAT_DATA_PATH")
     if compat:
         env["WINEPREFIX"] = os.path.join(compat, "pfx")

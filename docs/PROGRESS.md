@@ -12,7 +12,8 @@ User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `d
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
-- 2026-11-29 — Antigravity — M6 (CLI): added interactive `./gluon-cli` (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) and updated `README.md`, `docs/TESTING-STEAM.md`, `docs/STATUS.md`.
+- 2026-11-29 — Antigravity — M2/M6 fix: updated `scripts/import-gptk.sh` to support nested `.dmg` layouts in both GPTK 3.0 and GPTK 4.0 beta 3; wired `d3d12core` & `external/` in `launcher/gluon`; added `--skip-gptk` to `scripts/install-steam.sh`; documented GPTK 3.0 (`__wine_unix_call`) vs GPTK 4.0 beta 3 (`winemac.drv` Metal hook null-deref) diagnoses in `docs/STATUS.md`.
+- 2026-11-29 — Antigravity — M6 (CLI): added interactive `./gluon-cli` (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) and updated `README.md`, `docs/TESTING-STEAM.md`, `docs/STATUS.md`. Commit: `d4ae94c` (`16f6905`, `5c3ce41`).
 - 2026-11-29 — Antigravity — M4/M5: verified `./scripts/smoke.sh` (`wine cmd /c ver` PASS, `D3D11 via DXMT` PASS, 4 SKIPs with diagnoses); finalized `README.md`, `docs/STATUS.md`, `docs/TESTING-STEAM.md`, and recorded M6/M7 in `BRIEF.md`. Commit: `883db12` (PROGRESS hash recorded in `06ac2a3`).
 - 2026-11-29 — Antigravity — M3: built universal `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `compatibilitytool.vdf`/`toolmanifest.vdf` ("Gluon"), and consent-gated `scripts/install-steam.sh`. `./scripts/build.sh` exits 0. Commit: `a8d87f2`.
 - 2026-11-29 — Antigravity — M2: staged DXMT v0.80, DXVK v3.2, vkd3d-proton v3.1; added `scripts/import-gptk.sh` (`--open` support) and mingw-w64 offscreen samples (`d3d9`, `d3d11`, `d3d12`). Verified `D3D11 via DXMT` passes on `Apple M5 (vendor 0x106b)`. Commit: `75141da`.

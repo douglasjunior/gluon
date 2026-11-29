@@ -135,7 +135,7 @@ def cmd_setup():
     print("What the script will do: create a shortcut in ~/Library/Application Support/Steam/compatibilitytools.d/gluon")
     print("pointing to dist/gluon/ so Steam can list 'Gluon'. Steam.app itself is not modified.")
     if ask_yn("Permission to run install-steam.sh now?"):
-        run_script("install-steam.sh")
+        run_script("install-steam.sh", "--skip-gptk")
 
     print("\n--- Step 6/6: Test a game in Steam ---")
     print("1. Quit Steam completely and open it again.")

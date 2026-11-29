@@ -17,12 +17,15 @@
 - `SKIP D3D9 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
 - `SKIP D3D11 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
 - `SKIP D3D12 via vkd3d-proton` — KosmicKrisp not staged.
-- `SKIP D3D12 via D3DMetal` — GPTK not imported (`./scripts/import-gptk.sh`).
+- `FAIL D3D12 via D3DMetal` (when GPTK is imported; `SKIP` otherwise) — `import-gptk.sh` imports both GPTK 3.0 and 4.0 beta 3 cleanly, but upstream Wine 11.0 lacks the GPTK `winemac.drv`/`ntdll` hooks.
 
 ## Technical diagnoses
+- **`D3D12 via D3DMetal` (`FAIL` when imported):**
+  - **GPTK 3.0:** fails with `unimplemented function ntdll.dll.__wine_unix_call` (removed in upstream Wine 10/11).
+  - **GPTK 4.0 beta 3:** fails with `Unhandled page fault on read access to 0000000000000000 at address 00007FF807CAB1E3` because `libd3dshared.dylib` expects `winemac.drv` / `ntdll` Metal hooks from the Wine GPTK patchset not yet applied to upstream Wine 11.0.
 - **KosmicKrisp / DXVK / vkd3d-proton (`SKIP`):** `procrastinine/maclauncher-kosmickrisp` (`01afe442d9186433a7a60d0527ad0ae8209f58eb`) has no prebuilt GitHub release tarball. `llvm`, `libclc`, and `spirv-tools` are now installed on the host, and Metal Toolchain (`xcrun -f metal`) is available; however, Wine 11.0 in M1 was configured without `Vulkan-Loader` (`Wine was built without Vulkan support`), and building KosmicKrisp + `Vulkan-Loader` natively in `arm64` aligns directly with M7 (native ARM64 + FEX-Emu).
 - **`steam-shim` (`steam.exe`):** Skipped in `scripts/build-steam.sh` because Homebrew `mingw-w64` GCC 16.2 `<cwchar>` conflicts with Wine 11.0's `include/msvcrt` headers (`fwide`/`mbsinit`/`vfwscanf` not declared). Re-enable anytime with `GLUON_BUILD_SHIM=1`.
-- **D3D12 priority:** Most modern games require **DirectX 12**. Importing Apple's Game Porting Toolkit (D3DMetal) is strongly recommended until M7/KosmicKrisp + vkd3d-proton is enabled.
+- **D3D12 priority:** Most modern games require **DirectX 12**. Supporting D3D12 via D3DMetal (patching `winemac.drv` for GPTK 4.0) or via vkd3d-proton + KosmicKrisp (M7) is the next top priority.
 
 ## User actions
 - **Test a DirectX 11 game in Steam right now (M5):**

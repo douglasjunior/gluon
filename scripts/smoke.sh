@@ -25,7 +25,7 @@ run_check() {
 }
 
 gluon() { GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="$PFX" \
-          "$DIST/gluon" run "${@:4}"; }
+          WINEDLLOVERRIDES="winedbg.exe=d;${WINEDLLOVERRIDES:-}" "$DIST/gluon" run "${@:4}"; }
 
 [ -x "$DIST/bin/wine" ] || { echo "dist/gluon not built; run ./scripts/build.sh"; exit 1; }
 mkdir -p "$PFX"
@@ -38,6 +38,6 @@ run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" gluon dxvk dxmt
 run_check "D3D9 via DXVK+KosmicKrisp" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
 run_check "D3D11 via DXVK+KosmicKrisp" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
 run_check "D3D12 via vkd3d-proton" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
-run_check "D3D12 via D3DMetal" 0 "$(has lib/gptk 'GPTK not imported (see scripts/import-gptk.sh)')" gluon dxvk dxmt d3dmetal "$SAMPLES/d3d12_test.exe"
+run_check "D3D12 via D3DMetal" 0 "$(has lib/gptk 'GPTK not imported (see scripts/import-gptk.sh)')" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
 
 exit "$required_failed"
