@@ -1,57 +1,33 @@
 #!/bin/bash
-# Builds the Gluon enabler dylib, lsteamclient (PE + Unix), and steam-shim into dist/gluon/.
+# Builds the Gluon enabler dylib, lsteamclient (PE + Unix) and gluon_bridge.exe into dist/gluon/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist/gluon"
 OUT="$DIST/lib"
-WINE_SRC="$ROOT/third_party/wine"
-WINE_BUILD="$ROOT/build/wine"
+WINE_SRC="$ROOT/third_party/wine-cx"
+WINE_BUILD="$ROOT/build/wine-cx"
 NP="$ROOT/third_party/NotProton"
 JOBS="$(sysctl -n hw.ncpu)"
 export PATH="/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
-mkdir -p "$OUT" "$ROOT/build/enabler"
+mkdir -p "$OUT"
 
 # 1. Enabler dylib (universal arm64 + x86_64)
 echo "==> enabler"
-if [ -d "$NP/vendor/dobby" ]; then
-  [ -f "$NP/build/dobby/libdobby.a" ] || make -C "$NP" dobby >/dev/null
-  make -C "$NP" dylib >/dev/null
-  cp -f "$NP/out/notproton.dylib" "$OUT/libgluon_enabler.dylib"
-  install_name_tool -id @rpath/libgluon_enabler.dylib "$OUT/libgluon_enabler.dylib"
-  codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
-  mkdir -p "$DIST/share/signatures/macos.arm64"
-  cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
-else
-  for arch in arm64 x86_64; do
-    clang -arch "$arch" -mmacosx-version-min=13.0 -std=c17 -O2 -Wall -Wextra -Werror -fPIC -dynamiclib \
-      -install_name @rpath/libgluon_enabler.dylib \
-      -o "$ROOT/build/enabler/enabler.$arch.dylib" "$ROOT/components/enabler/enabler.c"
-  done
-  lipo -create -output "$OUT/libgluon_enabler.dylib" "$ROOT/build/enabler"/enabler.{arm64,x86_64}.dylib
-fi
+[ -d "$NP/vendor/dobby" ] || { echo "ERROR: NotProton vendor/dobby missing (third_party/NotProton must be the pinned checkout from deps.lock)" >&2; exit 1; }
+[ -f "$NP/build/dobby/libdobby.a" ] || make -C "$NP" dobby >/dev/null
+make -C "$NP" dylib >/dev/null
+cp -f "$NP/out/notproton.dylib" "$OUT/libgluon_enabler.dylib"
+install_name_tool -id @rpath/libgluon_enabler.dylib "$OUT/libgluon_enabler.dylib"
+codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
+mkdir -p "$DIST/share/signatures/macos.arm64"
+cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
 
-[ -d "$WINE_BUILD" ] || { echo "WARN: build/wine missing, skipping lsteamclient/steam-shim"; exit 0; }
+[ -d "$WINE_BUILD" ] || { echo "WARN: build/wine-cx missing, skipping lsteamclient/gluon_bridge"; exit 0; }
 
-# 2. lsteamclient
+# 2. lsteamclient (tree copied into the Wine source by scripts/prepare-lsteamclient.sh before configure)
 LSC_TREE="$NP/build/lsteamclient"
-[ -d "$LSC_TREE" ] || "$NP/lsteamclient/fetch.sh"
-[ -f "$NP/steam-shim/proton-headers/openvr/headers/openvr.h" ] || "$NP/steam-shim/fetch-headers.sh"
 
-mkdir -p "$WINE_SRC/dlls/lsteamclient" "$WINE_SRC/programs/steam.exe"
-rsync -a --delete "$LSC_TREE/" "$WINE_SRC/dlls/lsteamclient/"
-# Wine 11 makedep compiles all SOURCES into PE DLLs; keep only .c in Wine's Makefile.in.
-python3 -c '
-from pathlib import Path
-p = Path("'"$WINE_SRC/dlls/lsteamclient/Makefile.in"'")
-p.write_text("\n".join(l for l in p.read_text().splitlines() if ".cpp" not in l) + "\n")
-'
-rsync -a --exclude build.sh --exclude fetch-headers.sh "$NP/steam-shim/" "$WINE_SRC/programs/steam.exe/"
-
-if [ ! -f "$WINE_BUILD/dlls/lsteamclient/Makefile" ]; then
-  (cd "$WINE_BUILD" && ./config.status Makefile >/dev/null)
-fi
-
-if [ ! -f "$OUT/wine/x86_64-windows/lsteamclient.dll" ] || [ ! -f "$OUT/wine/i386-windows/lsteamclient.dll" ]; then
+if true; then  # always refresh: `make install` may have put its own copy there
   echo "==> lsteamclient (PE)"
   make -C "$WINE_BUILD" -j"$JOBS" \
     dlls/lsteamclient/i386-windows/lsteamclient.dll \
@@ -63,7 +39,8 @@ fi
 cp -f "$OUT/wine/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/steamclient64.dll"
 cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamclient.dll"
 
-if [ ! -f "$OUT/wine/x86_64-unix/lsteamclient.so" ]; then
+# `make install` leaves a ~4 KB stub lsteamclient.so; only a real build is large.
+if [ "$(stat -f%z "$OUT/wine/x86_64-unix/lsteamclient.so" 2>/dev/null || echo 0)" -lt 100000 ]; then
   echo "==> lsteamclient (unix x86_64)"
   LSC_OBJ="$ROOT/build/lsteamclient-unix"
   mkdir -p "$LSC_OBJ"

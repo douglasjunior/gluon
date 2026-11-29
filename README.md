@@ -2,7 +2,7 @@
 
 Gluon is an open-source compatibility tool that runs single-player Windows games on Apple Silicon
 Macs. It appears as "Gluon" in the compatibility tool picker of the native macOS Steam client.
-It is inspired by NotProton and built on upstream Wine rather than CrossOver.
+It is inspired by NotProton and built on CodeWeavers' public LGPL Wine source (downloaded and verified at build time; no CrossOver product binaries are used).
 
 ## What you need for each graphics API
 | Graphics API | Backend in Gluon | What you need |
@@ -20,7 +20,7 @@ Use the interactive CLI so you do not need to memorize individual scripts:
 ```
 Or run individual commands directly:
 ```bash
-./scripts/build.sh                             # builds Wine, DXMT, enabler, lsteamclient into dist/gluon/
+./scripts/build.sh                             # builds Wine (CodeWeavers LGPL source 26.3.0), DXMT, enabler, lsteamclient into dist/gluon/
 ./scripts/smoke.sh                             # prints PASS/FAIL/SKIP per backend
 ./scripts/import-gptk.sh --open                # opens Apple's GPTK download page (for DirectX 12)
 ./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg

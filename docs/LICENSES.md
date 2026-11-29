@@ -8,10 +8,10 @@ Components are shipped as separate binaries, so their own licenses continue to a
 ## Components
 | Component | License | Redistribute in `dist/gluon/`? |
 |---|---|---|
-| Wine (incl. winemac.drv) | LGPL-2.1-or-later | Yes (source and patches published in this repo/`deps.lock`) |
+| Wine (CodeWeavers LGPL Wine source 26.3.0, incl. winemac.drv, msync) | LGPL-2.1-or-later | Yes. Source offer: we build from CodeWeavers' public tarball `https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz` (sha256 pinned in `deps.lock`); our only changes are in `patches/wine-cx/`, published in this repo. Only the LGPL source is used; no CrossOver product binaries (which are proprietary) are used or redistributed |
 | Proton launcher script, patches | BSD-3-Clause (Valve) | Yes, with notice (adapted as the `gluon` launcher) |
 | lsteamclient (from Proton, via NotProton) | Steamworks SDK License (Valve) | **No** — fetched and built locally from Valve's source by the user (`deps.lock`); not committed |
-| steam-shim (from NotProton / Proton 9 steam_helper) | BSD-3-Clause; compiles against Steamworks SDK headers (SDK License) | Source adaptation yes; SDK headers fetched locally, not committed |
+| gluon_bridge.exe (own code, steam_helper idea) | GPL-3.0-or-later (Gluon) | Yes |
 | Enabler (NotProton `dylib`) | GPL-3.0 (NotProton), uses Dobby (Apache-2.0) and cJSON (MIT) | Yes, GPL-3.0 |
 | DXMT | LGPL-2.1-or-later (CodeWeavers) | Yes |
 | DXVK | zlib | Yes |

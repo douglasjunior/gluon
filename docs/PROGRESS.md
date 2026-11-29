@@ -1,17 +1,17 @@
 # Progress
 
 ## Current state
-M0–M4 complete. D3D11 via DXMT works for windowed games through the Steam path: *Captain Spirit* (845070) runs with a window and reached its main menu; *Little Nightmares* (424840) opens (user-confirmed); *Guacamelee!* (D3D9/wined3d) is playable. Root causes fixed in `da0d86f` and `f4803a3` (lsteamclient symbols, steamclient64 dialog, GnuTLS/schannel, DXMT metal view export, `DYLD_*` stripped by `arch`). nettle/GnuTLS are pinned in `deps.lock` with sha256 verification.
+M0–M4 complete. Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (`scripts/build.sh` fetches and sha256-verifies the tarball, applies `patches/wine-cx/`, builds in `build/wine-cx`). Smoke: wine ver, D3D11/DXMT and D3D12/D3DMetal PASS. Captain Spirit (DX11) runs via Steam; Guacamelee (32-bit D3D9) and Little Nightmares run via the bench harness; msync (`WINEMSYNC=1`) is the default.
 
 ## Next step
-Evaluate the CodeWeavers LGPL Wine base (spike in progress in `third_party/wine-cx`). Decided and applied: D3D10 = DXMT, D3D9 default = wined3d until KosmicKrisp is built (`GLUON_D3D9=dxvk` is opt-in). Then DX12 (D3DMetal import / M7) and M6 wizard.
+Re-test Guacamelee and Little Nightmares through Steam proper (Steam was stuck on a "ShowInterstitials" prompt after an aborted install-script run; needs a user click), then M6 wizard and KosmicKrisp (M7).
 
 ## Open decisions / blockers
 - User manual Steam test (M5) and optional Apple ID GPTK download for D3D12.
-- `steam-shim` (`steam.exe`) skipped under mingw-w64 GCC 16 `<cwchar>` vs Wine `include/msvcrt`.
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
+- 2026-11-29 — Claude (Sonnet subagents) — Switched the Wine base to CodeWeavers' LGPL Wine 26.3.0 (source only; no CrossOver binaries): `patches/wine-cx/gluon-build.patch` (lsteamclient registration, SONAME_LIBVULKAN fallback), `scripts/prepare-lsteamclient.sh`, d3d10/d3d12 DLLs moved to `lib/wined3d`, launcher defaults msync/winedbg/mono-gecko off. Removed upstream-Wine-11 patches, spike scripts, enabler.c fallback, `proton` dependency row. D3D12 via D3DMetal now PASSES; msync gave ~+19% on Little Nightmares (`docs/PERFORMANCE.md`).
 - 2026-11-29 — Claude (Sonnet subagents) — Performance: added `scripts/bench.sh` (Metal HUD os_log FPS for DXMT, wined3d +fps for D3D9, CPU/RSS) and `docs/PERFORMANCE.md`; launcher now defaults to `WINEDEBUG=-all` (`GLUON_LOG=1|2` opt-in), per-app DXMT shader cache, `DXMT_LOG_LEVEL=error`. Measured ~+15–30% FPS (Captain Spirit 42→55, Guacamelee 115–119→133–140). msync port to Wine 11 judged multi-day (rejected for now; CodeWeavers base spike pending).
 - 2026-11-29 — Claude (Sonnet subagents) — D3D11/DXMT windowed games work via Steam: fixed lsteamclient missing string helpers (`da0d86f`) and winemac.drv `macdrv_functions` export for DXMT, x86_64 GnuTLS for schannel, builtin steamclient64, `DYLD_*` re-applied after `arch` (`f4803a3`). Steam-path tests: Captain Spirit ran with window (~280% CPU); Little Nightmares opened (user-confirmed). Pinned nettle/gnutls (sha256-verified), added licenses, D3D9 default now explicit `wined3d`, D3D10 via DXMT.
 - 2026-11-29 — Claude — M5 first playable game: *Guacamelee! STCE* (275390, 32-bit D3D9 via wined3d) launched from Steam with Gluon and was played by the user. Fixed `lsteamclient.so` failing to dlopen (`lstrlenW`/`lstrcpynA` undefined under `-DWINE_NO_INLINE_STRING`, which made the first unix call fault as "Access violation in steamclient_init") via `components/lsteamclient-compat/compat.c`; added `gluon_bridge.exe` (live `ActiveProcess` pid), lsteamclient registry/path wiring in `launcher/gluon`. *Captain Spirit* (845070, UE4 DX11) now passes Steam init but hangs at 0% CPU without a window (under investigation).

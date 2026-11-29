@@ -30,10 +30,11 @@ rm -rf "$LIB/dxmt"; mkdir -p "$LIB/dxmt"
 tar xzf "$f" -C "$LIB/dxmt" --strip-components=1
 if [ -d "$LIB/wine/x86_64-unix" ]; then
   cp -f "$LIB/dxmt/x86_64-unix/winemetal.so" "$LIB/wine/x86_64-unix/winemetal.so"
-  # Move Wine's own d3d11/d3d10core/dxgi to lib/wined3d/ so WINEDLLPATH can pick DXMT vs wined3d.
+  # Move Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12(core) to lib/wined3d/: the loader searches the
+  # dll dir before WINEDLLPATH, so they must not live next to the other builtins (DXMT/D3DMetal/vkd3d override them).
   for arch in x86_64-windows i386-windows; do
     mkdir -p "$LIB/wined3d/$arch"
-    for dll in d3d11.dll d3d10core.dll dxgi.dll; do
+    for dll in d3d11.dll d3d10core.dll dxgi.dll d3d10.dll d3d12.dll d3d12core.dll; do
       [ -f "$LIB/wine/$arch/$dll" ] && mv -f "$LIB/wine/$arch/$dll" "$LIB/wined3d/$arch/$dll"
     done
   done

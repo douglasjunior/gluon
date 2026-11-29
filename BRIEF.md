@@ -18,7 +18,7 @@ the way NotProton does it, but WITHOUT depending on CrossOver.
 - Proton: https://github.com/ValveSoftware/Proton (build system, proton script, lsteamclient, wine patches)
 - NotProton: https://github.com/NotProtonNot/NotProton (dylib that enables Steam Play in macOS Steam,
   lsteamclient port, steam-shim, ntdll-patch). Base for the enabler and for lsteamclient.
-- Upstream Wine (winemac.drv): https://gitlab.winehq.org/wine/wine
+- CodeWeavers' public LGPL Wine source (the Wine base, fetched at build time, pinned in `deps.lock`): https://media.codeweavers.com/pub/crossover/source/ (upstream Wine for reference: https://gitlab.winehq.org/wine/wine)
 - DXMT (D3D10/11 → Metal): https://github.com/3Shain/dxmt
 - DXVK: https://github.com/doitsujin/dxvk
 - vkd3d-proton: https://github.com/HansKristian-Work/vkd3d-proton
@@ -28,12 +28,14 @@ the way NotProton does it, but WITHOUT depending on CrossOver.
 - Gcenx (Wine/GPTK builds for macOS): https://github.com/Gcenx
 
 ## Decisions already made (do not revisit)
-1. Do not rewrite Proton from scratch. Reuse: Proton's wine patches rebased onto Wine with winemac.drv,
-   the `proton` launcher script (renamed `gluon`), lsteamclient (from NotProton) and the compatibility
-   tool format.
+1. Do not rewrite Proton from scratch. Reuse: the Wine base (CodeWeavers' LGPL Wine source 26.3.0, which
+   already carries msync and the macOS `%gs` model GPTK needs; only the public LGPL *source* tarball is used,
+   binaries of the CrossOver product are never used or redistributed), the `proton` launcher script (renamed
+   `gluon`), lsteamclient (from NotProton) and the compatibility tool format. (Superseded the original
+   "upstream Wine 11 + rebased Proton patches" plan on 2026-11-29 after a spike.)
 2. Drop Steam Linux Runtime and pressure-vessel (Linux-only).
 3. Replace fsync/esync (they depend on Linux futex) with a macOS equivalent (msync-style, using mach
-   semaphores/ulock). If not feasible in time, fall back to wine's default synchronization and document it.
+   semaphores/ulock). Achieved by the CodeWeavers Wine base (`WINEMSYNC=1`, default in the launcher).
 4. x86 translation: Rosetta 2 by default, FEX as a per-game option (full Rosetta is only guaranteed
    through macOS 27).
 5. Graphics backend matrix, selectable per game via environment variables (`GLUON_` prefix) or config:

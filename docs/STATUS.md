@@ -3,7 +3,7 @@
 | Milestone | State | Notes |
 |---|---|---|
 | M0 Research & architecture | Done (`8d56ddc`) | `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `deps.lock` |
-| M1 Wine build | Done (`066e559`) | Wine 11.0 (`x86_64` under Rosetta 2, WoW64 `i386,x86_64`); `wine cmd /c ver` passes |
+| M1 Wine build | Done (`066e559`), base switched to CodeWeavers LGPL Wine 26.3.0 (2026-11-29) | `x86_64` under Rosetta 2, WoW64 `i386,x86_64`; `wine cmd /c ver` passes. Old upstream Wine 11 build kept locally in `dist/gluon-wine11` (not tracked) |
 | M2 Graphics | Done (`75141da`) | DXMT v0.80 (`D3D11 via DXMT` passes on Apple M5), DXVK v3.2, vkd3d-proton v3.1, `import-gptk.sh`, D3D samples |
 | M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
 | M4 Smoke & docs | Done (`883db12`) | `./scripts/smoke.sh` exits 0; `README.md`, `docs/STATUS.md` up to date |
@@ -11,12 +11,15 @@
 | M6 Guided Setup Wizard | CLI ready (`./gluon-cli`) | Interactive CLI (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`) |
 | M7 Native ARM64 + FEX-Emu | Planned | Rosetta-free `arm64ec` Wine + FEX + native `arm64` DXMT/KosmicKrisp for peak Apple Silicon performance |
 
+## Wine base switch (2026-11-29)
+Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (build: `scripts/build.sh`, ~11 min from scratch on this machine). Verified on the new `dist/gluon`: smoke PASS (ver, D3D11/DXMT, D3D12/D3DMetal); Captain Spirit via `steam://run` (1470x956 window, ~270% CPU); Guacamelee! (32-bit D3D9) 120 fps and Little Nightmares ~103 fps via the same `gluon waitforexitandrun` path (`scripts/bench.sh`). Launcher defaults added: `WINEMSYNC=1`, `winedbg.exe=d`, `mscoree,mshtml=` (a prefix created by another Wine build hangs forever in `wine.inf` at the Mono/Gecko prompt otherwise). Old upstream-Wine-11 dist kept at `dist/gluon-wine11` (untracked backup, safe to delete).
+
 ## Game compatibility (Steam path, 2026-11-29)
 D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f4803a3`):
 - `lsteamclient.so` unresolved symbols (`lstrlenW`/`lstrcpynA`) -> string helpers in `components/lsteamclient-compat`.
 - Missing `steamclient64.dll` dialog -> lsteamclient installed as builtin `steamclient64`/`steamclient`.
 - No schannel TLS -> x86_64 GnuTLS + nettle built by `scripts/build-gnutls.sh`, shipped in `dist/gluon/lib`.
-- DXMT "Failed to create metal view" -> `winemac.drv` patch exports `macdrv_functions` on Wine 11.
+- DXMT "Failed to create metal view" -> fixed on upstream Wine 11 by a winemac patch; the CodeWeavers base exports `macdrv_functions` natively, so the patch was dropped.
 - `DYLD_*` stripped by SIP-protected `/usr/bin/arch` -> launcher re-applies them after `arch`.
 
 | Game | Backend | Result |
@@ -29,21 +32,21 @@ D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f480
 `WINEDEBUG=-all` default in the launcher (+15-30% FPS on Captain Spirit / Guacamelee A/B), persistent per-app DXMT shader cache, `scripts/bench.sh` harness (Metal HUD log based). Details, rejected items (msync does not apply to Wine 11) and caveats (display must be awake for HUD FPS) in `docs/PERFORMANCE.md`. The Witcher 3 benchmark is pending its Steam download.
 
 ## Smoke test results (`./scripts/smoke.sh`)
-- `PASS wine cmd /c ver` — Wine 11.0 boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
+- `PASS wine cmd /c ver` — CodeWeavers Wine 26.3.0 (Wine 11.0-based) boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
 - `PASS D3D11 via DXMT` — Verified on `Apple M5 (vendor 0x106b)` at `D3D_FEATURE_LEVEL_11_0` (max `11_1`), reading back `51 153 204 255`.
 - `SKIP D3D9 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
 - `SKIP D3D11 via DXVK+KosmicKrisp` — KosmicKrisp not staged.
 - `SKIP D3D12 via vkd3d-proton` — KosmicKrisp not staged.
-- `FAIL D3D12 via D3DMetal` (when GPTK is imported; `SKIP` otherwise) — `import-gptk.sh` imports both GPTK 3.0 and 4.0 beta 3 cleanly, but upstream Wine 11.0 lacks the GPTK `winemac.drv`/`ntdll` hooks.
+- `PASS D3D12 via D3DMetal` (when GPTK is imported; `SKIP` otherwise) — works on the CodeWeavers Wine base (macOS `%gs` model, native `macdrv_functions`). It failed on upstream Wine 11 (see diagnosis below, kept as rationale for the base switch).
 
 ## Technical diagnoses
-- **`D3D12 via D3DMetal` (`FAIL` when imported) — root cause (2026-11-29):**
+- **`D3D12 via D3DMetal` on upstream Wine 11 (historical, resolved by the CodeWeavers base) — root cause (2026-11-29):**
   - D3DMetal's unix side (`libd3dshared.dylib`) does `dlsym(RTLD_DEFAULT, "macdrv_functions")` and uses the same table layout DXMT uses (slot 0 `macdrv_init_display_devices(BOOL)` is called unconditionally, 1/2 `get_win_data`/`release_win_data`, 4 `create_metal_device`, 6/7 `view_create_metal_view`/`get_metal_layer`). Our `winemac-dxmt-metal-view.patch` now also fills slot 0 with a no-op, so the old `NULL` call is fixed (GPTK 4.0 beta 3 now gets through `DllMain`, `EnumDisplayMonitors` and `D3D12CreateDevice`'s DXGI factory step).
   - It then still faults (`Unhandled page fault ... 00007FF807CAB1E3` = `libsystem_pthread!pthread_setname_np+51`, `%gs:0` read as 0, in thread `D3DMetalWineThread`; sometimes an illegal instruction in another thread, a race). Cause: GPTK's PE DLLs (`d3d12.dll`, `dxgi.dll`) fill `gGFXTDispatch` through unix call 0 and then jump/call **directly into unix function pointers from PE code** (`D3D12CreateDevice` = `jmp [gGFXTDispatch+0x10]`, `Thunk_Thread` = `call [gGFXTDispatch+0x158]`), with no `__wine_unix_call_dispatcher` transition. That only works in CodeWeavers' Wine, where on macOS `%gs` is *never swapped*: `init_syscall_frame` pokes `Tib.Self`/`ThreadLocalStoragePointer`/`Peb` into the pthread TSD (`movq %0,%gs:0x30/0x58/0x60`) and `alloc_tls_slot` uses `TEB->Instrumentation[0]`. Upstream Wine 11 swaps `%gs` between the TEB (PE code) and the pthread TSD (unix code) on every syscall/unix call, so any pthread/libc call made directly from PE context sees `%gs:0 == TEB->Tib.ExceptionList == 0` and crashes. This cannot be fixed by exporting more `winemac.drv` symbols; it needs the CodeWeavers `%gs` model (see `third_party/wine-cx/dlls/ntdll/unix/signal_x86_64.c` ~L3070) or a wrapper layer, i.e. it is a property of the Wine base, not of winemac. Decision input for the CX Wine spike.
   - **GPTK 3.0:** fails with `unimplemented function ntdll.dll.__wine_unix_call` (removed in upstream Wine 10/11); same `%gs` constraint applies.
   - The Witcher 3 (`292030`, only `bin/x64_dx12` installed) was not usable as a D3D12 proof: any DX12 title calls `D3D12CreateDevice` and hits the same path (headless run exited silently within 75 s).
 - **KosmicKrisp / DXVK / vkd3d-proton (`SKIP`):** `procrastinine/maclauncher-kosmickrisp` (`01afe442d9186433a7a60d0527ad0ae8209f58eb`) has no prebuilt GitHub release tarball. `llvm`, `libclc`, and `spirv-tools` are now installed on the host, and Metal Toolchain (`xcrun -f metal`) is available; however, Wine 11.0 in M1 was configured without `Vulkan-Loader` (`Wine was built without Vulkan support`), and building KosmicKrisp + `Vulkan-Loader` natively in `arm64` aligns directly with M7 (native ARM64 + FEX-Emu).
-- **`steam-shim` (`steam.exe`):** Skipped in `scripts/build-steam.sh` because Homebrew `mingw-w64` GCC 16.2 `<cwchar>` conflicts with Wine 11.0's `include/msvcrt` headers (`fwide`/`mbsinit`/`vfwscanf` not declared). Re-enable anytime with `GLUON_BUILD_SHIM=1`.
+- **`steam.exe` (steam-shim):** not built and no longer needed; `gluon_bridge.exe` provides the live `ActiveProcess` pid.
 - **FOSS D3D12 path (vkd3d-proton + KosmicKrisp), assessment only, nothing built:**
   - Driver: `third_party/kosmickrisp` = `procrastinine/maclauncher-kosmickrisp` `01afe442`, a Mesa tree (Vulkan driver `kosmickrisp`, `libvulkan_kosmickrisp.dylib`, `minimumMacOS` 26.0, host is 27.2), build driver `kosmickrisp-build.mjs` runs `meson setup -Dvulkan-drivers=kosmickrisp -Dllvm=enabled -Dshared-llvm=enabled -Dmesa-clc=enabled -Dprecomp-compiler=enabled -Dspirv-tools=enabled -Dzstd=enabled`; `kosmickrisp-targets.json` lists both `arm64` and `x86_64` targets (native `mesa_clc`/`vtn_bindgen2`/`kk_clc` run on the arm64 host), so an x86_64 driver for Rosetta-run Wine is supported by the recipe.
   - Present on host: meson, ninja, cmake, pkg-config, python3, bison/flex, spirv-as, Homebrew `llvm`/`llvm@23` (arm64 only), `libclc`, `spirv-tools`, `zstd`, Metal toolchain.
