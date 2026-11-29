@@ -241,53 +241,84 @@ def _merge_missing(src, dst, trash):
         pass
 
 
+def profile_dir(prefix):
+    """The real profile directory Wine uses (drive_c/users/<name>); steamuser is only a symlink to it."""
+    return os.path.join(prefix, "drive_c", "users", wine_profile_names()[0])
+
+
 def ensure_steamuser(prefix):
-    """Makes drive_c/users/steamuser the real profile and the Wine profile name a relative symlink to it.
+    """Makes drive_c/users/steamuser a relative symlink to the profile Wine really uses.
 
     Steam resolves cloud roots (WinMyDocuments, WinAppDataLocal, WinSavedGames, ...) inside
-    <compatdata>/<appid>/pfx/drive_c/users/steamuser, the Proton convention (NotProton does the same: real
-    steamuser directory, "crossover" symlinked to it). Wine keeps using its own profile name, which now resolves
-    to steamuser. Existing profiles are renamed or merged, never deleted: on conflicts the losing copy is moved
-    to <prefix>/gluon-profile-backup/<timestamp>/<name>/. The profile Wine really uses wins. Idempotent."""
+    <compatdata>/<appid>/pfx/drive_c/users/steamuser (Proton convention), and follows the link. The direction
+    matters: the real directory must be Wine's own profile ("crossover" on the CodeWeavers base, $USER on
+    upstream Wine). With the NotProton layout (real steamuser, crossover -> steamuser) The Witcher 3 hangs or
+    crashes at start-up in ~2 of 3 launches (A/B bisect on a prefix copy, docs/STATUS.md); the inverted layout
+    started 5/5. Old layouts are migrated: steamuser real + Wine name symlinked is swapped, two real profiles
+    are merged. Nothing is deleted: on conflicts the losing copy is moved to
+    <prefix>/gluon-profile-backup/<timestamp>/<name>/. Idempotent."""
     users = os.path.join(prefix, "drive_c", "users")
     if not os.path.isdir(users):
         return
+    names = wine_profile_names()
+    if not names:
+        return
+    primary = names[0]
+    real = os.path.join(users, primary)
     steam = os.path.join(users, "steamuser")
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    for i, name in enumerate(wine_profile_names()):
+    try:
+        if os.path.islink(real):
+            if os.path.isdir(steam) and not os.path.islink(steam):
+                os.unlink(real)                       # old layout: swap, steamuser's data becomes the real profile
+                os.rename(steam, real)
+            else:
+                return                                # dangling or unknown: leave alone
+        elif not os.path.lexists(real):
+            if os.path.isdir(steam) and not os.path.islink(steam):
+                os.rename(steam, real)
+            else:
+                return                                # fresh prefix: Wine creates the profile on first run
+        elif os.path.isdir(steam) and not os.path.islink(steam):
+            trash = os.path.join(prefix, "gluon-profile-backup", stamp, "steamuser")
+            _merge_missing(steam, real, trash)
+            if os.path.isdir(steam):                  # could not be emptied: keep the rest as backup
+                os.makedirs(os.path.dirname(trash), exist_ok=True)
+                shutil.move(steam, trash + ".rest")
+        if os.path.islink(steam) and os.readlink(steam) != primary:
+            os.unlink(steam)
+        if not os.path.lexists(steam):
+            os.symlink(primary, steam)
+    except OSError as e:
+        sys.stderr.write("gluon: could not link steamuser to %s: %s\n" % (primary, e))
+        return
+    for name in names[1:]:                            # other Wine profile names that exist: alias them too
         path = os.path.join(users, name)
         try:
             if os.path.islink(path):
-                if os.path.exists(path) or not os.path.isdir(steam):
-                    continue
-                os.unlink(path)                       # dangling link
+                if os.readlink(path) != primary:
+                    os.unlink(path)
+                    os.symlink(primary, path)
             elif os.path.isdir(path):
-                if not os.path.lexists(steam):
-                    os.rename(path, steam)
-                elif os.path.isdir(steam):
-                    trash = os.path.join(prefix, "gluon-profile-backup", stamp, name)
-                    _merge_missing(path, steam, trash)
-                    if os.path.isdir(path):           # could not be emptied: keep the rest as backup
-                        os.makedirs(os.path.dirname(trash), exist_ok=True)
-                        shutil.move(path, trash + ".rest")
-                else:
-                    continue
-            elif os.path.lexists(path) or i > 0 or not os.path.isdir(steam):
-                continue                              # only the profile Wine really uses is pre-linked
-            os.symlink("steamuser", path)
+                trash = os.path.join(prefix, "gluon-profile-backup", stamp, name)
+                _merge_missing(path, real, trash)
+                if os.path.isdir(path):
+                    os.makedirs(os.path.dirname(trash), exist_ok=True)
+                    shutil.move(path, trash + ".rest")
+                os.symlink(primary, path)
         except OSError as e:
-            sys.stderr.write("gluon: could not link profile %s to steamuser: %s\n" % (name, e))
+            sys.stderr.write("gluon: could not link profile %s to %s: %s\n" % (name, primary, e))
 
 
 def ensure_real_shell_dirs(prefix):
-    """Replaces Wine's shell-folder symlinks inside drive_c/users/steamuser by real, empty directories.
+    """Replaces Wine's shell-folder symlinks inside the Wine profile by real, empty directories.
 
     Wine (winemac.drv / shell32) links Documents, Downloads, Music, Pictures, Videos (and similar) to the
     Mac home folders. Steam Cloud only syncs real directories inside the prefix (NotProton's migrate_user_paths
     requires the same), so a link makes every AutoCloud rule skip the app. Only links that leave the prefix
     are replaced: the link itself is removed, never its target, and nothing is moved or copied out of the Mac
     home. Idempotent; runs on every launch so that a wineboot update that re-creates the links is undone."""
-    steam = os.path.join(prefix, "drive_c", "users", "steamuser")
+    steam = profile_dir(prefix)
     if not os.path.isdir(steam) or os.path.islink(steam):
         return
     root = os.path.realpath(prefix)
@@ -343,13 +374,13 @@ def _merge_newer(src, dst, trash):
 
 
 def ensure_legacy_user_paths(prefix):
-    """Maps Windows XP style folder names inside drive_c/users/steamuser onto the modern ones, like NotProton's
+    """Maps Windows XP style folder names inside the Wine profile onto the modern ones, like NotProton's
     migrate_user_paths: "My Documents" -> Documents, "Application Data" -> AppData/Roaming and
     "Local Settings/Application Data" -> AppData/Local (relative symlinks). Steam Cloud resolves some roots to the
     legacy names and downloads files there before launch, while Wine games use the modern folders, so a real
     legacy directory is merged into the modern one first (newer mtime wins, the other copy goes to
     <prefix>/gluon-profile-backup/<timestamp>/; nothing is deleted). Idempotent; runs on every launch."""
-    steam = os.path.join(prefix, "drive_c", "users", "steamuser")
+    steam = profile_dir(prefix)
     if not os.path.isdir(steam) or os.path.islink(steam):
         return
     stamp = time.strftime("%Y%m%d-%H%M%S")
