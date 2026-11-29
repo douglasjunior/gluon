@@ -8,6 +8,8 @@ fixme (stock Wine default). An explicit WINEDEBUG always wins. GLUON_LOG_FILE ov
 Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
+GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the *dx12* rule); set it in Steam launch options:
+`GLUON_NO_QUIRKS=1 %command%`.
 The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;
 the upstream variant has no msync and no D3DMetal support (GLUON_D3D12=d3dmetal falls back, with a message).
 """
@@ -33,20 +35,52 @@ VARIANT = wine_variant()
 DEFAULTS = {"GLUON_D3D9": "wined3d", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dmetal"}
 
 
-# Per-app fixes keyed by SteamAppId (Proton-style). Values are env defaults; an exported variable always wins.
+# Per-app fixes keyed by SteamAppId. They mirror Proton's per-app fixes (its `proton` script / default_compat_config).
+# Entry format: {"<ENV_VAR>": "<default>", ..., "exe_replace": {"<lowercase exe basename>": ["<relative candidate>", ...]}}
+#  - plain keys are env defaults (an exported variable always wins);
+#  - "exe_replace" swaps the program Steam asks for with the first existing candidate next to it, keeping extra args.
+# Every entry needs a one-line reason (comment below). GLUON_NO_QUIRKS=1 disables all of them.
 #  292030 The Witcher 3 (next-gen, DX12): its D3D12 path needs D3DMetal's own dxgi.dll. With the default DXMT dxgi
 #  loaded, D3D12CreateDevice jumps through a NULL pointer (page fault at 0020019008070C10 after the Streamline
 #  plugins unload), which looks like an NVIDIA Streamline/nvapi problem but is not.
 APP_QUIRKS = {
-    "292030": {"GLUON_D3D11": "d3dmetal"},
+    # 292030: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults under Wine.
+    "292030": {
+        "GLUON_D3D11": "d3dmetal",
+        # REDprelauncher -> REDlauncher (CEF) crashes under Wine and takes the game down with it. Like Proton, skip it
+        # and run the game binary directly. Keys are lowercase basenames; values are candidates relative to the
+        # launcher's directory, first existing one wins.
+        "exe_replace": {
+            "redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
+            "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
+        },
+    },
 }
+
+
+def replace_exe(env, args):
+    """Applies the per-app "exe_replace" quirk. Returns (args, cwd); extra arguments are preserved."""
+    app = env.get("SteamAppId") or env.get("SteamGameId") or ""
+    rules = APP_QUIRKS.get(app, {}).get("exe_replace") or {}
+    if not args or env.get("GLUON_NO_QUIRKS"):
+        return args, None
+    base = os.path.basename(args[0].replace("\\", "/")).lower()
+    for cand in rules.get(base, []):
+        new = os.path.join(os.path.dirname(args[0]), *cand.split("/"))
+        if os.path.isfile(new):
+            sys.stderr.write("gluon: exe_replace %s -> %s\n" % (args[0], new))
+            return [new] + list(args[1:]), os.path.dirname(new)
+    return args, None
 
 
 def apply_quirks(env, args):
     """Applies APP_QUIRKS, and the generic rule that a game launched from a *dx12* directory is a D3D12 title."""
+    if env.get("GLUON_NO_QUIRKS"):
+        return env
     app = env.get("SteamAppId") or env.get("SteamGameId") or ""
     for k, v in APP_QUIRKS.get(app, {}).items():
-        env.setdefault(k, v)
+        if k != "exe_replace":
+            env.setdefault(k, v)
     exe_dir = os.path.basename(os.path.dirname(args[0])).lower() if args else ""
     if "dx12" in exe_dir:
         env.setdefault("GLUON_D3D11", "d3dmetal")
@@ -359,6 +393,7 @@ def main(argv):
     if verb not in ("waitforexitandrun", "run", "runinprefix"):
         sys.stderr.write("gluon: unknown verb %s\n" % verb)
         return 2
+    args, run_cwd = replace_exe(os.environ, args)
     env, (d3d9, d3d11, d3d12) = build_env(os.environ, args)
     wine = [os.path.join(ROOT, "bin", "wine")]
     if os.environ.get("GLUON_ARCH", "rosetta") == "rosetta":
@@ -400,7 +435,10 @@ def main(argv):
         bridge = os.path.join(LIB, "wine", "x86_64-windows", "gluon_bridge.exe")
         cmd = wine + ([bridge] if os.path.exists(bridge) else []) + args
         with open(os.environ.get("GLUON_LOG_FILE") or os.path.join(log_dir, "last-run.log"), "w") as lf:
-            return subprocess.call(cmd, env=env, stdout=lf, stderr=subprocess.STDOUT)
+            if run_cwd:
+                lf.write("gluon: exe_replace -> %s\n" % args[0])
+                lf.flush()
+            return subprocess.call(cmd, env=env, stdout=lf, stderr=subprocess.STDOUT, cwd=run_cwd)
     return subprocess.call(wine + args, env=env)
 
 

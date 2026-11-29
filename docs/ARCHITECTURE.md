@@ -79,3 +79,12 @@ Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`,
 
 ## Build layout
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `deps.lock`.
+
+## Per-game quirks
+The table lives in `launcher/gluon` as `APP_QUIRKS`, keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
+defaults (an exported variable wins) and optionally `exe_replace` (`{"redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", ...]}`:
+the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes
+the new exe's directory, and the swap is logged to `last-run.log`). A generic rule also treats any exe inside a `*dx12*`
+directory as a D3D12 title (`GLUON_D3D11=d3dmetal`). To add a game: add an entry plus a one-line reason comment, copy the
+launcher to `dist/gluon*/gluon`, note it in `docs/STATUS.md`. To disable everything, set Steam launch options
+`GLUON_NO_QUIRKS=1 %command%`.
