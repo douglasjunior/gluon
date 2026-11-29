@@ -13,12 +13,22 @@ mkdir -p "$OUT" "$ROOT/build/enabler"
 
 # 1. Enabler dylib (universal arm64 + x86_64)
 echo "==> enabler"
-for arch in arm64 x86_64; do
-  clang -arch "$arch" -mmacosx-version-min=13.0 -std=c17 -O2 -Wall -Wextra -Werror -fPIC -dynamiclib \
-    -install_name @rpath/libgluon_enabler.dylib \
-    -o "$ROOT/build/enabler/enabler.$arch.dylib" "$ROOT/components/enabler/enabler.c"
-done
-lipo -create -output "$OUT/libgluon_enabler.dylib" "$ROOT/build/enabler"/enabler.{arm64,x86_64}.dylib
+if [ -d "$NP/vendor/dobby" ]; then
+  [ -f "$NP/build/dobby/libdobby.a" ] || make -C "$NP" dobby >/dev/null
+  make -C "$NP" dylib >/dev/null
+  cp -f "$NP/out/notproton.dylib" "$OUT/libgluon_enabler.dylib"
+  install_name_tool -id @rpath/libgluon_enabler.dylib "$OUT/libgluon_enabler.dylib"
+  codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
+  mkdir -p "$DIST/share/signatures/macos.arm64"
+  cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
+else
+  for arch in arm64 x86_64; do
+    clang -arch "$arch" -mmacosx-version-min=13.0 -std=c17 -O2 -Wall -Wextra -Werror -fPIC -dynamiclib \
+      -install_name @rpath/libgluon_enabler.dylib \
+      -o "$ROOT/build/enabler/enabler.$arch.dylib" "$ROOT/components/enabler/enabler.c"
+  done
+  lipo -create -output "$OUT/libgluon_enabler.dylib" "$ROOT/build/enabler"/enabler.{arm64,x86_64}.dylib
+fi
 
 [ -d "$WINE_BUILD" ] || { echo "WARN: build/wine missing, skipping lsteamclient/steam-shim"; exit 0; }
 

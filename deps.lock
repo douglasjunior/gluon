@@ -8,3 +8,4 @@ dxmt-release    | https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0
 dxvk            | https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-3.2.tar.gz | v3.2 | sha256:17449ed21602377971289eb2984750699825ac1bac3bbfa2426b2bba0f355692
 vkd3d-proton    | https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst | v3.1 | sha256:b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b
 kosmickrisp     | https://github.com/procrastinine/maclauncher-kosmickrisp | main              | 01afe442d9186433a7a60d0527ad0ae8209f58eb
+dobby           | https://github.com/jmpews/Dobby.git                      | -                 | 5dfc8546954ce3b3198132ab13fddb89ee92cdd7

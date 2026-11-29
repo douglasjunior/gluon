@@ -25,13 +25,17 @@ Or preview/apply Steam registration directly:
 ./gluon-cli install-steam
 ```
 
-## Option B — Manual installation
+## Option B — Manual or non-modifying launch
 ```bash
 mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"
 ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon"
 ```
 Steam only lists compatibility tools for Windows games when Steam Play is enabled in the client by an
-enabler dylib (`dist/gluon/lib/libgluon_enabler.dylib`, or an existing enabler in `Steam.app`).
+enabler dylib (`dist/gluon/lib/libgluon_enabler.dylib`). Because `Steam.app` ships with macOS Hardened
+Runtime, `./scripts/install-steam.sh` backs up `Info.plist`, installs `libgluon_enabler.dylib`, and
+ad-hoc re-signs `Steam.app` (run it from your own Terminal so macOS App Management allows updating
+`/Applications/Steam.app`; undo anytime with `./scripts/install-steam.sh --uninstall-enabler`).
+If you prefer not to modify `Steam.app`, try `./gluon-cli launch-steam`.
 
 ## Select Gluon and test a game
 1. Restart Steam.

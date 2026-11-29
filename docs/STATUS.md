@@ -28,10 +28,11 @@
 - **D3D12 priority:** Most modern games require **DirectX 12**. Supporting D3D12 via D3DMetal (patching `winemac.drv` for GPTK 4.0) or via vkd3d-proton + KosmicKrisp (M7) is the next top priority.
 
 ## User actions
-- **Test a DirectX 11 game in Steam right now (M5):**
-  1. Run `./scripts/install-steam.sh --dry-run` to preview, then `./scripts/install-steam.sh` (asks confirmation before linking `~/Library/Application Support/Steam/compatibilitytools.d/gluon`).
-  2. Follow [docs/TESTING-STEAM.md](TESTING-STEAM.md) to pick **Gluon** in a free single-player DX11 game's Properties and launch it.
-  *(Note: `/Applications/Steam.app/Contents/MacOS/notproton.dylib` already exists on this host; Gluon never modifies `Steam.app`.)*
+- **Enable the Steam Play Compatibility tab in `Steam.app` (M5):**
+  1. Quit Steam completely (`Cmd+Q`).
+  2. Run `./scripts/install-steam.sh` (or `./gluon-cli install-steam`) in your **own macOS Terminal** (macOS App Management TCC blocks background agents from modifying `/Applications/Steam.app/Contents/Info.plist` with `Operation not permitted`).
+  3. Reopen Steam, right-click a Windows game (e.g., *The Witcher 3: Wild Hunt — Remastered* for DirectX 11 via DXMT) → **Properties → Compatibility** → **Force the use of a specific Steam Play compatibility tool** → **Gluon** → **Play**.
+  *(Undo anytime with `./scripts/install-steam.sh --uninstall-enabler`, or test without modifying `Steam.app` via `./gluon-cli launch-steam`.)*
 - **Enable DirectX 12 games via D3DMetal (strongly recommended):**
   1. Run `./scripts/import-gptk.sh --open` (opens `https://developer.apple.com/download/all/?q=game`) and download the GPTK `.dmg` with your Apple ID.
   2. Run `./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg`.

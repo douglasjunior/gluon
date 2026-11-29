@@ -44,7 +44,7 @@ Graphics backend ──> Metal ──> Windows game
 Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`, `d3dmetal`, `vkd3d`, `wined3d`) or config.
 
 ## Where macOS Steam looks for tools
-`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). The enabler additionally patches the running client so the compatibility manager is enabled.
+`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while `./gluon-cli launch-steam` attempts non-modifying injection.
 
 ## Build layout
 `scripts/build.sh` → `build/` (logs in `build/logs/`) → `dist/gluon/`. Dependencies are pinned in `deps.lock`.

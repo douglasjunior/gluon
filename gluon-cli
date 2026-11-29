@@ -9,6 +9,7 @@ Usage:
   ./gluon-cli smoke                 Run smoke tests (PASS/FAIL/SKIP)
   ./gluon-cli import-gptk [--open|<path>]  Import Apple Game Porting Toolkit for D3D12
   ./gluon-cli install-steam [--dry-run]    Register Gluon in Steam (asks confirmation)
+  ./gluon-cli launch-steam                 Launch Steam with enabler without modifying Steam.app
 """
 import glob
 import os
@@ -147,6 +148,32 @@ def cmd_setup():
     return 0
 
 
+def cmd_launch_steam():
+    enabler = os.path.join(DIST, "lib", "libgluon_enabler.dylib")
+    sig_src = os.path.join(DIST, "share", "signatures", "macos.arm64")
+    sig_dst = os.path.expanduser("~/Library/Application Support/notproton/signatures/macos.arm64")
+    if not os.path.isfile(enabler):
+        print("Enabler not built yet. Run ./gluon-cli build first.")
+        return 1
+    if os.path.isdir(sig_src):
+        os.makedirs(sig_dst, exist_ok=True)
+        for f in glob.glob(os.path.join(sig_src, "*.json")):
+            shutil.copy2(f, os.path.join(sig_dst, os.path.basename(f)))
+    cs = subprocess.run(["codesign", "-dv", os.path.join(STEAM_APP, "Contents/MacOS/steam_osx")],
+                        capture_output=True, text=True)
+    if "flags=0x10000(runtime)" in cs.stderr:
+        print("Note: Steam.app has macOS Hardened Runtime enabled, so macOS may ignore")
+        print("DYLD_INSERT_LIBRARIES unless you run './gluon-cli install-steam' once.")
+    print("What this will do: launch Steam.app with DYLD_INSERT_LIBRARIES pointing to")
+    print(f"  {enabler}")
+    print("without modifying any file inside Steam.app.")
+    if not ask_yn("Permission to launch Steam now?"):
+        return 0
+    env = dict(os.environ)
+    env["DYLD_INSERT_LIBRARIES"] = enabler
+    return subprocess.call(["open", "-n", STEAM_APP, "--env", f"DYLD_INSERT_LIBRARIES={enabler}"], env=env)
+
+
 def menu():
     while True:
         show_status()
@@ -156,7 +183,8 @@ def menu():
         print("  3) Run health checks (scripts/smoke.sh)")
         print("  4) Import Apple GPTK for DirectX 12 (scripts/import-gptk.sh)")
         print("  5) Connect Gluon to Steam (scripts/install-steam.sh)")
-        print("  6) Preview Steam connection (--dry-run)")
+        print("  6) Launch Steam without modifying Steam.app (launch-steam)")
+        print("  7) Preview Steam connection (--dry-run)")
         print("  0) Exit")
         try:
             choice = input("> ").strip()
@@ -168,7 +196,8 @@ def menu():
             "3": lambda: run_script("smoke.sh"),
             "4": lambda: cmd_import_gptk([]),
             "5": lambda: run_script("install-steam.sh"),
-            "6": lambda: run_script("install-steam.sh", "--dry-run"),
+            "6": cmd_launch_steam,
+            "7": lambda: run_script("install-steam.sh", "--dry-run"),
         }
         if choice == "0" or choice.lower() in ("q", "exit"):
             return 0
@@ -198,6 +227,8 @@ def main(argv):
         return cmd_import_gptk(rest)
     if cmd == "install-steam":
         return run_script("install-steam.sh", *rest)
+    if cmd == "launch-steam":
+        return cmd_launch_steam()
     print(f"Unknown command: {cmd}\n", file=sys.stderr)
     print(__doc__.strip(), file=sys.stderr)
     return 2
