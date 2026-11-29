@@ -1,7 +1,7 @@
 # Progress
 
 ## Current state
-Active milestone: M0–M4 complete and verified; M5 guide (`docs/TESTING-STEAM.md` + `scripts/install-steam.sh`) ready for user validation. `./scripts/build.sh` exits 0 and `./scripts/smoke.sh` exits 0 (`wine cmd /c ver` = PASS, `D3D11 via DXMT` = PASS; DXVK+KosmicKrisp, vkd3d-proton, D3DMetal = SKIP with diagnoses in `docs/STATUS.md`).
+Active milestone: M0–M4 complete; M5 first game (*Guacamelee!*, D3D9/wined3d) playable via Steam; M5 guide (`docs/TESTING-STEAM.md` + `scripts/install-steam.sh`) ready for user validation. `./scripts/build.sh` exits 0 and `./scripts/smoke.sh` exits 0 (`wine cmd /c ver` = PASS, `D3D11 via DXMT` = PASS; DXVK+KosmicKrisp, vkd3d-proton, D3DMetal = SKIP with diagnoses in `docs/STATUS.md`).
 
 ## Next step
 User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `docs/TESTING-STEAM.md`), optional GPTK import for DirectX 12 (`./scripts/import-gptk.sh --open`), then begin M7 (Native ARM64 Wine `arm64ec` + FEX-Emu + native KosmicKrisp) and M6 (Guided Setup Wizard).
@@ -12,6 +12,7 @@ User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `d
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
+- 2026-11-29 — Claude — M5 first playable game: *Guacamelee! STCE* (275390, 32-bit D3D9 via wined3d) launched from Steam with Gluon and was played by the user. Fixed `lsteamclient.so` failing to dlopen (`lstrlenW`/`lstrcpynA` undefined under `-DWINE_NO_INLINE_STRING`, which made the first unix call fault as "Access violation in steamclient_init") via `components/lsteamclient-compat/compat.c`; added `gluon_bridge.exe` (live `ActiveProcess` pid), lsteamclient registry/path wiring in `launcher/gluon`. *Captain Spirit* (845070, UE4 DX11) now passes Steam init but hangs at 0% CPU without a window (under investigation).
 - 2026-11-29 — Antigravity — M5 live enabler check: moved `Info.plist.before-gluon` backup outside `Steam.app` (`~/Library/Application Support/gluon/`), deployed enabler into `/Applications/Steam.app`, relaunched Steam, and verified in `notproton.log` that `CCompatManager` force-enabled Steam Play and mapped app `292030` (*The Witcher 3*) to `gluon`.
 - 2026-11-29 — Antigravity — M3/M6 enabler: built full Dobby-based universal `libgluon_enabler.dylib` (`NotProton/dylib` + Dobby `5dfc854`), added `./gluon-cli launch-steam`, and added reversible `Steam.app` enabler install + `--uninstall-enabler` to `scripts/install-steam.sh`. Commit: `a18de87`.
 - 2026-11-29 — Antigravity — M2/M6 fix: updated `scripts/import-gptk.sh` to support nested `.dmg` layouts in both GPTK 3.0 and GPTK 4.0 beta 3; wired `d3d12core` & `external/` in `launcher/gluon`; added `--skip-gptk` to `scripts/install-steam.sh`; documented GPTK 3.0 (`__wine_unix_call`) vs GPTK 4.0 beta 3 (`winemac.drv` Metal hook null-deref) diagnoses in `docs/STATUS.md`. Commit: `6009e03`.

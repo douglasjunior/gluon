@@ -65,23 +65,21 @@ if [ ! -f "$OUT/wine/x86_64-unix/lsteamclient.so" ]; then
   LSC_OBJ="$ROOT/build/lsteamclient-unix"
   mkdir -p "$LSC_OBJ"
   cpps=$(sed -n 's/^[[:space:]]*\([A-Za-z0-9_]*\.cpp\)[[:space:]]*\\*$/\1/p' "$LSC_TREE/Makefile.in")
-  export CXXFLAGS="-arch x86_64 -mmacosx-version-min=15.0 -I$WINE_BUILD/dlls/lsteamclient -I$WINE_SRC/dlls/lsteamclient -I$WINE_BUILD/include -I$WINE_SRC/include -D__WINESRC__ -DSTEAM_API_EXPORTS -Dprivate=public -Dprotected=public -DWINE_UNIX_LIB -DWINE_NO_INLINE_STRING -Wno-pragma-pack -fPIC -O2"
+  export CXXFLAGS="-arch x86_64 -mmacosx-version-min=15.0 -I$WINE_BUILD/dlls/lsteamclient -I$WINE_SRC/dlls/lsteamclient -I$WINE_BUILD/include -I$WINE_SRC/include -D__WINESRC__ -DSTEAM_API_EXPORTS -Dprivate=public -Dprotected=public -DWINE_UNIX_LIB -DWINE_NO_INLINE_STRING -Wno-pragma-pack -fPIC -fasynchronous-unwind-tables -O2"
   export LSC_OBJ WINE_SRC
   echo "$cpps" | xargs -P "$JOBS" -n 1 sh -c 'clang++ $CXXFLAGS -c -o "$LSC_OBJ/$1.o" "$WINE_SRC/dlls/lsteamclient/$1"' _
-  objs=$(echo "$cpps" | sed "s|^|$LSC_OBJ/|; s|$|.o|" | tr '\n' ' ')
+  # lstrlenW/lstrcpynA are undefined in the .so with WINE_NO_INLINE_STRING; provide them.
+  clang -arch x86_64 -mmacosx-version-min=15.0 -I"$WINE_BUILD/include" -I"$WINE_SRC/include" \
+    -D__WINESRC__ -DWINE_UNIX_LIB -fPIC -O2 -c -o "$LSC_OBJ/gluon_compat.o" \
+    "$ROOT/components/lsteamclient-compat/compat.c"
+  objs=$(echo "$cpps" | sed "s|^|$LSC_OBJ/|; s|$|.o|" | tr '\n' ' ')"$LSC_OBJ/gluon_compat.o"
   clang++ -arch x86_64 -mmacosx-version-min=15.0 -dynamiclib -install_name @rpath/lsteamclient.so \
     -Wl,-rpath,@loader_path/ -o "$OUT/wine/x86_64-unix/lsteamclient.so" \
     $objs "$WINE_BUILD/dlls/ntdll/ntdll.so" -Wl,-undefined,dynamic_lookup
 fi
 
-# 3. steam-shim (optional: mingw-w64 GCC 16 <cwchar> clashes with Wine include/msvcrt; see docs/STATUS.md)
-if [ "${GLUON_BUILD_SHIM:-0}" = 1 ] && [ ! -f "$OUT/wine/x86_64-windows/steam.exe" ]; then
-  echo "==> steam-shim"
-  if make -C "$WINE_BUILD" -j"$JOBS" programs/steam.exe/x86_64-windows/steam.exe >/dev/null 2>&1; then
-    cp -f "$WINE_BUILD/programs/steam.exe/x86_64-windows/steam.exe" "$OUT/wine/x86_64-windows/steam.exe"
-  else
-    echo "WARN: steam-shim skipped (mingw-w64 GCC 16 <cwchar> vs Wine include/msvcrt)"
-  fi
-elif [ ! -f "$OUT/wine/x86_64-windows/steam.exe" ]; then
-  echo "==> steam-shim skipped (mingw-w64 GCC 16 <cwchar> compatibility; set GLUON_BUILD_SHIM=1 to retry)"
-fi
+# 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks)
+echo "==> gluon_bridge"
+x86_64-w64-mingw32-gcc -O2 -Wall -municode -mwindows \
+  -o "$OUT/wine/x86_64-windows/gluon_bridge.exe" \
+  "$ROOT/components/steam-shim/gluon_bridge.c" -ladvapi32

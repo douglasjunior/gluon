@@ -39,6 +39,9 @@ def build_env(env):
     overrides = []
     dllpath = []
     d3d9, d3d11, d3d12 = backend("GLUON_D3D9"), backend("GLUON_D3D11"), backend("GLUON_D3D12")
+    icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
+    if d3d9 == "dxvk" and not os.path.exists(icd):
+        d3d9 = "wined3d"
     if d3d12 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
         sys.stderr.write("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
         d3d12 = "vkd3d"
@@ -57,6 +60,8 @@ def build_env(env):
         dllpath.append(os.path.join(LIB, "wined3d"))
     if d3d9 == "dxvk":
         overrides += ["d3d9=n,b"]
+    else:
+        overrides += ["d3d9=b"]
     if d3d12 == "vkd3d":
         overrides += ["d3d12=n,b", "d3d12core=n,b"]
     elif d3d12 == "d3dmetal":
@@ -73,10 +78,15 @@ def build_env(env):
         env["VK_DRIVER_FILES"] = icd
     gptk_ext = os.path.join(LIB, "gptk", "external")
     steam_mac = env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", "")
-    if steam_mac and not os.path.isfile(os.path.join(steam_mac, "steamclient.dylib")):
-        cand = os.path.join(steam_mac, "Steam.AppBundle", "Steam", "Contents", "MacOS")
-        if os.path.isfile(os.path.join(cand, "steamclient.dylib")):
-            steam_mac = cand
+    if not steam_mac or not os.path.isfile(os.path.join(steam_mac, "steamclient.dylib")):
+        for base in ([steam_mac] if steam_mac else []) + [os.path.expanduser("~/Library/Application Support/Steam")]:
+            cand = os.path.join(base, "Steam.AppBundle", "Steam", "Contents", "MacOS")
+            if os.path.isfile(os.path.join(cand, "steamclient.dylib")):
+                steam_mac = cand
+                env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = cand
+                break
+        else:
+            steam_mac = ""
     lib_paths = [LIB] + ([gptk_ext] if os.path.isdir(gptk_ext) else []) + ([steam_mac] if steam_mac else [])
     env["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(lib_paths) + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
     if os.path.isdir(gptk_ext):
@@ -110,6 +120,18 @@ def main(argv):
             boot_env["WINEDLLOVERRIDES"] = "mscoree,mshtml=;" + boot_env.get("WINEDLLOVERRIDES", "")
             subprocess.call(wine + ["wineboot", "-u"], env=boot_env)
         install_dlls(prefix, os.path.join(LIB, "wine"), ["lsteamclient"])
+        user_reg = os.path.join(prefix, "user.reg")
+        if not os.path.exists(user_reg) or "SteamClientDll64" not in open(user_reg, errors="ignore").read():
+            key = r"HKCU\Software\Valve\Steam\ActiveProcess"
+            for val, typ, data in (
+                ("SteamClientDll64", "REG_SZ", r"C:\windows\system32\lsteamclient.dll"),
+                ("SteamClientDll", "REG_SZ", r"C:\windows\syswow64\lsteamclient.dll"),
+                ("pid", "REG_DWORD", "1"),
+                ("ActiveUser", "REG_DWORD", "1"),
+                ("Universe", "REG_SZ", "Public"),
+            ):
+                subprocess.call(wine + ["reg", "add", key, "/v", val, "/t", typ, "/d", data, "/f"],
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if d3d11 == "dxmt":
             install_dlls(prefix, os.path.join(LIB, "dxmt"), ["d3d11", "d3d10core", "dxgi", "winemetal"])
         elif d3d11 == "dxvk":
@@ -121,8 +143,10 @@ def main(argv):
     if verb == "waitforexitandrun":
         log_dir = os.path.expanduser("~/Library/Application Support/gluon")
         os.makedirs(log_dir, exist_ok=True)
+        bridge = os.path.join(LIB, "wine", "x86_64-windows", "gluon_bridge.exe")
+        cmd = wine + ([bridge] if os.path.exists(bridge) else []) + args
         with open(os.path.join(log_dir, "last-run.log"), "w") as lf:
-            return subprocess.call(wine + args, env=env, stdout=lf, stderr=subprocess.STDOUT)
+            return subprocess.call(cmd, env=env, stdout=lf, stderr=subprocess.STDOUT)
     return subprocess.call(wine + args, env=env)
 
 
