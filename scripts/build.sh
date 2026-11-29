@@ -42,6 +42,9 @@ if [ ! -x "$DIST/bin/wine" ]; then
     [ -e "$p" ] || continue
     git -C "$WINE_SRC" apply --check "$p" 2>/dev/null && git -C "$WINE_SRC" apply "$p"
   done
+  log "Building x86_64 GnuTLS for schannel (log: build/logs/gnutls.log)"
+  "$ROOT/scripts/build-gnutls.sh" >/dev/null || die "gnutls build failed, see build/logs/gnutls.log"
+  export PKG_CONFIG_PATH="$ROOT/build/deps-x86_64/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
   mkdir -p "$BUILD/wine"
   cd "$BUILD/wine"
   if [ ! -f Makefile ]; then

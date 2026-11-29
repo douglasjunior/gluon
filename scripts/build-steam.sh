@@ -59,6 +59,9 @@ if [ ! -f "$OUT/wine/x86_64-windows/lsteamclient.dll" ] || [ ! -f "$OUT/wine/i38
   cp -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/lsteamclient.dll"
   cp -f "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/lsteamclient.dll"
 fi
+# Games' steam_api loads "steamclient64.dll"/"steamclient.dll"; serve them as builtin aliases of lsteamclient.
+cp -f "$OUT/wine/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/steamclient64.dll"
+cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamclient.dll"
 
 if [ ! -f "$OUT/wine/x86_64-unix/lsteamclient.so" ]; then
   echo "==> lsteamclient (unix x86_64)"
@@ -77,6 +80,7 @@ if [ ! -f "$OUT/wine/x86_64-unix/lsteamclient.so" ]; then
     -Wl,-rpath,@loader_path/ -o "$OUT/wine/x86_64-unix/lsteamclient.so" \
     $objs "$WINE_BUILD/dlls/ntdll/ntdll.so" -Wl,-undefined,dynamic_lookup
 fi
+ln -sf lsteamclient.so "$OUT/wine/x86_64-unix/steamclient64.so"
 
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks)
 echo "==> gluon_bridge"
