@@ -281,6 +281,73 @@ def ensure_real_shell_dirs(prefix):
             pass
 
 
+def _merge_newer(src, dst, trash):
+    """Merges src into dst. Missing entries are moved; on a file conflict the newer mtime stays in dst and the
+    other copy goes to trash (never deleted). Empty source directories are removed."""
+    for name in sorted(os.listdir(src)):
+        s, d = os.path.join(src, name), os.path.join(dst, name)
+        t = os.path.join(trash, name)
+        if not os.path.lexists(d):
+            shutil.move(s, d)
+        elif os.path.isdir(s) and not os.path.islink(s) and os.path.isdir(d) and not os.path.islink(d):
+            _merge_newer(s, d, t)
+        elif (os.path.isfile(s) and os.path.isfile(d) and not os.path.islink(s) and not os.path.islink(d)
+              and os.path.getsize(s) == os.path.getsize(d) and open(s, "rb").read() == open(d, "rb").read()):
+            os.unlink(s)                              # identical duplicate
+        else:
+            os.makedirs(trash, exist_ok=True)
+            if os.path.isfile(s) and os.path.isfile(d) and not os.path.islink(s) and not os.path.islink(d) \
+                    and os.lstat(s).st_mtime > os.lstat(d).st_mtime:
+                shutil.move(d, t)
+                shutil.move(s, d)
+            else:
+                shutil.move(s, t)
+    try:
+        os.rmdir(src)
+    except OSError:
+        pass
+
+
+def ensure_legacy_user_paths(prefix):
+    """Maps Windows XP style folder names inside drive_c/users/steamuser onto the modern ones, like NotProton's
+    migrate_user_paths: "My Documents" -> Documents, "Application Data" -> AppData/Roaming and
+    "Local Settings/Application Data" -> AppData/Local (relative symlinks). Steam Cloud resolves some roots to the
+    legacy names and downloads files there before launch, while Wine games use the modern folders, so a real
+    legacy directory is merged into the modern one first (newer mtime wins, the other copy goes to
+    <prefix>/gluon-profile-backup/<timestamp>/; nothing is deleted). Idempotent; runs on every launch."""
+    steam = os.path.join(prefix, "drive_c", "users", "steamuser")
+    if not os.path.isdir(steam) or os.path.islink(steam):
+        return
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for legacy, target in (("My Documents", "Documents"),
+                           ("Application Data", os.path.join("AppData", "Roaming")),
+                           (os.path.join("Local Settings", "Application Data"), os.path.join("AppData", "Local"))):
+        path = os.path.join(steam, legacy)
+        modern = os.path.join(steam, target)
+        link = os.path.relpath(modern, os.path.dirname(path))
+        try:
+            if os.path.islink(path):
+                if os.readlink(path) == link:
+                    continue
+                if os.path.realpath(path) == os.path.realpath(modern):
+                    continue
+                os.unlink(path)
+            elif os.path.isdir(path):
+                if os.path.islink(modern):
+                    continue
+                os.makedirs(modern, exist_ok=True)
+                _merge_newer(path, modern, os.path.join(prefix, "gluon-profile-backup", stamp, legacy))
+                if os.path.isdir(path):               # could not be emptied: keep it, do not link over it
+                    continue
+            elif os.path.lexists(path):
+                continue
+            os.makedirs(modern, exist_ok=True)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(link, path)
+        except OSError as e:
+            sys.stderr.write("gluon: could not map %s to %s: %s\n" % (legacy, target, e))
+
+
 def main(argv):
     if len(argv) < 2:
         sys.stderr.write(__doc__)
@@ -305,6 +372,7 @@ def main(argv):
             subprocess.call(wine + ["wineboot", "-u"], env=env)
         ensure_steamuser(prefix)
         ensure_real_shell_dirs(prefix)
+        ensure_legacy_user_paths(prefix)
         install_dlls(prefix, os.path.join(LIB, "wine"), ["lsteamclient", "steamclient64", "steamclient"])
         user_reg = os.path.join(prefix, "user.reg")
         if not os.path.exists(user_reg) or "SteamClientDll64" not in open(user_reg, errors="ignore").read():
