@@ -33,7 +33,7 @@
 - 🍷 **LGPL Wine, source only.** The base is CodeWeavers' public LGPL Wine 26.3.0 source, downloaded and checksum-verified at build time. No CrossOver binaries are used or shipped.
 - ⚡ **msync.** Mach-semaphore synchronization from the Wine base, on by default.
 - 🎮 **A graphics backend per API.** DXMT for Direct3D 10/11 (straight to Metal), D3DMetal for Direct3D 12, wined3d for Direct3D 9.
-- 🔒 **D3DMetal is never redistributed.** You import your own copy of Apple's Game Porting Toolkit with `scripts/import-gptk.sh`. Nothing proprietary is committed to this repository.
+- 🍏 **DirectX 12 through Apple's D3DMetal.** Gluon integrates D3DMetal from the Game Porting Toolkit as its D3D12 backend, and verified DX12 titles like The Witcher 3 run on it. Point `scripts/import-gptk.sh` at the GPTK you download from Apple and it is wired in automatically.
 - ☁️ **Steam Cloud saves.** Cloud roots resolve inside the game's prefix, so saves sync.
 - 🖥️ **Steam overlay works.** Shift+Tab and the FPS counter work, including D3DMetal titles.
 - 🩹 **Per-game quirks, Proton-style.** A small table of per-app fixes (environment defaults, executable replacement) keyed by Steam app id. See [Per-game quirks](#per-game-quirks).
