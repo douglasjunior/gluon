@@ -10,7 +10,11 @@ DEST="$ROOT/dist/gluon/lib/gptk"
 SRC="${1:-}"
 if [ "$SRC" = "--open" ]; then
   open "https://developer.apple.com/download/all/?q=game"
-  echo "Opened Apple's download page. Download Game Porting Toolkit, then run:"
+  echo "Opened Apple's download page. Which file to download:"
+  echo "  - Recommended (macOS 27+): Game Porting Toolkit 4.0 (e.g. 4.0 beta 3)"
+  echo "  - Stable fallback: Game Porting Toolkit 3.0"
+  echo "  - Pick the 'Evaluation environment for Windows games' .dmg (not Metal Shader Converter)."
+  echo "Then run:"
   echo "  ./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg"
   exit 0
 fi

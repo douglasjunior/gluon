@@ -6,7 +6,9 @@ You can run the guided installer script or follow the manual steps below.
 ## Before you start: what each graphics API needs
 - **DirectX 12 (high priority for most modern games):** import Apple's Game Porting Toolkit (D3DMetal).
   1. Run `./scripts/import-gptk.sh --open` (opens `https://developer.apple.com/download/all/?q=game`).
-  2. Download the Game Porting Toolkit `.dmg` with your Apple ID.
+  2. Download the **"Evaluation environment for Windows games"** `.dmg` with your Apple ID:
+     - **Recommended (macOS 27+):** **Game Porting Toolkit 4.0** (e.g., `4.0 beta 3`) for Metal 4 & latest DX12.
+     - **Stable fallback:** **Game Porting Toolkit 3.0**.
   3. Run `./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg`.
 - **DirectX 11:** uses **DXMT** (included in `dist/gluon/`, works out of the box).
 - **DirectX 9 / 10 & Vulkan:** `wined3d` works out of the box for D3D9; DXVK / vkd3d-proton require

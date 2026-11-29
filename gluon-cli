@@ -74,6 +74,10 @@ def cmd_import_gptk(args):
         if ask_yn("Permission to run import-gptk.sh on this file?"):
             return run_script("import-gptk.sh", dmg)
     print("DirectX 12 games need Apple's free Game Porting Toolkit (Apple requires your own Apple ID).")
+    print("Which download to pick on Apple's page:")
+    print("  - Recommended (macOS 27+): Game Porting Toolkit 4.0 (e.g. 4.0 beta 3) for Metal 4 & latest DX12.")
+    print("  - Stable fallback: Game Porting Toolkit 3.0 (if you prefer stable over beta, or on older macOS).")
+    print("  - Pick the 'Evaluation environment for Windows games' .dmg (not Metal Shader Converter).")
     if ask_yn("Open Apple's download page in your browser now?"):
         run_script("import-gptk.sh", "--open")
     path = input("Drag or paste the downloaded .dmg path here (or press Enter to skip): ").strip().strip("'\"")
