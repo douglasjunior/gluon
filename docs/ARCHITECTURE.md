@@ -5,7 +5,7 @@ Gluon is inspired by NotProton, but it is built on CodeWeavers' public LGPL Wine
 ## Flow
 ```
 Steam.app ──(enabler dylib loaded)──> Steam Play enabled, "Gluon" listed
-   │  compatibilitytools.d/gluon/{compatibilitytool.vdf,toolmanifest.vdf}
+   │  compatibilitytools.d/gluon_proton/{compatibilitytool.vdf,toolmanifest.vdf}
    ▼
 gluon launcher (dist/gluon/gluon, a Python rewrite of Proton's `proton` script)
    │  creates/updates WINEPREFIX, picks graphics backend via GLUON_* variables
@@ -54,7 +54,7 @@ Two Wine bases can be built side by side and selected per game in Steam's compat
 
 | | Gluon (`cx`, default) | Gluon (Wine 11) (`upstream`) |
 |---|---|---|
-| Steam tool name / display name | `gluon` / "Gluon" | `gluon-wine11` / "Gluon (Wine 11)" |
+| Steam tool name / display name | `gluon_proton` / "Gluon" | `gluon_proton_wine11` / "Gluon (Wine 11)" |
 | Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `deps.lock`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `deps.lock`, tag commit `db11d0f`) extracted into `third_party/wine` |
 | Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
 | Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |

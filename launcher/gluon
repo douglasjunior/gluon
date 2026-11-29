@@ -245,6 +245,42 @@ def ensure_steamuser(prefix):
             sys.stderr.write("gluon: could not link profile %s to steamuser: %s\n" % (name, e))
 
 
+def ensure_real_shell_dirs(prefix):
+    """Replaces Wine's shell-folder symlinks inside drive_c/users/steamuser by real, empty directories.
+
+    Wine (winemac.drv / shell32) links Documents, Downloads, Music, Pictures, Videos (and similar) to the
+    Mac home folders. Steam Cloud only syncs real directories inside the prefix (NotProton's migrate_user_paths
+    requires the same), so a link makes every AutoCloud rule skip the app. Only links that leave the prefix
+    are replaced: the link itself is removed, never its target, and nothing is moved or copied out of the Mac
+    home. Idempotent; runs on every launch so that a wineboot update that re-creates the links is undone."""
+    steam = os.path.join(prefix, "drive_c", "users", "steamuser")
+    if not os.path.isdir(steam) or os.path.islink(steam):
+        return
+    root = os.path.realpath(prefix)
+    for parent in (steam, os.path.join(steam, "AppData")):
+        try:
+            names = os.listdir(parent)
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(parent, name)
+            try:
+                if not os.path.islink(path):
+                    continue
+                target = os.path.realpath(path)
+                if target == root or target.startswith(root + os.sep):
+                    continue                          # alias inside the prefix, leave as is
+                os.unlink(path)
+                os.mkdir(path)
+            except OSError as e:
+                sys.stderr.write("gluon: could not make %s a real directory: %s\n" % (path, e))
+    for rel in ("Documents", "Saved Games", os.path.join("AppData", "Local"), os.path.join("AppData", "Roaming")):
+        try:
+            os.makedirs(os.path.join(steam, rel), exist_ok=True)
+        except OSError:
+            pass
+
+
 def main(argv):
     if len(argv) < 2:
         sys.stderr.write(__doc__)
@@ -268,6 +304,7 @@ def main(argv):
         if not os.path.isdir(os.path.join(prefix, "drive_c")):
             subprocess.call(wine + ["wineboot", "-u"], env=env)
         ensure_steamuser(prefix)
+        ensure_real_shell_dirs(prefix)
         install_dlls(prefix, os.path.join(LIB, "wine"), ["lsteamclient", "steamclient64", "steamclient"])
         user_reg = os.path.join(prefix, "user.reg")
         if not os.path.exists(user_reg) or "SteamClientDll64" not in open(user_reg, errors="ignore").read():

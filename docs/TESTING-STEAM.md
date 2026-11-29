@@ -28,7 +28,7 @@ Or preview/apply Steam registration directly:
 ## Option B — Manual or non-modifying launch
 ```bash
 mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"
-ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon"
+ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon_proton"
 ```
 Steam only lists compatibility tools for Windows games when Steam Play is enabled in the client by an
 enabler dylib (`dist/gluon/lib/libgluon_enabler.dylib`). Because `Steam.app` ships with macOS Hardened
@@ -41,7 +41,7 @@ If you prefer not to modify `Steam.app`, try `./gluon-cli launch-steam`.
 ```bash
 ./scripts/build.sh --wine=upstream                 # builds dist/gluon-wine11 (long; log in build/logs/)
 GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh    # expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP
-./scripts/install-steam.sh --with-wine11 --skip-gptk   # links compatibilitytools.d/gluon-wine11 (consent-gated)
+./scripts/install-steam.sh --with-wine11 --skip-gptk   # links compatibilitytools.d/gluon_proton_wine11 (consent-gated)
 ./scripts/install-steam.sh --uninstall-wine11      # removes only that symlink
 ```
 Restart Steam afterwards. This variant has no msync and no D3DMetal (DirectX 12 via GPTK is unsupported there); use it for D3D9/D3D11 games that behave better on stock Wine 11.

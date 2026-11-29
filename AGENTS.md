@@ -22,6 +22,6 @@ users import it with `scripts/import-gptk.sh`.
 - One commit per milestone or significant sub-deliverable.
 - Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line ≤ 72 chars, lowercase, no trailing period.
 - Never commit proprietary binaries (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must be empty.
-- Do not use "Proton", "Steam", "Mac" or "Apple" in artifact names.
+- Do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. **One documented exception:** the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`) contain "proton", because Steam's macOS client only maps Cloud path roots (WinMyDocuments, WinAppDataLocal, ...) into the compat prefix for tools whose name contains it (see NotProton `dylib/feats/compat.c`). Visible display names stay "Gluon" / "Gluon (Wine 11)".
 - **ASK THE USER before installing/uninstalling anything on the host (Homebrew, etc.) or touching anything outside this repo (including Steam.app).** Record pending requests in `docs/STATUS.md` under "User actions".
 - Update `docs/PROGRESS.md` after every milestone and before stopping, then commit.

@@ -20,7 +20,7 @@ import sys
 ROOT = os.path.dirname(os.path.realpath(__file__))
 DIST = os.path.join(ROOT, "dist", "gluon")
 STEAM_APP = "/Applications/Steam.app"
-STEAM_LINK = os.path.expanduser("~/Library/Application Support/Steam/compatibilitytools.d/gluon")
+STEAM_LINK = os.path.expanduser("~/Library/Application Support/Steam/compatibilitytools.d/gluon_proton")
 
 
 def run_script(name, *args):
@@ -133,7 +133,7 @@ def cmd_setup():
         run_script("smoke.sh")
 
     print("\n--- Step 5/6: Connect Gluon to Steam ---")
-    print("What the script will do: create a shortcut in ~/Library/Application Support/Steam/compatibilitytools.d/gluon")
+    print("What the script will do: create a shortcut in ~/Library/Application Support/Steam/compatibilitytools.d/gluon_proton")
     print("pointing to dist/gluon/ so Steam can list 'Gluon'. Steam.app itself is not modified.")
     if ask_yn("Permission to run install-steam.sh now?"):
         run_script("install-steam.sh", "--skip-gptk")

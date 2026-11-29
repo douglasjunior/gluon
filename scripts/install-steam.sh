@@ -6,15 +6,24 @@
 #                                   [--with-wine11] [--uninstall-wine11]
 #   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool (upstream Wine 11,
 #                       built with ./scripts/build.sh --wine=upstream)
-#   --uninstall-wine11  remove only the gluon-wine11 symlink from compatibilitytools.d
+#   --set-default       also edit Steam's config.vdf (Steam must be quit; backed up first): maps games still on the
+#                       legacy ids "gluon"/"gluon-wine11" to the new ids and makes Gluon the global Steam Play
+#                       default (the picker's "Default" entry; applies only to titles without a macOS build)
+#   --uninstall-wine11  remove only the Wine 11 symlinks (gluon_proton_wine11 and legacy gluon-wine11)
+#
+# Internal tool ids contain "proton" on purpose (Steam only maps Cloud path roots into the prefix for tools
+# whose name contains it); display names stay "Gluon" / "Gluon (Wine 11)". Legacy links "gluon" and
+# "gluon-wine11" are removed on install and on uninstall so the picker never shows two "Gluon" entries.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist/gluon"
 STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
-TARGET="$STEAM_COMPAT/gluon"
+TARGET="$STEAM_COMPAT/gluon_proton"
+LEGACY="$STEAM_COMPAT/gluon"
 DIST11="$ROOT/dist/gluon-wine11"
-TARGET11="$STEAM_COMPAT/gluon-wine11"
+TARGET11="$STEAM_COMPAT/gluon_proton_wine11"
+LEGACY11="$STEAM_COMPAT/gluon-wine11"
 STEAM_APP="/Applications/Steam.app"
 PLIST="$STEAM_APP/Contents/Info.plist"
 PLIST_BAK="$HOME/Library/Application Support/gluon/Info.plist.before-gluon"
@@ -29,6 +38,7 @@ AUTO_YES=0
 UNINSTALL=0
 WITH_WINE11=0
 UNINSTALL_WINE11=0
+SET_DEFAULT=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
@@ -37,6 +47,7 @@ for arg in "$@"; do
     --uninstall-enabler) UNINSTALL=1 ;;
     --with-wine11) WITH_WINE11=1 ;;
     --uninstall-wine11) UNINSTALL_WINE11=1 ;;
+    --set-default) SET_DEFAULT=1 ;;
   esac
 done
 
@@ -53,9 +64,10 @@ if [ "$UNINSTALL_WINE11" = 1 ]; then
   say "Removing the optional Gluon (Wine 11) tool link"
   if [ "$DRY_RUN" = 1 ]; then
     echo "[dry-run] would remove symlink $TARGET11"
-  elif [ -L "$TARGET11" ] && ask "   Remove symlink $TARGET11?"; then
-    rm -f "$TARGET11"
-    say "   Removed $TARGET11 (dist/gluon-wine11 is untouched)."
+  elif { [ -L "$TARGET11" ] || [ -L "$LEGACY11" ]; } && ask "   Remove symlinks $TARGET11 and $LEGACY11 (whichever exist)?"; then
+    if [ -L "$TARGET11" ]; then rm -f "$TARGET11"; fi
+    if [ -L "$LEGACY11" ]; then rm -f "$LEGACY11"; fi
+    say "   Removed the Wine 11 tool link(s) (dist/gluon-wine11 is untouched)."
   else
     say "   Nothing removed (no symlink at $TARGET11, or declined)."
   fi
@@ -63,6 +75,12 @@ if [ "$UNINSTALL_WINE11" = 1 ]; then
 fi
 
 if [ "$UNINSTALL" = 1 ]; then
+  say "Removing the Gluon tool links (new and legacy ids)"
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "[dry-run] would remove symlinks $TARGET, $LEGACY, $TARGET11, $LEGACY11 (those that exist)"
+  elif ask "   Remove the Gluon symlinks from compatibilitytools.d?"; then
+    for l in "$TARGET" "$LEGACY" "$TARGET11" "$LEGACY11"; do if [ -L "$l" ]; then rm -f "$l"; fi; done
+  fi
   say "Restoring Steam.app to its original state"
   if [ "$DRY_RUN" = 1 ]; then
     echo "[dry-run] would restore $PLIST_BAK, remove $ENABLER_DST, and re-sign $STEAM_APP"
@@ -101,6 +119,10 @@ elif ask "   Create/update symlink $TARGET?"; then
   mkdir -p "$STEAM_COMPAT"
   ln -sfn "$DIST" "$TARGET"
   say "   Installed: $TARGET"
+  if [ -L "$LEGACY" ]; then
+    rm -f "$LEGACY"
+    say "   Removed legacy link $LEGACY (games mapped to the old id \"gluon\" must be re-selected, or remapped to gluon_proton)."
+  fi
 else
   say "   Skipped symlink creation."
 fi
@@ -116,6 +138,7 @@ if [ "$WITH_WINE11" = 1 ]; then
     elif ask "   Create/update symlink $TARGET11?"; then
       mkdir -p "$STEAM_COMPAT"
       ln -sfn "$DIST11" "$TARGET11"
+      [ -L "$LEGACY11" ] && { rm -f "$LEGACY11"; say "   Removed legacy link $LEGACY11"; }
       say "   Installed: $TARGET11 (undo with: ./scripts/install-steam.sh --uninstall-wine11)"
     else
       say "   Skipped symlink creation."
@@ -146,4 +169,18 @@ elif ask "   Install reversible Steam Play enabler into $STEAM_APP?"; then
   say "   Enabler installed and Steam.app re-signed. (Undo anytime with: ./scripts/install-steam.sh --uninstall-enabler)"
 else
   say "   Skipped modifying Steam.app."
+fi
+
+if [ "$SET_DEFAULT" = 1 ]; then
+  say "4. Make Gluon the Steam Play default and migrate legacy tool ids in config.vdf"
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "[dry-run] would run: $ROOT/scripts/steam-compat-map.py --set-default gluon_proton --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11"
+  elif pgrep -x steam_osx >/dev/null; then
+    say "   Steam is running; quit it (Steam > Quit Steam), then re-run with --set-default. Skipped."
+  elif ask "   Edit $HOME/Library/Application Support/Steam/config/config.vdf (backup is made first)?"; then
+    python3 "$ROOT/scripts/steam-compat-map.py" --set-default gluon_proton \
+      --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
+  else
+    say "   Skipped config.vdf edit."
+  fi
 fi

@@ -2,7 +2,7 @@
 {
   "compat_tools"
   {
-    "gluon-wine11"
+    "gluon_proton_wine11"
     {
       "install_path" "."
       "display_name" "Gluon (Wine 11)"

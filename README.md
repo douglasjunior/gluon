@@ -37,7 +37,7 @@ Build scripts never install host packages automatically; they stop and tell you 
 | **Gluon (Wine 11)** (optional) | upstream WineHQ `wine-11.0` + `patches/wine-upstream/` | `./scripts/build.sh --wine=upstream` -> `dist/gluon-wine11` | D3D9/D3D11 (DXMT); no msync; **no D3DMetal / DirectX 12 via GPTK** (falls back to vkd3d-proton or nothing, with a message on stderr) |
 
 Pick the variant per game: in Steam, right-click the game -> **Properties** -> **Compatibility** -> force a compatibility tool -> **Gluon** or **Gluon (Wine 11)**.
-To make the second entry appear, register it once: `./scripts/install-steam.sh --with-wine11` (undo with `--uninstall-wine11`). Test it without Steam: `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh`.
+To make the second entry appear, register it once: `./scripts/install-steam.sh --with-wine11` (undo with `--uninstall-wine11`; internal tool ids are `gluon_proton` / `gluon_proton_wine11` so Steam Cloud works, display names stay "Gluon"; `--set-default` also makes Gluon the Steam Play default, with Steam quit). Test it without Steam: `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh`.
 
 ## Backend selection
 | Variable | Values | Default |
