@@ -1,0 +1,31 @@
+# Verified games
+
+Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through the native Steam client. Details and diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PERFORMANCE.md](PERFORMANCE.md).
+
+| Game | Steam app id | API | Backend | Status | Notes |
+|---|---|---|---|---|---|
+| Guacamelee! Super Turbo Championship Edition | 275390 | D3D9 (32-bit) | wined3d | Played through Steam | About 120 fps in the benchmark, which is the vsync cap |
+| Captain Spirit | 845070 | D3D11 | DXMT | Runs from Steam | Main menu confirmed; Steam overlay (Shift+Tab, FPS counter) confirmed |
+| Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
+| The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
+
+## Notes
+
+- Benchmark numbers for the D3D9/D3D11 titles come from menu scenes and mostly single runs, so treat them as indicative, not as gameplay performance.
+- **The Witcher 3 (next-gen, D3D12):**
+  - Use **borderless**, not exclusive fullscreen. Exclusive fullscreen (`FullScreenMode=2` in `dx12user.settings`) loses keyboard focus under winemac; borderless (`FullScreenMode=1`) works.
+  - A per-game quirk skips the REDlauncher (`redprelauncher.exe` / `redlauncher.exe`), which crashes under Wine, and runs `bin/x64_dx12/witcher3.exe` directly. It also sets `GLUON_D3D11=d3dmetal`, because DXMT's `dxgi.dll` breaks `D3D12CreateDevice`. Disable quirks with the launch option `GLUON_NO_QUIRKS=1 %command%`.
+  - Steam overlay (Shift+Tab, FPS counter) and Steam Cloud saves were verified on this title; gameplay was reached.
+  - Performance is the weak spot: with the auto-detected settings (FSR Auto, ray tracing on) early gameplay ran at about 10–30 fps (14.4 fps average in one bench sample). Lowering the resolution and turning ray tracing off improved it noticeably (not yet benchmarked).
+  - Requires the default **Gluon** variant; **Gluon (Wine 11)** cannot run D3DMetal.
+- "Verified" means it ran on one machine. Your results may differ.
+
+## How to report a game
+
+Open an issue or pull request with:
+
+1. The game, Steam app id, and the graphics API it uses.
+2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model and macOS version, and whether GPTK was imported.
+3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
+4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with `GLUON_LOG=1 %command%` as the launch option.
+5. If you add a per-game fix, a quirk entry in `launcher/gluon` (`APP_QUIRKS`) with a one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md).
