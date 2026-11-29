@@ -1,8 +1,8 @@
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
-index 9420e17..6818e7e 100644
+index 9420e17..c5a50a1 100644
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1167,6 +1167,71 @@ struct macdrv_client_surface *macdrv_client_surface_create(HWND hwnd)
+@@ -1167,6 +1167,77 @@ struct macdrv_client_surface *macdrv_client_surface_create(HWND hwnd)
      return surface;
  }
  
@@ -37,6 +37,12 @@ index 9420e17..6818e7e 100644
 +    return ret;
 +}
 +
++/* D3DMetal calls slot 0 (macdrv_init_display_devices) unconditionally; display devices are already
++ * initialised by Wine 11's own init path, so a no-op is sufficient. */
++static void gluon_init_display_devices(BOOL force)
++{
++}
++
 +static void gluon_release_win_data(struct gluon_dxmt_win_data *data)
 +{
 +    free(data);
@@ -59,7 +65,7 @@ index 9420e17..6818e7e 100644
 +__attribute__((visibility("default")))
 +struct gluon_macdrv_functions macdrv_functions =
 +{
-+    NULL,
++    gluon_init_display_devices,
 +    gluon_get_win_data,
 +    gluon_release_win_data,
 +    NULL,
