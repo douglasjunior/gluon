@@ -3,6 +3,8 @@
 
 Usage: gluon <verb> <program> [args...]
 Verbs: waitforexitandrun, run, runinprefix, getcompatpath, getnativepath.
+Logging: WINEDEBUG defaults to "-all" (logging costs CPU); GLUON_LOG=1 keeps errors (err+all), GLUON_LOG=2 adds
+fixme (stock Wine default). An explicit WINEDEBUG always wins. GLUON_LOG_FILE overrides the last-run.log path.
 Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
 """
@@ -34,8 +36,25 @@ def install_dlls(prefix, srcdir, names):
                     shutil.copy2(f, os.path.join(dst, name + ".dll"))
 
 
+def tune_env(env):
+    """Performance defaults. Every value can be overridden by exporting the variable first."""
+    if "WINEDEBUG" not in env:
+        env["WINEDEBUG"] = {"1": "err+all", "2": "err+all,fixme+all"}.get(env.get("GLUON_LOG", ""), "-all")
+    # Persistent DXMT shader cache outside the prefix, one directory per app id.
+    app = env.get("SteamAppId") or env.get("SteamGameId") or "default"
+    cache = os.path.join(os.path.expanduser("~/Library/Caches/gluon/dxmt"), app)
+    if "DXMT_SHADER_CACHE_PATH" not in env:
+        try:
+            os.makedirs(cache, exist_ok=True)
+            env["DXMT_SHADER_CACHE_PATH"] = cache
+        except OSError:
+            pass
+    env.setdefault("DXMT_LOG_LEVEL", "error")
+    return env
+
+
 def build_env(env):
-    env = dict(env)
+    env = tune_env(dict(env))
     overrides = []
     dllpath = []
     d3d9, d3d11, d3d12 = backend("GLUON_D3D9"), backend("GLUON_D3D11"), backend("GLUON_D3D12")
@@ -147,7 +166,7 @@ def main(argv):
         os.makedirs(log_dir, exist_ok=True)
         bridge = os.path.join(LIB, "wine", "x86_64-windows", "gluon_bridge.exe")
         cmd = wine + ([bridge] if os.path.exists(bridge) else []) + args
-        with open(os.path.join(log_dir, "last-run.log"), "w") as lf:
+        with open(os.environ.get("GLUON_LOG_FILE") or os.path.join(log_dir, "last-run.log"), "w") as lf:
             return subprocess.call(cmd, env=env, stdout=lf, stderr=subprocess.STDOUT)
     return subprocess.call(wine + args, env=env)
 

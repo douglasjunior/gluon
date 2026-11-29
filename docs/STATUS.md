@@ -25,6 +25,9 @@ D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f480
 | Captain Spirit (845070) | D3D11 / DXMT | Via `steam://run`: ran ~90 s at ~280% CPU with a 1470x956 onscreen window, no `Unhandled`/MessageBox/metal-view errors; main menu confirmed visually in an earlier manual run |
 | Little Nightmares (424840) | D3D11 / DXMT | Opened via `steam://run` (confirmed visually by the user) |
 
+## Performance (2026-11-29)
+`WINEDEBUG=-all` default in the launcher (+15-30% FPS on Captain Spirit / Guacamelee A/B), persistent per-app DXMT shader cache, `scripts/bench.sh` harness (Metal HUD log based). Details, rejected items (msync does not apply to Wine 11) and caveats (display must be awake for HUD FPS) in `docs/PERFORMANCE.md`. The Witcher 3 benchmark is pending its Steam download.
+
 ## Smoke test results (`./scripts/smoke.sh`)
 - `PASS wine cmd /c ver` — Wine 11.0 boots and prints `Microsoft Windows 10.0.19045`. (Outside strict macOS sandboxes where `wineserver` Mach port registration is allowed.)
 - `PASS D3D11 via DXMT` — Verified on `Apple M5 (vendor 0x106b)` at `D3D_FEATURE_LEVEL_11_0` (max `11_1`), reading back `51 153 204 255`.
