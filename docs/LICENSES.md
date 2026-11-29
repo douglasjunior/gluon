@@ -13,6 +13,7 @@ Components are shipped as separate binaries, so their own licenses continue to a
 | lsteamclient (from Proton, via NotProton) | Steamworks SDK License (Valve) | **No** — fetched and built locally from Valve's source by the user (`deps.lock`); not committed |
 | gluon_bridge.exe (own code, steam_helper idea) | GPL-3.0-or-later (Gluon) | Yes |
 | Enabler (NotProton `dylib`) | GPL-3.0 (NotProton), uses Dobby (Apache-2.0) and cJSON (MIT) | Yes, GPL-3.0 |
+| Overlay shim (NotProton `overlay-shim/overlay_shim.m`) | GPL-3.0 (NotProton `NOTICE`: bulk of the project is GPLv3; the file has no separate header or Valve-derived code) | Yes, built from source into `lib/libgluon_overlay_shim.dylib` |
 | DXMT | LGPL-2.1-or-later (CodeWeavers) | Yes |
 | DXVK | zlib | Yes |
 | vkd3d-proton | LGPL-2.1-or-later | Yes |

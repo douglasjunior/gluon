@@ -23,6 +23,21 @@ codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
 mkdir -p "$DIST/share/signatures/macos.arm64"
 cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
 
+# 1b. Overlay shim (NotProton overlay-shim, universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
+# lsteamclient dlopens it via NOTPROTON_OVERLAY_SHIM (set by the launcher) and calls np_overlay_shim_install.
+echo "==> overlay shim"
+SHIM_TMP="$ROOT/build/overlay-shim"
+mkdir -p "$SHIM_TMP"
+SHIM_FLAGS="-mmacosx-version-min=15.0 -Werror=unguarded-availability-new -dynamiclib -O2 -Wall -Wextra \
+  -install_name @rpath/libgluon_overlay_shim.dylib -framework Metal -framework QuartzCore \
+  -framework CoreGraphics -framework CoreFoundation -framework Foundation"
+for a in arm64 x86_64; do
+  # shellcheck disable=SC2086
+  clang -arch $a $SHIM_FLAGS -o "$SHIM_TMP/shim.$a.dylib" "$NP/overlay-shim/overlay_shim.m"
+done
+lipo -create "$SHIM_TMP/shim.arm64.dylib" "$SHIM_TMP/shim.x86_64.dylib" -output "$OUT/libgluon_overlay_shim.dylib"
+codesign -f -s - "$OUT/libgluon_overlay_shim.dylib" >/dev/null 2>&1
+
 [ -d "$WINE_BUILD" ] || { echo "WARN: $WINE_BUILD missing, skipping lsteamclient/gluon_bridge"; exit 0; }
 
 # 2. lsteamclient (tree copied into the Wine source by scripts/prepare-lsteamclient.sh before configure)

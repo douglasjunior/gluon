@@ -44,6 +44,7 @@ Graphics backend ──> Metal ──> Windows game
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (commit pinned as `notproton-lsc` in `deps.lock`, fetched by NotProton's `fetch.sh`), built locally; `third_party/Proton` is not used by any script |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
+| Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `NOTPROTON_OVERLAY_SHIM` (set by the launcher) | NotProton `overlay-shim`, built into `lib/libgluon_overlay_shim.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool | Adapted from NotProton `dylib` |
 | `gluon` launcher | Python rewrite of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |

@@ -7,6 +7,7 @@ Logging: WINEDEBUG defaults to "-all" (logging costs CPU); GLUON_LOG=1 keeps err
 fixme (stock Wine default). An explicit WINEDEBUG always wins. GLUON_LOG_FILE overrides the last-run.log path.
 Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
+GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (Steam overlay shim).
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the *dx12* rule); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
@@ -200,6 +201,12 @@ def build_env(env, args=()):
     env["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(lib_paths) + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
     if os.path.isdir(gptk_ext):
         env["DYLD_FALLBACK_FRAMEWORK_PATH"] = gptk_ext + ":" + env.get("DYLD_FALLBACK_FRAMEWORK_PATH", "")
+    # Steam overlay on D3DMetal 4 / HDR: NotProton's overlay shim (loaded by lsteamclient next to Valve's
+    # gameoverlayrenderer). A user-set NOTPROTON_OVERLAY_SHIM wins; GLUON_NO_OVERLAY_SHIM=1 opts out.
+    shim = os.path.join(LIB, "libgluon_overlay_shim.dylib")
+    if (env.get("STEAM_DYLD_INSERT_LIBRARIES") and not env.get("GLUON_NO_OVERLAY_SHIM")
+            and "NOTPROTON_OVERLAY_SHIM" not in env and os.path.isfile(shim)):
+        env["NOTPROTON_OVERLAY_SHIM"] = shim
     compat = env.get("STEAM_COMPAT_DATA_PATH")
     if compat:
         env["WINEPREFIX"] = os.path.join(compat, "pfx")
