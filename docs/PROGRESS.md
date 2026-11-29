@@ -12,7 +12,7 @@ User validation of a DirectX 11 game in Steam (`./scripts/install-steam.sh` + `d
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
-- 2026-11-29 — Antigravity — M4/M5: verified `./scripts/smoke.sh` (`wine cmd /c ver` PASS, `D3D11 via DXMT` PASS, 4 SKIPs with diagnoses); finalized `README.md`, `docs/STATUS.md`, `docs/TESTING-STEAM.md`, and recorded M6/M7 in `BRIEF.md`.
+- 2026-11-29 — Antigravity — M4/M5: verified `./scripts/smoke.sh` (`wine cmd /c ver` PASS, `D3D11 via DXMT` PASS, 4 SKIPs with diagnoses); finalized `README.md`, `docs/STATUS.md`, `docs/TESTING-STEAM.md`, and recorded M6/M7 in `BRIEF.md`. Commit: `883db12`.
 - 2026-11-29 — Antigravity — M3: built universal `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `compatibilitytool.vdf`/`toolmanifest.vdf` ("Gluon"), and consent-gated `scripts/install-steam.sh`. `./scripts/build.sh` exits 0. Commit: `a8d87f2`.
 - 2026-11-29 — Antigravity — M2: staged DXMT v0.80, DXVK v3.2, vkd3d-proton v3.1; added `scripts/import-gptk.sh` (`--open` support) and mingw-w64 offscreen samples (`d3d9`, `d3d11`, `d3d12`). Verified `D3D11 via DXMT` passes on `Apple M5 (vendor 0x106b)`. Commit: `75141da`.
 - 2026-11-29 — Antigravity — M1: Wine 11.0 built for `x86_64-apple-darwin` (`--enable-archs=i386,x86_64`) into `dist/gluon/`; `wine cmd /c ver` passed (`Microsoft Windows 10.0.19045`). Commit: `066e559`.
