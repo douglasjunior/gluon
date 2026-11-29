@@ -105,4 +105,8 @@ User actions (pending): see PROGRESS.md log 2026-11-29 "proton id" entry: run `.
 
 ### Per-game quirks (`APP_QUIRKS` in `launcher/gluon`, disable with `GLUON_NO_QUIRKS=1`)
 - 292030 The Witcher 3: `GLUON_D3D11=d3dmetal` (DXMT dxgi breaks D3D12CreateDevice); `exe_replace` redprelauncher.exe/redlauncher.exe -> `bin/x64_dx12/witcher3.exe` (REDlauncher crashes).
-- Generic: any exe in a `*dx12*` directory gets `GLUON_D3D11=d3dmetal`.
+- 990080 Hogwarts Legacy: `GLUON_D3D11=d3dmetal` (same dxgi clash as The Witcher 3).
+- Generic: automatic D3D12 detection (file/dir names `*dx12*`/`*d3d12*`, UE `DefaultGraphicsRHI_DX12`), cached per app id in `~/Library/Caches/gluon/d3d12/`.
+
+### Hogwarts Legacy (990080) launch crash (2026-11-29) - ROOT CAUSES
+The game (Denuvo-packed, `Phoenix/Binaries/Win64/HogwartsLegacy.exe`, launched through the root 283 KB stub) exited ~2 s after Play with `Unhandled page fault on read access to 0 at 0x150CF4D16` (inside the packed `.sdata`) right after `SteamInternal_SetMinidumpSteamID`. `+relay` showed the call just before: `RegOpenKeyExA(HKCU, "Software\\Valve\\Steam")` succeeds (our `ActiveProcess` subkey creates it), `RegQueryValueExW("SteamPath")` returns `c0000034`, then a NULL dereference. Fix: `ensure_steam_registry()` in `launcher/gluon`. The first guess (DXMT dxgi, as for The Witcher 3) was not the cause of that crash, but it was the next one: with the registry fixed and the default `GLUON_D3D11=dxmt`, the game died right after loading `d3d12.dll` with `rip=0`, handler `0020019008070C10` (the Witcher 3 signature); with `GLUON_D3D11=d3dmetal` it runs and reaches "Preparing Shaders...". Both fixes are needed. Denuvo itself works under Wine here (thousands of handled access violations are normal).

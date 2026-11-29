@@ -9,13 +9,15 @@ Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
 GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (Steam overlay shim).
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
-GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the *dx12* rule); set it in Steam launch options:
+GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
 The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;
 the upstream variant has no msync and no D3DMetal support (GLUON_D3D12=d3dmetal falls back, with a message).
 """
 import getpass
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,6 +47,9 @@ DEFAULTS = {"GLUON_D3D9": "wined3d", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dm
 #  loaded, D3D12CreateDevice jumps through a NULL pointer (page fault at 0020019008070C10 after the Streamline
 #  plugins unload), which looks like an NVIDIA Streamline/nvapi problem but is not.
 APP_QUIRKS = {
+    # 990080 Hogwarts Legacy (UE4, D3D12 only): same DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3. Detection would
+    # catch it too (amd_fidelityfx_dx12.dll); the entry keeps it working if a patch drops those files.
+    "990080": {"GLUON_D3D11": "d3dmetal"},
     # 292030: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults under Wine.
     "292030": {
         "GLUON_D3D11": "d3dmetal",
@@ -74,17 +79,95 @@ def replace_exe(env, args):
     return args, None
 
 
+D3D12_HINT = re.compile(r"dx12|d3d12|d3d_12", re.I)
+UE_DX12_INI = re.compile(rb"DefaultGraphicsRHI\s*=\s*DefaultGraphicsRHI_DX12", re.I)
+
+
+def game_root(exe):
+    """The Steam install directory (steamapps/common/<game>) that contains exe, else the exe's own directory."""
+    parts = os.path.abspath(exe).split(os.sep)
+    low = [p.lower() for p in parts]
+    if "common" in low[:-2] and "steamapps" in low:
+        i = len(low) - 1 - low[::-1].index("common")
+        if i + 1 < len(parts) - 1:
+            return os.sep.join(parts[:i + 2])
+    return os.path.dirname(os.path.abspath(exe))
+
+
+def scan_d3d12(exe, max_depth=5, max_entries=30000):
+    """Heuristic: is the game at exe a D3D12 title? Returns a reason string, or "" when no sign was found.
+    Looks at file names only (cheap, no PE parsing: monolithic UE4 exes contain both RHIs, so their strings and
+    imports say nothing): the exe directory name, any file or directory called *dx12* / *d3d12* (D3D12Core.dll,
+    amd_fidelityfx_dx12.dll, a bin/x64_dx12 folder, shader caches) up to max_depth levels, and a UE
+    Config/*.ini with DefaultGraphicsRHI=DefaultGraphicsRHI_DX12."""
+    if D3D12_HINT.search(os.path.basename(os.path.dirname(exe))):
+        return "exe directory name"
+    root, seen = game_root(exe), 0
+    base_depth = root.rstrip(os.sep).count(os.sep)
+    for dirpath, dirnames, filenames in os.walk(root):
+        depth = dirpath.count(os.sep) - base_depth
+        if depth >= max_depth:
+            dirnames[:] = []
+        for name in dirnames + filenames:
+            seen += 1
+            if D3D12_HINT.search(name):
+                return "%s/%s" % (os.path.relpath(dirpath, root), name)
+        if os.path.basename(dirpath).lower() == "config":
+            for name in filenames:
+                if name.lower().endswith(".ini"):
+                    try:
+                        with open(os.path.join(dirpath, name), "rb") as f:
+                            if UE_DX12_INI.search(f.read(1 << 20)):
+                                return "%s/%s sets DefaultGraphicsRHI_DX12" % (os.path.relpath(dirpath, root), name)
+                    except OSError:
+                        pass
+        if seen > max_entries:
+            break
+    return ""
+
+
+def detect_d3d12(env, exe):
+    """Cached scan_d3d12 (~/Library/Caches/gluon/d3d12/<appid>.json), keyed on the exe path and the mtimes of the
+    install root and the exe. Returns the reason string or ""."""
+    app = env.get("SteamAppId") or env.get("SteamGameId") or ""
+    root = game_root(exe)
+    try:
+        key = [os.path.abspath(exe), os.stat(root).st_mtime, os.stat(exe).st_mtime]
+    except OSError:
+        return ""
+    cache = os.path.join(os.path.expanduser("~/Library/Caches/gluon/d3d12"), (app or "default") + ".json")
+    try:
+        with open(cache) as f:
+            data = json.load(f)
+        if data.get("key") == key:
+            return data.get("reason", "")
+    except (OSError, ValueError):
+        pass
+    reason = scan_d3d12(exe)
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache, "w") as f:
+            json.dump({"key": key, "reason": reason}, f)
+    except OSError:
+        pass
+    return reason
+
+
 def apply_quirks(env, args):
-    """Applies APP_QUIRKS, and the generic rule that a game launched from a *dx12* directory is a D3D12 title."""
+    """Applies APP_QUIRKS, then automatic D3D12 detection: a game whose install ships D3D12 files (see
+    scan_d3d12) gets D3DMetal's dxgi/d3d11 (GLUON_D3D11=d3dmetal) because DXMT's dxgi.dll breaks GPTK's
+    D3D12CreateDevice. An exported GLUON_D3D11 always wins; GLUON_NO_QUIRKS=1 skips everything."""
     if env.get("GLUON_NO_QUIRKS"):
         return env
     app = env.get("SteamAppId") or env.get("SteamGameId") or ""
     for k, v in APP_QUIRKS.get(app, {}).items():
         if k != "exe_replace":
             env.setdefault(k, v)
-    exe_dir = os.path.basename(os.path.dirname(args[0])).lower() if args else ""
-    if "dx12" in exe_dir:
-        env.setdefault("GLUON_D3D11", "d3dmetal")
+    if args and "GLUON_D3D11" not in env and os.path.isfile(args[0]):
+        reason = detect_d3d12(env, args[0])
+        if reason:
+            env["GLUON_D3D11"] = "d3dmetal"
+            sys.stderr.write("gluon: D3D12 title detected (%s), using D3DMetal dxgi\n" % reason)
     return env
 
 
@@ -420,6 +503,35 @@ def ensure_legacy_user_paths(prefix):
             sys.stderr.write("gluon: could not map %s to %s: %s\n" % (legacy, target, e))
 
 
+def ensure_steam_registry(wine, env, prefix):
+    """Writes the Steam install location Windows games read from the registry (like Proton's prefix setup):
+    HKCU\\Software\\Valve\\Steam SteamPath/SteamExe and HKLM\\Software\\Wow6432Node\\Valve\\Steam InstallPath, as
+    Z:\\ paths of the macOS Steam folder. Some titles (Hogwarts Legacy's Denuvo layer) open that key, query
+    "SteamPath", and dereference the NULL result when the value is missing (page fault ~2 s after start).
+    Only runs when user.reg lacks the value or holds another path."""
+    steam = env.get("GLUON_STEAM_PATH") or os.path.expanduser("~/Library/Application Support/Steam")
+    for cand in (env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH"), steam):
+        if cand and os.path.isdir(cand) and "Steam.AppBundle" not in cand:
+            steam = cand
+            break
+    win = "Z:" + os.path.realpath(steam).replace("/", "\\")
+    reg = os.path.join(prefix, "user.reg")
+    try:
+        have = open(reg, errors="ignore").read()
+    except OSError:
+        have = ""
+    if '"SteamPath"="%s"' % win.replace("\\", "\\\\") in have:
+        return
+    for key, name, data in (
+        (r"HKCU\Software\Valve\Steam", "SteamPath", win),
+        (r"HKCU\Software\Valve\Steam", "SteamExe", win + r"\steam.exe"),
+        (r"HKLM\Software\Wow6432Node\Valve\Steam", "InstallPath", win),
+        (r"HKLM\Software\Valve\Steam", "InstallPath", win),
+    ):
+        subprocess.call(wine + ["reg", "add", key, "/v", name, "/t", "REG_SZ", "/d", data, "/f"],
+                        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def main(argv):
     if len(argv) < 2:
         sys.stderr.write(__doc__)
@@ -459,6 +571,7 @@ def main(argv):
             ):
                 subprocess.call(wine + ["reg", "add", key, "/v", val, "/t", typ, "/d", data, "/f"],
                                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ensure_steam_registry(wine, env, prefix)
         if d3d11 == "dxmt":
             install_dlls(prefix, os.path.join(LIB, "dxmt"), ["d3d11", "d3d10core", "dxgi", "winemetal"])
         elif d3d11 == "dxvk":

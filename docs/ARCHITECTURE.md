@@ -85,7 +85,11 @@ Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`,
 The table lives in `launcher/gluon` as `APP_QUIRKS`, keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
 defaults (an exported variable wins) and optionally `exe_replace` (`{"redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", ...]}`:
 the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes
-the new exe's directory, and the swap is logged to `last-run.log`). A generic rule also treats any exe inside a `*dx12*`
-directory as a D3D12 title (`GLUON_D3D11=d3dmetal`). To add a game: add an entry plus a one-line reason comment, copy the
+the new exe's directory, and the swap is logged to `last-run.log`). After the table, `apply_quirks` runs automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`):
+the exe directory name, any file or directory named `*dx12*`/`*d3d12*` in the install (5 levels, 30k entries max) or a UE
+`Config/*.ini` with `DefaultGraphicsRHI_DX12` marks a D3D12 title and sets `GLUON_D3D11=d3dmetal`. File names only, because
+monolithic UE4 exes contain D3D11 and D3D12 strings alike. Results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`
+(keyed on exe path and the mtimes of exe and install root); an exported `GLUON_D3D11` always wins. `ensure_steam_registry()` writes
+`HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam` `InstallPath` (Z: paths) on every launch. To add a game: add an entry plus a one-line reason comment, copy the
 launcher to `dist/gluon*/gluon`, note it in `docs/STATUS.md`. To disable everything, set Steam launch options
 `GLUON_NO_QUIRKS=1 %command%`.
