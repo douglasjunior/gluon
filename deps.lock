@@ -1,0 +1,10 @@
+# Pinned dependencies. Format: name | source | ref | commit-or-sha256
+wine            | https://gitlab.winehq.org/wine/wine.git                  | wine-11.0         | db11d0fe6a169c457e23d007e20404643d067aa8
+proton          | https://github.com/ValveSoftware/Proton.git              | proton_11.0       | e78e12322b45bb31e95420a98d41e9aa13c2c07f
+notproton       | https://github.com/NotProtonNot/NotProton.git            | main              | 2f9cad4da992abaa67641200e5098d37c9e79bb9
+notproton-lsc   | Proton commit used by NotProton's lsteamclient fetch     | -                 | 164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca
+dxmt-source     | https://github.com/3Shain/dxmt.git                       | main              | faa73e4a0686e432ce5d3bb99a02b5363d76885c
+dxmt-release    | https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz | v0.80 | sha256:8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d
+dxvk            | https://github.com/doitsujin/dxvk/releases               | v3.2              | sha256:TBD (M2)
+vkd3d-proton    | https://github.com/HansKristian-Work/vkd3d-proton/releases | v3.1            | sha256:TBD (M2)
+kosmickrisp     | https://github.com/procrastinine/maclauncher-kosmickrisp | main              | TBD (M2)

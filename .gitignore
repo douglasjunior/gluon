@@ -1,0 +1,16 @@
+build/
+dist/
+third_party/
+tests/samples/bin/
+*.dmg
+*.tar.*
+*.zip
+.DS_Store
+# Proprietary binaries must never be committed
+*D3DMetal*
+*d3dmetal*
+*CrossOver*
+*crossover*
+*GPTK*
+*gptk-import*
+lib/gptk/
