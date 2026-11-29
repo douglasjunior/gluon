@@ -18,6 +18,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 DIST = os.path.join(ROOT, "dist", "gluon")
+STEAM_APP = "/Applications/Steam.app"
 STEAM_LINK = os.path.expanduser("~/Library/Application Support/Steam/compatibilitytools.d/gluon")
 
 
@@ -43,20 +44,21 @@ def find_gptk_dmg():
 
 def show_status():
     checks = [
-        ("Wine 11.0 (Rosetta x86_64)", os.path.isfile(os.path.join(DIST, "bin", "wine")), "run ./gluon-cli build"),
-        ("DirectX 11 (DXMT)", os.path.isdir(os.path.join(DIST, "lib", "dxmt")), "included in build"),
-        ("DirectX 12 (D3DMetal / GPTK)", os.path.isdir(os.path.join(DIST, "lib", "gptk")), "optional: ./gluon-cli import-gptk"),
+        ("Steam app installed", os.path.isdir(STEAM_APP), "download from store.steampowered.com/about"),
+        ("Gluon runner (Wine + DXMT)", os.path.isfile(os.path.join(DIST, "bin", "wine")), "run ./gluon-cli build"),
+        ("DirectX 11 support (DXMT)", os.path.isdir(os.path.join(DIST, "lib", "dxmt")), "included in build"),
+        ("DirectX 12 support (Apple GPTK)", os.path.isdir(os.path.join(DIST, "lib", "gptk")), "optional: ./gluon-cli import-gptk"),
         ("Vulkan / DXVK (KosmicKrisp)", os.path.isfile(os.path.join(DIST, "lib", "vulkan", "kosmickrisp_icd.json")), "planned in M7 (ARM64+FEX)"),
-        ("Steam tool link", os.path.islink(STEAM_LINK) or os.path.isdir(STEAM_LINK), "run ./gluon-cli install-steam"),
+        ("Steam connected to Gluon", os.path.islink(STEAM_LINK) or os.path.isdir(STEAM_LINK), "run ./gluon-cli install-steam"),
     ]
     print("\n=== Gluon Status ===")
     for label, ok, hint in checks:
         mark = "READY" if ok else "MISSING"
         print(f"  [{mark:7}] {label}" + ("" if ok else f"  ({hint})"))
-    print("\nGraphics API requirements:")
-    print("  - DirectX 12 (high priority for modern games): D3DMetal via Apple GPTK (./gluon-cli import-gptk)")
-    print("  - DirectX 11: DXMT (built-in, ready out of the box)")
-    print("  - DirectX 9/10 & Vulkan: wined3d for D3D9; DXVK/vkd3d-proton require KosmicKrisp (M7)\n")
+    print("\nWhat each game type needs:")
+    print("  - DirectX 12 (most modern games): Apple Game Porting Toolkit (./gluon-cli import-gptk)")
+    print("  - DirectX 11: works out of the box with DXMT")
+    print("  - DirectX 9/10 & Vulkan: basic D3D9 works; DXVK/vkd3d-proton need KosmicKrisp (M7)\n")
 
 
 def cmd_import_gptk(args):
@@ -66,43 +68,78 @@ def cmd_import_gptk(args):
         return run_script("import-gptk.sh", args[0])
     dmg = find_gptk_dmg()
     if dmg:
-        print(f"Found toolkit image: {dmg}")
-        if ask_yn("Import it now?"):
+        print(f"Found toolkit file in Downloads: {dmg}")
+        print("What the script will do: open this .dmg read-only and copy the DirectX 12 runtime")
+        print("into dist/gluon/lib/gptk/ inside this folder (nothing else on your Mac is changed).")
+        if ask_yn("Permission to run import-gptk.sh on this file?"):
             return run_script("import-gptk.sh", dmg)
-    print("DirectX 12 games work best with Apple's Game Porting Toolkit (free Apple ID download).")
+    print("DirectX 12 games need Apple's free Game Porting Toolkit (Apple requires your own Apple ID).")
     if ask_yn("Open Apple's download page in your browser now?"):
         run_script("import-gptk.sh", "--open")
-    path = input("Enter path to downloaded .dmg (or press Enter to skip): ").strip().strip("'\"")
+    path = input("Drag or paste the downloaded .dmg path here (or press Enter to skip): ").strip().strip("'\"")
     if not path:
-        print("Skipped GPTK import.")
+        print("Skipped DirectX 12 toolkit import.")
         return 0
-    return run_script("import-gptk.sh", os.path.expanduser(path))
+    print("What the script will do: copy the DirectX 12 runtime into dist/gluon/lib/gptk/ inside this folder.")
+    if ask_yn("Permission to run import-gptk.sh now?"):
+        return run_script("import-gptk.sh", os.path.expanduser(path))
+    return 0
 
 
 def cmd_setup():
     show_status()
+
+    print("--- Step 1/6: Check Steam.app ---")
+    if os.path.isdir(STEAM_APP):
+        print("Steam.app is installed at /Applications/Steam.app.")
+    else:
+        print("Steam.app was not found in /Applications/.")
+        print("Please download and install Steam for macOS from: https://store.steampowered.com/about/")
+        if ask_yn("Open the Steam download page in your browser?"):
+            subprocess.call(["open", "https://store.steampowered.com/about/"])
+        input("Press Enter once Steam.app is installed (or to continue anyway)...")
+
+    print("\n--- Step 2/6: Build Gluon ---")
     missing_tools = [t for t in ("clang", "x86_64-w64-mingw32-gcc", "bison", "flex", "make") if not shutil.which(t)]
     if missing_tools:
-        print("Missing host build tools:", ", ".join(missing_tools))
-        print("Install them first (e.g. via Homebrew), then re-run ./gluon-cli setup.")
+        print("Missing build tools:", ", ".join(missing_tools))
+        print("Please install them first, then re-run ./gluon-cli setup.")
         return 1
-    if not os.path.isfile(os.path.join(DIST, "bin", "wine")):
-        if ask_yn("Step 1/4: Build Gluon into dist/gluon/ now?"):
+    if os.path.isfile(os.path.join(DIST, "bin", "wine")):
+        print("Gluon is already built in dist/gluon/.")
+    else:
+        print("What the script will do: compile Wine and bundle graphics/Steam files inside dist/gluon/")
+        print("in this project folder (it does not install anything on your Mac).")
+        if ask_yn("Permission to run build.sh now?"):
             rc = run_script("build.sh")
             if rc != 0:
                 return rc
-    else:
-        print("Step 1/4: Gluon is already built in dist/gluon/.")
-    if not os.path.isdir(os.path.join(DIST, "lib", "gptk")):
-        if ask_yn("Step 2/4: Set up DirectX 12 support (Apple GPTK / D3DMetal)?"):
-            cmd_import_gptk([])
-    else:
-        print("Step 2/4: GPTK / D3DMetal already imported.")
-    if ask_yn("Step 3/4: Run smoke tests (./scripts/smoke.sh)?"):
+
+    print("\n--- Step 3/6: DirectX 12 support (recommended for modern games) ---")
+    if os.path.isdir(os.path.join(DIST, "lib", "gptk")):
+        print("Apple Game Porting Toolkit is already imported.")
+    elif ask_yn("Do you want to set up DirectX 12 support now?"):
+        cmd_import_gptk([])
+
+    print("\n--- Step 4/6: Quick health check ---")
+    print("What the script will do: run quick automated tests inside this folder to verify")
+    print("that Windows programs and DirectX 11 graphics work.")
+    if ask_yn("Permission to run smoke.sh now?"):
         run_script("smoke.sh")
-    if ask_yn("Step 4/4: Register Gluon in Steam (interactive confirmation)?"):
+
+    print("\n--- Step 5/6: Connect Gluon to Steam ---")
+    print("What the script will do: create a shortcut in ~/Library/Application Support/Steam/compatibilitytools.d/gluon")
+    print("pointing to dist/gluon/ so Steam can list 'Gluon'. Steam.app itself is not modified.")
+    if ask_yn("Permission to run install-steam.sh now?"):
         run_script("install-steam.sh")
-    print("\nDone. See docs/TESTING-STEAM.md to pick 'Gluon' in a game's Properties in Steam.")
+
+    print("\n--- Step 6/6: Test a game in Steam ---")
+    print("1. Quit Steam completely and open it again.")
+    print("2. Install a free single-player Windows game (DirectX 11, or DirectX 12 if you imported GPTK).")
+    print("3. Right-click the game -> Properties -> Compatibility.")
+    print("4. Check 'Force the use of a specific Steam Play compatibility tool' and choose 'Gluon'.")
+    print("5. Click Play!")
+    print("(Full guide: docs/TESTING-STEAM.md)")
     return 0
 
 
@@ -110,12 +147,12 @@ def menu():
     while True:
         show_status()
         print("Choose an action:")
-        print("  1) Guided setup wizard (recommended)")
-        print("  2) Build / update Gluon (./scripts/build.sh)")
-        print("  3) Run smoke tests (./scripts/smoke.sh)")
-        print("  4) Import Apple GPTK for DirectX 12 (./scripts/import-gptk.sh)")
-        print("  5) Register Gluon in Steam (./scripts/install-steam.sh)")
-        print("  6) Preview Steam registration (--dry-run)")
+        print("  1) Guided step-by-step setup (recommended)")
+        print("  2) Build / update Gluon (scripts/build.sh)")
+        print("  3) Run health checks (scripts/smoke.sh)")
+        print("  4) Import Apple GPTK for DirectX 12 (scripts/import-gptk.sh)")
+        print("  5) Connect Gluon to Steam (scripts/install-steam.sh)")
+        print("  6) Preview Steam connection (--dry-run)")
         print("  0) Exit")
         try:
             choice = input("> ").strip()

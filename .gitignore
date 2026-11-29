@@ -6,6 +6,7 @@ tests/samples/bin/
 *.tar.*
 *.zip
 .DS_Store
+__pycache__/
 # Proprietary binaries must never be committed
 *D3DMetal*
 *d3dmetal*
