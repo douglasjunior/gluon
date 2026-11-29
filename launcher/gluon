@@ -65,13 +65,19 @@ def build_env(env):
 
     if dllpath:
         env["WINEDLLPATH"] = ":".join(dllpath + [env["WINEDLLPATH"]] if env.get("WINEDLLPATH") else dllpath)
+    overrides += ["lsteamclient=b", "steamclient=n", "steamclient64=n"]
     if overrides:
         env["WINEDLLOVERRIDES"] = ";".join(overrides) + ";" + env.get("WINEDLLOVERRIDES", "")
     icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
     if os.path.exists(icd):
         env["VK_DRIVER_FILES"] = icd
     gptk_ext = os.path.join(LIB, "gptk", "external")
-    lib_paths = [LIB] + ([gptk_ext] if os.path.isdir(gptk_ext) else [])
+    steam_mac = env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", "")
+    if steam_mac and not os.path.isfile(os.path.join(steam_mac, "steamclient.dylib")):
+        cand = os.path.join(steam_mac, "Steam.AppBundle", "Steam", "Contents", "MacOS")
+        if os.path.isfile(os.path.join(cand, "steamclient.dylib")):
+            steam_mac = cand
+    lib_paths = [LIB] + ([gptk_ext] if os.path.isdir(gptk_ext) else []) + ([steam_mac] if steam_mac else [])
     env["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(lib_paths) + ":" + env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
     if os.path.isdir(gptk_ext):
         env["DYLD_FALLBACK_FRAMEWORK_PATH"] = gptk_ext + ":" + env.get("DYLD_FALLBACK_FRAMEWORK_PATH", "")
@@ -103,6 +109,7 @@ def main(argv):
             boot_env = dict(env)
             boot_env["WINEDLLOVERRIDES"] = "mscoree,mshtml=;" + boot_env.get("WINEDLLOVERRIDES", "")
             subprocess.call(wine + ["wineboot", "-u"], env=boot_env)
+        install_dlls(prefix, os.path.join(LIB, "wine"), ["lsteamclient"])
         if d3d11 == "dxmt":
             install_dlls(prefix, os.path.join(LIB, "dxmt"), ["d3d11", "d3d10core", "dxgi", "winemetal"])
         elif d3d11 == "dxvk":
@@ -111,6 +118,11 @@ def main(argv):
             install_dlls(prefix, os.path.join(LIB, "dxvk"), ["d3d9"])
         if d3d12 == "vkd3d":
             install_dlls(prefix, os.path.join(LIB, "vkd3d-proton"), ["d3d12", "d3d12core"])
+    if verb == "waitforexitandrun":
+        log_dir = os.path.expanduser("~/Library/Application Support/gluon")
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "last-run.log"), "w") as lf:
+            return subprocess.call(wine + args, env=env, stdout=lf, stderr=subprocess.STDOUT)
     return subprocess.call(wine + args, env=env)
 
 
