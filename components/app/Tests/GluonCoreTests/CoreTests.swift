@@ -29,6 +29,43 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(games[0].isDefault)
     }
 
+    func testLibraryIncludesCompatdataWhenGlobalDefault() throws {
+        let fm = FileManager.default
+        let steam = tmp()
+        try fm.createDirectory(at: steam.appendingPathComponent("config"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: steam.appendingPathComponent("steamapps"), withIntermediateDirectories: true)
+        for id in ["42", "43", "50"] {
+            try fm.createDirectory(at: steam.appendingPathComponent("steamapps/compatdata/\(id)/pfx"), withIntermediateDirectories: true)
+        }
+        try "\"AppState\" { \"appid\" \"42\" \"name\" \"Explicit Gluon\" \"LastPlayed\" \"1700000000\" }"
+            .write(to: steam.appendingPathComponent("steamapps/appmanifest_42.acf"), atomically: true, encoding: .utf8)
+        try "\"AppState\" { \"appid\" \"43\" \"name\" \"Other Tool\" \"LastPlayed\" \"1700000200\" }"
+            .write(to: steam.appendingPathComponent("steamapps/appmanifest_43.acf"), atomically: true, encoding: .utf8)
+        try "\"AppState\" { \"appid\" \"50\" \"name\" \"Default Gluon\" \"LastPlayed\" \"1700000100\" }"
+            .write(to: steam.appendingPathComponent("steamapps/appmanifest_50.acf"), atomically: true, encoding: .utf8)
+
+        let cfg = steam.appendingPathComponent("config/config.vdf")
+        try """
+        "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+          "0" { "name" "gluon_proton" "priority" "75" }
+          "42" { "name" "gluon_proton" }
+          "43" { "name" "proton_9" }
+        } } } } }
+        """.write(to: cfg, atomically: true, encoding: .utf8)
+        let withDefault = SteamLibrary(steamSupport: steam).games()
+        XCTAssertEqual(withDefault.map(\.id), ["50", "42"])
+
+        try """
+        "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+          "0" { "name" "proton_9" "priority" "75" }
+          "42" { "name" "gluon_proton" }
+          "43" { "name" "proton_9" }
+        } } } } }
+        """.write(to: cfg, atomically: true, encoding: .utf8)
+        let withoutDefault = SteamLibrary(steamSupport: steam).games()
+        XCTAssertEqual(withoutDefault.map(\.id), ["42"])
+    }
+
     func testParseStep() {
         XCTAssertEqual(SteamInstaller.parseStep("==> 2. Register Gluon in Steam compatibilitytools.d"), .register)
         XCTAssertEqual(SteamInstaller.parseStep("==> 3. Enable Steam Play in Steam.app (reversible)"), .enabler)

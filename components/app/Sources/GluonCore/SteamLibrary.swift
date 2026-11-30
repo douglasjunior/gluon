@@ -23,13 +23,32 @@ public struct SteamLibrary {
         guard let text = try? String(contentsOf: cfg, encoding: .utf8),
               let map = VDF.find("CompatToolMapping", in: VDF.parse(text)) else { return [] }
         var globalDefault = false
-        var ids: [String] = []
+        var gluonIDs = Set<String>()
+        var otherMappedIDs = Set<String>()
         for (appid, v) in map {
-            guard case .dict(let d) = v, let n = VDF.string("name", d), Self.toolIDs.contains(n) else { continue }
-            if appid == "0" { globalDefault = true } else { ids.append(appid) }
+            guard case .dict(let d) = v, let n = VDF.string("name", d) else { continue }
+            if Self.toolIDs.contains(n) {
+                if appid == "0" { globalDefault = true } else { gluonIDs.insert(appid) }
+            } else if appid != "0" {
+                otherMappedIDs.insert(appid)
+            }
         }
         let libs = libraryFolders()
-        return ids.compactMap { id -> GameEntry? in
+        if globalDefault {
+            let fm = FileManager.default
+            for lib in libs {
+                let compat = lib.appendingPathComponent("steamapps/compatdata")
+                guard let entries = try? fm.contentsOfDirectory(atPath: compat.path) else { continue }
+                for id in entries where !id.isEmpty && id != "0" && id.allSatisfy(\.isNumber) && !otherMappedIDs.contains(id) {
+                    var isDir: ObjCBool = false
+                    let pfx = compat.appendingPathComponent(id).appendingPathComponent("pfx")
+                    if fm.fileExists(atPath: pfx.path, isDirectory: &isDir), isDir.boolValue {
+                        gluonIDs.insert(id)
+                    }
+                }
+            }
+        }
+        return gluonIDs.compactMap { id -> GameEntry? in
             for lib in libs {
                 let f = lib.appendingPathComponent("steamapps/appmanifest_\(id).acf")
                 if let t = try? String(contentsOf: f, encoding: .utf8),
@@ -40,7 +59,11 @@ public struct SteamLibrary {
                 }
             }
             return nil   // not installed (or tool/runtime app): not shown
-        }.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+        }.sorted {
+            let d0 = $0.lastPlayed ?? .distantPast
+            let d1 = $1.lastPlayed ?? .distantPast
+            return d0 != d1 ? d0 > d1 : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 
     func libraryFolders() -> [URL] {
