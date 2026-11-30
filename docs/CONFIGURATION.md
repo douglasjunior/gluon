@@ -19,7 +19,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime; if none is present it falls back to `wined3d`. |
 | `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported, otherwise it falls back to `dxmt`. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
 | `GLUON_D3D12` | `d3dmetal`, `vkd3d` | `d3dmetal` | Direct3D 12 backend. Without GPTK it falls back to `vkd3d` (experimental, needs KosmicKrisp) with a message on stderr. |
-| `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned (M7) and not production-ready. |
+| `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `~/Library/Application Support/gluon/last-run.log` | Where `waitforexitandrun` writes the game's output. |
@@ -63,4 +63,4 @@ time a game starts; Steam does not need to restart. The launcher unit tests (`co
 
 ## Backends at a glance
 
-See the backend matrix and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the Wine 11 variant cannot use D3DMetal.
+See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in [ADR 0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the Wine 11 variant cannot use D3DMetal.

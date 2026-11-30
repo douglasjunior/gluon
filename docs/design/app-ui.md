@@ -1,15 +1,16 @@
-# M6 UI spec — Gluon.app setup and Home
+# Gluon.app UI design: setup and Home
 
-Status: draft rev 2 (T0, 2026-11-30). Companion to [M6-INSTALLER.md](M6-INSTALLER.md).
-Input for T2 (SwiftUI app). English only. Replaces rev 1 (macOS sidebar wizard, 680 × 480).
+Design reference for the setup app (`components/app`). The decision to ship a SwiftUI app in a DMG is recorded in
+[ADR 0017](../adr/0017-swiftui-setup-app-distributed-as-dmg.md). Sections 0 to 5 are the original screen-by-screen
+design (the ASCII wireframes are kept as documentation); section 6 is the later plain-language revision and wins
+where they differ.
 
 ## 0. Scope and basis
 
-- Gluon.app follows the **interaction and visual patterns** of a dark, custom-chrome game launcher
-  seen in user-provided screenshots: a centred hero on first run, a stepper for multi-step setup,
-  progress screens with a task card, a dimmed choice dialog, a FROM → TO change preview, and a
-  two-column home screen.
-- Nothing is copied from that launcher: no name, icon, artwork, text or assets. Copy below is Gluon's own.
+- Gluon.app uses the **interaction and visual patterns** common to dark, custom-chrome game launchers: a centred
+  hero on first run, a stepper for multi-step setup, progress screens with a task card, a dimmed choice dialog, a
+  FROM → TO change preview, and a two-column home screen. No names, icons, artwork or text are copied from any
+  other launcher; copy below is Gluon's own.
 - **v1 is dark only.** The app forces the dark appearance. A light theme is not required for v1 and is
   not designed here; the colour tokens in §1 are the only place a future light theme would change.
 - Steam, Apple and Mac appear only in running copy, never in artifact names (`Gluon.app`,
@@ -91,7 +92,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - **Content:** centred app icon (96 pt); title **Play your Windows games on your Mac**; subtitle
   "Steam games run through Gluon. Setup takes a couple of minutes."; one blue button **Set up**
   (`arrow.down.circle` icon); small metadata line "Needs Steam and about 2 GB of free space"
-  (`N` = TBD, from the measured runtime + prefix size in T1); hint line "Nothing changes in Steam
+ ; hint line "Nothing changes in Steam
   until you choose."
 - **Primary:** Set up. No Back. No stepper.
 - **Backend:** `SystemCheck.quick()` in background on appear.
@@ -363,20 +364,7 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
 - **Text size:** layouts must survive ×1.3 without clipping; body text never truncates (grow the card first).
 - **Colour:** never the only signal; icon and text always present. Green/blue/red pass 4.5:1 with their labels.
 
-## 6. Open questions
-
-1. **2 GB** (hero and check rows): fill in from the measured runtime size (T1) plus prefix headroom.
-2. Confirm **Install into Steam** as the recommended card (plan says so).
-3. Confirm the **backup folder** path shown in §3.5 once T1 defines it.
-4. The installer doc (M6-INSTALLER.md, "Wizard steps") still describes a sidebar rail; this spec
-   supersedes that layout and the installer doc should be updated to match (not done here).
-
-## 7. Visual patterns source
-
-Visual patterns from user-provided screenshots of the Longshot launcher (not redistributed); no assets
-reused.
-
-## 8. UX revision (non-technical users) — supersedes the sections above where they differ
+## 6. UX revision (non-technical users) — supersedes the sections above where they differ
 
 Plain-language pass over every screen. Rules: no jargon in primary text (enabler, ad hoc, config.vdf, DXMT, compatdata,
 prefix, msync, shim, GPTK); technical wording lives only under **Details** (`DetailsBox`); sentence case; every error
@@ -411,7 +399,7 @@ says what happened and what to do, next to a button that does it.
   star are gone). Empty list: icon, "No games yet" and what to do. **Open Steam** is disabled with an explanation when
   Steam cannot be found. "Last checked" is hidden when never checked; the disk-usage line is hidden with no games.
 - **Settings.** Sections "In games", "Help", "Remove". Toggles are wired to the launcher through `settings.json` (see
-  `docs/CONFIGURATION.md`): **Steam overlay in games**, **Faster multithreading (recommended)**, **Save detailed logs
+  [CONFIGURATION.md](../CONFIGURATION.md)): **Steam overlay in games**, **Faster multithreading (recommended)**, **Save detailed logs
   for bug reports**, each with a one-line explanation. "Changes apply the next time a game starts." (no Steam restart).
 - **Keyboard and accessibility.** **Return** = primary action, **Esc** = Back / close dialog. Content behind an open
   dialog is disabled so Return/Esc never reach it. Custom buttons draw a focus ring (`FocusRing`). The gear, minimize and

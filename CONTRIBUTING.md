@@ -12,30 +12,38 @@ Open a GitHub issue. For a **game report** (works, partly works, does not start)
 4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with the launch option `GLUON_LOG=1 %command%` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)). For setup problems, attach `~/Library/Logs/Gluon/setup.log`.
 5. If you wrote a per-game fix, the quirk entry (see below).
 
-The same template is in [docs/GAMES.md](docs/GAMES.md#how-to-report-a-game). Search existing issues first.
+The same fields are in the issue forms and in [docs/GAMES.md](docs/GAMES.md#how-to-report-a-game). Search existing issues first.
 
 ## Development setup
 
-Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BUILDING.md). How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Read [docs/PROGRESS.md](docs/PROGRESS.md) for the current state before larger changes.
+Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BUILDING.md). How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Read [docs/STATUS.md](docs/STATUS.md) for the current state and the [ADRs](docs/adr/README.md) before larger changes.
 
 ## Conventions
 
 - **English everywhere:** docs, code comments, commit messages and script output.
 - **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable.
 - **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256, license); read pins only through `scripts/deps.sh`.
-- **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json` (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt runtime after the merge ([docs/BUILD-PIPELINE.md](docs/BUILD-PIPELINE.md)).
+- **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json` (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
 - **Never commit proprietary binaries** (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must print nothing; CI checks it.
-- **Naming:** do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. The one documented exception is the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`): Steam's macOS client only maps Cloud path roots into the prefix for tools whose name contains "proton". The names users see stay "Gluon" and "Gluon (Wine 11)".
+- **Naming:** do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. The one documented exception is the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`); see [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). The names users see stay "Gluon" and "Gluon (Wine 11)".
 - **Host safety (agents and scripts):** ask the user before installing or uninstalling anything on the host (Homebrew and so on) or touching anything outside the repository, including `Steam.app`. Record pending requests in `docs/STATUS.md` under "User actions". Build scripts must never install host packages.
 
-See [AGENTS.md](AGENTS.md) for the full project rules.
+See [AGENTS.md](AGENTS.md) for the rules AI coding agents follow, and our [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## Architecture Decision Records
+
+[docs/adr](docs/adr/README.md) explains **why** each significant decision was taken (Wine base, graphics backends, how Steam is integrated, signing, dependency pinning and so on). Read the relevant ADRs before changing a core choice.
+
+- A change to a significant decision needs a **new ADR**: copy [docs/adr/template.md](docs/adr/template.md), use the next number, add it to the index in [docs/adr/README.md](docs/adr/README.md), and mark the old ADR `Superseded by NNNN`.
+- **Never rewrite an accepted ADR.** Only its status line and links may be edited afterwards; the original reasoning is history.
+- Write ADRs from facts (measurements, commits, upstream behavior), not intentions.
 
 ## Adding a per-game quirk
 
 Quirks are Proton-style per-app fixes keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (run another executable instead of a broken launcher).
 
 - The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Quirks.swift` (`Quirks.table`).
-- Add the entry with a one-line comment explaining why, add or adjust a test in `components/launcher/Tests/GluonKitTests`, record the game in [docs/GAMES.md](docs/GAMES.md) and the diagnosis in [docs/STATUS.md](docs/STATUS.md). Details of how quirks and automatic DirectX 12 detection work: "Per-game quirks" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Add the entry with a one-line comment explaining why, add or adjust a test in `components/launcher/Tests/GluonKitTests`, record the game in [docs/GAMES.md](docs/GAMES.md) and the diagnosis in [docs/STATUS.md](docs/STATUS.md). How quirks and automatic DirectX 12 detection work: [ADR 0012](docs/adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and "Per-game quirks" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - `GLUON_NO_QUIRKS=1` turns all of it off, which is handy to verify a quirk is needed.
 
 ## Localization
@@ -50,6 +58,7 @@ CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 - [ ] Swift launcher tests: `cd components/launcher && swift test`
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`
+- [ ] ADR added or updated if this changes a decision (see above).
 - [ ] Commits follow Conventional Commits; docs updated (README for user-facing changes, `docs/` for technical ones).
 - [ ] No proprietary binaries; new dependencies pinned (submodule or `sbom.cdx.json`) with their license in [docs/LICENSES.md](docs/LICENSES.md).
 

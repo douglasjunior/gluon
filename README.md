@@ -141,7 +141,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 
 ## 🧠 How it works
 
-Gluon is built from Wine (CodeWeavers' LGPL source), Metal-based graphics layers (DXMT, D3DMetal) and Valve's Steamworks bridge ideas. Components, the Proton comparison, graphics backends, Wine variants and design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Benchmarks are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and the project status and roadmap in [docs/STATUS.md](docs/STATUS.md).
+Gluon is built from Wine (CodeWeavers' LGPL source), Metal-based graphics layers (DXMT, D3DMetal) and Valve's Steamworks bridge ideas. Components, the Proton comparison, graphics backends, Wine variants and design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Benchmarks are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and the project status and roadmap in [docs/STATUS.md](docs/STATUS.md). The reasons behind the main design choices are in the [architecture decision records](docs/adr/README.md).
 
 ## 🤝 Contributing
 

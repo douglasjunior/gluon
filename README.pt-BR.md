@@ -141,7 +141,7 @@ Compile a partir do código-fonte, rode os testes e empacote o app: [docs/BUILDI
 
 ## 🧠 Como funciona
 
-O Gluon é construído com o Wine (código LGPL da CodeWeavers), camadas gráficas baseadas em Metal (DXMT, D3DMetal) e ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, variantes do Wine e notas de design estão em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês). Os benchmarks estão em [docs/PERFORMANCE.md](docs/PERFORMANCE.md) (em inglês) e o status do projeto e o roadmap em [docs/STATUS.md](docs/STATUS.md) (em inglês).
+O Gluon é construído com o Wine (código LGPL da CodeWeavers), camadas gráficas baseadas em Metal (DXMT, D3DMetal) e ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, variantes do Wine e notas de design estão em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês). Os benchmarks estão em [docs/PERFORMANCE.md](docs/PERFORMANCE.md) (em inglês) e o status do projeto e o roadmap em [docs/STATUS.md](docs/STATUS.md) (em inglês). As razões das principais decisões de design estão nos [registros de decisões de arquitetura](docs/adr/README.md) (em inglês).
 
 ## 🤝 Contribuindo
 

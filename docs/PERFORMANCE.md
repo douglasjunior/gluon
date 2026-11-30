@@ -1,15 +1,15 @@
 # Performance
 
-Goal: best performance for games up to DirectX 11 using the thinnest translation layers available today.
+Goal: best performance for games up to DirectX 11 using the thinnest translation layers available today. The decisions are recorded in [ADR 0005](adr/0005-rosetta-2-for-x86-translation.md), [0006](adr/0006-graphics-backend-per-direct3d-api.md), [0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md) and [0010](adr/0010-msync-on-by-default.md); this page keeps the measurements.
 
 ## Stack decision
 
 | Layer | Choice | Why | Rejected alternatives |
 |---|---|---|---|
-| x86 -> ARM | Rosetta 2 (x86_64 Wine) | Hardware-assisted (TSO memory ordering in silicon), AOT-translated Mach-O code, no extra runtime to ship. Wine itself and its unix libs are translated ahead of time; the game's PE code is translated by Rosetta's JIT when Wine maps it. | FEX-Emu + ARM64EC Wine: no TSO hardware use on Apple cores unless the OS exposes it, and FEX needs 4 KiB guest pages while macOS arm64 uses 16 KiB pages (extra emulation of page granularity, no native `mmap` fixed-address semantics for PE sections). Promising (M7) but not production-ready on macOS. |
+| x86 -> ARM | Rosetta 2 (x86_64 Wine) | Hardware-assisted (TSO memory ordering in silicon), AOT-translated Mach-O code, no extra runtime to ship. Wine itself and its unix libs are translated ahead of time; the game's PE code is translated by Rosetta's JIT when Wine maps it. | FEX-Emu + ARM64EC Wine: no TSO hardware use on Apple cores unless the OS exposes it, and FEX needs 4 KiB guest pages while macOS arm64 uses 16 KiB pages (extra emulation of page granularity, no native `mmap` fixed-address semantics for PE sections). Promising but not production-ready on macOS. |
 | D3D10/11 | DXMT -> Metal | One translation hop (DXBC -> AIR -> Metal), native Metal command encoding, persistent shader/PSO cache. | DXVK + MoltenVK/KosmicKrisp: two hops (D3D -> SPIR-V -> MSL/Metal), Vulkan layer overhead, argument-buffer/emulation costs. D3DMetal: highest quality but cannot be redistributed (import-only, D3D12 focus). |
 | D3D9 | wined3d (GL) | Only working path today (macOS OpenGL 4.1 is itself a Metal-backed shim). | DXVK+KosmicKrisp (not built yet), would remove the GL layer. |
-| Wine base / sync | CodeWeavers LGPL Wine 26.3.0 + msync (`WINEMSYNC=1` default) | Ships msync (mach semaphores) and the macOS `%gs` model GPTK needs; ~+19% FPS on Little Nightmares. | Upstream Wine 11: no msync (port rejected as multi-day), no D3DMetal compatibility. |
+| Wine base / sync | CodeWeavers LGPL Wine 26.3.0 + msync (`WINEMSYNC=1` default) | ~+19% FPS on Little Nightmares (see A/B/C below). | Upstream Wine 11: no msync (port rejected as multi-day), no D3DMetal compatibility. |
 
 ## Benchmark method
 
@@ -44,7 +44,7 @@ launches the game exactly like Steam does (`gluon waitforexitandrun`, with `gluo
 | Guacamelee! (D3D9, wined3d) | `WINEDEBUG=err+all,fixme+all,+fps` | 118.6 (114.4) | 293 | 263 |
 | | **new defaults** (`WINEDEBUG=-all,+fps`) | **140.2** (135.4) | 281 | 265 |
 
-Guacamelee repeat: `fixme` logging 114.8 fps vs new default 132.6 fps (same direction, +15%). The Witcher 3 (292030) was still downloading (~64 GB pending) so it is not benchmarked yet; `scripts/bench.sh witcher3` is ready (it uses `bin/x64/witcher3.exe`).
+Guacamelee repeat: `fixme` logging 114.8 fps vs new default 132.6 fps (same direction, +15%). The Witcher 3 first sample (menu scene, D3DMetal): 14.4 fps average, about 2.4 GB RSS (`scripts/bench.sh witcher3` uses `bin/x64_dx12`).
 
 ## Wine base A/B/C (2026-11-29, `build/bench/results.tsv`)
 
@@ -56,7 +56,7 @@ A = upstream Wine 11 (`dist/gluon-wine11`), B = CodeWeavers Wine without msync, 
 | Little Nightmares (D3D11/DXMT) | 96.0 (93.5), 112.6 (104.8) | 112.3 (54.5), 115.5 (107.6) | 123.9 (115.7), 124.3 (110.6) |
 | Guacamelee! (D3D9/wined3d) | 120.0 (vsync cap) | 120.0 | 120.0 |
 
-Guacamelee overlay A/B (menu runs, 30 s warm-up, wined3d +fps; noisy because the fps channel is uncapped when the window is occluded): no overlay 97.6 / 480 (a-none1/2); Steam overlay + shim 65.4 (min 37.9, flickering black artifacts) / 73.4 (b-ovl-shim1/2); overlay without shim 460 / 174 (c-ovl-noshim1/2). User in-game readings with the Steam FPS counter: 30 fps (earlier, overlay+shim), 70-90 and 50-60 fps (overlay+shim runs, gameplay, not mixed into the table). Root cause: NotProton's shim replaces NSOpenGLContext flushBuffer with the overlay's CGLFlushDrawable, which costs fps and corrupts frames on this GL title. Fix: the 275390 quirk sets GLUON_NO_OVERLAY_SHIM=1 (Valve overlay still injected, shim skipped). Pending: user visual validation in gameplay.
+Guacamelee with the Steam overlay: the overlay's OpenGL path used to decay fps over time (about 100 to 15 fps in two minutes); fixed by the overlay GL fix, see [ADR 0015](adr/0015-steam-overlay-shim-and-gl-fix.md). With it, no decay over 120 s. Little Nightmares with the overlay, shim and fix: 95 fps against 113 fps without (constant cost, no decay).
 
 Little Nightmares: msync gives about +19% over Wine 11 run 1 (+8% over run 2 and over B) with a much steadier minimum. Captain Spirit is noisy (run-to-run spread larger than the A/B/C difference). Guacamelee is capped at 120 fps by vsync, so only CPU differs. msync is therefore the launcher default (`GLUON_MSYNC=0` disables, an explicit `WINEMSYNC` wins). No crashes were seen with msync.
 
@@ -91,6 +91,6 @@ Little Nightmares: msync gives about +19% over Wine 11 run 1 (+8% over run 2 and
 ## Remaining opportunities
 
 1. (Done) msync via the CodeWeavers LGPL Wine base, enabled by default.
-2. Native ARM64 Wine + FEX (M7) to drop Rosetta JIT cost on PE code.
-3. KosmicKrisp-backed DXVK for D3D9 to replace GL.
+2. Native ARM64 Wine + FEX to drop Rosetta JIT cost on PE code.
+3. KosmicKrisp-backed DXVK for D3D9 to replace GL (see [STATUS.md](STATUS.md)).
 4. Rerun the harness with the display awake for FPS on all games, Retina A/B, and `DXMT_METALFX_SPATIAL_SWAPCHAIN`.
