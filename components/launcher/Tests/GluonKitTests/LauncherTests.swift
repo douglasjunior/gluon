@@ -47,6 +47,27 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(EnvBuilder.build(ctx: c3, env: c3.env, args: [], ops: Ops(dryRun: true, stderr: { _ in })).backends.d3d11, "dxmt")
     }
 
+    func testSettingsFileSuppliesDefaultsAndEnvWins() {
+        let sup = FS.join(tmp, "support")
+        write(FS.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true}"#)
+        func build(_ extra: [String: String]) -> [String: String] {
+            let c = ctx(["SteamAppId": "845070", "GLUON_APP_SUPPORT": sup].merging(extra) { a, _ in a })
+            return EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { _ in })).env
+        }
+        var e = build([:])
+        XCTAssertNil(e["WINEMSYNC"])
+        XCTAssertEqual(e["WINEDEBUG"], "err+all")
+        XCTAssertEqual(e["GLUON_NO_OVERLAY_SHIM"], "1")
+        e = build(["GLUON_MSYNC": "1", "GLUON_LOG": "2"])
+        XCTAssertEqual(e["WINEMSYNC"], "1")
+        XCTAssertEqual(e["WINEDEBUG"], "err+all,fixme+all")
+        // wrong types and broken JSON are ignored
+        write(FS.join(sup, "settings.json"), #"{"msync": 0, "overlayShim": "no"}"#)
+        XCTAssertEqual(build([:])["WINEMSYNC"], "1")
+        write(FS.join(sup, "settings.json"), "{")
+        XCTAssertEqual(build([:])["WINEDEBUG"], "-all")
+    }
+
     func testUpstreamVariantFallsBackAndHasNoMsync() {
         var msgs: [String] = []
         let c = ctx(["SteamAppId": "292030"], variant: "upstream")

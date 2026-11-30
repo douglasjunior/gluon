@@ -37,7 +37,7 @@ Input for T2 (SwiftUI app). English only. Replaces rev 1 (macOS sidebar wizard, 
 | `border.selected` | `#4169E1`, 2 pt | selected radio card, focused control |
 | `text.primary` | `#F2F3F5` | titles, values |
 | `text.secondary` | `#9AA0AE` | body, subtitles, detail text |
-| `text.tertiary` | `#6B7180` | hints, footnotes (use only on `bg.window`) |
+| `text.tertiary` | `#8A90A0` | hints, footnotes (use only on `bg.window`) |
 | `accent.blue` | `#4169E1` | primary buttons (white label, 4.8:1) |
 | `accent.green` | `#5BB98C` | positive primary, "Open Steam" / "Play" (dark label `#16181D`, 7.3:1) |
 | `status.ok` | `#5BB98C` | check icon |
@@ -375,3 +375,48 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
 
 Visual patterns from user-provided screenshots of the Longshot launcher (not redistributed); no assets
 reused.
+
+## 8. UX revision (non-technical users) — supersedes the sections above where they differ
+
+Plain-language pass over every screen. Rules: no jargon in primary text (enabler, ad hoc, config.vdf, DXMT, compatdata,
+prefix, msync, shim, GPTK); technical wording lives only under **Details** (`DetailsBox`); sentence case; every error
+says what happened and what to do, next to a button that does it.
+
+- **Snapshots / CLI.** `--snapshot <dir>` is fully headless (`NSApplication` policy `.prohibited`, off-screen window, no
+  Dock icon, 180 s watchdog) and always exits. It writes one PNG per screen and state (40 scenes: errors, needs-action
+  rows, DirectX 12 postponed, App Management help, Restore/Uninstall preview and confirmation, Move to Applications,
+  empty "Your games", Steam not found...). Render in a language with `-AppleLanguages "(pt-BR)"`; use
+  `GLUON_APP_SUPPORT` / `GLUON_STEAM_SUPPORT` so nothing real is read. `--help`/`-h` print usage; unknown `--options`
+  print usage and exit 2 instead of opening the UI.
+- **Check Mac.** Rows are two lines (title, then detail) so long translations never clip. Rosetta is shown as "Rosetta
+  (Apple's translator)". A footer **Check again** appears while any row needs action or failed; a failed Rosetta install
+  explains how to retry. Steam row action: **Download Steam**.
+- **DirectX 12.** Unchanged flow; the "Found ... in Downloads" hint wraps instead of truncating; **Details** uses
+  `DetailsBox`.
+- **Connect.** Cards: "Install into Steam" (recommended) and "Try it without changing Steam" (was "compatibility
+  mode"). If Steam is not found, a warning explains it and the primary button stays disabled. The middle area scrolls so
+  nothing is pushed off screen.
+- **Preview.** Cards say "Gluon: not set up / ready to use" and "Steam app: untouched / updated / back to the original".
+  The banner explains the change in plain words; the ad hoc signature and registration are under **Details**. Restore and
+  Uninstall ask for confirmation (`ConfirmDialog`, danger button) that states the consequences; **Return** never
+  triggers a destructive action.
+- **Progress.** No percentage and no "minutes left" (the duration is unknown). Header shows "Step n of N"; the bar has
+  one segment per step and the running segment pulses (static with Reduce Motion). Done/waiting rows show only the
+  title; running/failed rows show a detail line. Failure header: "This did not finish. Nothing is broken: you can try
+  again."; footer **Try again** (default) and, for installs, **Restore Steam**.
+- **App Management help.** Now a modal (`AppManagementDialog`) with numbered steps and **Open System Settings** (default)
+  / **Close**, instead of an inline banner that overflowed 960x600 in Portuguese.
+- **Home.** The heading no longer repeats the version. Cards: "DirectX 12" (Ready / Needs setup / Postponed...) and
+  "Steam connection" (Connected / Not connected). Game cards show a "Runs with Gluon" badge (the generic "Gluon" badge and
+  star are gone). Empty list: icon, "No games yet" and what to do. **Open Steam** is disabled with an explanation when
+  Steam cannot be found. "Last checked" is hidden when never checked; the disk-usage line is hidden with no games.
+- **Settings.** Sections "In games", "Help", "Remove". Toggles are wired to the launcher through `settings.json` (see
+  `docs/CONFIGURATION.md`): **Steam overlay in games**, **Faster multithreading (recommended)**, **Save detailed logs
+  for bug reports**, each with a one-line explanation. "Changes apply the next time a game starts." (no Steam restart).
+- **Keyboard and accessibility.** **Return** = primary action, **Esc** = Back / close dialog. Content behind an open
+  dialog is disabled so Return/Esc never reach it. Custom buttons draw a focus ring (`FocusRing`). The gear, minimize and
+  close buttons have tooltips and accessibility labels. `text.tertiary` was lightened to `#8A90A0` for contrast.
+- **App icon.** Original vector mark (`AppIconView` in `ContentView.swift`): a "G" ring, blue to green, whose open end
+  releases a glowing particle (a gluon), on a navy tile. `Gluon --icon <png>` renders it at 1024 px (80% tile with a
+  soft shadow, Apple template proportions); `build-app.sh` derives all `.iconset` sizes (16 to 512 @1x/@2x) and runs
+  `iconutil` to produce `AppIcon.icns`. The same view is the in-app header icon and the Welcome/Move hero.

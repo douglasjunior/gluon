@@ -58,7 +58,7 @@ O Rosetta 2 também é necessário; o app de configuração verifica isso.
 3. **Siga a configuração.** Leva poucos minutos:
    - **Seu Mac:** o Gluon verifica o chip, o macOS, o Rosetta 2, o Steam e o espaço livre.
    - **DirectX 12:** muitos jogos recentes precisam dele. O app explica como baixar o Game Porting Toolkit gratuito da Apple (entre com o seu ID Apple) e depois você solta o `.dmg` na janela do Gluon. Se escolher "Fazer isso depois", os jogos com DirectX 12 não vão abrir até você adicionar o suporte pela janela do Gluon.
-   - **Conectar ao Steam:** escolha **Instalar no Steam (recomendado)** (o Gluon fica instalado, então basta apertar Jogar) ou **Só abrir o Steam em modo de compatibilidade** (nada muda no Steam e o Gluon só funciona naquela sessão). Você também pode definir o Gluon como padrão para jogos só de Windows.
+   - **Conectar ao Steam:** escolha **Instalar no Steam** (recomendado) (o Gluon fica instalado, então basta apertar Jogar) ou **Testar sem alterar o Steam** (nada muda no Steam e o Gluon só funciona naquela sessão). Você também pode definir o Gluon como padrão para jogos só de Windows.
 4. **Permita o Gerenciamento de Apps** quando o macOS pedir: **Ajustes do Sistema → Privacidade e Segurança → Gerenciamento de Apps**, ative a chave ao lado do Gluon. Isso permite que o Gluon altere o `Steam.app`; o app mostra esses passos se precisar deles.
 
 O Steam é fechado e reaberto durante a configuração, então salve o que estiver fazendo antes.
@@ -95,7 +95,7 @@ Guacamelee!, Captain Spirit, Little Nightmares, The Witcher 3 (next-gen) e Hogwa
 - Se ele usa DirectX 12, confirme que o Game Porting Toolkit foi adicionado (abra o Gluon; a etapa de DirectX 12 mostra "DirectX 12 pronto").
 - Confirme que o Gluon está selecionado para o jogo (veja [Jogar](#-jogar)) ou definido como padrão.
 - Veja o registro: `~/Library/Application Support/gluon/last-run.log`. Para mais detalhes, use a opção de inicialização do Steam `GLUON_LOG=1 %command%`, abra o jogo de novo e leia o registro.
-- Problemas de configuração ficam registrados em `~/Library/Logs/Gluon/setup.log` (Gluon → Ajustes → **Abrir a pasta de registros**).
+- Problemas de configuração ficam registrados em `~/Library/Logs/Gluon/setup.log` (Gluon → Ajustes → **Mostrar registros no Finder**).
 - Para relatar o problema, abra uma issue com o jogo, o modelo do seu Mac, a versão do macOS e o registro. Veja [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games) (em inglês).
 
 </details>
@@ -117,7 +117,7 @@ Abra o Gluon → **Ajustes**. **Restaurar o Steam** deixa o Steam como era antes
 <details>
 <summary><b>É seguro? Ele inclui software da Apple ou da CrossOver?</b></summary>
 
-O Gluon é de código aberto (GPL-3.0-or-later) e todo o seu código é público. Ele não inclui nenhum binário da Apple ou da CrossOver: a camada de DirectX 12 (D3DMetal) vem do Game Porting Toolkit da Apple, que você baixa por conta própria com o seu ID Apple e que fica só no seu Mac. Para funcionar, o Gluon faz uma alteração reversível no `Steam.app` (antes, ele faz backup do que muda), a menos que você use o modo de compatibilidade. O Gluon não é notarizado porque isso exige uma conta paga de desenvolvedor da Apple.
+O Gluon é de código aberto (GPL-3.0-or-later) e todo o seu código é público. Ele não inclui nenhum binário da Apple ou da CrossOver: a camada de DirectX 12 (D3DMetal) vem do Game Porting Toolkit da Apple, que você baixa por conta própria com o seu ID Apple e que fica só no seu Mac. Para funcionar, o Gluon faz uma alteração reversível no `Steam.app` (antes, ele faz backup do que muda), a menos que você escolha testar sem alterar o Steam. O Gluon não é notarizado porque isso exige uma conta paga de desenvolvedor da Apple.
 
 </details>
 
@@ -131,7 +131,7 @@ O foco do Gluon são jogos single-player. Sistemas anti-cheat não são um objet
 <details>
 <summary><b>O Steam não mostra a opção "Gluon"</b></summary>
 
-Use **Instalar no Steam** na janela do Gluon (o Steam precisa estar fechado e o Gluon precisa da permissão de Gerenciamento de Apps) e reabra o Steam. Se você escolheu o modo de compatibilidade, abra o Steam pelo Gluon toda vez.
+Use **Instalar no Steam** na janela do Gluon (o Steam precisa estar fechado e o Gluon precisa da permissão de Gerenciamento de Apps) e reabra o Steam. Se você escolheu testar sem alterar o Steam, abra o Steam pelo Gluon toda vez.
 
 </details>
 

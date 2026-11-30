@@ -14,6 +14,8 @@ GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the St
 GLUON_DRY_RUN=1 (hidden, used by tests/launcher-parity.sh) prints the final environment, command line, working
 directory and the prefix actions the launcher WOULD perform, and executes / modifies nothing.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
+Gluon.app's Settings are saved to $GLUON_APP_SUPPORT/settings.json (default ~/Library/Application Support/gluon) and
+act as defaults for the overlay shim, msync and GLUON_LOG=1; an explicit environment variable always wins.
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
 The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;
@@ -254,8 +256,30 @@ def install_dlls(prefix, srcdir, names):
                     fs_copy2(f, os.path.join(dst, name + ".dll"))
 
 
+def load_settings(env):
+    """Defaults saved by Gluon.app (<GLUON_APP_SUPPORT or ~/Library/Application Support/gluon>/settings.json).
+    Missing file, invalid JSON and non-boolean values are ignored."""
+    base = env.get("GLUON_APP_SUPPORT") or os.path.expanduser("~/Library/Application Support/gluon")
+    try:
+        with open(os.path.join(base, "settings.json"), "rb") as f:
+            data = json.loads(f.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: data[k] for k in ("overlayShim", "msync", "verboseLogging") if isinstance(data.get(k), bool)}
+
+
 def tune_env(env):
     """Performance defaults. Every value can be overridden by exporting the variable first."""
+    # Defaults saved by Gluon.app (settings.json); explicit environment variables always win.
+    settings = load_settings(env)
+    if settings.get("overlayShim") is False and "GLUON_NO_OVERLAY_SHIM" not in env:
+        env["GLUON_NO_OVERLAY_SHIM"] = "1"
+    if settings.get("msync") is False and "GLUON_MSYNC" not in env:
+        env["GLUON_MSYNC"] = "0"
+    if settings.get("verboseLogging") is True and "GLUON_LOG" not in env:
+        env["GLUON_LOG"] = "1"
     if "WINEDEBUG" not in env:
         env["WINEDEBUG"] = {"1": "err+all", "2": "err+all,fixme+all"}.get(env.get("GLUON_LOG", ""), "-all")
     # Persistent DXMT shader cache outside the prefix, one directory per app id.

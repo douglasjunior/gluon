@@ -13,6 +13,11 @@ public enum EnvBuilder {
 
     /// Performance defaults. Every value can be overridden by exporting the variable first.
     public static func tune(ctx: Context, env: inout [String: String], ops: Ops) {
+        // Defaults saved by Gluon.app (settings.json); explicit environment variables always win.
+        let settings = LauncherSettings.load(ctx: ctx, env: env)
+        if settings.overlayShim == false && env["GLUON_NO_OVERLAY_SHIM"] == nil { env["GLUON_NO_OVERLAY_SHIM"] = "1" }
+        if settings.msync == false && env["GLUON_MSYNC"] == nil { env["GLUON_MSYNC"] = "0" }
+        if settings.verboseLogging == true && env["GLUON_LOG"] == nil { env["GLUON_LOG"] = "1" }
         if env["WINEDEBUG"] == nil {
             switch env["GLUON_LOG"] ?? "" {
             case "1": env["WINEDEBUG"] = "err+all"

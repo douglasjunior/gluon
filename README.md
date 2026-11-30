@@ -58,7 +58,7 @@ Rosetta 2 is also needed; the setup app checks for it.
 3. **Follow the setup.** It takes a few minutes:
    - **Check your Mac:** Gluon checks the chip, macOS, Rosetta 2, Steam and free space.
    - **DirectX 12:** many recent games need it. The app explains how to download Apple's free Game Porting Toolkit (sign in with your Apple ID), then you drop the `.dmg` into the Gluon window. If you choose "Do this later", DirectX 12 games won't start until you add it from the Gluon window.
-   - **Connect to Steam:** choose **Install into Steam** (recommended: Gluon stays installed, so you can just press Play) or **Just open Steam in compatibility mode** (nothing in Steam is changed and Gluon only works for that session). You can also make Gluon the default for Windows-only games.
+   - **Connect to Steam:** choose **Install into Steam** (recommended: Gluon stays installed, so you can just press Play) or **Try it without changing Steam** (nothing in Steam is changed and Gluon only works for that session). You can also make Gluon the default for Windows-only games.
 4. **Allow App Management** when macOS asks: **System Settings → Privacy & Security → App Management**, turn on the switch next to Gluon. This lets Gluon change `Steam.app`; the app shows these steps if it needs them.
 
 Steam is closed and reopened during setup, so save what you are doing first.
@@ -95,7 +95,7 @@ Guacamelee!, Captain Spirit, Little Nightmares, The Witcher 3 (next-gen) and Hog
 - If it uses DirectX 12, make sure the Game Porting Toolkit was added (open Gluon; the DirectX 12 step shows "DirectX 12 ready").
 - Make sure Gluon is selected for the game (see [Play](#-play)) or set as the default.
 - Look at the log: `~/Library/Application Support/gluon/last-run.log`. For more detail, set the Steam launch option `GLUON_LOG=1 %command%`, start the game again and read the log.
-- Setup problems are logged in `~/Library/Logs/Gluon/setup.log` (Gluon → Settings → **Open log folder**).
+- Setup problems are logged in `~/Library/Logs/Gluon/setup.log` (Gluon → Settings → **Show logs in Finder**).
 - To report it, open an issue with the game, your Mac model and macOS version, and the log. See [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games).
 
 </details>
@@ -117,7 +117,7 @@ Open Gluon → **Settings**. **Restore Steam** puts Steam back the way it was be
 <details>
 <summary><b>Is it safe? Does it include Apple or CrossOver software?</b></summary>
 
-Gluon is open source (GPL-3.0-or-later) and all of its code is public. It does not include any Apple or CrossOver binaries: the DirectX 12 layer (D3DMetal) comes from Apple's Game Porting Toolkit, which you download yourself with your Apple ID and which stays on your Mac. To work, Gluon makes a reversible change to `Steam.app` (it backs up what it changes first) unless you use compatibility mode. Gluon is not notarized because that requires a paid Apple developer account.
+Gluon is open source (GPL-3.0-or-later) and all of its code is public. It does not include any Apple or CrossOver binaries: the DirectX 12 layer (D3DMetal) comes from Apple's Game Porting Toolkit, which you download yourself with your Apple ID and which stays on your Mac. To work, Gluon makes a reversible change to `Steam.app` (it backs up what it changes first) unless you use the try-out mode. Gluon is not notarized because that requires a paid Apple developer account.
 
 </details>
 
@@ -131,7 +131,7 @@ Gluon targets single-player games. Anti-cheat systems are not a goal.
 <details>
 <summary><b>Steam shows no "Gluon" entry</b></summary>
 
-Use **Install into Steam** in the Gluon window (Steam must be closed and Gluon needs App Management permission), then reopen Steam. If you chose compatibility mode, start Steam from Gluon every time.
+Use **Install into Steam** in the Gluon window (Steam must be closed and Gluon needs App Management permission), then reopen Steam. If you chose the try-out mode, start Steam from Gluon every time.
 
 </details>
 

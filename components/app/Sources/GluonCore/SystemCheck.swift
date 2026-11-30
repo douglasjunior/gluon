@@ -31,24 +31,24 @@ public struct SystemCheck {
     public func chip() -> CheckItem {
         let ok = Self.isAppleSilicon()
         return CheckItem(id: .chip, status: ok ? .ok : .failed,
-                         detail: ok ? L("This Mac has an Apple chip.") : L("Gluon needs a Mac with an Apple chip."))
+                         detail: ok ? L("This Mac has an Apple chip.") : L("This Mac has an Intel chip. Gluon only works on Macs with an Apple chip (M1 or newer)."))
     }
     public func macOS(_ v: OperatingSystemVersion = SystemCheck.macOSVersion()) -> CheckItem {
         let s = "\(v.majorVersion).\(v.minorVersion)"
-        if v.majorVersion < 13 { return CheckItem(id: .macos, status: .failed, detail: L("macOS %@ is too old. Gluon needs macOS 13 or later.", s)) }
+        if v.majorVersion < 13 { return CheckItem(id: .macos, status: .failed, detail: L("macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again.", s)) }
         return CheckItem(id: .macos, status: .ok, detail: L("macOS %@", s))
     }
     public func rosetta() async -> CheckItem {
         let ok = await Rosetta.isInstalled()
         return CheckItem(id: .rosetta, status: ok ? .ok : .needsAction,
-                         detail: ok ? L("Installed.") : L("Needed for Steam helpers."))
+                         detail: ok ? L("Installed.") : L("Not installed yet. Gluon needs it to run Windows games."))
     }
     public func steam() async -> (CheckItem, [SteamInstall]) {
         let all = await SteamLocator.locate(home: paths.home, applicationDirs: applicationDirs, useSpotlight: useSpotlight)
         if let f = SteamLocator.found(all).first {
             return (CheckItem(id: .steam, status: .ok, detail: L("Found at %@", f.path)), all)
         }
-        return (CheckItem(id: .steam, status: .needsAction, detail: L("Install Steam first.")), all)
+        return (CheckItem(id: .steam, status: .needsAction, detail: L("Steam is not installed. Download it, install it, then press Check again.")), all)
     }
     public func space(at url: URL? = nil) -> CheckItem {
         let u = url ?? paths.home
@@ -57,7 +57,7 @@ public struct SystemCheck {
         let gb = free / 1_000_000_000
         let need = requiredBytes / 1_000_000_000
         if free >= requiredBytes { return CheckItem(id: .space, status: .ok, detail: L("%lld GB free (about %lld GB needed).", gb, need)) }
-        return CheckItem(id: .space, status: .failed, detail: L("You have %lld GB; Gluon needs %lld GB.", gb, need))
+        return CheckItem(id: .space, status: .failed, detail: L("Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again.", gb, need))
     }
     public func quick() -> [CheckItem] { [chip(), macOS(), space()] }
 }

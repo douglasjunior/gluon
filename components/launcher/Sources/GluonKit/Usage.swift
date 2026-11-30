@@ -15,6 +15,8 @@ GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the St
 GLUON_DRY_RUN=1 (hidden, used by tests/launcher-parity.sh) prints the final environment, command line, working
 directory and the prefix actions the launcher WOULD perform, and executes / modifies nothing.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
+Gluon.app's Settings are saved to $GLUON_APP_SUPPORT/settings.json (default ~/Library/Application Support/gluon) and
+act as defaults for the overlay shim, msync and GLUON_LOG=1; an explicit environment variable always wins.
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
 The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;

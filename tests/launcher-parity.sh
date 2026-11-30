@@ -161,6 +161,27 @@ for p in fresh0 old both newlay legacy shell upuser regd nodrive nonexistent; do
     done
   done
 done
+# settings.json (written by Gluon.app) supplies DEFAULTS; explicit environment variables win
+mkset() { mkdir -p "$T/as-$1"; printf '%s' "$2" >"$T/as-$1/settings.json"; }
+mkset off '{"overlayShim": false, "msync": false, "verboseLogging": true}'
+mkset on '{"overlayShim": true, "msync": true, "verboseLogging": false}'
+mkset partial '{"msync": false}'
+mkset badjson '{"msync": false,'
+mkset types '{"overlayShim": "no", "msync": 0, "verboseLogging": 1}'
+mkset array '[1, 2]'
+mkset extra '{"overlayShim": false, "unknown": true}'
+mkdir -p "$T/as-empty"
+mkdir -p "$T/home2/Library/Application Support/gluon"; printf '{"msync": false, "verboseLogging": true}' >"$T/home2/Library/Application Support/gluon/settings.json"
+for s in off on partial badjson types array extra empty missing; do
+  for rt in cx up; do
+    for opt in "" GLUON_MSYNC=1 GLUON_LOG=2 GLUON_LOG= WINEDEBUG=+x WINEMSYNC=0 GLUON_NO_OVERLAY_SHIM= NOTPROTON_OVERLAY_SHIM=/custom.dylib; do
+      run "settings $s rt=$rt $opt" "$rt" "${base[@]}" GLUON_APP_SUPPORT="$T/as-$s" $opt -- waitforexitandrun "$G/Plain/game.exe"
+    done
+  done
+done
+run "settings via HOME" cx "${base[@]}" HOME="$T/home2" -- waitforexitandrun "$G/Plain/game.exe"
+run "settings via HOME, empty GLUON_APP_SUPPORT" cx "${base[@]}" HOME="$T/home2" GLUON_APP_SUPPORT= -- run "$G/Plain/game.exe"
+run "settings via HOME, env wins" cx "${base[@]}" HOME="$T/home2" GLUON_MSYNC=1 GLUON_LOG=2 -- run "$G/Plain/game.exe"
 run "no compat path" cx SteamAppId=845070 -- waitforexitandrun "$G/Plain/game.exe"
 run "empty compat path" cx SteamAppId=845070 STEAM_COMPAT_DATA_PATH= -- waitforexitandrun "$G/Plain/game.exe"
 run "steam path via realpath symlink" cx SteamAppId=845070 STEAM_COMPAT_DATA_PATH="$PFX/regd" STEAM_COMPAT_CLIENT_INSTALL_PATH="$T/GluonSteamHome" -- run "$G/Plain/game.exe"

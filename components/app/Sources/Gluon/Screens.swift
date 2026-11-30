@@ -28,7 +28,7 @@ struct WelcomeView: View {
 struct CheckView: View {
     @EnvironmentObject var m: AppModel
     func title(_ id: CheckItem.ID) -> String {
-        switch id { case .chip: return L("Apple silicon"); case .macos: return L("macOS version"); case .rosetta: return L("Rosetta 2")
+        switch id { case .chip: return L("Apple chip"); case .macos: return L("macOS version"); case .rosetta: return L("Rosetta (Apple's translator)")
         case .steam: return L("Steam"); case .space: return L("Free space") }
     }
     func kind(_ s: CheckStatus) -> StatusKind {
@@ -36,7 +36,7 @@ struct CheckView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScreenTitle(title: "Check your Mac", subtitle: "Gluon needs these. Continue unlocks when the required ones pass.")
+            ScreenTitle(title: "Check your Mac", subtitle: "Gluon needs all of these to work. Continue turns on when they are ready.")
             Card {
                 VStack(spacing: 0) {
                     ForEach(Array(m.checks.enumerated()), id: \.element.id) { i, c in
@@ -49,7 +49,12 @@ struct CheckView: View {
             if m.showDetails { LogView(text: m.logLines.isEmpty ? m.checks.map { "\($0.id.rawValue): \($0.detail)" }.joined(separator: "\n") : m.logLines.joined(separator: "\n")) }
             Spacer(minLength: 0)
             Footer {
-                Button("Show details") { m.showDetails.toggle() }.buttonStyle(TextAction())
+                HStack(spacing: 16) {
+                    Button("Show details") { m.showDetails.toggle() }.buttonStyle(TextAction())
+                    if m.checks.contains(where: { $0.status == .needsAction || $0.status == .failed }) {
+                        Button("Check again") { m.runChecks() }.buttonStyle(TextAction())
+                    }
+                }
             } trailing: {
                 HStack {
                     Button("Back") { m.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
@@ -60,7 +65,7 @@ struct CheckView: View {
     }
     func actionTitle(_ c: CheckItem) -> LocalizedStringKey? {
         guard c.status == .needsAction else { return nil }
-        return c.id == .rosetta ? "Install" : (c.id == .steam ? "Open Steam download page" : nil)
+        return c.id == .rosetta ? "Install" : (c.id == .steam ? "Download Steam" : nil)
     }
     func action(_ c: CheckItem) -> (() -> Void)? {
         guard c.status == .needsAction else { return nil }
@@ -84,7 +89,6 @@ struct LogView: View {
 // MARK: DirectX 12
 struct DirectXView: View {
     @EnvironmentObject var m: AppModel
-    @State private var detailsOpen = false
     @State private var targeted = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -96,15 +100,14 @@ struct DirectXView: View {
                         numbered(1, "Download it from Apple")
                         VStack(alignment: .leading, spacing: 4) {
                             Text("1. Sign in with your Apple ID (the same one you use on this Mac)")
-                            Text("2. Download Game Porting Toolkit (the .dmg file)")
+                            Text("2. Download Game Porting Toolkit (a .dmg file)")
                             Text("3. Come back here.")
                         }.font(.system(size: 13)).foregroundColor(T.text2)
                         Button { NSWorkspace.shared.open(GptkImporter.applePage) } label: { Label("Open Apple's download page", systemImage: "safari") }
                             .buttonStyle(FilledButton())
-                        DisclosureGroup(isExpanded: $detailsOpen) {
+                        DetailsBox(open: $m.showDirectXDetails) {
                             Text("The toolkit is Apple's translation layer for DirectX 12. It stays on this Mac only and is never uploaded.")
-                                .font(.system(size: 12)).foregroundColor(T.text2)
-                        } label: { Text("Details").font(.system(size: 12)).foregroundColor(T.text2) }
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Card {
@@ -113,8 +116,9 @@ struct DirectXView: View {
                         if m.gptkImported && m.gptkError == nil { ready } else { dropZone }
                         if !m.gptkImported, !m.gptkBusy, let f = m.gptkFound {
                             HStack {
-                                Text(verbatim: L("Found %@ in Downloads.", f.lastPathComponent)).font(.system(size: 11)).foregroundColor(T.text2).lineLimit(1)
-                                Spacer()
+                                Text(verbatim: L("Found %@ in Downloads.", f.lastPathComponent)).font(.system(size: 11)).foregroundColor(T.text2)
+                                    .lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
                                 Button("Add it") { m.importGptk(f) }.buttonStyle(FilledButton(height: 24))
                             }
                         }
@@ -158,7 +162,7 @@ struct DirectXView: View {
                 ProgressView().controlSize(.small); Text("Adding the toolkit…").font(.system(size: 13)).foregroundColor(T.text2)
             } else {
                 Image(systemName: "arrow.down.doc").font(.system(size: 20)).foregroundColor(T.text2)
-                Text("Drop the .dmg here, or click to choose one.").font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.center)
+                Text("Drop the .dmg file here, or click to choose it.").font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 100)
@@ -188,9 +192,10 @@ struct ConnectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ScreenTitle(title: "Connect to Steam", subtitle: "Choose one. Both can be undone.")
+            ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 16) {
-                choiceCard(.install, "Install into Steam", "Games in Steam can run with Gluon. Permanent and reversible.", "Changes Steam", "pencil.circle", rec: true)
-                choiceCard(.compat, "Just open Steam in compatibility mode", "Steam opens with Gluon for this session only.", "No changes", "checkmark.shield", rec: false)
+                choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: true)
+                choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon just this once. Nothing is changed.", "No changes", "checkmark.shield", rec: false)
             }
             if m.choice == .install {
                 VStack(alignment: .leading, spacing: 2) {
@@ -198,8 +203,12 @@ struct ConnectView: View {
                     Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
                 }
             }
-            if m.showAppManagement { AppManagementBanner(showCheckAgain: true) { m.showAppManagement = false } }
+            if m.steamChecked && m.steamPath == nil {
+                Label { Text("Steam was not found on this Mac. Go back, install Steam, then check again.") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .font(.system(size: 12)).foregroundColor(T.warn)
+            }
             if let n = m.compatNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.system(size: 12)).foregroundColor(T.warn) }
+            }.padding(2) }
             Spacer(minLength: 0)
             Footer {
                 if m.choice == .install { Text("Steam will be closed and reopened.").font(.system(size: 11)).foregroundColor(T.text3) }
@@ -220,7 +229,7 @@ struct ConnectView: View {
                         Image(systemName: m.choice == c ? "largecircle.fill.circle" : "circle").foregroundColor(m.choice == c ? T.blue : T.text3)
                         Spacer()
                         if rec { Badge(text: "Recommended", color: T.blue) }
-                    }
+                    }.frame(minHeight: 22)
                     Text(title).font(.system(size: 17, weight: .semibold)).foregroundColor(T.text1).multilineTextAlignment(.leading)
                     Text(body).font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -237,23 +246,33 @@ struct PreviewView: View {
     var restoring: Bool { m.previewMode != .install }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ScreenTitle(title: restoring ? "What changes in Steam" : "What changes in Steam",
+            ScreenTitle(title: "What changes in Steam",
                         subtitle: restoring ? "Nothing changes until you choose." : "Nothing changes until you choose Install.")
             HStack(spacing: 16) {
-                side(restoring ? "Steam with Gluon" : "Steam today", [restoring ? "Gluon: compatibility tool" : "Gluon: not installed", restoring ? "Steam.app: modified" : "Default: Steam Play"], badge: false)
+                side(restoring ? "Steam with Gluon" : "Steam today", restoring ? ["Gluon: set up", "Steam app: updated"] : ["Gluon: not set up", "Steam app: untouched"], badge: false)
                 Image(systemName: "arrow.right").font(.system(size: 18, weight: .semibold)).foregroundColor(T.text2)
-                side(restoring ? "Steam as before" : "Steam with Gluon", restoring ? ["Gluon: removed", "Steam.app: original"] : ["Gluon: compatibility tool", "Steam.app"], badge: !restoring)
+                side(restoring ? "Steam as before" : "Steam with Gluon", restoring ? ["Gluon: removed", "Steam app: back to the original"] : ["Gluon: ready to use", "Steam app: updated"], badge: !restoring)
             }
             if restoring {
                 Banner(text: m.previewMode == .restore ? "Steam goes back to how it was before Gluon." : "Removes Gluon's files and its Steam changes. Your games are not deleted.",
                        lines: m.previewMode == .uninstall ? ["Move Gluon to the Trash to finish."] : [])
             } else {
-                Banner(text: "Enabler added to Steam.app and re-signed (ad hoc).",
-                       lines: ["Gluon registered as a Steam compatibility tool."] + (m.setDefault ? ["Gluon set as default for Windows-only games."] : []))
+                Banner(text: "Gluon adds a small helper to Steam so Steam can use it.",
+                       lines: ["You choose Gluon for a game in its Properties, under Compatibility."] + (m.setDefault ? ["Gluon is also used for every Windows-only game."] : []))
                 Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
             }
-            Label { Text(verbatim: L("Backup first, to %@", "~/Library/Application Support/gluon/backups")) } icon: { Image(systemName: "folder") }
+            Label { Text("A backup of Steam's settings is saved first.") } icon: { Image(systemName: "clock.arrow.circlepath") }
                 .font(.system(size: 12)).foregroundColor(T.text2)
+            DetailsBox(open: $m.showPreviewDetails) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if m.previewMode == .install {
+                        Text("The helper is added to Steam.app, which is signed again with an ad hoc signature. Gluon is registered as a Steam compatibility tool.")
+                    } else {
+                        Text("The helper is removed from Steam.app and Gluon's compatibility tool registration is deleted.")
+                    }
+                    Text(verbatim: L("Backups: %@", "~/Library/Application Support/gluon/backups"))
+                }
+            }
             Spacer(minLength: 0)
             Footer {
                 Text("Steam will be closed and reopened.").font(.system(size: 11)).foregroundColor(T.text3)
@@ -261,7 +280,7 @@ struct PreviewView: View {
                 HStack {
                     Button("Back") { m.go(m.previewMode == .install ? .connect : .home) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     if restoring {
-                        Button(m.previewMode == .restore ? "Restore Steam" : "Uninstall Gluon") { m.requestInstall() }.buttonStyle(FilledButton(color: T.danger))
+                        Button(m.previewMode == .restore ? "Restore Steam" : "Uninstall Gluon") { m.showRemoveConfirm = true }.buttonStyle(FilledButton(color: T.danger))
                     } else {
                         Button("Install") { m.requestInstall() }.buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                     }
@@ -274,7 +293,7 @@ struct PreviewView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                    HStack { Text(l); if badge && i == lines.count - 1 { Badge(text: "Modified", color: T.warn) } }
+                    HStack { Text(l); if badge && i == lines.count - 1 { Badge(text: "Modified", color: T.warn.opacity(0.35)) } }
                         .font(.system(size: 13)).foregroundColor(T.text2)
                 }
             }.frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
@@ -286,27 +305,26 @@ struct PreviewView: View {
 struct ProgressScreen: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    var doneCount: Int { m.tasks.filter { $0.status == .done }.count }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                ScreenTitle(title: LocalizedStringKey(m.jobTitle), subtitle: "You can keep using your Mac. Steam will reopen when done.")
+                ScreenTitle(title: LocalizedStringKey(m.jobTitle),
+                            subtitle: m.failed ? "This did not finish. Nothing is broken: you can try again." : "You can keep using your Mac. Steam will reopen when done.")
                 Spacer()
-                VStack(alignment: .trailing) {
-                    Text(verbatim: "\(Int(m.percent * 100))%").font(.system(size: 34, weight: .bold)).foregroundColor(T.text1)
-                        .accessibilityLabel(Text(verbatim: L("%lld percent", Int(m.percent * 100))))
-                    if !m.failed { Text(verbatim: L("About %lld min left", max(1, Int(ceil(Double(m.tasks.filter { $0.status != .done }.count) * 0.3))))).font(.system(size: 12)).foregroundColor(T.text2) }
+                if !m.failed {
+                    Text(verbatim: L("Step %lld of %lld", min(doneCount + 1, m.tasks.count), m.tasks.count)).font(.system(size: 13, weight: .semibold)).foregroundColor(T.text2).padding(.top, 8)
                 }
             }
-            SegmentBar(fraction: m.percent, animate: !reduce)
+            SegmentBar(total: m.tasks.count, done: doneCount, running: m.tasks.contains { $0.status == .running }, failed: m.failed, animate: !reduce)
             Card {
                 VStack(spacing: 0) {
                     ForEach(Array(m.tasks.enumerated()), id: \.element.id) { i, t in
                         if i > 0 { Divider().overlay(T.borderSubtle) }
-                        TaskRowView(kind: kind(t.status), title: t.title, detail: t.detail, trailing: t.seconds.map { L("%lld s", $0) })
+                        TaskRowView(kind: kind(t.status), title: t.title, detail: t.status == .done || t.status == .waiting ? "" : t.detail, trailing: t.seconds.map { L("%lld s", $0) })
                     }
                 }.padding(-16).padding(.vertical, 4)
             }
-            if m.showAppManagement { AppManagementBanner(showCheckAgain: false) }
             if m.showDetails { LogView(text: m.logLines.suffix(30).joined(separator: "\n")) }
             Spacer(minLength: 0)
             Footer {
@@ -314,11 +332,11 @@ struct ProgressScreen: View {
             } trailing: {
                 if m.failed {
                     HStack {
-                        Button("Restore Steam") { m.previewMode = .restore; m.go(.preview) }.buttonStyle(OutlineButton())
-                        Button("Try again") { m.startJob() }.buttonStyle(FilledButton())
+                        if m.previewMode == .install { Button("Restore Steam") { m.previewMode = .restore; m.go(.preview) }.buttonStyle(OutlineButton()) }
+                        Button("Try again") { m.startJob() }.buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                     }
                 } else {
-                    Button(m.enablerRunning ? "Finishing…" : "Cancel") { m.showCancel = true }.buttonStyle(OutlineButton()).disabled(m.enablerRunning)
+                    Button(m.enablerRunning ? "Please wait…" : "Cancel") { m.showCancel = true }.buttonStyle(OutlineButton()).disabled(m.enablerRunning).keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -326,46 +344,51 @@ struct ProgressScreen: View {
     func kind(_ s: TaskStatus) -> StatusKind { switch s { case .waiting: return .wait; case .running: return .running; case .done: return .ok; case .failed: return .error } }
 }
 
+/// One segment per step. The running step pulses (its length is unknown); nothing pretends to know the time left.
 struct SegmentBar: View {
-    var fraction: Double
+    var total: Int
+    var done: Int
+    var running: Bool
+    var failed = false
     var animate: Bool
+    @State private var pulse = false
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(0..<12, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 3).fill(Double(i) < fraction * 12 ? T.blue : T.bgRaised).frame(height: 10)
+            ForEach(0..<max(total, 1), id: \.self) { i in
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(i < done ? T.blue : (i == done && failed ? T.danger : (i == done && running ? T.blue.opacity(pulse ? 0.9 : 0.35) : T.bgRaised)))
+                    .frame(height: 10)
             }
-        }.animation(animate ? .easeInOut(duration: 0.25) : nil, value: fraction)
-        .accessibilityElement().accessibilityLabel(Text("Progress")).accessibilityValue(Text(verbatim: "\(Int(fraction * 100))%"))
+        }
+        .onAppear { if animate { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true } } }
+        .accessibilityElement().accessibilityLabel(Text("Progress")).accessibilityValue(Text(verbatim: L("Step %lld of %lld", min(done + 1, max(total, 1)), max(total, 1))))
     }
 }
 
-struct AppManagementBanner: View {
-    var showCheckAgain: Bool
-    var onCheckAgain: (() -> Void)? = nil
+/// Shown when macOS blocks Gluon from changing Steam.app (App Management permission).
+struct AppManagementDialog: View {
+    @EnvironmentObject var m: AppModel
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundColor(T.warn)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Gluon needs permission to change Steam.").font(.system(size: 13, weight: .semibold)).foregroundColor(T.text1)
-                VStack(alignment: .leading, spacing: 3) {
+        Modal(width: 560) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.shield.fill").font(.system(size: 22)).foregroundColor(T.warn)
+                    Text("Gluon needs permission to change Steam.").font(.system(size: 18, weight: .bold)).foregroundColor(T.text1)
+                }
+                Text("macOS asks you to allow this once. It only takes a moment.").font(.system(size: 13)).foregroundColor(T.text2)
+                VStack(alignment: .leading, spacing: 4) {
                     Text("1. Click Open System Settings below (Privacy & Security › App Management).")
                     Text("2. Turn on the switch next to Gluon (or click + and add Gluon from Applications).")
                     Text("3. Come back here and try again.")
-                }
-                .font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                }.font(.system(size: 13)).foregroundColor(T.text1).fixedSize(horizontal: false, vertical: true)
+                HStack { Spacer()
+                    Button("Close") { m.showAppManagement = false }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Open System Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!)
-                    }.buttonStyle(OutlineButton())
-                    if showCheckAgain {
-                        Button("Check again") { onCheckAgain?() }.buttonStyle(OutlineButton())
-                    }
+                    }.buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                 }.padding(.top, 4)
             }
-            Spacer(minLength: 0)
         }
-        .padding(14).background(RoundedRectangle(cornerRadius: 10).fill(T.warn.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.warn.opacity(0.5)))
     }
 }
 
@@ -375,7 +398,7 @@ struct HomeView: View {
     var status: String {
         switch m.state.steamMode {
         case .installed?: return m.state.defaultForWindowsGames ? L("Installed in Steam · Default for Windows games") : L("Installed in Steam")
-        case .compatibility?: return L("Compatibility mode, this session only")
+        case .compatibility?: return L("Try-out mode, this session only")
         case nil: return L("Not connected to Steam yet")
         }
     }
@@ -389,20 +412,24 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Text("Gluon").font(.system(size: 34, weight: .bold)).foregroundColor(T.text1).accessibilityAddTraits(.isHeader)
-                Badge(text: LocalizedStringKey("v" + m.version))
             }
             Text(verbatim: status).font(.system(size: 13)).foregroundColor(T.text2)
-            actionCard(icon: "cube.transparent", title: "DirectX 12", subtitle: m.gptkImported ? "Ready" : "Needs setup", warn: !m.gptkImported,
+            actionCard(icon: "cube.transparent", title: "DirectX 12", subtitle: m.gptkImported ? "Ready" : (m.state.gptkPostponed ? "Postponed. These games won't start yet." : "Needs setup"), warn: !m.gptkImported,
                        button: m.gptkImported ? nil : "Add") { m.go(.directx) }
-            actionCard(icon: "gamecontroller", title: "Steam integration", subtitle: m.state.steamMode == .installed ? "Installed in Steam" : "Install into Steam", warn: false, button: nil) {
+            actionCard(icon: "gamecontroller", title: "Steam connection", subtitle: m.state.steamMode == .installed ? "Connected" : "Not connected. Choose to connect.", warn: false, button: nil) {
                 m.choice = .install; m.go(.connect)
             }
             Spacer(minLength: 0)
             Button { m.openSteam() } label: {
                 Label("Open Steam", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
             }.buttonStyle(FilledButton(color: T.green, label: T.bgWindow, height: 52)).keyboardShortcut(.defaultAction)
-            Text(verbatim: L("Gluon was last checked %@.", m.state.lastCheck.map { relative($0) } ?? L("never")))
-                .font(.system(size: 11)).foregroundColor(T.text3)
+                .disabled(!m.steamAvailable)
+            if m.steamChecked && !m.steamAvailable {
+                Label { Text("Steam was not found on this Mac. Install Steam, then reopen Gluon.") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .font(.system(size: 12)).foregroundColor(T.warn)
+            } else if let d = m.state.lastCheck {
+                Text(verbatim: L("Last checked %@", relative(d))).font(.system(size: 11)).foregroundColor(T.text3)
+            }
         }.padding(.bottom, 24)
     }
     func actionCard(icon: String, title: LocalizedStringKey, subtitle: LocalizedStringKey, warn: Bool, button: LocalizedStringKey?, action: @escaping () -> Void) -> some View {
@@ -411,8 +438,8 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     Image(systemName: warn ? "exclamationmark.triangle.fill" : icon).font(.system(size: 20)).foregroundColor(warn ? T.warn : T.text2).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
-                        Text(subtitle).font(.system(size: 12)).foregroundColor(warn ? T.warn : T.text2)
+                        Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1).lineLimit(1).layoutPriority(2)
+                        Text(subtitle).font(.system(size: 12)).foregroundColor(warn ? T.warn : T.text2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     if let button { Text(button).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).padding(.horizontal, 12).padding(.vertical, 4).background(Capsule().fill(T.blue)) }
@@ -426,29 +453,34 @@ struct HomeView: View {
             HStack {
                 SectionLabel(text: "Your games")
                 Spacer()
-                Button("+ Check Steam library") { m.refreshHome() }.buttonStyle(TextAction())
+                Button { m.refreshHome() } label: { Label("Refresh list", systemImage: "arrow.clockwise") }.buttonStyle(TextAction())
             }
             if m.games.isEmpty {
-                Card { Text("No games have run with Gluon yet. Start one from Steam.").font(.system(size: 13)).foregroundColor(T.text2).frame(maxWidth: .infinity, alignment: .leading) }
+                Card {
+                    VStack(spacing: 8) {
+                        Image(systemName: "gamecontroller").font(.system(size: 26)).foregroundColor(T.text3)
+                        Text("No games yet").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                        Text("Open Steam, pick a Windows game and press Play. It shows up here after it runs with Gluon.")
+                            .font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 12)
+                }
             } else {
                 ScrollView { VStack(spacing: 10) { ForEach(m.games) { g in game(g) } } }
             }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                Text(verbatim: L("Game data uses %@", ByteCountFormatter.string(fromByteCount: m.games.compactMap(\.sizeOnDisk).reduce(0, +), countStyle: .file)))
-                Text(verbatim: "·")
-                Button("Check for updates") { NSWorkspace.shared.open(URL(string: "https://github.com/douglasjunior/gluon/releases")!) }.buttonStyle(TextAction())
+                if !m.games.isEmpty { Text(verbatim: L("Your games use %@", ByteCountFormatter.string(fromByteCount: m.games.compactMap(\.sizeOnDisk).reduce(0, +), countStyle: .file))); Text(verbatim: "·") }
+                Button("Check for updates") { NSWorkspace.shared.open(URL(string: "https://github.com/douglasjunior/gluon/releases")!) }.buttonStyle(TextAction(size: 11))
             }.font(.system(size: 11)).foregroundColor(T.text3).padding(.bottom, 24)
         }
     }
     func game(_ g: GameEntry) -> some View {
         Card {
             HStack(alignment: .top, spacing: 10) {
-                if g.isDefault { Image(systemName: "star.fill").foregroundColor(T.warn).accessibilityLabel(Text("Gluon is the default")) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: g.name).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
                     Text(verbatim: sub(g)).font(.system(size: 12)).foregroundColor(T.text2)
-                    Badge(text: "Gluon", icon: "cube")
+                    Badge(text: "Runs with Gluon", icon: "checkmark.circle")
                 }
                 Spacer()
             }
@@ -470,36 +502,43 @@ struct HomeView: View {
 struct SettingsView: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
-        Modal(width: 600) {
-            VStack(alignment: .leading, spacing: 14) {
+        Modal(width: 620) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Settings").font(.system(size: 20, weight: .bold)).foregroundColor(T.text1)
-                SectionLabel(text: "Logs")
-                Button { NSWorkspace.shared.open(m.paths.logsDir) } label: { Label("Open log folder", systemImage: "folder") }.buttonStyle(OutlineButton())
-                SectionLabel(text: "Advanced")
-                toggle("Overlay shim", "Shows Steam's overlay in games.", $m.settings.overlayShim)
-                toggle("msync", "Faster synchronization between game threads.", $m.settings.msync)
-                toggle("Verbose logging", "Writes more detail to the log. Use it when asked.", $m.settings.verboseLogging)
-                Text("Restart Steam to apply.").font(.system(size: 11)).foregroundColor(T.text3)
-                SectionLabel(text: "Steam and removal")
-                row("Restore Steam", "Remove Gluon from Steam and put Steam back the way it was.", .restore)
-                row("Uninstall Gluon", "Removes Gluon's files and its Steam changes. Your games are not deleted.", .uninstall)
+                SectionLabel(text: "In games")
+                toggle("Steam overlay in games", "Shows Steam's overlay (friends, chat, screenshots) while you play.", $m.settings.overlayShim)
+                toggle("Faster multithreading (recommended)", "Helps many games run smoother. Turn it off only if a game misbehaves.", $m.settings.msync)
+                toggle("Save detailed logs for bug reports", "Makes games a little slower. Turn it on only when asked, to help fix a problem.", $m.settings.verboseLogging)
+                Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(T.text3)
+                SectionLabel(text: "Help")
+                row("Show logs in Finder", "Folder with the logs to attach to a bug report.", button: "Open", icon: "folder", tint: T.text1) { NSWorkspace.shared.open(m.paths.logsDir) }
+                SectionLabel(text: "Remove")
+                row("Restore Steam", "Take Gluon out of Steam and put Steam back the way it was.", button: "Restore Steam", icon: nil, tint: T.danger) { open(.restore) }
+                row("Uninstall Gluon", "Removes Gluon's files and its Steam changes. Your games are not deleted.", button: "Uninstall Gluon", icon: nil, tint: T.danger) { open(.uninstall) }
                 HStack { Spacer(); Button("Close") { m.showSettings = false }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction) }
             }
         }
         .onChange(of: m.settings) { _ in m.saveSettings() }
     }
+    func open(_ mode: PreviewMode) { m.previewMode = mode; m.showSettings = false; m.go(.preview) }
     func toggle(_ t: LocalizedStringKey, _ h: LocalizedStringKey, _ b: Binding<Bool>) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) { Text(t).foregroundColor(T.text1); Text(h).font(.system(size: 11)).foregroundColor(T.text3) }
-            Spacer()
-            Toggle(isOn: b) { Text(t) }.labelsHidden().toggleStyle(.switch)
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t).foregroundColor(T.text1)
+                Text(h).font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle(isOn: b) { Text(t) }.labelsHidden().toggleStyle(.switch).tint(T.blue)
         }
     }
-    func row(_ t: LocalizedStringKey, _ h: LocalizedStringKey, _ mode: PreviewMode) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) { Text(t).foregroundColor(T.text1); Text(h).font(.system(size: 11)).foregroundColor(T.text3) }
-            Spacer()
-            Button(t) { m.previewMode = mode; m.showSettings = false; m.go(.preview) }.buttonStyle(OutlineButton(tint: T.danger))
+    func row(_ t: LocalizedStringKey, _ h: LocalizedStringKey, button: LocalizedStringKey, icon: String?, tint: Color, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t).foregroundColor(T.text1)
+                Text(h).font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(action: action) { if let icon { Label(button, systemImage: icon) } else { Text(button) } }.buttonStyle(OutlineButton(tint: tint))
         }
     }
 }
@@ -512,7 +551,7 @@ struct SteamChoiceDialog: View {
         Modal {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Which Steam should Gluon use?").font(.system(size: 20, weight: .bold)).foregroundColor(T.text1)
-                Text("Gluon found more than one copy.").font(.system(size: 13)).foregroundColor(T.text2)
+                Text("Gluon found more than one copy of Steam on this Mac. Pick the one you use.").font(.system(size: 13)).foregroundColor(T.text2)
                 ForEach(m.steamInstalls) { s in
                     Button { if s.exists { sel = s.path } } label: {
                         HStack {
@@ -550,7 +589,8 @@ struct ConfirmDialog: View {
                 Text(message).font(.system(size: 13)).foregroundColor(T.text2)
                 HStack { Spacer()
                     Button(cancel, action: onCancel).buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
-                    Button(confirm, action: onConfirm).buttonStyle(FilledButton(color: destructive ? T.danger : T.blue))
+                    if destructive { Button(confirm, action: onConfirm).buttonStyle(FilledButton(color: T.danger)) }
+                    else { Button(confirm, action: onConfirm).buttonStyle(FilledButton()).keyboardShortcut(.defaultAction) }
                 }
             }
         }
@@ -564,10 +604,10 @@ struct MoveView: View {
             Spacer()
             AppIconView().frame(width: 96, height: 96)
             Text("Move Gluon to Applications").font(.system(size: 28, weight: .bold)).foregroundColor(T.text1)
-            Text("Gluon is running from a disk image. Move it to Applications first so Steam can find it later.")
+            Text("Gluon is running from the downloaded disk image. Move it to your Applications folder first, so it keeps working after you close the disk image.")
                 .font(.system(size: 14)).foregroundColor(T.text2).multilineTextAlignment(.center)
-            Button { m.moveToApplications() } label: { Label("Move to Applications", systemImage: "folder.badge.plus") }.buttonStyle(FilledButton(height: 44))
-            if m.moveFailed { Text("Gluon could not copy itself. Drag Gluon to Applications by hand.").font(.system(size: 12)).foregroundColor(T.danger) }
+            Button { m.moveToApplications() } label: { Label("Move to Applications", systemImage: "folder.badge.plus") }.buttonStyle(FilledButton(height: 44)).keyboardShortcut(.defaultAction)
+            if m.moveFailed { Text("Gluon could not move itself. Drag the Gluon icon into your Applications folder, then open it from there.").font(.system(size: 12)).foregroundColor(T.danger).multilineTextAlignment(.center) }
             Spacer()
         }.padding(.horizontal, 80)
     }

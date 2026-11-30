@@ -28,6 +28,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
+| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json` (also used by Gluon.app for its state, backups and GPTK). Handy for tests and scratch runs. |
 | `GLUON_DRY_RUN` | `1` | off | Hidden, used by `tests/launcher-parity.sh`: prints the final environment, command, cwd and prefix actions without running or changing anything. |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
@@ -45,7 +46,21 @@ GLUON_MSYNC=0 MTL_HUD_ENABLED=1 %command%  # compare without msync, with Apple's
 
 ## Settings in Gluon.app
 
-The Settings window has an **Advanced** section with **Overlay shim**, **msync** and **Verbose logging** toggles. They are saved to `~/Library/Application Support/gluon/settings.json`. They correspond to `GLUON_NO_OVERLAY_SHIM`, `GLUON_MSYNC` and `GLUON_LOG`, but the launcher currently reads only environment variables (launch options), so use the variables above for a setting that is guaranteed to apply. The same window has **Open log folder**, **Restore Steam** and **Uninstall Gluon**.
+The Settings window has an **In games** section with three toggles. They are saved to
+`~/Library/Application Support/gluon/settings.json` (or `$GLUON_APP_SUPPORT/settings.json`) and the launcher reads
+that file on every game start, as **defaults**. An environment variable (for example a Steam launch option) always wins
+over the file.
+
+| Toggle in the app | `settings.json` key | When off / on it behaves like | Overridden by |
+|---|---|---|---|
+| Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` (any value, even empty) |
+| Faster multithreading (recommended) | `msync` (default `true`) | `false` = `GLUON_MSYNC=0` | `GLUON_MSYNC`, `WINEMSYNC` |
+| Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
+
+Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next
+time a game starts; Steam does not need to restart. The Python and Swift launchers implement the same rules and
+`tests/launcher-parity.sh` covers them. The same window has **Show logs in Finder**, **Restore Steam** and
+**Uninstall Gluon**.
 
 ## Backends at a glance
 

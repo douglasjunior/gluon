@@ -1,14 +1,53 @@
 import SwiftUI
 import GluonCore
 
+/// Original app mark, drawn as vectors: a "G" ring (blue to green) whose open end releases a glowing particle,
+/// on a dark navy tile. Used for the Dock/Finder icon (`--icon`) and for the in-app header.
 struct AppIconView: View {
+    /// `true` draws the tile at 80% of the canvas with a soft shadow, like Apple's icon template (used for the .icns).
+    var padded = false
     var body: some View {
+        if padded {
+            GeometryReader { g in
+                let s = min(g.size.width, g.size.height)
+                AppIconView().frame(width: s * 0.8, height: s * 0.8)
+                    .shadow(color: .black.opacity(0.35), radius: s * 0.012, x: 0, y: s * 0.008)
+                    .frame(width: s, height: s)
+            }
+        } else { tile }
+    }
+    var tile: some View {
         GeometryReader { g in
             let s = min(g.size.width, g.size.height)
+            let r = s * 0.27          // ring radius
+            let w = s * 0.125         // stroke width
+            let c = CGPoint(x: s / 2, y: s / 2)
+            let ang = Angle(degrees: -42)   // where the open end of the "G" stops
+            let end = CGPoint(x: c.x + r * CGFloat(cos(ang.radians)), y: c.y + r * CGFloat(sin(ang.radians)))
+            let ring = AngularGradient(stops: [.init(color: Color(hex: 0x5BE3A8), location: 0.0), .init(color: Color(hex: 0x3FB6C8), location: 0.18),
+                                               .init(color: Color(hex: 0x4F86F0), location: 0.45), .init(color: Color(hex: 0x6F8CFF), location: 0.88)],
+                                       center: .center, angle: .degrees(0))
             ZStack {
                 RoundedRectangle(cornerRadius: s * 0.225, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0x5B7CF0), Color(hex: 0x2B3FA8)], startPoint: .top, endPoint: .bottom))
-                Image(systemName: "atom").font(.system(size: s * 0.56, weight: .regular)).foregroundColor(.white)
+                    .fill(LinearGradient(colors: [Color(hex: 0x1D2A5E), Color(hex: 0x0C1124)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                RoundedRectangle(cornerRadius: s * 0.225, style: .continuous)
+                    .fill(RadialGradient(colors: [Color(hex: 0x4169E1).opacity(0.38), .clear], center: UnitPoint(x: 0.3, y: 0.22), startRadius: 0, endRadius: s * 0.75))
+                RoundedRectangle(cornerRadius: s * 0.225 - s * 0.004, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: s * 0.008)
+                // soft glow under the ring
+                Circle().trim(from: 0, to: 0.884).stroke(Color(hex: 0x4F86F0).opacity(0.55), style: StrokeStyle(lineWidth: w * 1.6, lineCap: .round))
+                    .frame(width: r * 2, height: r * 2).blur(radius: s * 0.04).position(c)
+                // the "G"
+                Circle().trim(from: 0, to: 0.884).stroke(ring, style: StrokeStyle(lineWidth: w, lineCap: .round))
+                    .frame(width: r * 2, height: r * 2).position(c)
+                Path { p in p.move(to: CGPoint(x: c.x + r * 0.02, y: c.y)); p.addLine(to: CGPoint(x: c.x + r, y: c.y)) }
+                    .stroke(LinearGradient(colors: [Color(hex: 0x4F86F0), Color(hex: 0x5BE3A8)], startPoint: .leading, endPoint: .trailing),
+                            style: StrokeStyle(lineWidth: w, lineCap: .round))
+                // particle released from the open end
+                Circle().fill(Color(hex: 0x9FE9FF).opacity(0.55)).frame(width: w * 1.9, height: w * 1.9).blur(radius: s * 0.02).position(end)
+                Circle().fill(.white).frame(width: w * 0.62, height: w * 0.62).position(end)
+                Circle().fill(Color(hex: 0x6FA8FF)).frame(width: w * 0.34, height: w * 0.34).position(x: end.x + r * 0.5, y: end.y - r * 0.2)
+                Circle().fill(Color(hex: 0x5BE3A8)).frame(width: w * 0.22, height: w * 0.22).position(x: end.x + r * 0.28, y: end.y - r * 0.62)
             }.frame(width: s, height: s)
         }.accessibilityHidden(true)
     }
@@ -42,18 +81,18 @@ struct TopBar: View {
             Text(verbatim: "v" + m.version).font(.system(size: 11)).foregroundColor(T.text2)
             Spacer()
             Button { m.showSettings = true } label: { Image(systemName: "gearshape") }
-                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Settings")).keyboardShortcut(",")
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Settings")).keyboardShortcut(",").help(Text("Settings"))
             Button { NSApp.keyWindow?.miniaturize(nil) } label: { Image(systemName: "minus") }
-                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Minimize"))
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Minimize")).help(Text("Minimize"))
             Button { NSApp.keyWindow?.performClose(nil) } label: { Image(systemName: "xmark") }
-                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Close"))
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Close")).help(Text("Close"))
         }.padding(.horizontal, 20).frame(height: 56)
     }
 }
 
 struct Stepper: View {
     var current: Int   // 0...3
-    let names: [LocalizedStringKey] = ["Check Mac", "DirectX 12", "Steam", "Done"]
+    let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<4, id: \.self) { i in
@@ -65,7 +104,7 @@ struct Stepper: View {
                 .foregroundColor(i < current ? T.green : (i == current ? .white : T.text3))
                 .padding(.vertical, 5).padding(.horizontal, 12)
                 .background(Capsule().fill(i == current ? T.blue : Color.clear))
-                .overlay(Capsule().stroke(i == current ? Color.clear : (i < current ? T.green.opacity(0.5) : T.borderSubtle), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(i == current ? Color.clear : (i < current ? T.green.opacity(0.5) : T.borderSubtle), lineWidth: 1))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(verbatim: L("Step %lld of 4", i + 1)) + Text(verbatim: ", ") + Text(names[i]) + Text(verbatim: i == current ? ", " + L("current") : ""))
                 if i < 3 { Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.text3) }
@@ -89,6 +128,7 @@ struct ContentView: View {
                     if m.moveNeeded { MoveView() } else { screen }
                 }.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .disabled(m.modalOpen)   // keeps Return / Esc from reaching the screen behind an open dialog
             overlays
             WindowConfigurator().frame(width: 0, height: 0)
         }
@@ -109,7 +149,7 @@ struct ContentView: View {
     @ViewBuilder var overlays: some View {
         if m.showSteamChoice { SteamChoiceDialog() }
         if m.showQuitConfirm {
-            ConfirmDialog(title: "Quit Steam now?", message: "Steam is open. Gluon needs to close it to continue.", confirm: "Quit Steam",
+            ConfirmDialog(title: "Quit Steam now?", message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.", confirm: "Quit Steam",
                           onConfirm: { m.startJob() }, onCancel: { m.showQuitConfirm = false })
         }
         if m.showPostpone {
@@ -120,6 +160,15 @@ struct ContentView: View {
             ConfirmDialog(title: "Undo the steps so far?", message: "Gluon will stop and put back what it already changed.", confirm: "Undo and stop", cancel: "Keep going",
                           destructive: true, onConfirm: { m.cancelJob() }, onCancel: { m.showCancel = false })
         }
+        if m.showRemoveConfirm {
+            ConfirmDialog(title: m.previewMode == .restore ? "Restore Steam?" : "Uninstall Gluon?",
+                          message: m.previewMode == .restore
+                            ? "Steam will close and open again. Gluon is taken out of Steam and Steam goes back to how it was. Your games and saves are not deleted."
+                            : "Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.",
+                          confirm: m.previewMode == .restore ? "Restore Steam" : "Uninstall Gluon", destructive: true,
+                          onConfirm: { m.showRemoveConfirm = false; m.startJob() }, onCancel: { m.showRemoveConfirm = false })
+        }
         if m.showSettings { SettingsView() }
+        if m.showAppManagement { AppManagementDialog() }
     }
 }
