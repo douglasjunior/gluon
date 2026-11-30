@@ -93,7 +93,7 @@ jobs:
         run: brew install mingw-w64 bison flex pkg-config cmake zstd
 
       - name: Cache downloaded source tarballs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/dl
           key: dl-${{ hashFiles('sbom.cdx.json') }}
