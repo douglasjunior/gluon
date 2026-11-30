@@ -1,0 +1,52 @@
+# Configuration
+
+Gluon works without any configuration. These environment variables are for advanced users and for troubleshooting. They are read by the launcher (`components/launcher/Sources/GluonKit`, mirrored by `launcher/gluon`; run `gluon` without arguments for its built-in usage text).
+
+## How to set them
+
+Set them as Steam launch options: right-click the game in Steam → **Properties → General → Launch Options**, and write the variables before `%command%`:
+
+```
+GLUON_D3D11=dxmt GLUON_LOG=1 %command%
+```
+
+When testing from a shell, export them before running the launcher or `scripts/bench.sh`. A variable that is already set always wins over Gluon's own defaults.
+
+## Variables
+
+| Variable | Values | Default | Effect |
+|---|---|---|---|
+| `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime; if none is present it falls back to `wined3d`. |
+| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported, otherwise it falls back to `dxmt`. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
+| `GLUON_D3D12` | `d3dmetal`, `vkd3d` | `d3dmetal` | Direct3D 12 backend. Without GPTK it falls back to `vkd3d` (experimental, needs KosmicKrisp) with a message on stderr. |
+| `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned (M7) and not production-ready. |
+| `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
+| `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
+| `GLUON_LOG_FILE` | path | `~/Library/Application Support/gluon/last-run.log` | Where `waitforexitandrun` writes the game's output. |
+| `GLUON_NO_QUIRKS` | any non-empty value (use `1`) | off | Disables per-game quirks and automatic DirectX 12 detection. |
+| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops the launcher from setting `NOTPROTON_OVERLAY_SHIM` (the Steam overlay shim for D3DMetal 4 / HDR). |
+| `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
+| `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
+| `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
+| `GLUON_DRY_RUN` | `1` | off | Hidden, used by `tests/launcher-parity.sh`: prints the final environment, command, cwd and prefix actions without running or changing anything. |
+| `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
+| `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
+
+Other variables the launcher honors when already set: `WINEMSYNC`, `NOTPROTON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH` (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
+
+## Examples
+
+```
+GLUON_LOG=1 %command%                      # collect a log to attach to a bug report
+GLUON_NO_QUIRKS=1 %command%                # check whether a per-game fix is causing a problem
+GLUON_D3D11=d3dmetal %command%             # force D3DMetal for a Direct3D 11 game (needs GPTK)
+GLUON_MSYNC=0 MTL_HUD_ENABLED=1 %command%  # compare without msync, with Apple's HUD
+```
+
+## Settings in Gluon.app
+
+The Settings window has an **Advanced** section with **Overlay shim**, **msync** and **Verbose logging** toggles. They are saved to `~/Library/Application Support/gluon/settings.json`. They correspond to `GLUON_NO_OVERLAY_SHIM`, `GLUON_MSYNC` and `GLUON_LOG`, but the launcher currently reads only environment variables (launch options), so use the variables above for a setting that is guaranteed to apply. The same window has **Open log folder**, **Restore Steam** and **Uninstall Gluon**.
+
+## Backends at a glance
+
+See the backend matrix and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the Wine 11 variant cannot use D3DMetal.

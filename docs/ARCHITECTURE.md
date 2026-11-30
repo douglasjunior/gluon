@@ -82,7 +82,7 @@ Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`,
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `deps.lock`.
 
 ## Per-game quirks
-The table lives in `launcher/gluon` as `APP_QUIRKS`, keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
+The shipped table is `Quirks.table` in `components/launcher/Sources/GluonKit/Quirks.swift`, mirrored by `APP_QUIRKS` in the Python reference `launcher/gluon` (`tests/launcher-parity.sh` keeps them identical), keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
 defaults (an exported variable wins) and optionally `exe_replace` (`{"redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", ...]}`:
 the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes
 the new exe's directory, and the swap is logged to `last-run.log`). After the table, `apply_quirks` runs automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`):
@@ -93,3 +93,27 @@ monolithic UE4 exes contain D3D11 and D3D12 strings alike. Results are cached in
 `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam` `InstallPath` (Z: paths) on every launch. To add a game: add an entry plus a one-line reason comment, copy the
 launcher to `dist/gluon*/gluon`, note it in `docs/STATUS.md`. To disable everything, set Steam launch options
 `GLUON_NO_QUIRKS=1 %command%`.
+
+## Steam overlay and Steam Cloud
+Both depend on how Steam on macOS identifies compatibility tools, so the internal tool id is `gluon_proton` (and `gluon_proton_wine11`) while the names users see stay "Gluon" and "Gluon (Wine 11)". Steam only maps Cloud roots into the prefix for tools whose id contains "proton". The launcher also keeps the prefix profile compatible with Steam's cloud roots (`steamuser` alias, legacy shell folder names), never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/`. The overlay (Shift+Tab, FPS counter) works through the overlay shim (D3DMetal 4 / HDR) and `libgluon_overlay_glfix.dylib` (OpenGL titles); see [CONFIGURATION.md](CONFIGURATION.md) for the opt-outs.
+
+## Graphics backends: requirements
+| API | Default | Alternatives | What you need |
+|---|---|---|---|
+| Direct3D 12 | D3DMetal | vkd3d-proton + KosmicKrisp (experimental) | Import Apple's GPTK (free Apple ID download) |
+| Direct3D 10/11 | DXMT | D3DMetal, DXVK + KosmicKrisp | Nothing, included in the build |
+| Direct3D 9 | wined3d | DXVK + KosmicKrisp (opt-in) | Nothing, included in the build |
+| Vulkan | not enabled yet | KosmicKrisp | Mesa KosmicKrisp and Wine built with the Vulkan loader (see [STATUS.md](STATUS.md)) |
+
+Variables that select backends and tune the launcher are listed in [CONFIGURATION.md](CONFIGURATION.md).
+
+## Performance defaults
+Logging is off by default (`WINEDEBUG=-all`), which alone gave a measurable gain on log-heavy Unreal Engine titles. DXMT keeps a persistent per-game shader cache in `~/Library/Caches/gluon/dxmt/<appid>` (the first run compiles shaders and may stutter). msync gave about +19% FPS on Little Nightmares against upstream Wine 11 in one run, with a steadier minimum, and is within noise on the other titles tested. Measure with `scripts/bench.sh`; methodology, A/B tables and rejected ideas are in [PERFORMANCE.md](PERFORMANCE.md).
+
+## Roadmap
+- **DXVK + KosmicKrisp** for D3D9/D3D10/D3D11 and Vulkan, which would replace OpenGL for Direct3D 9. Needs Mesa KosmicKrisp and a Wine built with the Vulkan loader.
+- **vkd3d-proton as a free D3D12 path** (vkd3d-proton + KosmicKrisp), experimental today and untested for correctness.
+- **M7, native ARM64 + FEX-Emu.** An `arm64ec` Wine with FEX and native arm64 DXMT/KosmicKrisp to drop Rosetta 2's cost on game code (`GLUON_ARCH=fex`). Not production-ready yet.
+- Developer ID signing and notarization of the app (needs a paid Apple developer account).
+
+The setup app (M6) is delivered; current state lives in [STATUS.md](STATUS.md) and [PROGRESS.md](PROGRESS.md).
