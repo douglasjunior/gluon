@@ -13,6 +13,8 @@
   <a href="https://github.com/douglasjunior/gluon/pulls"><img src="https://img.shields.io/badge/PRs-welcome-22C55E?style=flat-square" alt="PRs welcome"></a>
 </p>
 
+<p align="center"><b>English</b> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
 <p align="center">
   <a href="#-install"><b>Install</b></a> ·
   <a href="#-play">Play</a> ·
