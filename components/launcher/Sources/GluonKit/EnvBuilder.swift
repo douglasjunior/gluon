@@ -39,7 +39,7 @@ public enum EnvBuilder {
         }
     }
 
-    /// tune + quirks + backend selection + dll overrides + library paths. Mirrors build_env in launcher/gluon.
+    /// tune + quirks + backend selection + dll overrides + library paths.
     public static func build(ctx: Context, env input: [String: String], args: [String], ops: Ops) -> (env: [String: String], backends: Backends) {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)

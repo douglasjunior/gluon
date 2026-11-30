@@ -76,32 +76,44 @@ while [ $(( $(date +%s) - T0 )) -lt "$DURATION" ]; do
 done
 T1=$(date +%s); C1=$(cputime "$GPID")
 sleep 2
-python3 -I - "$OUT/$STAMP.hud" "$OUT/$STAMP.out" "$OUT/$STAMP.rss" "$T0" "$T1" "$C0" "$C1" "$GAME" "$TAG" "$busy" "$mark" <<'PY' | tee -a "$OUT/results.tsv"
-import sys,re,datetime
-hud,out,rss,t0,t1,c0,c1,game,tag,busy,mark=sys.argv[1:]
-pts=[]
-for l in open(hud,errors="ignore"):
-    m=re.match(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+).*metal-HUD: (\d+),",l)
-    if m and m.group(1)>=mark:
-        t=datetime.datetime.strptime(m.group(1),"%Y-%m-%d %H:%M:%S.%f").timestamp()
-        pts.append((t,int(m.group(2))))
-# one log line is emitted per process/log path; keep first per frame counter value
-seen={};
-for t,f in pts: seen.setdefault(f,t)
-pts=sorted((t,f) for f,t in seen.items())
-fps=[]
-for (ta,fa),(tb,fb) in zip(pts,pts[1:]):
-    if tb>ta and fb>=fa: fps.append((fb-fa)/(tb-ta))
-avg=(pts[-1][1]-pts[0][1])/(pts[-1][0]-pts[0][0]) if len(pts)>1 else 0
-mn=min(fps) if fps else 0
-if not fps:  # wined3d fps channel fallback: "approx 61.20fps" every 1.5 s, take the last DURATION worth
-    v=[]  # game stdout can interleave on the same line, so search anywhere and skip unparsable values
-    for x in re.findall(r"approx (\d+(?:\.\d+)?)fps",open(out,errors="ignore").read()):
-        try: v.append(float(x))
-        except ValueError: pass
-    v=v[-max(1,int((int(t1)-int(t0))/1.5)):]
-    if v: avg=sum(v)/len(v); mn=min(v); pts=v
-rs=[int(x) for x in open(rss).read().split()]
-wall=int(t1)-int(t0); cpu=(float(c1)-float(c0))/wall*100 if wall else 0
-print("\t".join(map(str,[datetime.date.today(),game,tag,("fps=%.1f"%avg if avg else "fps=NA(display asleep?)"),"min=%.1f"%mn,"ft_ms=%.1f"%(1000/avg if avg else 0),"cpu_pct=%.0f"%cpu,"rss_mb=%.0f"%(max(rs)/1024 if rs else 0),"samples=%d"%len(pts),"build_load=%s"%busy])))
-PY
+# Summary (awk; no Python needed). Metal HUD lines: "<date> <time>.<frac> ... metal-HUD: <frame>,". The timestamps are only
+# subtracted, so they are converted with plain civil-date arithmetic. One log line is emitted per process/log path: keep
+# the first one per frame counter value.
+HUDPTS="$OUT/$STAMP.hudpts"
+awk -v mark="$mark" '
+  function days(y, m, d,   a, yy, mm) {  # days since a fixed epoch (proleptic Gregorian)
+    a = int((14 - m) / 12); yy = y + 4800 - a; mm = m + 12 * a - 3
+    return d + int((153 * mm + 2) / 5) + 365 * yy + int(yy / 4) - int(yy / 100) + int(yy / 400)
+  }
+  match($0, /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+/) && $0 ~ /metal-HUD: [0-9]+,/ {
+    ts = substr($0, 1, RLENGTH)
+    if (substr(ts, 1, 19) < mark) next
+    split(substr(ts, 1, 10), d, "-"); split(substr(ts, 12, 8), h, ":")
+    t = days(d[1] + 0, d[2] + 0, d[3] + 0) * 86400 + h[1] * 3600 + h[2] * 60 + h[3] + ("0" substr(ts, 20)) + 0
+    s = $0; sub(/.*metal-HUD: /, "", s); f = s + 0
+    if (!(f in seen)) { seen[f] = 1; printf "%.6f %d\n", t, f }
+  }' "$OUT/$STAMP.hud" 2>/dev/null | sort -n -k1,1 -k2,2n >"$HUDPTS"
+read -r avg mn n < <(awk '
+  { t[NR] = $1; f[NR] = $2 }
+  END {
+    mn = 0; k = 0
+    for (i = 2; i <= NR; i++) if (t[i] > t[i-1] && f[i] >= f[i-1]) { v = (f[i] - f[i-1]) / (t[i] - t[i-1]); if (!k++ || v < mn) mn = v }
+    avg = (NR > 1 && t[NR] > t[1]) ? (f[NR] - f[1]) / (t[NR] - t[1]) : 0
+    printf "%s %s %d\n", avg, (k ? mn : 0), NR
+    if (k == 0) print "NOFPS" > "/dev/stderr"
+  }' "$HUDPTS" 2>"$HUDPTS.flag")
+if [ -s "$HUDPTS.flag" ]; then  # wined3d fps channel fallback: "approx 61.20fps" every 1.5 s, take the last DURATION worth
+  # (game stdout can interleave on the same line, so search anywhere)
+  keep=$(( ($T1 - $T0) * 2 / 3 )); [ "$keep" -ge 1 ] || keep=1
+  read -r a2 m2 n2 < <(grep -aoE 'approx [0-9]+(\.[0-9]+)?fps' "$OUT/$STAMP.out" | sed -E 's/approx ([0-9.]+)fps/\1/' | tail -n "$keep" \
+    | awk '{ s += $1; if (NR == 1 || $1 < m) m = $1 } END { if (NR) printf "%s %s %d\n", s / NR, m, NR; else print "0 0 " n0 }' n0="$n")
+  if [ "$n2" -gt 0 ] 2>/dev/null && [ "$a2" != 0 ]; then avg="$a2"; mn="$m2"; n="$n2"; fi
+fi
+rm -f "$HUDPTS" "$HUDPTS.flag"
+rssmax=$(sort -n "$OUT/$STAMP.rss" 2>/dev/null | tail -1)
+awk -v d="$(date +%F)" -v game="$GAME" -v tag="$TAG" -v avg="$avg" -v mn="$mn" -v n="$n" -v rss="${rssmax:-0}" \
+    -v t0="$T0" -v t1="$T1" -v c0="$C0" -v c1="$C1" -v busy="$busy" 'BEGIN {
+  wall = t1 - t0; cpu = wall ? (c1 - c0) / wall * 100 : 0
+  printf "%s\t%s\t%s\t%s\tmin=%.1f\tft_ms=%.1f\tcpu_pct=%.0f\trss_mb=%.0f\tsamples=%d\tbuild_load=%s\n", d, game, tag,
+    (avg + 0 ? sprintf("fps=%.1f", avg) : "fps=NA(display asleep?)"), mn, (avg + 0 ? 1000 / avg : 0), cpu, rss / 1024, n, busy
+}' | tee -a "$OUT/results.tsv"

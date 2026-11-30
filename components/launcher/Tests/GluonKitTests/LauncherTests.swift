@@ -12,7 +12,7 @@ final class LauncherTests: XCTestCase {
         return Context(root: root, env: env.merging(["HOME": FS.join(tmp, "home")]) { a, _ in a }, variant: variant, login: "tester")
     }
 
-    func testPathHelpersFollowPython() {
+    func testPathHelpers() {
         XCTAssertEqual(FS.dirname("a/b/c.exe"), "a/b")
         XCTAssertEqual(FS.dirname("c.exe"), "")
         XCTAssertEqual(FS.dirname("/c.exe"), "/")
@@ -99,7 +99,7 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: FS.join(root, "g.exe"), ops: ops), "Engine/Binaries/d3d12core.dll")
         let cache = FS.join(home, "Library/Caches/gluon/d3d12/9.json")
         XCTAssertTrue(FS.isFile(cache))
-        // the cache is valid JSON in the format the Python launcher reads
+        // the cache is valid JSON with the detection reason and a 3-element key
         let obj = try! JSONSerialization.jsonObject(with: Data(FS.readBytes(cache)!)) as! [String: Any]
         XCTAssertEqual(obj["reason"] as? String, "Engine/Binaries/d3d12core.dll")
         XCTAssertEqual((obj["key"] as! [Any]).count, 3)
@@ -126,5 +126,50 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(FS.exists(FS.join(tmp, "home")))
         XCTAssertTrue(ops.actions.contains { $0.hasPrefix("mkdir -p") && $0.hasSuffix("cd/pfx") })
         XCTAssertTrue(ops.actions.contains { $0.contains("wineboot -u") })
+    }
+
+    func envFor(_ extra: [String: String], variant: String = "cx") -> [String: String] {
+        let c = ctx(["SteamAppId": "845070"].merging(extra) { a, _ in a }, variant: variant)
+        return EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { _ in })).env
+    }
+
+    func testBackendSelectionBuildsDllOverridesAndPaths() {
+        let rt = FS.join(tmp, "rt")
+        var e = envFor([:])
+        XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mscoree,mshtml="))
+        XCTAssertTrue(e["WINEDLLPATH"]!.contains(FS.join(rt, "lib", "dxmt")))
+        XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FS.join(rt, "lib")))
+        e = envFor(["GLUON_D3D11": "dxvk", "GLUON_D3D12": "vkd3d"])
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=n,b;d3d10core=n,b;dxgi=n,b"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d12=n,b;d3d12core=n,b"))
+        XCTAssertEqual(e["GLUON_RESOLVED"], "wined3d,dxvk,vkd3d")
+        // a user WINEDLLOVERRIDES is kept (appended) and an explicit winedbg override is respected
+        e = envFor(["WINEDLLOVERRIDES": "winedbg.exe=e;foo=n"])
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.hasSuffix(";winedbg.exe=e;foo=n"))
+        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
+    }
+
+    func testVerbsAndUsage() {
+        let c = ctx()
+        var out: [String] = []
+        let ops = Ops(dryRun: true, stderr: { out.append($0) })
+        XCTAssertEqual(Launcher.main(argv: ["gluon"], ctx: c, ops: ops), 2)
+        XCTAssertTrue(out.last!.contains("waitforexitandrun"))
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "frobnicate", "a"], ctx: c, ops: ops), 2)
+        XCTAssertEqual(out.last, "gluon: unknown verb frobnicate\n")
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "getcompatpath", "/x y"], ctx: c, ops: ops), 0)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "getnativepath", "C:\\x"], ctx: c, ops: ops), 0)
+    }
+
+    func testNoQuirksForUnlistedApps() {
+        let c = ctx(["SteamAppId": "424242"])
+        let r = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { _ in }))
+        XCTAssertEqual(r.backends, Backends(d3d9: "wined3d", d3d11: "dxmt", d3d12: r.backends.d3d12))
+        let rep = Quirks.replaceExe(env: ["SteamAppId": "424242"], args: ["/g/REDprelauncher.exe"], stderr: { _ in })
+        XCTAssertEqual(rep.args, ["/g/REDprelauncher.exe"])
+        XCTAssertNil(rep.cwd)
     }
 }

@@ -8,7 +8,7 @@ public struct AppQuirk {
 }
 
 public enum Quirks {
-    // 990080 Hogwarts Legacy (UE4, D3D12 only): DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3 (see launcher/gluon).
+    // 990080 Hogwarts Legacy (UE4, D3D12 only): DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3.
     // 292030 The Witcher 3: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults.
     public static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: ["GLUON_D3D11": "d3dmetal"]),

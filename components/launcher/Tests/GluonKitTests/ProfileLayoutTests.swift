@@ -115,41 +115,4 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertEqual(read(FS.join(b, stamp, "My Documents", "newer.txt")), "modern older")
         XCTAssertEqual(read(FS.join(b, stamp, "My Documents", "older.txt")), "legacy older")
     }
-
-    // MARK: parity with the Python implementation on the same fixtures
-
-    /// Runs launcher/gluon's ensure_* functions (Python) on a copy and compares the resulting trees.
-    func testMatchesPythonOnFixtures() throws {
-        guard let py = which("python3") else { throw XCTSkip("python3 not available") }
-        let script = FS.join(repoRoot, "launcher", "gluon")
-        try XCTSkipUnless(FS.isFile(script), "launcher/gluon not found")
-        let fixtures: [(String, (String) -> Void)] = [
-            ("inverted", { u in write(FS.join(u, "steamuser/Documents/s.dat"), "d"); link("steamuser", FS.join(u, "crossover")) }),
-            ("two-real", { u in write(FS.join(u, "steamuser/a"), "1"); write(FS.join(u, "crossover/a"), "2"); write(FS.join(u, "steamuser/b/c"), "3") }),
-            ("alias-dir", { u in write(FS.join(u, "crossover/a"), "1"); write(FS.join(u, "tester/b"), "2"); link("crossover", FS.join(u, "steamuser")) }),
-            ("legacy", { u in
-                let p = FS.join(u, "crossover")
-                write(FS.join(p, "My Documents/f"), "l", mtime: Date(timeIntervalSince1970: 5e8)); write(FS.join(p, "Documents/f"), "m", mtime: Date(timeIntervalSince1970: 6e8))
-                write(FS.join(p, "Application Data/x"), "x"); mkdir(FS.join(p, "Local Settings/Application Data")); link("crossover", FS.join(u, "steamuser")) }),
-            ("shell-links", { u in
-                mkdir(FS.join(u, "crossover/AppData")); link("/tmp", FS.join(u, "crossover/Documents")); link("/tmp", FS.join(u, "crossover/AppData/Local")); link("crossover", FS.join(u, "steamuser")) }),
-            ("fresh", { u in mkdir(u) }),
-        ]
-        for (name, make) in fixtures {
-            let a = FS.join(tmp, name, "swift"), b = FS.join(tmp, name, "python")
-            for root in [a, b] { make(FS.join(root, "drive_c", "users")) }
-            let l = layout(variant: "cx", login: "tester")
-            fullSetup2(l, a)
-            let code = """
-            import importlib.machinery, sys
-            m = importlib.machinery.SourceFileLoader("gluonpy", sys.argv[1]).load_module()
-            m.VARIANT = "cx"; m.getpass.getuser = lambda: "tester"
-            m.ensure_steamuser(sys.argv[2]); m.ensure_real_shell_dirs(sys.argv[2]); m.ensure_legacy_user_paths(sys.argv[2])
-            """
-            let (rc, _, err) = runProcess(py, ["-I", "-B", "-c", code, script, b], env: ["PATH": "/usr/bin"])
-            XCTAssertEqual(rc, 0, err)
-            XCTAssertEqual(snapshot(a), snapshot(b), "fixture \(name)")
-        }
-    }
-    func fullSetup2(_ l: ProfileLayout, _ prefix: String) { l.ensureSteamuser(prefix); l.ensureRealShellDirs(prefix); l.ensureLegacyUserPaths(prefix) }
 }

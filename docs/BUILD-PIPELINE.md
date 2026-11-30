@@ -40,7 +40,7 @@ the Wine engine separately and ship it as a versioned artifact with a checksum.
 - `deps.lock` is gone. Git dependencies are submodules: `third_party/NotProton` and `third_party/dobby`
   (Dobby cannot nest inside NotProton's submodule, so `scripts/build-steam.sh` links it at
   `third_party/NotProton/vendor/dobby`; NotProton has `ignore = untracked` in `.gitmodules`).
-- Archives (Wine CX/upstream, DXMT, DXVK, vkd3d-proton, nettle, GnuTLS, python-build-standalone) are in
+- Archives (Wine CX/upstream, DXMT, DXVK, vkd3d-proton, nettle, GnuTLS) are in
   `sbom.cdx.json` (CycloneDX 1.6). Submodule deps are listed there too for licensing; `scripts/deps.sh check`
   fails if their version differs from the submodule gitlink.
 - Every script reads pins through `scripts/deps.sh` (`get`, `fetch`, `check`, `hash`).
@@ -52,19 +52,18 @@ the Wine engine separately and ship it as a versioned artifact with a checksum.
 ## Phase 2 (done): content-addressed runtime
 ### How it works
 - **Boundary.** The artifact is `dist/gluon` as left by `./scripts/build.sh` (Wine CX, DXMT/DXVK/vkd3d-proton, GnuTLS, enabler,
-  overlay, lsteamclient, manifests, Python launcher), unstripped and **not** relocated. Everything after it is cheap and stays in
-  the app release: `stage-runtime.sh` (relocation to `@rpath`/`@loader_path`, stripping, embedding the Swift launcher) and
+  overlay, lsteamclient, manifests; the Swift launcher is deliberately not part of it), unstripped and **not** relocated. Everything after it is cheap and stays in
+  the app release: `stage-runtime.sh` (relocation to `@rpath`/`@loader_path`, stripping, building and embedding the Swift launcher from source, which overwrites any launcher in the fetched tree) and
   `build-app.sh`. `stage-runtime.sh` only reads `--src` and is path independent (it rewrites every absolute Mach-O install name
   and fails if a dependency cannot be resolved next to the file), so a tarball built on another machine stages the same way;
   this was verified by staging a copy extracted under a different path.
 - **Never in the artifact:** the user's GPTK (`lib/gptk`) and anything named `d3dmetal` / `libd3dshared`; `pack` excludes them
   and fails if one slips in.
 - **Hash.** `scripts/runtime-hash.sh` = sha256 over: `scripts/deps.sh hash` of the SBOM components the cx build uses
-  (wine-cx, dxmt, dxvk, vkd3d-proton, nettle, gnutls, notproton, dobby; **not** python-standalone, which is embedded later by
-  `stage-runtime.sh`, nor wine-upstream), the content of the git-tracked build scripts (`build*.sh`, `stage-graphics.sh`,
+  (wine-cx, dxmt, dxvk, vkd3d-proton, nettle, gnutls, notproton, dobby; **not** wine-upstream), the content of the git-tracked build scripts (`build*.sh`, `stage-graphics.sh`,
   `prepare-lsteamclient.sh`, `deps.sh`, `runtime-hash.sh`), `patches/wine-cx`, `components/{overlay-glfix,lsteamclient-compat,steam-shim}`,
-  `launcher/gluon`, `manifests/`, the submodule gitlinks, and `RUNTIME_FORMAT`. Paths are sorted (`LC_ALL=C`), content is hashed,
-  mtimes are ignored. `components/app`, `components/launcher` (Swift), tests, docs, workflows, `stage-runtime.sh` and
+  `manifests/`, the submodule gitlinks, and `RUNTIME_FORMAT`. Paths are sorted (`LC_ALL=C`), content is hashed,
+  mtimes are ignored. `components/app`, `components/launcher` (the Swift launcher: `pack` leaves `gluon/gluon` and `gluon/scripts` out, `build.sh` and `stage-runtime.sh` rebuild it), tests, docs, workflows, `stage-runtime.sh` and
   `package-app.sh` are deliberately not inputs: changing them reuses the runtime.
 - **Release.** `scripts/runtime-artifact.sh` (`pack`, `fetch`, `exists`, `publish`, `ensure`) stores it as a GitHub **pre-release**
   `runtime-<hash12>` (never latest) with `gluon-runtime-<hash>.tar.zst`, `.sha256` and a CycloneDX SBOM of the contents (components +
@@ -73,7 +72,7 @@ the Wine engine separately and ship it as a versioned artifact with a checksum.
   computes the hash and checks for the release; job `build` (only when missing; Rosetta, mingw-w64 etc.; concurrency group
   `runtime-<hash12>`) runs `runtime-artifact.sh ensure --no-fetch` (build.sh, pack, publish). `release.yml` calls it, then its
   `release` job installs only `zstd` and `mingw-w64` (PE `strip`), runs the Swift tests, fetches the runtime into `dist/gluon`
-  and runs `package-app.sh --skip-build -- --swift-launcher`. An app-only release therefore takes minutes.
+  and runs `package-app.sh --skip-build`. An app-only release therefore takes minutes.
 - `package-app.sh --skip-build` now skips only `build.sh` (it still stages `dist/gluon` and honours stage flags, including
   `--src`); the old "reuse the stage as it is" behaviour is `--reuse-stage`.
 

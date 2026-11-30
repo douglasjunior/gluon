@@ -11,7 +11,7 @@ NotProton's enabler, and ships DXMT, DXVK, vkd3d-proton and KosmicKrisp. D3DMeta
 users import it with `scripts/import-gptk.sh`.
 
 ## Commands
-- `./scripts/build.sh` — builds everything into `dist/gluon/`.
+- `./scripts/build.sh` — builds everything into `dist/gluon/` (including the Swift launcher from `components/launcher`; there is no Python anywhere in Gluon's own tooling).
 - `./scripts/smoke.sh` — runs all tests, prints PASS/FAIL/SKIP per item.
 - `./scripts/import-gptk.sh <path>` — imports the user's own GPTK.
 - Logs of long builds go to `build/logs/`.

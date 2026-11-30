@@ -18,12 +18,15 @@
 # whose name contains it); display names stay "Gluon" / "Gluon (Wine 11)". Legacy links "gluon" and
 # "gluon-wine11" are removed on install and on uninstall so the picker never shows two "Gluon" entries.
 # Runs with the stock macOS /bin/bash 3.2 and base-system tools only (plutil/PlistBuddy/codesign/pgrep); the
-# native steam-compat-map (or the embedded Python, runtime/python, in the Python layout) is used when present, never a python3 from PATH.
+# native steam-compat-map (scripts/steam-compat-map, built from components/launcher) edits config.vdf; no Python is needed.
 set -euo pipefail
 
 SD="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SD/.." && pwd)"
 if [ -x "$ROOT/bin/wine" ]; then DIST="$ROOT"; else DIST="${GLUON_RUNTIME:-$ROOT/dist/gluon}"; fi
+# Native config.vdf editor: next to this script in a staged runtime, else in the dev dist built by build.sh.
+MAPTOOL=""
+for c in "$SD/steam-compat-map" "$DIST/scripts/steam-compat-map"; do [ -x "$c" ] && { MAPTOOL="$c"; break; }; done
 STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
 TARGET="$STEAM_COMPAT/gluon_proton"
 LEGACY="$STEAM_COMPAT/gluon"
@@ -110,11 +113,8 @@ if [ "$UNINSTALL" = 1 ]; then
   CFG="$HOME/Library/Application Support/Steam/config/config.vdf"
   if [ -f "$CFG" ] && ! pgrep -x steam_osx >/dev/null; then
     say "Clearing Gluon mappings from config.vdf"
-    if [ -x "$SD/steam-compat-map" ]; then
-      "$SD/steam-compat-map" --rename gluon_proton= --rename gluon_proton_wine11= || true
-    elif [ -f "$SD/steam-compat-map.py" ]; then
-      PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
-      "$PY" -I "$SD/steam-compat-map.py" --rename gluon_proton= --rename gluon_proton_wine11= || true
+    if [ -n "$MAPTOOL" ]; then
+      "$MAPTOOL" --rename gluon_proton= --rename gluon_proton_wine11= || true
     fi
   fi
   exit 0
@@ -174,7 +174,7 @@ fi
 say "3. Enable Steam Play in Steam.app (reversible)"
 say "   Because Steam.app uses macOS Hardened Runtime, enabling the Compatibility tab requires"
 say "   backing up Info.plist, copying libgluon_enabler.dylib, setting LSEnvironment, and ad-hoc signing."
-say "   (Alternatively, use './gluon-cli launch-steam' to try launching without modifying Steam.app.)"
+say "   (Alternatively, Gluon.app's Steam launch mode starts Steam without modifying Steam.app.)"
 if [ "$DRY_RUN" = 1 ]; then
   echo "[dry-run] would copy signatures to $SIG_DST"
   echo "[dry-run] would back up $PLIST -> $PLIST_BAK, copy $ENABLER_SRC -> $ENABLER_DST, set DYLD_INSERT_LIBRARIES, and codesign -f -s - $STEAM_APP"
@@ -203,15 +203,12 @@ if [ "$SET_DEFAULT" = 1 ]; then
   elif pgrep -x steam_osx >/dev/null; then
     say "   Steam is running; quit it (Steam > Quit Steam), then re-run with --set-default. Skipped."
   elif ask "   Edit $HOME/Library/Application Support/Steam/config/config.vdf (backup is made first)?"; then
-    # Staged runtime: scripts/steam-compat-map is the native binary (or an sh wrapper around the embedded Python).
-    # Dev tree: fall back to the Python script.
-    if [ -x "$SD/steam-compat-map" ]; then
-      "$SD/steam-compat-map" --set-default gluon_proton \
+    if [ -n "$MAPTOOL" ]; then
+      "$MAPTOOL" --set-default gluon_proton \
         --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
     else
-      PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
-      "$PY" -I "$SD/steam-compat-map.py" --set-default gluon_proton \
-        --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
+      echo "ERROR: steam-compat-map not found; run ./scripts/build.sh (it installs the launcher tools into dist/gluon)." >&2
+      exit 1
     fi
   else
     say "   Skipped config.vdf edit."

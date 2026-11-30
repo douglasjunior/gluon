@@ -4,7 +4,7 @@ public func writeStderr(_ s: String) { FileHandle.standardError.write(Data(s.utf
 public func writeStdout(_ s: String) { FileHandle.standardOutput.write(Data(s.utf8)) }
 
 /// Everything the launcher reads from the process: the runtime root, the environment, the login name, the
-/// variant and the GPTK location (Python's module-level ROOT / LIB / GPTK / VARIANT / getpass).
+/// variant and the GPTK location (root, lib, GPTK, variant, login).
 public struct Context {
     public var root: String
     public var env: [String: String]

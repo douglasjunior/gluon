@@ -2,7 +2,7 @@
 # Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 #
 # Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
-#                                 [-- <extra scripts/stage-runtime.sh flags, e.g. --swift-launcher>]
+#                                 [-- <extra scripts/stage-runtime.sh flags, e.g. --no-strip>]
 #   --version      version for Info.plist, volume name and file name (default 0.1.0)
 #   --skip-build   do not run build.sh: use dist/gluon as it is (for example a prebuilt runtime fetched with
 #                  scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
@@ -95,11 +95,9 @@ cp docs/LICENSES.md "$LEGAL/LICENSES.md"
   echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
   echo
   echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant), and python-standalone
-  # unless the Python launcher is embedded. lsteamclient (Valve's source) is built locally, see LICENSES.md.
-  PY_EMBEDDED=0; [ -d build/runtime-stage/runtime/python ] && PY_EMBEDDED=1
+  # Components that are not shipped in the app are left out: wine-upstream (optional variant). lsteamclient (Valve's source) is built locally, see LICENSES.md.
   for dep in $(jq -r '.components[].name' sbom.cdx.json); do
-    case "$dep" in wine-cx|wine-upstream) continue ;; python-standalone) [ "$PY_EMBEDDED" = 1 ] || continue ;; esac
+    case "$dep" in wine-cx|wine-upstream) continue ;; esac
     printf '  - %s %s (%s)\n      source : %s\n' "$dep" "$(scripts/deps.sh get "$dep" version)" "$(scripts/deps.sh get "$dep" license)" "$(scripts/deps.sh get "$dep" url)"
     if [ -n "$(jq -r --arg n "$dep" '.components[] | select(.name == $n) | [.hashes[]? | .content][0] // empty' sbom.cdx.json)" ]; then
       printf '      sha256 : %s\n' "$(scripts/deps.sh get "$dep" sha256)"

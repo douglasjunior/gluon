@@ -26,15 +26,11 @@ You can run the guided installer script or follow the manual steps below.
 3. Run the wizard; allow **App Management** when macOS asks (needed to modify `Steam.app`). Choose **Install into
    Steam** or **Open Steam in compatibility mode**.
 
-## Option A — Guided CLI (recommended)
-Run the interactive menu or step-by-step setup wizard:
+## Option A — Install script (recommended for a dev build)
+Preview/apply Steam registration directly (after `./scripts/build.sh`):
 ```bash
-./gluon-cli setup
-```
-Or preview/apply Steam registration directly:
-```bash
-./gluon-cli install-steam --dry-run
-./gluon-cli install-steam
+./scripts/install-steam.sh --dry-run
+./scripts/install-steam.sh
 ```
 
 ## Option B — Manual or non-modifying launch
@@ -47,7 +43,7 @@ enabler dylib (`dist/gluon/lib/libgluon_enabler.dylib`). Because `Steam.app` shi
 Runtime, `./scripts/install-steam.sh` backs up `Info.plist`, installs `libgluon_enabler.dylib`, and
 ad-hoc re-signs `Steam.app` (run it from your own Terminal so macOS App Management allows updating
 `/Applications/Steam.app`; undo anytime with `./scripts/install-steam.sh --uninstall-enabler`).
-If you prefer not to modify `Steam.app`, try `./gluon-cli launch-steam`.
+If you prefer not to modify `Steam.app`, use Gluon.app's **Open Steam in compatibility mode**.
 
 ## Optional: register "Gluon (Wine 11)" (upstream Wine 11)
 ```bash

@@ -8,13 +8,12 @@
 # Inputs (derived from what build.sh, build-gnutls.sh, stage-graphics.sh, build-steam.sh, build-samples.sh and
 # prepare-lsteamclient.sh read):
 #   - the SBOM components used by the cx build (scripts/deps.sh hash): Wine CX source, DXMT, DXVK, vkd3d-proton,
-#     nettle, GnuTLS and the NotProton/Dobby submodule commits. python-standalone is NOT an input: it is only
-#     embedded later by stage-runtime.sh (and not at all with --swift-launcher). wine-upstream is the other variant.
+#     nettle, GnuTLS and the NotProton/Dobby submodule commits. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts, patches/wine-cx, the native
-#     C components, the Python launcher and the manifests copied into dist/gluon, and the submodule gitlinks.
+#     C components and the manifests copied into dist/gluon, and the submodule gitlinks.
 #   - RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a pack format change,
 #     or a toolchain change on the GitHub runner image that should invalidate old runtimes).
-# NOT inputs (the Swift app, tests, docs, workflows, stage-runtime.sh, package-app.sh) so app-only changes reuse the runtime.
+# NOT inputs (the Swift launcher in components/launcher, which stage-runtime.sh always rebuilds from source, the Swift app, tests, docs, workflows, stage-runtime.sh, package-app.sh) so app-only changes reuse the runtime.
 # Deterministic across machines: needs only git, jq, shasum, sort.
 set -euo pipefail
 
@@ -27,7 +26,7 @@ scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-sa
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
 patches/wine-cx
 components/overlay-glfix components/lsteamclient-compat components/steam-shim
-launcher/gluon manifests
+manifests
 third_party/NotProton third_party/dobby
 "
 case "${1:-}" in ""|--list) ;; *) sed -n '2,5p' "$0"; exit 2 ;; esac

@@ -91,37 +91,38 @@ final class SteamCompatMapTests: XCTestCase {
         XCTAssertFalse(FS.exists(FS.join(tmp, "bak")))
     }
 
-    /// Byte-for-byte parity with scripts/steam-compat-map.py (run with a fake pgrep so a running Steam cannot interfere).
-    func testMatchesPythonByteForByte() throws {
-        guard let py = which("python3") else { throw XCTSkip("python3 not available") }
-        let script = FS.join(repoRoot, "scripts", "steam-compat-map.py")
-        try XCTSkipUnless(FS.isFile(script), "steam-compat-map.py not found")
-        let bin = FS.join(tmp, "fakebin")
-        write(FS.join(bin, "pgrep"), "#!/bin/sh\nexit 1\n")
-        _ = Darwin.chmod(FS.join(bin, "pgrep"), 0o755)
+    /// Every argument set over every input shape (LF, CRLF, no trailing newline, extra "0" block): the edit is reported
+    /// in `changes`, is idempotent, keeps the line endings and the backup is the untouched original.
+    func testAllInputShapesAreEditedIdempotentlyAndKeepLineEndings() throws {
         let inputs = [("base", Self.base), ("withZero", Self.withZero), ("crlf", Self.crlf), ("noTrailingNewline", Self.noTrailingNewline)]
         for (name, text) in inputs {
             for (i, a) in Self.argSets.enumerated() {
-                let sw = FS.join(tmp, "\(name)-\(i)-sw.vdf"), pyf = FS.join(tmp, "\(name)-\(i)-py.vdf")
-                write(sw, text); write(pyf, text)
-                var args = ["-I", "-B", script, "--config", pyf, "--backup-dir", FS.join(tmp, "bak-py-\(name)-\(i)")]
-                for (k, v) in a.renames.sorted(by: { $0.key < $1.key }) { args += ["--rename", "\(k)=\(v)"] }
-                if let d = a.setDefault { args += ["--set-default", d] }
-                let (rc, out, err) = runProcess(py, args, env: ["PATH": bin + ":/usr/bin"])
-                XCTAssertEqual(rc, 0, err)
-                let r = try SteamCompatMap.run(.init(config: sw, backupDir: FS.join(tmp, "bak-sw-\(name)-\(i)"), renames: a.renames, setDefault: a.setDefault), steamRunning: false)
-                XCTAssertEqual(FS.readBytes(sw), FS.readBytes(pyf), "\(name) args \(i)")
-                if r.changes.isEmpty { XCTAssertTrue(out.contains("nothing to change")) }
-                else {
-                    let lines = out.components(separatedBy: "\n").filter { $0.hasPrefix("  ") }.map { String($0.dropFirst(2)) }
-                    XCTAssertEqual(lines, r.changes, "\(name) args \(i)")
-                    // the backup is the unmodified original in both
-                    XCTAssertEqual(FS.readBytes(r.backup!), Array(text.utf8))
+                let cfg = FS.join(tmp, "\(name)-\(i).vdf")
+                write(cfg, text)
+                let o = SteamCompatMap.Options(config: cfg, backupDir: FS.join(tmp, "bak-\(name)-\(i)"), renames: a.renames, setDefault: a.setDefault)
+                let r = try SteamCompatMap.run(o, steamRunning: false)
+                let out = String(decoding: FS.readBytes(cfg)!, as: UTF8.self)
+                if r.changes.isEmpty {
+                    XCTAssertEqual(out, text, "\(name) args \(i)")
+                } else {
+                    XCTAssertEqual(FS.readBytes(r.backup!), Array(text.utf8), "\(name) args \(i)")
+                    XCTAssertEqual(text.contains("\r\n"), out.contains("\r\n"), "\(name) args \(i) line endings")
+                    if !text.contains("\r\n") { XCTAssertFalse(out.contains("\r"), "\(name) args \(i)") }
+                    XCTAssertEqual(text.hasSuffix("\n"), out.hasSuffix("\n"), "\(name) args \(i) trailing newline")
+                    let again = try SteamCompatMap.run(o, steamRunning: false)
+                    XCTAssertTrue(again.changes.isEmpty, "\(name) args \(i) not idempotent: \(again.changes)")
+                    XCTAssertEqual(String(decoding: FS.readBytes(cfg)!, as: UTF8.self), out)
                 }
             }
         }
-        // no CompatToolMapping block: both fail and leave the file alone
+        // the full migration renames both legacy ids and sets the default
+        let r = try SteamCompatMap.edit(text: Self.base, renames: Self.argSets[0].renames, setDefault: "gluon_proton", config: "c")
+        XCTAssertTrue(r.changes.contains("app 292030: gluon -> gluon_proton"))
+        XCTAssertTrue(r.changes.contains("app 990080: gluon-wine11 -> gluon_proton_wine11"))
+        XCTAssertTrue(r.text.contains("\"proton_9\""), "unrelated tools are untouched")
+        // no CompatToolMapping block: it fails and leaves the file alone
         write(FS.join(tmp, "nb.vdf"), Self.noBlock)
         XCTAssertThrowsError(try SteamCompatMap.run(.init(config: FS.join(tmp, "nb.vdf"), backupDir: FS.join(tmp, "bak-nb"), setDefault: "x"), steamRunning: false))
+        XCTAssertEqual(String(decoding: FS.readBytes(FS.join(tmp, "nb.vdf"))!, as: UTF8.self), Self.noBlock)
     }
 }

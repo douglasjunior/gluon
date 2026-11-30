@@ -1,7 +1,7 @@
 import Foundation
 
 /// Defaults written by Gluon.app (Settings window) to `<app support>/settings.json`. They only supply DEFAULTS:
-/// an explicit environment variable always wins. Mirrors `load_settings` in launcher/gluon.
+/// an explicit environment variable always wins.
 public struct LauncherSettings: Equatable {
     public var overlayShim: Bool?
     public var msync: Bool?

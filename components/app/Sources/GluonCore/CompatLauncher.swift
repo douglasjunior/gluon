@@ -3,7 +3,7 @@ import Foundation
 public struct CompatLaunchResult { public var launched: Bool; public var hardenedRuntime: Bool }
 
 /// "Open Steam in compatibility mode": launches Steam with the enabler injected via DYLD_INSERT_LIBRARIES,
-/// without modifying Steam.app (same approach as `gluon-cli launch-steam`).
+/// without modifying Steam.app (non-modifying injection).
 /// Caveat: Steam.app uses the macOS Hardened Runtime, so dyld ignores DYLD_INSERT_LIBRARIES for it unless
 /// Steam.app was re-signed by "Install into Steam". The result reports this so the UI can warn.
 public struct CompatLauncher {

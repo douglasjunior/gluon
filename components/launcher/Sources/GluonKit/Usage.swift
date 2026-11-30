@@ -1,4 +1,4 @@
-// Generated from the docstring of launcher/gluon: printed when no verb is given.
+// Usage text printed when no verb is given.
 public let launcherUsage = #"""
 Gluon launcher, adapted from Valve's `proton` script for macOS.
 
@@ -12,7 +12,7 @@ GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (
 APP_QUIRKS sets it for GL/wined3d titles (Guacamelee: the shim's GL hook cost fps and caused artifacts); GLUON_NO_QUIRKS=1
 restores the shim there.
 GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the Steam overlay on OpenGL games).
-GLUON_DRY_RUN=1 (hidden, used by tests/launcher-parity.sh) prints the final environment, command line, working
+GLUON_DRY_RUN=1 (hidden, used by the unit tests) prints the final environment, command line, working
 directory and the prefix actions the launcher WOULD perform, and executes / modifies nothing.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
 Gluon.app's Settings are saved to $GLUON_APP_SUPPORT/settings.json (default ~/Library/Application Support/gluon) and

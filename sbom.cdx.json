@@ -256,37 +256,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "python-standalone",
-      "name": "python-standalone",
-      "version": "3.13.18+20261124",
-      "description": "CPython 3.13.18 (python-build-standalone 20261124, aarch64) embedded by the Python launcher variant of stage-runtime.sh (not used with --swift-launcher)",
-      "purl": "pkg:generic/python-standalone@3.13.18+20261124?download_url=https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%252B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "PSF-2.0 AND MPL-2.0"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz"
-        }
-      ],
-      "properties": [
-        {
-          "name": "gluon:kind",
-          "value": "archive"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "notproton",
       "name": "notproton",
       "version": "2f9cad4da992abaa67641200e5098d37c9e79bb9",

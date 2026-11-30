@@ -11,8 +11,6 @@ LSC_TREE="$NP/build/lsteamclient"
 mkdir -p "$WINE_SRC/dlls/lsteamclient"
 rsync -a --delete "$LSC_TREE/" "$WINE_SRC/dlls/lsteamclient/"
 # Wine makedep compiles all SOURCES into PE DLLs; keep only .c in Wine's Makefile.in.
-python3 -c '
-from pathlib import Path
-p = Path("'"$WINE_SRC/dlls/lsteamclient/Makefile.in"'")
-p.write_text("\n".join(l for l in p.read_text().splitlines() if ".cpp" not in l) + "\n")
-'
+MK="$WINE_SRC/dlls/lsteamclient/Makefile.in"
+grep -v '\.cpp' "$MK" >"$MK.tmp" || true
+mv "$MK.tmp" "$MK"

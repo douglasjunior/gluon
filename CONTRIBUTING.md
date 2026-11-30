@@ -35,7 +35,6 @@ See [AGENTS.md](AGENTS.md) for the full project rules.
 Quirks are Proton-style per-app fixes keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (run another executable instead of a broken launcher).
 
 - The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Quirks.swift` (`Quirks.table`).
-- The Python reference `launcher/gluon` keeps the same table (`APP_QUIRKS`). Both must stay identical: `./tests/launcher-parity.sh` diffs them.
 - Add the entry with a one-line comment explaining why, add or adjust a test in `components/launcher/Tests/GluonKitTests`, record the game in [docs/GAMES.md](docs/GAMES.md) and the diagnosis in [docs/STATUS.md](docs/STATUS.md). Details of how quirks and automatic DirectX 12 detection work: "Per-game quirks" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - `GLUON_NO_QUIRKS=1` turns all of it off, which is handy to verify a quirk is needed.
 
@@ -47,9 +46,8 @@ The app is localized in English and Brazilian Portuguese. `components/app/Resour
 
 CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 
-- [ ] Lint: `bash -n scripts/*.sh tests/*.sh components/app/build-app.sh gluon-cli`, `python3 -m py_compile launcher/gluon scripts/steam-compat-map.py`, `plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings`, and the `d3dmetal|crossover` check above.
+- [ ] Lint: `bash -n scripts/*.sh components/app/build-app.sh`, `plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings`, and the `d3dmetal|crossover` check above.
 - [ ] Swift launcher tests: `cd components/launcher && swift test`
-- [ ] Launcher parity test (Python vs Swift): `./tests/launcher-parity.sh`
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`
 - [ ] Commits follow Conventional Commits; docs updated (README for user-facing changes, `docs/` for technical ones).

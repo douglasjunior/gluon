@@ -15,7 +15,6 @@ on:
       - components/overlay-glfix/**
       - components/lsteamclient-compat/**
       - components/steam-shim/**
-      - launcher/gluon
       - manifests/**
       - scripts/build*.sh
       - scripts/stage-graphics.sh

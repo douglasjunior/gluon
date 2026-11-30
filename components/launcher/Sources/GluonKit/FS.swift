@@ -1,7 +1,7 @@
 import Foundation
 
-/// Filesystem and path helpers that follow Python's os / os.path / shutil semantics, because the launcher is a
-/// behaviour-exact port of launcher/gluon (Python).
+/// Filesystem and path helpers with POSIX os.path-style semantics (dirname/basename/join/normpath/relpath/realpath),
+/// kept exact because prefix migration and Steam path handling depend on them.
 public struct OSErr: Error, CustomStringConvertible {
     public let description: String
     public init(_ d: String) { description = d }
@@ -50,7 +50,7 @@ public enum FS {
         return out
     }
 
-    // MARK: mutations (raise OSErr like Python raises OSError)
+    // MARK: mutations (throw OSErr)
     public static func makedirs(_ p: String) throws {
         if isDir(p) { return }
         let parent = dirname(p)
@@ -166,7 +166,7 @@ public enum FS {
 }
 
 extension String {
-    /// Python str.rstrip(chars) for a single character.
+    /// Strips every trailing occurrence of a single character.
     func rstrip(_ c: Character) -> String {
         var s = self
         while s.last == c { s.removeLast() }

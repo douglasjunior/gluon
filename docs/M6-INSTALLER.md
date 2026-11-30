@@ -33,7 +33,8 @@ Python, cmake, Xcode or command line tools on the user's machine.
    manifests). The Steam tool link `compatibilitytools.d/gluon_proton` points at it, so the app must
    live in a stable location: the app refuses to install from the DMG / App Translocation and asks to
    be moved to /Applications first.
-3. **Python**: the Steam-facing launcher (`launcher/gluon`) and `steam-compat-map.py` stay Python for
+3. **Python** (superseded: the launcher and `steam-compat-map` are now native Swift in `components/launcher`, and no
+   Python ships or is used; the text below is the original plan): the Steam-facing launcher and `steam-compat-map.py` stay Python for
    now; the app embeds a relocatable CPython (python-build-standalone, pinned in `sbom.cdx.json`) and the
    `gluon` entry point becomes a tiny shell wrapper that runs the embedded interpreter. (A later
    milestone may port the launcher to a compiled binary.)
@@ -43,8 +44,8 @@ Python, cmake, Xcode or command line tools on the user's machine.
    GPTK import (drag & drop the downloaded DMG), Steam detection, Install into Steam (link tool,
    enabler + Info.plist + ad-hoc re-sign of Steam.app, optional global default via config.vdf with
    Steam quit), Launch Steam in compatibility mode, Uninstall/Restore. Shared logic currently in
-   `scripts/install-steam.sh` / `import-gptk.sh` is reused by bundling those scripts (the user never sees them; `gluon-cli` stays a developer tool and is not shipped)
-   (they must run with macOS `/bin/bash` 3.2 and the embedded Python only).
+   `scripts/install-steam.sh` / `import-gptk.sh` is reused by bundling those scripts (the user never sees them; `gluon-cli`, a since-removed developer tool, was not shipped)
+   (they must run with macOS `/bin/bash` 3.2 only; no Python is used).
 5. **Permissions**: modifying `/Applications/Steam.app` needs macOS "App Management" consent for
    Gluon.app (TCC); the wizard explains it and opens the right System Settings pane if denied.
    Quitting/launching Steam uses AppleScript / `open`.
@@ -90,7 +91,7 @@ Python, cmake, Xcode or command line tools on the user's machine.
 
 ## T3 notes (packaging, done 2026-11-30)
 `./scripts/package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [-- <stage-runtime flags>]`
-(`PACKAGE_STAGE_FLAGS` env also works, e.g. `--swift-launcher`). Output: `dist/Gluon-<version>.dmg` + `.sha256`.
+(`PACKAGE_STAGE_FLAGS` env also works, e.g. `--no-strip`). Output: `dist/Gluon-<version>.dmg` + `.sha256`.
 - Flow: `build.sh` -> `stage-runtime.sh` -> `build/legal/` (LICENSE, LICENSES.md, SOURCE.txt generated from
   `sbom.cdx.json` + the packaged commit) -> `components/app/build-app.sh --sign-outer-only` (new flag: inner Mach-O that
   already verify are not re-signed; env `GLUON_LEGAL_DIR` copies the legal files into `Contents/Resources/legal`

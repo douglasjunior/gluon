@@ -76,7 +76,7 @@ jobs:
         run: ./scripts/runtime-artifact.sh fetch "$RUNTIME_HASH" dist/gluon
 
       - name: Build and verify Gluon DMG
-        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --skip-build -- --swift-launcher
+        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --skip-build
 
       - name: Upload DMG to Release
         if: github.event_name == 'release'

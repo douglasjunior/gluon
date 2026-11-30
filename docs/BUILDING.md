@@ -71,12 +71,12 @@ Run it from **your own Terminal**: macOS App Management blocks background tools 
 | `--uninstall-enabler` | restore `Steam.app` |
 | `--uninstall-wine11` | remove only the Wine 11 links |
 
-Don't want to modify `Steam.app`? `./gluon-cli launch-steam` attempts non-modifying injection. `./gluon-cli` alone is an interactive menu (`setup`, `status`, `build`, `smoke`, `import-gptk`, `install-steam`). Full manual validation steps: [TESTING-STEAM.md](TESTING-STEAM.md).
+Don't want to modify `Steam.app`? Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection. Full manual validation steps: [TESTING-STEAM.md](TESTING-STEAM.md).
 
 ## Build the app and the DMG
 
 ```bash
-./scripts/package-app.sh --version X.Y.Z -- --swift-launcher   # -> dist/Gluon-<version>.dmg + .sha256
+./scripts/package-app.sh --version X.Y.Z   # -> dist/Gluon-<version>.dmg + .sha256
 ```
 
 `package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [--no-verify] [-- <stage-runtime.sh flags>]` runs `build.sh` (incremental), `scripts/stage-runtime.sh` (relocatable runtime in `build/runtime-stage/runtime`), collects the legal files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs `components/app/build-app.sh`, audits that no D3DMetal/GPTK file is included, creates the DMG and verifies it. It never touches Steam. Design and tasks: [M6-INSTALLER.md](M6-INSTALLER.md), [M6-UI-SPEC.md](M6-UI-SPEC.md).
@@ -93,7 +93,7 @@ For UI work only, build the app without a runtime:
 
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI): `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
-- **Launcher parity test:** two launchers exist, the Python reference `launcher/gluon` (used by the dev `dist/gluon` from `build.sh`) and the Swift one in `components/launcher` (shipped in the app). `./tests/launcher-parity.sh` runs both in `GLUON_DRY_RUN=1` mode over a matrix and diffs environment, command line, cwd and prefix actions. It must stay green; set `GLUON_SWIFT_BIN=<path>` to skip the Swift build, `--keep` to keep the temp tree.
+- **Launcher:** the only launcher is the native Swift one in `components/launcher` (`GluonKit`); `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests (`cd components/launcher && swift test`) cover env building, quirks, settings and prefix setup.
 
 ## Benchmarks
 
@@ -101,10 +101,10 @@ For UI work only, build the app without a runtime:
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): repo lint (no `d3dmetal`/`crossover` paths in git, `bash -n` on scripts, `py_compile` of the Python launcher, `plutil -lint` of the pt-BR strings), Swift launcher tests, the parity test, `Gluon.app` tests and a UI-only app build with `codesign --verify`.
-- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes. The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build -- --swift-launcher` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact.
+- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): repo lint (no `d3dmetal`/`crossover` paths in git, `bash -n` on scripts, `plutil -lint` of the pt-BR strings), Swift launcher tests, `Gluon.app` tests and a UI-only app build with `codesign --verify`.
+- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes. The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact.
 
-- **Prebuilt runtime.** The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh`. `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`). To try the fast path locally: `scripts/runtime-artifact.sh pack <dir>`, then `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and `package-app.sh --skip-build -- --swift-launcher --src <dir>/gluon`. Details and how to force a rebuild: [BUILD-PIPELINE.md](BUILD-PIPELINE.md).
+- **Prebuilt runtime.** The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh`. `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`). To try the fast path locally: `scripts/runtime-artifact.sh pack <dir>`, then `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and `package-app.sh --skip-build -- --src <dir>/gluon`. Details and how to force a rebuild: [BUILD-PIPELINE.md](BUILD-PIPELINE.md).
 
 ## Logs
 

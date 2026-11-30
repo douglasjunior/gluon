@@ -4,7 +4,7 @@ import Foundation
 public enum Launcher {
     static let dryKeys = ["GLUON_", "WINE", "DXMT_", "DYLD_", "STEAM_", "NOTPROTON_", "VK_", "MTL_"]
 
-    /// Resolves the runtime root from the executable's own path (symlinks resolved), like Python's realpath(__file__).
+    /// Resolves the runtime root from the executable's own path (symlinks resolved), like realpath of the executable path.
     public static func runtimeRoot(executable: String) -> String { FS.dirname(FS.realpath(executable)) }
 
     public static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {

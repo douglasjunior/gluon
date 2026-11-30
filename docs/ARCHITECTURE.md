@@ -7,7 +7,7 @@ Gluon is inspired by NotProton, but it is built on CodeWeavers' public LGPL Wine
 Steam.app ──(enabler dylib loaded)──> Steam Play enabled, "Gluon" listed
    │  compatibilitytools.d/gluon_proton/{compatibilitytool.vdf,toolmanifest.vdf}
    ▼
-gluon launcher (dist/gluon/gluon, a Python rewrite of Proton's `proton` script)
+gluon launcher (dist/gluon/gluon, a native Swift rewrite of Proton's `proton` script)
    │  creates/updates WINEPREFIX, picks graphics backend via GLUON_* variables
    ▼
 Wine (winemac.drv, x86_64 under Rosetta 2; FEX optional) + lsteamclient + gluon_bridge.exe
@@ -28,7 +28,7 @@ Graphics backend ──> Metal ──> Windows game
 | x86 | native | Rosetta 2 (FEX/ARM64EC planned, M7) |
 | Runtime container | Steam Linux Runtime / pressure-vessel | none (dropped) |
 
-**What Gluon reuses from Proton:** the lsteamclient code (Proton commit `164e0cc`, via NotProton), the launcher design (a Python rewrite of the `proton` script with only the verbs Steam uses), the compatibility tool manifest format, and the steam_helper idea (`gluon_bridge.exe` registers a live `ActiveProcess` pid; `steam.exe` itself is not built). **Not reused:** Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime.
+**What Gluon reuses from Proton:** the lsteamclient code (Proton commit `164e0cc`, via NotProton), the launcher design (a Swift rewrite of the `proton` script with only the verbs Steam uses), the compatibility tool manifest format, and the steam_helper idea (`gluon_bridge.exe` registers a live `ActiveProcess` pid; `steam.exe` itself is not built). **Not reused:** Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime.
 
 ## Components (reused vs. rewritten)
 | Component | Role | Origin |
@@ -46,12 +46,12 @@ Graphics backend ──> Metal ──> Windows game
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
 | Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `NOTPROTON_OVERLAY_SHIM` (set by the launcher) | NotProton `overlay-shim`, built into `lib/libgluon_overlay_shim.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool | Adapted from NotProton `dylib` |
-| `gluon` launcher | Python rewrite of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
+| `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
 | Test samples | D3D9/D3D11/D3D12 offscreen readback tests, mingw-w64 | Rewritten (`tests/samples/`) |
 
 ## Wine variants
-Two Wine bases can be built side by side and selected per game in Steam's compatibility picker. Both use the same `launcher/gluon`; the build writes the variant name into `<dist>/share/gluon/variant` (`cx` or `upstream`; a missing file means `cx`) and the launcher adapts at start-up.
+Two Wine bases can be built side by side and selected per game in Steam's compatibility picker. Both use the same Swift launcher (`components/launcher`); the build writes the variant name into `<dist>/share/gluon/variant` (`cx` or `upstream`; a missing file means `cx`) and the launcher adapts at start-up.
 
 | | Gluon (`cx`, default) | Gluon (Wine 11) (`upstream`) |
 |---|---|---|
@@ -76,13 +76,13 @@ Two Wine bases can be built side by side and selected per game in Steam's compat
 Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`, `d3dmetal`, `vkd3d`, `wined3d`) or config.
 
 ## Where macOS Steam looks for tools
-`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while `./gluon-cli launch-steam` attempts non-modifying injection.
+`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection.
 
 ## Build layout
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules (`scripts/deps.sh`).
 
 ## Per-game quirks
-The shipped table is `Quirks.table` in `components/launcher/Sources/GluonKit/Quirks.swift`, mirrored by `APP_QUIRKS` in the Python reference `launcher/gluon` (`tests/launcher-parity.sh` keeps them identical), keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
+The shipped table is `Quirks.table` in `components/launcher/Sources/GluonKit/Quirks.swift`, keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env
 defaults (an exported variable wins) and optionally `exe_replace` (`{"redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", ...]}`:
 the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes
 the new exe's directory, and the swap is logged to `last-run.log`). After the table, `apply_quirks` runs automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`):

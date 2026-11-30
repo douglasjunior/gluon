@@ -123,8 +123,8 @@ for s in stage-graphics.sh build-steam.sh build-samples.sh; do
   [ -x "$ROOT/scripts/$s" ] && "$ROOT/scripts/$s"
 done
 
-# 3. Launcher and manifests -------------------------------------------------------------------
-install -m 755 "$ROOT/launcher/gluon" "$DIST/gluon"
+# 3. Launcher (Swift, not part of the prebuilt-runtime hash) and manifests -------------------------------------------------------------------
+"$ROOT/scripts/install-launcher.sh" "$DIST"   # native Swift launcher: dist/gluon/gluon + scripts/steam-compat-map
 install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
 install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
 

@@ -56,16 +56,16 @@ A = upstream Wine 11 (`dist/gluon-wine11`), B = CodeWeavers Wine without msync, 
 | Little Nightmares (D3D11/DXMT) | 96.0 (93.5), 112.6 (104.8) | 112.3 (54.5), 115.5 (107.6) | 123.9 (115.7), 124.3 (110.6) |
 | Guacamelee! (D3D9/wined3d) | 120.0 (vsync cap) | 120.0 | 120.0 |
 
-Guacamelee overlay A/B (menu runs, 30 s warm-up, wined3d +fps; noisy because the fps channel is uncapped when the window is occluded): no overlay 97.6 / 480 (a-none1/2); Steam overlay + shim 65.4 (min 37.9, flickering black artifacts) / 73.4 (b-ovl-shim1/2); overlay without shim 460 / 174 (c-ovl-noshim1/2). User in-game readings with the Steam FPS counter: 30 fps (earlier, overlay+shim), 70-90 and 50-60 fps (overlay+shim runs, gameplay, not mixed into the table). Root cause: NotProton's shim replaces NSOpenGLContext flushBuffer with the overlay's CGLFlushDrawable, which costs fps and corrupts frames on this GL title. Fix: APP_QUIRKS 275390 sets GLUON_NO_OVERLAY_SHIM=1 (Valve overlay still injected, shim skipped). Pending: user visual validation in gameplay.
+Guacamelee overlay A/B (menu runs, 30 s warm-up, wined3d +fps; noisy because the fps channel is uncapped when the window is occluded): no overlay 97.6 / 480 (a-none1/2); Steam overlay + shim 65.4 (min 37.9, flickering black artifacts) / 73.4 (b-ovl-shim1/2); overlay without shim 460 / 174 (c-ovl-noshim1/2). User in-game readings with the Steam FPS counter: 30 fps (earlier, overlay+shim), 70-90 and 50-60 fps (overlay+shim runs, gameplay, not mixed into the table). Root cause: NotProton's shim replaces NSOpenGLContext flushBuffer with the overlay's CGLFlushDrawable, which costs fps and corrupts frames on this GL title. Fix: the 275390 quirk sets GLUON_NO_OVERLAY_SHIM=1 (Valve overlay still injected, shim skipped). Pending: user visual validation in gameplay.
 
 Little Nightmares: msync gives about +19% over Wine 11 run 1 (+8% over run 2 and over B) with a much steadier minimum. Captain Spirit is noisy (run-to-run spread larger than the A/B/C difference). Guacamelee is capped at 120 fps by vsync, so only CPU differs. msync is therefore the launcher default (`GLUON_MSYNC=0` disables, an explicit `WINEMSYNC` wins). No crashes were seen with msync.
 
 ## What changed (and why)
 
-1. `launcher/gluon`: `WINEDEBUG` defaults to `-all` (Wine's default prints every `fixme`/`err`; UE4 titles emit thousands of lines per second which cost
+1. the launcher: `WINEDEBUG` defaults to `-all` (Wine's default prints every `fixme`/`err`; UE4 titles emit thousands of lines per second which cost
    CPU and disk I/O). `GLUON_LOG=1` -> `err+all`, `GLUON_LOG=2` -> `err+all,fixme+all`; an explicit `WINEDEBUG` always wins.
    `GLUON_LOG_FILE` overrides the log path. Measured gain: +30% FPS on Captain Spirit, +18% on Guacamelee (A/B above).
-2. `launcher/gluon`: `DXMT_LOG_LEVEL=error` and `DXMT_SHADER_CACHE_PATH=~/Library/Caches/gluon/dxmt/<appid>`: DXMT's shader
+2. the launcher: `DXMT_LOG_LEVEL=error` and `DXMT_SHADER_CACHE_PATH=~/Library/Caches/gluon/dxmt/<appid>`: DXMT's shader
    cache is persistent (SQLite, `shaders_<metalver>.db`); its default location is the per-user `DARWIN_USER_CACHE_DIR` keyed by exe name. The explicit path
    makes it visible, per-game and deletable. First run compiles shaders (stutter); later runs hit the cache.
 3. `scripts/bench.sh`: the harness.

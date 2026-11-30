@@ -43,15 +43,11 @@ jobs:
             echo "::error::Proprietary binary reference found in git index"
             exit 1
           fi
-          bash -n scripts/*.sh tests/*.sh components/app/build-app.sh gluon-cli
-          python3 -m py_compile launcher/gluon scripts/steam-compat-map.py
+          bash -n scripts/*.sh components/app/build-app.sh
           plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings
 
       - name: Swift launcher unit tests
         run: cd components/launcher && swift test
-
-      - name: Launcher parity tests (Python vs Swift)
-        run: ./tests/launcher-parity.sh
 
       - name: Gluon.app unit tests
         run: cd components/app && swift test

@@ -47,9 +47,10 @@ pack() { # out-dir [src]
   get_hash; base="$(base_of "$HASH")"
   mkdir -p "$out"; out="$(cd "$out" && pwd)"; tar="$out/$base.tar.zst"
   log "Packing $src -> $tar"
-  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed).
+  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed). The Swift launcher
+  # (gluon, scripts/steam-compat-map) is not part of the runtime hash, so it is not packed either.
   COPYFILE_DISABLE=1 tar -C "$(dirname "$src")" --exclude='gluon/lib/gptk' --exclude='*[dD]3[dD][mM]etal*' \
-    --exclude='*/libd3dshared*' --exclude='.DS_Store' --exclude='__pycache__' \
+    --exclude='*/libd3dshared*' --exclude='.DS_Store' --exclude='gluon/gluon' --exclude='gluon/scripts' \
     -cf - gluon | zstd -q -T0 -10 -f -o "$tar"
   if tar -tf "$tar" | grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk'; then rm -f "$tar"; die "proprietary graphics files found in the pack"; fi
   ( cd "$out" && shasum -a 256 "$base.tar.zst" >"$base.tar.zst.sha256" )

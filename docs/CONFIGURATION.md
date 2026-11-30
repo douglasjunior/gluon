@@ -1,6 +1,6 @@
 # Configuration
 
-Gluon works without any configuration. These environment variables are for advanced users and for troubleshooting. They are read by the launcher (`components/launcher/Sources/GluonKit`, mirrored by `launcher/gluon`; run `gluon` without arguments for its built-in usage text).
+Gluon works without any configuration. These environment variables are for advanced users and for troubleshooting. They are read by the launcher (`components/launcher/Sources/GluonKit`; run `gluon` without arguments for its built-in usage text).
 
 ## How to set them
 
@@ -29,7 +29,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
 | `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json` (also used by Gluon.app for its state, backups and GPTK). Handy for tests and scratch runs. |
-| `GLUON_DRY_RUN` | `1` | off | Hidden, used by `tests/launcher-parity.sh`: prints the final environment, command, cwd and prefix actions without running or changing anything. |
+| `GLUON_DRY_RUN` | `1` | off | Hidden, used by the launcher unit tests: prints the final environment, command, cwd and prefix actions without running or changing anything. |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
@@ -58,8 +58,7 @@ over the file.
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 
 Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next
-time a game starts; Steam does not need to restart. The Python and Swift launchers implement the same rules and
-`tests/launcher-parity.sh` covers them. The same window has **Show logs in Finder**, **Restore Steam** and
+time a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The same window has **Show logs in Finder**, **Restore Steam** and
 **Uninstall Gluon**.
 
 ## Backends at a glance
