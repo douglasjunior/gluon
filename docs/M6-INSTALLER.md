@@ -87,3 +87,26 @@ Python, cmake, Xcode or command line tools on the user's machine.
 - D3D9 via DXVK on MoltenVK (parked: grayscale rendering). See `docs/STATUS.md`.
 - Port the Python launcher to a compiled binary (removes the embedded Python).
 - Developer ID signing + notarization.
+
+## T3 notes (packaging, done 2026-11-30)
+`./scripts/package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [-- <stage-runtime flags>]`
+(`PACKAGE_STAGE_FLAGS` env also works, e.g. `--swift-launcher`). Output: `dist/Gluon-<version>.dmg` + `.sha256`.
+- Flow: `build.sh` -> `stage-runtime.sh` -> `build/legal/` (LICENSE, LICENSES.md, SOURCE.txt generated from
+  `deps.lock` + the packaged commit) -> `components/app/build-app.sh --sign-outer-only` (new flag: inner Mach-O that
+  already verify are not re-signed; env `GLUON_LEGAL_DIR` copies the legal files into `Contents/Resources/legal`
+  before the single outer ad-hoc signature) -> D3DMetal/GPTK find-audit (fails the build) -> `hdiutil create`.
+- DMG contents (volume `Gluon <version>`, HFS+): `Gluon.app`, `Applications` symlink, `Licenses/`, `Read me first.txt`
+  (EN + PT-BR). Legal files are also inside the app.
+- Compression: ULMO (LZMA) by default, because the app requires macOS 13+ and ULMO is readable since 10.15; measured on the
+  0.1.0 image: ULMO 154 MB, ULFO (LZFSE) 217 MB, UDZO (zlib) 240 MB, from a 708 MB app. ULMO mounts instantly (decompresses on
+  read). `--compression` selects another format.
+- No Finder layout (.DS_Store/background): it needs a live Finder via AppleScript, unreliable headless; the readme explains the drag.
+- Verification (in the script): `hdiutil verify`, read-only mount, structure, symlink, no D3DMetal, `codesign --verify --deep --strict`.
+  Manually checked: a copy of the app with `com.apple.quarantine` set is `rejected` by `spctl --assess --type execute` (expected for
+  ad-hoc), while `codesign --verify --deep --strict` passes. `AppLocation.isUnstable` matches `/Volumes/` and `/AppTranslocation/`.
+- First-launch flow for users: drag to Applications -> right-click Open (or Privacy & Security -> Open Anyway) -> wizard ->
+  allow App Management.
+- Open for T4: run the real quarantined flow from a browser-downloaded DMG (macOS 15+ may need Open Anyway; right-click Open may
+  be absent); confirm the App Management prompt appears and works for `Steam.app` edits; confirm the in-app "move to Applications"
+  path (copy + `xattr -dr`); check the runtime stays valid after the user moves the app; the app is arm64-only; the DMG is not
+  notarized (a Developer ID would add `--options runtime` + `notarytool` here).

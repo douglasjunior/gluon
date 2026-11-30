@@ -14,6 +14,18 @@ You can run the guided installer script or follow the manual steps below.
 - **DirectX 9 / 10 & Vulkan:** `wined3d` works out of the box for D3D9; DXVK / vkd3d-proton require
   KosmicKrisp + Wine Vulkan support (see [docs/STATUS.md](STATUS.md)).
 
+## Option 0 — Gluon.app from the DMG (end-user flow)
+```bash
+./scripts/package-app.sh            # -> dist/Gluon-<version>.dmg (+ .sha256)
+```
+1. Open the DMG and drag **Gluon** to **Applications** (never test from `/Volumes/...`: the app detects the disk
+   image / App Translocation and asks to be moved first).
+2. First launch (ad-hoc signed, not notarized): right-click `Gluon.app` → **Open** → **Open**, or System Settings →
+   Privacy & Security → **Open Anyway**. A quarantined download is rejected by `spctl` until then (expected).
+   For repeat tests without the dialog: `xattr -dr com.apple.quarantine /Applications/Gluon.app`.
+3. Run the wizard; allow **App Management** when macOS asks (needed to modify `Steam.app`). Choose **Install into
+   Steam** or **Open Steam in compatibility mode**.
+
 ## Option A — Guided CLI (recommended)
 Run the interactive menu or step-by-step setup wizard:
 ```bash

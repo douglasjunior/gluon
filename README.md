@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/douglasjunior/gluon/releases/latest"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Download Gluon.dmg"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-FF4F7B?style=flat-square" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/Wine-26.3.0%20(CodeWeavers%20LGPL)-722F37?style=flat-square" alt="Wine 26.3.0, CodeWeavers LGPL source">
@@ -14,8 +15,9 @@
 </p>
 
 <p align="center">
+  <a href="#-download--install"><b>Download & Install</b></a> ·
   <a href="#-why-gluon">Why</a> ·
-  <a href="#-quick-start"><b>Quick Start</b></a> ·
+  <a href="#-quick-start-from-source">Build from Source</a> ·
   <a href="#-verified-games">Games</a> ·
   <a href="#-how-it-works">How It Works</a> ·
   <a href="#-wine-variants">Variants</a> ·
@@ -26,6 +28,25 @@
 </p>
 
 ---
+
+## 📦 Download & Install
+
+**[⬇️ Download the latest `Gluon-*.dmg` from GitHub Releases](https://github.com/douglasjunior/gluon/releases/latest)**
+
+No Terminal, Homebrew, or Xcode needed:
+
+1. Download `Gluon-<version>.dmg` from the [Releases page](https://github.com/douglasjunior/gluon/releases/latest).
+2. Open the `.dmg` and drag **Gluon** into **Applications** (do not run it from the disk image).
+3. **First launch:** because Gluon is open source and not notarized by Apple, macOS blocks it once. Right-click `Gluon.app` → **Open** → **Open**, or go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Gluon (on macOS 15 and later, use **Open Anyway**).
+4. Follow the guided setup wizard in Gluon (it checks your Mac, walks you through optional DirectX 12 support, and connects to Steam — allow **App Management** in System Settings when prompted). Everything is reversible from Settings → **Restore Steam**.
+
+<details>
+<summary>Want to verify the download or build the DMG from source?</summary>
+
+- Verify checksum: `shasum -a 256 -c Gluon-<version>.dmg.sha256`
+- Build the DMG yourself: `./scripts/package-app.sh --version X.Y.Z -- --swift-launcher` → `dist/Gluon-<version>.dmg` + `.sha256` (see [docs/M6-INSTALLER.md](docs/M6-INSTALLER.md)). `Gluon.app` contains the LGPL source offer (`Contents/Resources/legal/SOURCE.txt`). Apple's D3DMetal is never included.
+
+</details>
 
 ## 💡 Why Gluon?
 
@@ -41,7 +62,7 @@
 - 🧰 **Optional upstream Wine 11 variant** built from WineHQ's `wine-11.0` tarball, side by side with the default.
 - 🔭 **Roadmap beyond Rosetta 2.** Native ARM64 Wine with FEX-Emu is planned.
 
-## 🚀 Quick Start
+## 🚀 Quick Start (from source)
 
 ```bash
 ./scripts/build.sh                      # Wine, DXMT, enabler, lsteamclient -> dist/gluon/
