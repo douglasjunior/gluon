@@ -49,10 +49,6 @@ DEFAULTS = {"GLUON_D3D9": "wined3d", "GLUON_D3D11": "dxmt", "GLUON_D3D12": "d3dm
 #  loaded, D3D12CreateDevice jumps through a NULL pointer (page fault at 0020019008070C10 after the Streamline
 #  plugins unload), which looks like an NVIDIA Streamline/nvapi problem but is not.
 APP_QUIRKS = {
-    # 275390 Guacamelee (32-bit D3D9 -> wined3d/OpenGL): NotProton's overlay shim replaces NSOpenGLContext flushBuffer
-    # with the overlay's CGLFlushDrawable. On this GL title that cost fps (65-73 vs 170-460 without the shim, menu runs) and
-    # showed flickering black artifacts. Valve's overlay alone hooks GL itself, so skip only the shim.
-    "275390": {"GLUON_NO_OVERLAY_SHIM": "1"},
     # 990080 Hogwarts Legacy (UE4, D3D12 only): same DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3. Detection would
     # catch it too (amd_fidelityfx_dx12.dll); the entry keeps it working if a patch drops those files.
     "990080": {"GLUON_D3D11": "d3dmetal"},
