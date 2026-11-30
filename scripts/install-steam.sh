@@ -2,8 +2,11 @@
 # Interactive installer for Gluon in macOS Steam.
 # Never modifies Steam.app or ~/Library/Application Support/Steam without explicit [y/N] consent.
 #
-# Usage: ./scripts/install-steam.sh [--dry-run] [--skip-gptk] [--yes] [--uninstall-enabler]
+# Usage: ./scripts/install-steam.sh [--runtime <dir>] [--dry-run] [--skip-gptk] [--yes] [--uninstall-enabler]
 #                                   [--with-wine11] [--uninstall-wine11]
+#   --runtime <dir>     the Gluon runtime to register (default: the runtime this script lives in when run from a
+#                       staged runtime's scripts/ dir, else $GLUON_RUNTIME, else dist/gluon). Gluon.app passes
+#                       its Contents/Resources/runtime.
 #   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool (upstream Wine 11,
 #                       built with ./scripts/build.sh --wine=upstream)
 #   --set-default       also edit Steam's config.vdf (Steam must be quit; backed up first): maps games still on the
@@ -14,10 +17,13 @@
 # Internal tool ids contain "proton" on purpose (Steam only maps Cloud path roots into the prefix for tools
 # whose name contains it); display names stay "Gluon" / "Gluon (Wine 11)". Legacy links "gluon" and
 # "gluon-wine11" are removed on install and on uninstall so the picker never shows two "Gluon" entries.
+# Runs with the stock macOS /bin/bash 3.2 and base-system tools only (plutil/PlistBuddy/codesign/pgrep); the
+# embedded Python (runtime/python) is used for steam-compat-map when present, never a python3 from PATH.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DIST="$ROOT/dist/gluon"
+SD="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SD/.." && pwd)"
+if [ -x "$ROOT/bin/wine" ]; then DIST="$ROOT"; else DIST="${GLUON_RUNTIME:-$ROOT/dist/gluon}"; fi
 STEAM_COMPAT="$HOME/Library/Application Support/Steam/compatibilitytools.d"
 TARGET="$STEAM_COMPAT/gluon_proton"
 LEGACY="$STEAM_COMPAT/gluon"
@@ -27,9 +33,7 @@ LEGACY11="$STEAM_COMPAT/gluon-wine11"
 STEAM_APP="/Applications/Steam.app"
 PLIST="$STEAM_APP/Contents/Info.plist"
 PLIST_BAK="$HOME/Library/Application Support/gluon/Info.plist.before-gluon"
-ENABLER_SRC="$DIST/lib/libgluon_enabler.dylib"
 ENABLER_DST="$STEAM_APP/Contents/MacOS/libgluon_enabler.dylib"
-SIG_SRC="$DIST/share/signatures/macos.arm64"
 SIG_DST="$HOME/Library/Application Support/notproton/signatures/macos.arm64"
 
 DRY_RUN=0
@@ -39,8 +43,12 @@ UNINSTALL=0
 WITH_WINE11=0
 UNINSTALL_WINE11=0
 SET_DEFAULT=0
-for arg in "$@"; do
+while [ $# -gt 0 ]; do
+  arg="$1"; shift
   case "$arg" in
+    --runtime) [ $# -gt 0 ] || { echo "ERROR: --runtime needs a directory" >&2; exit 2; }
+               DIST="$(cd "$1" 2>/dev/null && pwd)" || { echo "ERROR: runtime $1 not found" >&2; exit 1; }
+               shift ;;
     --dry-run) DRY_RUN=1 ;;
     --skip-gptk) SKIP_GPTK=1 ;;
     --yes) AUTO_YES=1 ;;
@@ -50,6 +58,9 @@ for arg in "$@"; do
     --set-default) SET_DEFAULT=1 ;;
   esac
 done
+
+ENABLER_SRC="$DIST/lib/libgluon_enabler.dylib"
+SIG_SRC="$DIST/share/signatures/macos.arm64"
 
 say() { echo "==> $*"; }
 ask() {
@@ -95,16 +106,16 @@ if [ "$UNINSTALL" = 1 ]; then
   exit 0
 fi
 
-[ -x "$DIST/gluon" ] || { echo "ERROR: dist/gluon not built yet. Run ./scripts/build.sh first." >&2; exit 1; }
+[ -x "$DIST/gluon" ] || { echo "ERROR: $DIST/gluon not found. Run ./scripts/build.sh first (or pass --runtime)." >&2; exit 1; }
 
 if [ "$SKIP_GPTK" = 0 ]; then
   say "1. Check DirectX 12 (GPTK / D3DMetal)"
-  if [ -d "$DIST/lib/gptk" ]; then
-    say "   GPTK runtime is already imported in dist/gluon/lib/gptk/."
+  if [ -d "$DIST/lib/gptk" ] || [ -d "${GLUON_GPTK_DIR:-$HOME/Library/Application Support/gluon/gptk}" ]; then
+    say "   GPTK runtime is already imported."
   else
     say "   GPTK is NOT imported yet (required for most modern DirectX 12 games)."
     if ask "   Open Apple's Game Porting Toolkit download page in your browser now?"; then
-      "$ROOT/scripts/import-gptk.sh" --open
+      "$SD/import-gptk.sh" --open
     else
       say "   You can import it anytime with: ./scripts/import-gptk.sh --open"
     fi
@@ -174,11 +185,12 @@ fi
 if [ "$SET_DEFAULT" = 1 ]; then
   say "4. Make Gluon the Steam Play default and migrate legacy tool ids in config.vdf"
   if [ "$DRY_RUN" = 1 ]; then
-    echo "[dry-run] would run: $ROOT/scripts/steam-compat-map.py --set-default gluon_proton --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11"
+    echo "[dry-run] would run: $SD/steam-compat-map.py --set-default gluon_proton --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11"
   elif pgrep -x steam_osx >/dev/null; then
     say "   Steam is running; quit it (Steam > Quit Steam), then re-run with --set-default. Skipped."
   elif ask "   Edit $HOME/Library/Application Support/Steam/config/config.vdf (backup is made first)?"; then
-    python3 "$ROOT/scripts/steam-compat-map.py" --set-default gluon_proton \
+    PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
+    "$PY" -I "$SD/steam-compat-map.py" --set-default gluon_proton \
       --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
   else
     say "   Skipped config.vdf edit."

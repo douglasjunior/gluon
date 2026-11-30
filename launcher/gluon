@@ -29,6 +29,21 @@ import time
 ROOT = os.path.dirname(os.path.realpath(__file__))
 LIB = os.path.join(ROOT, "lib")
 
+
+def gptk_dir():
+    """Where the user's own Game Porting Toolkit runtime lives: $GLUON_GPTK_DIR, else lib/gptk inside this tree (dev
+    layout, scripts/import-gptk.sh), else ~/Library/Application Support/gluon/gptk (what Gluon.app imports to, since
+    its bundle must stay untouched). Falls back to lib/gptk (possibly absent) so callers can test isdir()."""
+    cands = [os.environ.get("GLUON_GPTK_DIR", ""), os.path.join(LIB, "gptk"),
+             os.path.expanduser("~/Library/Application Support/gluon/gptk")]
+    for c in cands:
+        if c and os.path.isdir(c):
+            return c
+    return os.path.join(LIB, "gptk")
+
+
+GPTK = gptk_dir()
+
 def wine_variant():
     try:
         with open(os.path.join(ROOT, "share", "gluon", "variant")) as f:
@@ -232,10 +247,10 @@ def build_env(env, args=()):
         if d3d11 == "d3dmetal":
             d3d11 = "dxmt"
             sys.stderr.write("gluon: D3DMetal is not supported on the upstream Wine 11 variant, using dxmt for D3D11\n")
-    if d3d12 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
+    if d3d12 == "d3dmetal" and not os.path.isdir(GPTK):
         sys.stderr.write("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
         d3d12 = "vkd3d"
-    if d3d11 == "d3dmetal" and not os.path.isdir(os.path.join(LIB, "gptk")):
+    if d3d11 == "d3dmetal" and not os.path.isdir(GPTK):
         d3d11 = "dxmt"
     env["GLUON_RESOLVED"] = "%s,%s,%s" % (d3d9, d3d11, d3d12)
 
@@ -243,7 +258,7 @@ def build_env(env, args=()):
         dllpath.append(os.path.join(LIB, "dxmt"))      # builtin DLLs: d3d11, dxgi, d3d10core, winemetal
         overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
     elif d3d11 == "d3dmetal":
-        dllpath.append(os.path.join(LIB, "gptk", "wine"))
+        dllpath.append(os.path.join(GPTK, "wine"))
         overrides += ["d3d11=b", "dxgi=b"]
     elif d3d11 == "dxvk":
         dllpath.append(os.path.join(LIB, "wined3d"))
@@ -257,7 +272,7 @@ def build_env(env, args=()):
     if d3d12 == "vkd3d":
         overrides += ["d3d12=n,b", "d3d12core=n,b"]
     elif d3d12 == "d3dmetal":
-        dllpath.append(os.path.join(LIB, "gptk", "wine"))
+        dllpath.append(os.path.join(GPTK, "wine"))
         overrides += ["d3d12=b", "d3d12core=b"]
 
     if dllpath:
@@ -274,7 +289,7 @@ def build_env(env, args=()):
     icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
     if os.path.exists(icd):
         env["VK_DRIVER_FILES"] = icd
-    gptk_ext = os.path.join(LIB, "gptk", "external")
+    gptk_ext = os.path.join(GPTK, "external")
     steam_mac = env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", "")
     if not steam_mac or not os.path.isfile(os.path.join(steam_mac, "steamclient.dylib")):
         for base in ([steam_mac] if steam_mac else []) + [os.path.expanduser("~/Library/Application Support/Steam")]:
@@ -560,7 +575,7 @@ def main(argv):
     if os.environ.get("GLUON_ARCH", "rosetta") == "rosetta":
         # /usr/bin/arch is SIP-protected and strips DYLD_* variables; re-apply them via env after it.
         dyld = ["%s=%s" % (k, env[k]) for k in ("DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH") if k in env]
-        wine = ["arch", "-x86_64", "/usr/bin/env"] + dyld + wine
+        wine = ["/usr/bin/arch", "-x86_64", "/usr/bin/env"] + dyld + wine
     prefix = env.get("WINEPREFIX")
     if prefix:
         os.makedirs(prefix, exist_ok=True)

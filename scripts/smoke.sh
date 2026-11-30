@@ -34,7 +34,8 @@ gluon() { GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PA
 mkdir -p "$PFX"
 export WINEDEBUG=-all
 
-d3dmetal_skip() { [ "$VARIANT" = upstream ] && echo "unsupported on the upstream Wine 11 variant (needs the CodeWeavers %gs model)" || has lib/gptk 'GPTK not imported (see scripts/import-gptk.sh)'; }
+d3dmetal_skip() { [ "$VARIANT" = upstream ] && echo "unsupported on the upstream Wine 11 variant (needs the CodeWeavers %gs model)" || gptk_skip; }
+gptk_skip() { for d in "${GLUON_GPTK_DIR:-}" "$DIST/lib/gptk" "$HOME/Library/Application Support/gluon/gptk"; do [ -n "$d" ] && [ -d "$d" ] && { echo ""; return; }; done; echo 'GPTK not imported (see scripts/import-gptk.sh)'; }
 has() { [ -e "$DIST/$1" ] && echo "" || echo "$2"; }
 # Vulkan driver: KosmicKrisp ICD or MoltenVK (winevulkan loads lib/libMoltenVK.dylib directly)
 vk_skip() { { [ -e "$DIST/lib/vulkan/kosmickrisp_icd.json" ] || [ -e "$DIST/lib/libMoltenVK.dylib" ]; } && echo "" || echo "no Vulkan driver staged (KosmicKrisp/MoltenVK)"; }

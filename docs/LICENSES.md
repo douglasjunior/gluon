@@ -24,6 +24,7 @@ Components are shipped as separate binaries, so their own licenses continue to a
 | MoltenVK-free Vulkan loader (Khronos) | Apache-2.0 | Yes |
 | nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in `dist/gluon/lib` |
 | GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in `dist/gluon/lib` |
+| CPython 3.13 via python-build-standalone (astral-sh, release 20261124, aarch64 `install_only_stripped`, pinned with sha256 in `deps.lock`) | PSF License 2.0 (CPython); python-build-standalone build scripts MPL-2.0; statically linked/bundled libraries keep their own permissive licenses (OpenSSL Apache-2.0, libffi MIT, SQLite public domain, expat MIT, zlib, bzip2, xz/liblzma public domain/0BSD, mpdecimal BSD-2-Clause, libedit/ncurses from the system) | Yes, embedded unmodified in `runtime/python/` (stdlib subset only: no tkinter, IDLE, pip, tests); `share/licenses/python-LICENSE.txt` ships the PSF text. Full per-library license texts are in the upstream release's full (non-`install_only`) archive: https://github.com/astral-sh/python-build-standalone/releases/tag/20261124 |
 | FreeType | FTL / GPLv2 | Yes |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports with `scripts/import-gptk.sh` using their own Apple ID download |
 | Steam client | Valve, proprietary | Never |

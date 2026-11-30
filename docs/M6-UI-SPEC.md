@@ -90,7 +90,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 ### 3.1 Welcome (hero)
 - **Content:** centred app icon (96 pt); title **Play your Windows games on your Mac**; subtitle
   "Steam games run through Gluon. Setup takes a couple of minutes."; one blue button **Set up**
-  (`arrow.down.circle` icon); small metadata line "Needs Steam and about N GB of free space"
+  (`arrow.down.circle` icon); small metadata line "Needs Steam and about 2 GB of free space"
   (`N` = TBD, from the measured runtime + prefix size in T1); hint line "Nothing changes in Steam
   until you choose."
 - **Primary:** Set up. No Back. No stepper.
@@ -109,7 +109,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 |                                                              |
 |                  [ ⬇ Set up ]  (blue)                        |
 |                                                              |
-|        Needs Steam and about N GB of free space              |
+|        Needs Steam and about 2 GB of free space              |
 |        Nothing changes in Steam until you choose.            |
 +--------------------------------------------------------------+
 ```
@@ -124,7 +124,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
      (`softwareupdate --install-rosetta --agree-to-license`). Required.
   4. **Steam** — "Found at /Applications/Steam.app." Not found: "Install Steam first." Action
      **Open Steam download page** (browser only). Required.
-  5. **Free space** — "182 GB free (about N GB needed)." Short: "You have X GB; Gluon needs N GB." Required.
+  5. **Free space** — "182 GB free (about 2 GB needed)." Short: "You have X GB; Gluon needs 2 GB." Required.
 - **Footer:** left = text action **Show details** (raw command output per row); right = Back, Continue.
 - **Continue** is enabled when all required rows are ✓. A failing optional row would show an amber note.
 - **States per row:** spinner "Checking…" · ✓ "Done" · empty circle "Waiting" · ! "Needs action" + button ·
@@ -144,7 +144,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 | | ( ) Rosetta 2            Needed for Steam helpers.       | |
 | |                                          [ Install ]     | |
 | | (✓) Steam                /Applications/Steam.app         | |
-| | (✓) Free space           182 GB free (N GB needed)       | |
+| | (✓) Free space           182 GB free (2 GB needed)       | |
 | +----------------------------------------------------------+ |
 | Show details                         [ Back ]  [ Continue ]  |
 +--------------------------------------------------------------+
@@ -356,7 +356,7 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
 
 ## 6. Open questions
 
-1. **N GB** (hero and check rows): fill in from the measured runtime size (T1) plus prefix headroom.
+1. **2 GB** (hero and check rows): fill in from the measured runtime size (T1) plus prefix headroom.
 2. Confirm **Install into Steam** as the recommended card (plan says so).
 3. Confirm the **backup folder** path shown in §3.5 once T1 defines it.
 4. The installer doc (M6-INSTALLER.md, "Wizard steps") still describes a sidebar rail; this spec

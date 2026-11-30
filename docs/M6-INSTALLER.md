@@ -43,7 +43,7 @@ Python, cmake, Xcode or command line tools on the user's machine.
    GPTK import (drag & drop the downloaded DMG), Steam detection, Install into Steam (link tool,
    enabler + Info.plist + ad-hoc re-sign of Steam.app, optional global default via config.vdf with
    Steam quit), Launch Steam in compatibility mode, Uninstall/Restore. Shared logic currently in
-   `scripts/install-steam.sh` / `import-gptk.sh` / `gluon-cli` is reused by bundling those scripts
+   `scripts/install-steam.sh` / `import-gptk.sh` is reused by bundling those scripts (the user never sees them; `gluon-cli` stays a developer tool and is not shipped)
    (they must run with macOS `/bin/bash` 3.2 and the embedded Python only).
 5. **Permissions**: modifying `/Applications/Steam.app` needs macOS "App Management" consent for
    Gluon.app (TCC); the wizard explains it and opens the right System Settings pane if denied.

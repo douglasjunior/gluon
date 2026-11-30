@@ -11,3 +11,4 @@ kosmickrisp     | https://github.com/procrastinine/maclauncher-kosmickrisp | mai
 dobby           | https://github.com/jmpews/Dobby.git                      | -                 | 5dfc8546954ce3b3198132ab13fddb89ee92cdd7
 nettle          | https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz     | 3.10.1            | sha256:b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
 gnutls          | https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz | 3.8.9       | sha256:69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed
+python-standalone | https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz | CPython 3.13.18, release 20261124 (embedded launcher interpreter, aarch64 only; see scripts/stage-runtime.sh) | sha256:296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967

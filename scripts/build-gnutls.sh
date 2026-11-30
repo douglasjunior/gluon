@@ -37,7 +37,11 @@ if [ -f "$PFX/lib/libgnutls.30.dylib" ]; then echo "gnutls already built"; else
       && make -j"$JOBS" && make install ) >"$LOGS/gnutls.log" 2>&1
   rm -rf "$B"
 fi
-cp -f "$PFX"/lib/libgnutls.30.dylib "$PFX"/lib/libnettle.*.dylib "$PFX"/lib/libhogweed.*.dylib "$OUT/lib/" 2>/dev/null || true
+# Copy only the real (versioned) files; the short names are symlinks. (A plain `cp` of the prefix's symlinks used to
+# leave regular duplicates whose install names / dependencies still pointed into build/deps-x86_64.)
+cp -f "$PFX"/lib/libgnutls.30.dylib "$PFX"/lib/libnettle.8.10.dylib "$PFX"/lib/libhogweed.6.10.dylib "$OUT/lib/"
+ln -sfn libnettle.8.10.dylib "$OUT/lib/libnettle.8.dylib"
+ln -sfn libhogweed.6.10.dylib "$OUT/lib/libhogweed.6.dylib"
 # make the staged copies relocatable (dlopen("libgnutls.30.dylib") is resolved via DYLD_FALLBACK_LIBRARY_PATH)
 for f in "$OUT"/lib/libgnutls.30.dylib "$OUT"/lib/libhogweed.6.10.dylib "$OUT"/lib/libnettle.8.10.dylib; do
   [ -f "$f" ] || continue
@@ -45,5 +49,6 @@ for f in "$OUT"/lib/libgnutls.30.dylib "$OUT"/lib/libhogweed.6.10.dylib "$OUT"/l
   for dep in $(otool -L "$f" | awk '/deps-x86_64/ {print $1}'); do
     install_name_tool -change "$dep" "@loader_path/$(basename "$dep")" "$f"
   done
+  codesign -f -s - "$f" >/dev/null 2>&1 || true
 done
 echo "gnutls staged in $OUT/lib"
