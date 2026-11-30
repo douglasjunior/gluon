@@ -1,14 +1,16 @@
 # Progress
 
 ## Current state
-M0–M4 complete. Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (`scripts/build.sh` fetches and sha256-verifies the tarball, applies `patches/wine-cx/`, builds in `build/wine-cx`). Smoke: wine ver, D3D11/DXMT and D3D12/D3DMetal PASS. Captain Spirit (DX11) runs via Steam; Guacamelee (32-bit D3D9) and Little Nightmares run via the bench harness; msync (`WINEMSYNC=1`) is the default.
+M0–M6 delivered. Gluon ships as `Gluon.app` in a DMG (`scripts/package-app.sh`; GitHub `release.yml` builds and attaches it to each published Release; `ci.yml` runs lint, Swift tests and the Python/Swift launcher parity test). The app is a SwiftUI setup wizard (en + pt-BR) with the runtime bundled: CodeWeavers LGPL Wine 26.3.0 with msync, DXMT (D3D10/11), D3DMetal via a user-imported GPTK (D3D12, stored in `~/Library/Application Support/gluon/gptk`), wined3d (D3D9), lsteamclient, enabler, overlay shim + GL overlay fix, and the native Swift launcher (no embedded Python). Verified through Steam: Guacamelee (D3D9), Captain Spirit and Little Nightmares (D3D11), The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download + upload) and the Steam overlay; native macOS games (Tomb Raider) stay native with Gluon as the Steam Play default. See `docs/GAMES.md` and `docs/STATUS.md`.
 
 ## Next step
-M6 T4: end-to-end test of `dist/Gluon-0.1.0.dmg` on this Mac (drag to `/Applications`, first-launch Gatekeeper flow, Rosetta/Steam checks, GPTK import, Install into Steam vs compatibility mode, Restore Steam) and final M6 docs (`README.md`, `docs/STATUS.md`, `docs/TESTING-STEAM.md`, `docs/M6-INSTALLER.md`). T0–T3 and the native Swift launcher port are done.
+Close M6 T4 formally: run the first-launch flow from a browser-downloaded (quarantined) release DMG on a clean user account (Gatekeeper "Open Anyway", App Management prompt, GPTK import from the wizard, both Steam modes, Restore Steam), then tag the next release. Afterwards pick the next milestone: D3D12/D3D11 performance work, or M7 (native ARM64 Wine + FEX, KosmicKrisp).
 
 ## Open decisions / blockers
-- User manual Steam test (M5) and optional Apple ID GPTK download for D3D12.
-- KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
+- Developer ID signing + notarization (needs a paid Apple developer account; user decision).
+- Two launcher implementations exist: `launcher/gluon` (Python, still used by the dev `dist/gluon` from `scripts/build.sh`) and `components/launcher` (Swift, shipped). CI's parity test keeps them identical; decide whether to retire the Python one.
+- The optional "Gluon (Wine 11)" variant is dev-only (`dist/gluon-wine11`), not shipped in the app.
+- Backlog: FOSS D3D12 via vkd3d-proton, D3D9 via DXVK on MoltenVK (parked: grayscale), KosmicKrisp (M7).
 
 ## Log
 - 2026-11-30 — Antigravity — M6 polish & CI/CD: `SteamLibrary.games()` now includes `compatdata/` games when Gluon is the Steam Play default (`7a11f89`); added step-by-step macOS App Management instructions (`feea417`); fixed Restore Steam to quit `steam_osx` via `SIGTERM`, fall back to `PlistBuddy`, clear `config.vdf` mappings, and reopen Steam (`fea1bdd`); added `.github/workflows/ci.yml` and `.github/workflows/release.yml` (`4f76b8a`); updated `README.md` with prominent DMG download & install steps. Rebuilt `dist/Gluon-0.1.0.dmg` (680 MB app, 146 MB ULMO DMG, `hdiutil verify` + `codesign` PASS).

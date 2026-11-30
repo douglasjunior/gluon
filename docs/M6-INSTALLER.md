@@ -1,6 +1,6 @@
 # M6 — Gluon.app: guided installer (GUI) distributed as a DMG
 
-Status: planned (2026-11-30). Owner: coordinator (Claude) + delegated agents.
+Status: T0–T3 done and shipped via GitHub Releases (2026-11-30); T4 (clean-account, browser-downloaded DMG test) pending. Owner: coordinator (Claude) + delegated agents.
 
 ## Goal
 A non-technical user downloads `Gluon-<version>.dmg`, drags **Gluon.app** to Applications, opens it, and a
@@ -85,7 +85,7 @@ Python, cmake, Xcode or command line tools on the user's machine.
 - D3D12 fully open-source path: vkd3d-proton → Vulkan → KosmicKrisp/MoltenVK → Metal (needs Vulkan
   features MoltenVK lacks; revisit with KosmicKrisp / M7). See `docs/STATUS.md`.
 - D3D9 via DXVK on MoltenVK (parked: grayscale rendering). See `docs/STATUS.md`.
-- Port the Python launcher to a compiled binary (removes the embedded Python).
+- ~~Port the Python launcher to a compiled binary~~ — done (`components/launcher`, `98391e9`); the shipped runtime has no embedded Python.
 - Developer ID signing + notarization.
 
 ## T3 notes (packaging, done 2026-11-30)
