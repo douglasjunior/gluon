@@ -5,13 +5,19 @@ public enum SteamControl {
         let r = try? await ProcessRunner.run("/usr/bin/pgrep", ["-x", "steam_osx"], timeout: 5)
         return r?.status == 0
     }
-    /// Quits Steam via AppleScript and waits for `steam_osx` to exit. Returns false on timeout.
-    public static func quit(timeout: TimeInterval = 45) async -> Bool {
+    /// Sends SIGTERM to `steam_osx` and waits for it to exit cleanly (no Automation/AppleScript TCC prompt needed).
+    public static func quit(timeout: TimeInterval = 25) async -> Bool {
         guard await isRunning() else { return true }
-        _ = try? await ProcessRunner.run("/usr/bin/osascript", ["-e", "tell application id \"com.valvesoftware.steam\" to quit"], timeout: 15)
+        _ = try? await ProcessRunner.run("/usr/bin/pkill", ["-TERM", "-x", "steam_osx"], timeout: 5)
         let deadline = Date().addingTimeInterval(timeout)
+        let resendAt = Date().addingTimeInterval(8)
+        var resent = false
         while Date() < deadline {
             if !(await isRunning()) { return true }
+            if !resent && Date() >= resendAt {
+                resent = true
+                _ = try? await ProcessRunner.run("/usr/bin/pkill", ["-TERM", "-x", "steam_osx"], timeout: 5)
+            }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
         return false

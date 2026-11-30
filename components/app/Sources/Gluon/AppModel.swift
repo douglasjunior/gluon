@@ -170,6 +170,7 @@ final class AppModel: ObservableObject {
             jobTitle = previewMode == .restore ? L("Restoring Steam") : L("Removing Gluon")
             tasks = [TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Waiting")),
                      TaskRow(id: "remove", title: L("Remove Gluon from Steam"), detail: L("Waiting"))]
+            if previewMode == .restore { tasks.append(TaskRow(id: "reopen", title: L("Reopen Steam"), detail: L("Waiting"))) }
             if previewMode == .uninstall { tasks.append(TaskRow(id: "files", title: L("Remove Gluon's files"), detail: L("Waiting"))) }
         }
         route = .progress
@@ -236,6 +237,9 @@ final class AppModel: ObservableObject {
             state.setupComplete = true; state.steamMode = .installed; state.defaultForWindowsGames = setDefault
             state.steamAppPath = steamPath
         case .restore:
+            begin("reopen", L("Opening Steam…"))
+            if !dryRun, let app = steamPath ?? state.steamAppPath { _ = await SteamControl.launch(appPath: app) }
+            finish("reopen")
             state.steamMode = nil; state.defaultForWindowsGames = false
         case .uninstall:
             begin("files", L("Removing…"))

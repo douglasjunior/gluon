@@ -94,14 +94,28 @@ if [ "$UNINSTALL" = 1 ]; then
   fi
   say "Restoring Steam.app to its original state"
   if [ "$DRY_RUN" = 1 ]; then
-    echo "[dry-run] would restore $PLIST_BAK, remove $ENABLER_DST, and re-sign $STEAM_APP"
+    echo "[dry-run] would restore $PLIST_BAK (or clear DYLD_INSERT_LIBRARIES), remove $ENABLER_DST, re-sign $STEAM_APP, and clear gluon_proton from config.vdf"
     exit 0
   fi
   if ask "   Restore $PLIST from backup and remove $ENABLER_DST?"; then
-    [ -f "$PLIST_BAK" ] && mv -f "$PLIST_BAK" "$PLIST"
+    if [ -f "$PLIST_BAK" ]; then
+      mv -f "$PLIST_BAK" "$PLIST"
+    elif grep -q 'libgluon_enabler.dylib' "$PLIST" 2>/dev/null; then
+      /usr/libexec/PlistBuddy -c "Delete :LSEnvironment:DYLD_INSERT_LIBRARIES" "$PLIST" 2>/dev/null || true
+    fi
     rm -f "$ENABLER_DST"
     codesign -f -s - "$STEAM_APP"
     say "   Restored Steam.app."
+  fi
+  CFG="$HOME/Library/Application Support/Steam/config/config.vdf"
+  if [ -f "$CFG" ] && ! pgrep -x steam_osx >/dev/null; then
+    say "Clearing Gluon mappings from config.vdf"
+    if [ -x "$SD/steam-compat-map" ]; then
+      "$SD/steam-compat-map" --rename gluon_proton= --rename gluon_proton_wine11= || true
+    elif [ -f "$SD/steam-compat-map.py" ]; then
+      PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
+      "$PY" -I "$SD/steam-compat-map.py" --rename gluon_proton= --rename gluon_proton_wine11= || true
+    fi
   fi
   exit 0
 fi
