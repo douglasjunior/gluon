@@ -11,6 +11,8 @@ GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (
 APP_QUIRKS sets it for GL/wined3d titles (Guacamelee: the shim's GL hook cost fps and caused artifacts); GLUON_NO_QUIRKS=1
 restores the shim there.
 GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the Steam overlay on OpenGL games).
+GLUON_DRY_RUN=1 (hidden, used by tests/launcher-parity.sh) prints the final environment, command line, working
+directory and the prefix actions the launcher WOULD perform, and executes / modifies nothing.
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
@@ -25,6 +27,48 @@ import shutil
 import subprocess
 import sys
 import time
+
+DRY = os.environ.get("GLUON_DRY_RUN") == "1"
+ACTIONS = []
+
+
+def _do(desc, fn, *args):
+    """Runs fn(*args), or only records desc in GLUON_DRY_RUN mode."""
+    if DRY:
+        ACTIONS.append(desc)
+        return None
+    return fn(*args)
+
+
+def fs_makedirs(p):
+    if DRY:
+        if not os.path.isdir(p):
+            ACTIONS.append("mkdir -p %s" % p)
+        return
+    os.makedirs(p, exist_ok=True)
+
+
+def fs_mkdir(p): _do("mkdir %s" % p, os.mkdir, p)
+def fs_move(s, d): _do("mv %s %s" % (s, d), shutil.move, s, d)
+def fs_unlink(p): _do("unlink %s" % p, os.unlink, p)
+def fs_rename(s, d): _do("rename %s %s" % (s, d), os.rename, s, d)
+def fs_symlink(target, path): _do("symlink %s -> %s" % (path, target), os.symlink, target, path)
+def fs_rmdir(p): _do("rmdir %s" % p, os.rmdir, p)
+def fs_copy2(s, d): _do("copy %s %s" % (s, d), shutil.copy2, s, d)
+
+
+def stamp():
+    return "STAMP" if DRY else time.strftime("%Y%m%d-%H%M%S")
+
+
+def wine_call(cmd, env, quiet=False):
+    if DRY:
+        ACTIONS.append("exec " + " ".join(cmd))
+        return 0
+    if quiet:
+        return subprocess.call(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.call(cmd, env=env)
+
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 LIB = os.path.join(ROOT, "lib")
@@ -162,6 +206,9 @@ def detect_d3d12(env, exe):
     except (OSError, ValueError):
         pass
     reason = scan_d3d12(exe)
+    if DRY:
+        ACTIONS.append("write %s" % cache)
+        return reason
     try:
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         with open(cache, "w") as f:
@@ -204,7 +251,7 @@ def install_dlls(prefix, srcdir, names):
             for name in names:
                 f = os.path.join(src, name + ".dll")
                 if os.path.exists(f):
-                    shutil.copy2(f, os.path.join(dst, name + ".dll"))
+                    fs_copy2(f, os.path.join(dst, name + ".dll"))
 
 
 def tune_env(env):
@@ -216,7 +263,7 @@ def tune_env(env):
     cache = os.path.join(os.path.expanduser("~/Library/Caches/gluon/dxmt"), app)
     if "DXMT_SHADER_CACHE_PATH" not in env:
         try:
-            os.makedirs(cache, exist_ok=True)
+            fs_makedirs(cache)
             env["DXMT_SHADER_CACHE_PATH"] = cache
         except OSError:
             pass
@@ -343,16 +390,16 @@ def _merge_missing(src, dst, trash):
     for name in sorted(os.listdir(src)):
         s, d = os.path.join(src, name), os.path.join(dst, name)
         if not os.path.lexists(d):
-            shutil.move(s, d)
+            fs_move(s, d)
         elif os.path.isdir(s) and not os.path.islink(s) and os.path.isdir(d) and not os.path.islink(d):
             _merge_missing(s, d, os.path.join(trash, name))
         elif os.path.islink(s) and os.path.islink(d) and os.readlink(s) == os.readlink(d):
-            os.unlink(s)
+            fs_unlink(s)
         else:
-            os.makedirs(trash, exist_ok=True)
-            shutil.move(s, os.path.join(trash, name))
+            fs_makedirs(trash)
+            fs_move(s, os.path.join(trash, name))
     try:
-        os.rmdir(src)
+        fs_rmdir(src)
     except OSError:
         pass
 
@@ -382,29 +429,29 @@ def ensure_steamuser(prefix):
     primary = names[0]
     real = os.path.join(users, primary)
     steam = os.path.join(users, "steamuser")
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp_ = stamp()
     try:
         if os.path.islink(real):
             if os.path.isdir(steam) and not os.path.islink(steam):
-                os.unlink(real)                       # old layout: swap, steamuser's data becomes the real profile
-                os.rename(steam, real)
+                fs_unlink(real)                       # old layout: swap, steamuser's data becomes the real profile
+                fs_rename(steam, real)
             else:
                 return                                # dangling or unknown: leave alone
         elif not os.path.lexists(real):
             if os.path.isdir(steam) and not os.path.islink(steam):
-                os.rename(steam, real)
+                fs_rename(steam, real)
             else:
                 return                                # fresh prefix: Wine creates the profile on first run
         elif os.path.isdir(steam) and not os.path.islink(steam):
-            trash = os.path.join(prefix, "gluon-profile-backup", stamp, "steamuser")
+            trash = os.path.join(prefix, "gluon-profile-backup", stamp_, "steamuser")
             _merge_missing(steam, real, trash)
             if os.path.isdir(steam):                  # could not be emptied: keep the rest as backup
-                os.makedirs(os.path.dirname(trash), exist_ok=True)
-                shutil.move(steam, trash + ".rest")
+                fs_makedirs(os.path.dirname(trash))
+                fs_move(steam, trash + ".rest")
         if os.path.islink(steam) and os.readlink(steam) != primary:
-            os.unlink(steam)
+            fs_unlink(steam)
         if not os.path.lexists(steam):
-            os.symlink(primary, steam)
+            fs_symlink(primary, steam)
     except OSError as e:
         sys.stderr.write("gluon: could not link steamuser to %s: %s\n" % (primary, e))
         return
@@ -413,15 +460,15 @@ def ensure_steamuser(prefix):
         try:
             if os.path.islink(path):
                 if os.readlink(path) != primary:
-                    os.unlink(path)
-                    os.symlink(primary, path)
+                    fs_unlink(path)
+                    fs_symlink(primary, path)
             elif os.path.isdir(path):
-                trash = os.path.join(prefix, "gluon-profile-backup", stamp, name)
+                trash = os.path.join(prefix, "gluon-profile-backup", stamp_, name)
                 _merge_missing(path, real, trash)
                 if os.path.isdir(path):
-                    os.makedirs(os.path.dirname(trash), exist_ok=True)
-                    shutil.move(path, trash + ".rest")
-                os.symlink(primary, path)
+                    fs_makedirs(os.path.dirname(trash))
+                    fs_move(path, trash + ".rest")
+                fs_symlink(primary, path)
         except OSError as e:
             sys.stderr.write("gluon: could not link profile %s to %s: %s\n" % (name, primary, e))
 
@@ -451,13 +498,13 @@ def ensure_real_shell_dirs(prefix):
                 target = os.path.realpath(path)
                 if target == root or target.startswith(root + os.sep):
                     continue                          # alias inside the prefix, leave as is
-                os.unlink(path)
-                os.mkdir(path)
+                fs_unlink(path)
+                fs_mkdir(path)
             except OSError as e:
                 sys.stderr.write("gluon: could not make %s a real directory: %s\n" % (path, e))
     for rel in ("Documents", "Saved Games", os.path.join("AppData", "Local"), os.path.join("AppData", "Roaming")):
         try:
-            os.makedirs(os.path.join(steam, rel), exist_ok=True)
+            fs_makedirs(os.path.join(steam, rel))
         except OSError:
             pass
 
@@ -469,22 +516,22 @@ def _merge_newer(src, dst, trash):
         s, d = os.path.join(src, name), os.path.join(dst, name)
         t = os.path.join(trash, name)
         if not os.path.lexists(d):
-            shutil.move(s, d)
+            fs_move(s, d)
         elif os.path.isdir(s) and not os.path.islink(s) and os.path.isdir(d) and not os.path.islink(d):
             _merge_newer(s, d, t)
         elif (os.path.isfile(s) and os.path.isfile(d) and not os.path.islink(s) and not os.path.islink(d)
               and os.path.getsize(s) == os.path.getsize(d) and open(s, "rb").read() == open(d, "rb").read()):
-            os.unlink(s)                              # identical duplicate
+            fs_unlink(s)                              # identical duplicate
         else:
-            os.makedirs(trash, exist_ok=True)
+            fs_makedirs(trash)
             if os.path.isfile(s) and os.path.isfile(d) and not os.path.islink(s) and not os.path.islink(d) \
                     and os.lstat(s).st_mtime > os.lstat(d).st_mtime:
-                shutil.move(d, t)
-                shutil.move(s, d)
+                fs_move(d, t)
+                fs_move(s, d)
             else:
-                shutil.move(s, t)
+                fs_move(s, t)
     try:
-        os.rmdir(src)
+        fs_rmdir(src)
     except OSError:
         pass
 
@@ -499,7 +546,7 @@ def ensure_legacy_user_paths(prefix):
     steam = profile_dir(prefix)
     if not os.path.isdir(steam) or os.path.islink(steam):
         return
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp_ = stamp()
     for legacy, target in (("My Documents", "Documents"),
                            ("Application Data", os.path.join("AppData", "Roaming")),
                            (os.path.join("Local Settings", "Application Data"), os.path.join("AppData", "Local"))):
@@ -512,19 +559,19 @@ def ensure_legacy_user_paths(prefix):
                     continue
                 if os.path.realpath(path) == os.path.realpath(modern):
                     continue
-                os.unlink(path)
+                fs_unlink(path)
             elif os.path.isdir(path):
                 if os.path.islink(modern):
                     continue
-                os.makedirs(modern, exist_ok=True)
-                _merge_newer(path, modern, os.path.join(prefix, "gluon-profile-backup", stamp, legacy))
+                fs_makedirs(modern)
+                _merge_newer(path, modern, os.path.join(prefix, "gluon-profile-backup", stamp_, legacy))
                 if os.path.isdir(path):               # could not be emptied: keep it, do not link over it
                     continue
             elif os.path.lexists(path):
                 continue
-            os.makedirs(modern, exist_ok=True)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            os.symlink(link, path)
+            fs_makedirs(modern)
+            fs_makedirs(os.path.dirname(path))
+            fs_symlink(link, path)
         except OSError as e:
             sys.stderr.write("gluon: could not map %s to %s: %s\n" % (legacy, target, e))
 
@@ -554,8 +601,7 @@ def ensure_steam_registry(wine, env, prefix):
         (r"HKLM\Software\Wow6432Node\Valve\Steam", "InstallPath", win),
         (r"HKLM\Software\Valve\Steam", "InstallPath", win),
     ):
-        subprocess.call(wine + ["reg", "add", key, "/v", name, "/t", "REG_SZ", "/d", data, "/f"],
-                        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        wine_call(wine + ["reg", "add", key, "/v", name, "/t", "REG_SZ", "/d", data, "/f"], env, quiet=True)
 
 
 def main(argv):
@@ -578,9 +624,9 @@ def main(argv):
         wine = ["/usr/bin/arch", "-x86_64", "/usr/bin/env"] + dyld + wine
     prefix = env.get("WINEPREFIX")
     if prefix:
-        os.makedirs(prefix, exist_ok=True)
+        fs_makedirs(prefix)
         if not os.path.isdir(os.path.join(prefix, "drive_c")):
-            subprocess.call(wine + ["wineboot", "-u"], env=env)
+            wine_call(wine + ["wineboot", "-u"], env)
         ensure_steamuser(prefix)
         ensure_real_shell_dirs(prefix)
         ensure_legacy_user_paths(prefix)
@@ -595,8 +641,7 @@ def main(argv):
                 ("ActiveUser", "REG_DWORD", "1"),
                 ("Universe", "REG_SZ", "Public"),
             ):
-                subprocess.call(wine + ["reg", "add", key, "/v", val, "/t", typ, "/d", data, "/f"],
-                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                wine_call(wine + ["reg", "add", key, "/v", val, "/t", typ, "/d", data, "/f"], env, quiet=True)
         ensure_steam_registry(wine, env, prefix)
         if d3d11 == "dxmt":
             install_dlls(prefix, os.path.join(LIB, "dxmt"), ["d3d11", "d3d10core", "dxgi", "winemetal"])
@@ -608,15 +653,33 @@ def main(argv):
             install_dlls(prefix, os.path.join(LIB, "vkd3d-proton"), ["d3d12", "d3d12core"])
     if verb == "waitforexitandrun":
         log_dir = os.path.expanduser("~/Library/Application Support/gluon")
-        os.makedirs(log_dir, exist_ok=True)
+        fs_makedirs(log_dir)
         bridge = os.path.join(LIB, "wine", "x86_64-windows", "gluon_bridge.exe")
         cmd = wine + ([bridge] if os.path.exists(bridge) else []) + args
+        if DRY:
+            return dry_report(env, cmd, run_cwd, os.environ.get("GLUON_LOG_FILE") or os.path.join(log_dir, "last-run.log"))
         with open(os.environ.get("GLUON_LOG_FILE") or os.path.join(log_dir, "last-run.log"), "w") as lf:
             if run_cwd:
                 lf.write("gluon: exe_replace -> %s\n" % args[0])
                 lf.flush()
             return subprocess.call(cmd, env=env, stdout=lf, stderr=subprocess.STDOUT, cwd=run_cwd)
+    if DRY:
+        return dry_report(env, wine + args, None, None)
     return subprocess.call(wine + args, env=env)
+
+
+DRY_KEYS = ("GLUON_", "WINE", "DXMT_", "DYLD_", "STEAM_", "NOTPROTON_", "VK_", "MTL_")
+
+
+def dry_report(env, cmd, cwd, log):
+    out = ["== env =="]
+    out += ["%s=%s" % (k, env[k]) for k in sorted(env) if k.startswith(DRY_KEYS)]
+    out.append("== cmd ==")
+    out += cmd
+    out += ["== cwd ==", cwd or "(inherit)", "== log ==", log or "(none)", "== actions =="]
+    out += ACTIONS
+    sys.stdout.write("\n".join(out) + "\n")
+    return 0
 
 
 if __name__ == "__main__":

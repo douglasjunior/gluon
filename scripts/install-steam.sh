@@ -18,7 +18,7 @@
 # whose name contains it); display names stay "Gluon" / "Gluon (Wine 11)". Legacy links "gluon" and
 # "gluon-wine11" are removed on install and on uninstall so the picker never shows two "Gluon" entries.
 # Runs with the stock macOS /bin/bash 3.2 and base-system tools only (plutil/PlistBuddy/codesign/pgrep); the
-# embedded Python (runtime/python) is used for steam-compat-map when present, never a python3 from PATH.
+# native steam-compat-map (or the embedded Python, runtime/python, in the Python layout) is used when present, never a python3 from PATH.
 set -euo pipefail
 
 SD="$(cd "$(dirname "$0")" && pwd)"
@@ -185,13 +185,20 @@ fi
 if [ "$SET_DEFAULT" = 1 ]; then
   say "4. Make Gluon the Steam Play default and migrate legacy tool ids in config.vdf"
   if [ "$DRY_RUN" = 1 ]; then
-    echo "[dry-run] would run: $SD/steam-compat-map.py --set-default gluon_proton --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11"
+    echo "[dry-run] would run: steam-compat-map --set-default gluon_proton --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11"
   elif pgrep -x steam_osx >/dev/null; then
     say "   Steam is running; quit it (Steam > Quit Steam), then re-run with --set-default. Skipped."
   elif ask "   Edit $HOME/Library/Application Support/Steam/config/config.vdf (backup is made first)?"; then
-    PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
-    "$PY" -I "$SD/steam-compat-map.py" --set-default gluon_proton \
-      --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
+    # Staged runtime: scripts/steam-compat-map is the native binary (or an sh wrapper around the embedded Python).
+    # Dev tree: fall back to the Python script.
+    if [ -x "$SD/steam-compat-map" ]; then
+      "$SD/steam-compat-map" --set-default gluon_proton \
+        --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
+    else
+      PY="$DIST/python/bin/python3"; [ -x "$PY" ] || PY=python3
+      "$PY" -I "$SD/steam-compat-map.py" --set-default gluon_proton \
+        --rename gluon=gluon_proton --rename gluon-wine11=gluon_proton_wine11
+    fi
   else
     say "   Skipped config.vdf edit."
   fi
