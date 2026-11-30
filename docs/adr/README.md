@@ -1,0 +1,35 @@
+# Architecture Decision Records
+
+These records explain **why** Gluon is built the way it is. Each one captures the context, the options that were
+considered, the decision and its consequences, in [MADR](https://adr.github.io/madr/) form. Read the relevant ones before
+changing a core choice.
+
+Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-records)):
+
+- A significant decision change needs a **new** ADR: copy [template.md](template.md), take the next number, and mark the
+  old one `Superseded by NNNN`.
+- Never rewrite an accepted ADR; only its status line and links may change.
+
+| # | Title | Status | Date |
+|---|---|---|---|
+| [0001](0001-project-scope-and-naming.md) | Project scope, reuse of existing work and naming | Accepted | 2026-11-29 |
+| [0002](0002-upstream-wine-11-as-wine-base.md) | Upstream Wine 11 with rebased Proton patches as the Wine base | Superseded by 0009 | 2026-11-29 |
+| [0003](0003-pin-dependencies-in-deps-lock.md) | Pin dependencies in a custom `deps.lock` file | Superseded by 0020 | 2026-11-29 |
+| [0004](0004-python-launcher-with-embedded-python.md) | Python launcher with an embedded CPython | Superseded by 0019 | 2026-11-29 |
+| [0005](0005-rosetta-2-for-x86-translation.md) | Rosetta 2 for x86 translation, FEX as a future option | Accepted | 2026-11-29 |
+| [0006](0006-graphics-backend-per-direct3d-api.md) | One graphics backend per Direct3D version | Accepted | 2026-11-29 |
+| [0007](0007-d3dmetal-is-never-redistributed.md) | D3DMetal is never redistributed; users import it | Accepted | 2026-11-29 |
+| [0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) | Steam integration with NotProton's enabler, lsteamclient and a bridge | Accepted | 2026-11-29 |
+| [0009](0009-codeweavers-lgpl-wine-as-wine-base.md) | CodeWeavers' LGPL Wine source as the default Wine base | Accepted | 2026-11-29 |
+| [0010](0010-msync-on-by-default.md) | msync enabled by default | Accepted | 2026-11-29 |
+| [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Accepted | 2026-11-29 |
+| [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Accepted | 2026-11-29 |
+| [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Accepted | 2026-11-29 |
+| [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Accepted | 2026-11-29 |
+| [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: NotProton shim plus Gluon's OpenGL fix | Accepted | 2026-11-29 |
+| [0016](0016-cli-setup-wizard.md) | Interactive CLI setup wizard (`gluon-cli`) | Superseded by 0017 | 2026-11-29 |
+| [0017](0017-swiftui-setup-app-distributed-as-dmg.md) | SwiftUI setup app distributed as a DMG with the runtime bundled | Accepted | 2026-11-30 |
+| [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Accepted | 2026-11-30 |
+| [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
+| [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
+| [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Accepted | 2026-11-30 |
