@@ -4,13 +4,14 @@
 M0–M4 complete. Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (`scripts/build.sh` fetches and sha256-verifies the tarball, applies `patches/wine-cx/`, builds in `build/wine-cx`). Smoke: wine ver, D3D11/DXMT and D3D12/D3DMetal PASS. Captain Spirit (DX11) runs via Steam; Guacamelee (32-bit D3D9) and Little Nightmares run via the bench harness; msync (`WINEMSYNC=1`) is the default.
 
 ## Next step
-Re-test Guacamelee and Little Nightmares through Steam proper (Steam was stuck on a "ShowInterstitials" prompt after an aborted install-script run; needs a user click), then M6 wizard and KosmicKrisp (M7).
+M6: Gluon.app guided installer distributed as a DMG — plan in `docs/M6-INSTALLER.md` (T0 UI spec, T1 relocatable runtime + embedded Python, T2 SwiftUI wizard, T3 packaging, T4 end-to-end test).
 
 ## Open decisions / blockers
 - User manual Steam test (M5) and optional Apple ID GPTK download for D3D12.
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
+- 2026-11-30 — Claude — M6 planned: `docs/M6-INSTALLER.md` (SwiftUI wizard app with the runtime bundled, embedded Python, DMG). Backlog: FOSS D3D12 via vkd3d-proton, D3D9 via DXVK on MoltenVK (parked).
 - 2026-11-29 — Claude (Sonnet subagents) — Steam overlay fps decay on OpenGL titles fixed with `libgluon_overlay_glfix.dylib` (unsynchronized mapped writes for the overlay's per-frame `glBufferSubData` storm); Guacamelee user-verified. Prototype of D3D9 via DXVK -> MoltenVK v1.4.2 -> Metal in `dist/gluon-vk` (smoke D3D9 PASS with a 5-line DXVK feature patch); launcher/smoke accept MoltenVK as Vulkan driver. Integration into `scripts/build.sh` pending a game test.
 - 2026-11-29 — Claude (Sonnet subagent) — Guacamelee 30-fps investigation: minimize/restore (Wine ShowWindow) does NOT change fps with no overlay or overlay without shim; overlay + shim decays fps over time (100 -> ~30 in ~80 s) regardless of minimize (time is inside Valve's overlay glBufferSubData flush, reached via the shim's flushBuffer hook). No winemac change needed (App Nap already off). Docs corrected in STATUS/GAMES; no code changed; overlay decay stays an open item.
 - 2026-11-29 — Claude (Sonnet subagent) — Guacamelee overlay fps/artifacts: shim GL flushBuffer hook = root cause; APP_QUIRKS 275390 skips the shim; bench.sh wined3d parse fix + BENCH_STEAM_OVERLAY=1; launcher copied to dist. Awaiting user visual validation (Steam run left running).
