@@ -96,10 +96,13 @@ publish() { # dir
   need gh; get_hash; h="$HASH"; base="$(base_of "$h")"; tag="$(tag_of "$h")"
   for f in "$base.tar.zst" "$base.tar.zst.sha256" "$base.cdx.json"; do [ -f "$d/$f" ] || die "$d/$f missing (run pack first)"; done
   sha="${RUNTIME_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
+  # No --target: the tag goes on the default branch tip. GitHub rejects GITHUB_TOKEN releases whose target commit
+  # differs from the default branch in .github/workflows/ (403 "Resource not accessible by integration"), which
+  # happens whenever main moves on during the ~45 min build. The build commit is recorded in the notes and SBOM.
   log "Publishing pre-release $tag"
   # Draft first, publish after the assets are uploaded: a half-uploaded runtime is never visible to `exists`.
   if ! gh_ release create "$tag" "$d/$base.tar.zst" "$d/$base.tar.zst.sha256" "$d/$base.cdx.json" \
-      --draft --prerelease --latest=false --target "$sha" \
+      --draft --prerelease --latest=false \
       --title "Runtime $(printf '%s' "$h" | cut -c1-12) (internal build artifact)" \
       --notes "Prebuilt Gluon runtime (\`dist/gluon\` from \`scripts/build.sh\`), content-addressed by \`scripts/runtime-hash.sh\`.
 
