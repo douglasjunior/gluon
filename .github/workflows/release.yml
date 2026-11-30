@@ -1,0 +1,99 @@
+# Builds Gluon-<version>.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release.
+# Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
+# release notes; this workflow builds the DMG and uploads both assets to that Release.
+
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for manual DMG build (e.g. 0.1.0)
+        required: false
+        default: 0.1.0
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and upload DMG (${{ github.event.release.tag_name || inputs.version }})
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version from the release tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' is not a semver version (expected e.g. 0.1.0 or v0.1.0)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure Rosetta 2
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+
+      - name: Install build dependencies
+        run: brew install mingw-w64 bison flex pkg-config cmake zstd
+
+      - name: Cache downloaded source tarballs
+        uses: actions/cache@v4
+        with:
+          path: build/dl
+          key: dl-${{ hashFiles('deps.lock') }}
+
+      - name: Fetch pinned NotProton and Dobby
+        run: |
+          set -euo pipefail
+          lock_field() {
+            awk -F'|' -v k="$1" -v col="$2" '$1 ~ "^"k"[[:space:]]*$" { gsub(/^ +| +$/, "", $col); print $col }' deps.lock
+          }
+          NP_URL="$(lock_field notproton 2)"
+          NP_REF="$(lock_field notproton 4)"
+          DOBBY_URL="$(lock_field dobby 2)"
+          DOBBY_REF="$(lock_field dobby 4)"
+          mkdir -p third_party
+          git clone --filter=blob:none "$NP_URL" third_party/NotProton
+          git -C third_party/NotProton checkout "$NP_REF"
+          git clone --filter=blob:none "$DOBBY_URL" third_party/NotProton/vendor/dobby
+          git -C third_party/NotProton/vendor/dobby checkout "$DOBBY_REF"
+
+      - name: Run Swift unit tests
+        run: |
+          (cd components/launcher && swift test)
+          (cd components/app && swift test)
+
+      - name: Build and verify Gluon DMG
+        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" -- --swift-launcher
+
+      - name: Upload DMG to Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" --clobber
+
+      - name: Upload DMG workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gluon-${{ steps.version.outputs.version }}
+          path: |
+            dist/Gluon-${{ steps.version.outputs.version }}.dmg
+            dist/Gluon-${{ steps.version.outputs.version }}.dmg.sha256

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, unit tests and app build
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Repo and script lint
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -Ei 'd3dmetal|crossover'; then
+            echo "::error::Proprietary binary reference found in git index"
+            exit 1
+          fi
+          bash -n scripts/*.sh tests/*.sh components/app/build-app.sh gluon-cli
+          python3 -m py_compile launcher/gluon scripts/steam-compat-map.py
+          plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings
+
+      - name: Swift launcher unit tests
+        run: cd components/launcher && swift test
+
+      - name: Launcher parity tests (Python vs Swift)
+        run: ./tests/launcher-parity.sh
+
+      - name: Gluon.app unit tests
+        run: cd components/app && swift test
+
+      - name: Gluon.app UI-only release build
+        run: |
+          ./components/app/build-app.sh --no-runtime
+          codesign --verify --strict build/app/Gluon.app
