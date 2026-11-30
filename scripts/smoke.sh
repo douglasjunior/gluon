@@ -36,12 +36,14 @@ export WINEDEBUG=-all
 
 d3dmetal_skip() { [ "$VARIANT" = upstream ] && echo "unsupported on the upstream Wine 11 variant (needs the CodeWeavers %gs model)" || has lib/gptk 'GPTK not imported (see scripts/import-gptk.sh)'; }
 has() { [ -e "$DIST/$1" ] && echo "" || echo "$2"; }
+# Vulkan driver: KosmicKrisp ICD or MoltenVK (winevulkan loads lib/libMoltenVK.dylib directly)
+vk_skip() { { [ -e "$DIST/lib/vulkan/kosmickrisp_icd.json" ] || [ -e "$DIST/lib/libMoltenVK.dylib" ]; } && echo "" || echo "no Vulkan driver staged (KosmicKrisp/MoltenVK)"; }
 
 run_check "wine cmd /c ver" 1 "" gluon wined3d wined3d wined3d cmd /c ver
 run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
-run_check "D3D9 via DXVK+KosmicKrisp" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
-run_check "D3D11 via DXVK+KosmicKrisp" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
-run_check "D3D12 via vkd3d-proton" 0 "$(has lib/vulkan/kosmickrisp_icd.json 'KosmicKrisp not staged')" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
+run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
+run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
+run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
 run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
 
 exit "$required_failed"

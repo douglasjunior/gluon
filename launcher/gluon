@@ -10,6 +10,7 @@ Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (Steam overlay shim).
 APP_QUIRKS sets it for GL/wined3d titles (Guacamelee: the shim's GL hook cost fps and caused artifacts); GLUON_NO_QUIRKS=1
 restores the shim there.
+GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the Steam overlay on OpenGL games).
 GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
 `GLUON_NO_QUIRKS=1 %command%`.
@@ -218,7 +219,9 @@ def build_env(env, args=()):
     dllpath = []
     d3d9, d3d11, d3d12 = backend("GLUON_D3D9", env), backend("GLUON_D3D11", env), backend("GLUON_D3D12", env)
     icd = os.path.join(LIB, "vulkan", "kosmickrisp_icd.json")
-    if d3d9 == "dxvk" and not os.path.exists(icd):
+    # Wine's winevulkan loads lib/libMoltenVK.dylib directly (no ICD json needed) when it was built against MoltenVK.
+    have_vk = os.path.exists(icd) or os.path.exists(os.path.join(LIB, "libMoltenVK.dylib"))
+    if d3d9 == "dxvk" and not have_vk:
         d3d9 = "wined3d"
     if VARIANT == "upstream":
         # D3DMetal needs the CodeWeavers macOS %gs model (PE code calls unix functions directly); see docs/STATUS.md.
@@ -292,6 +295,12 @@ def build_env(env, args=()):
     if (env.get("STEAM_DYLD_INSERT_LIBRARIES") and not env.get("GLUON_NO_OVERLAY_SHIM")
             and "NOTPROTON_OVERLAY_SHIM" not in env and os.path.isfile(shim)):
         env["NOTPROTON_OVERLAY_SHIM"] = shim
+    # Overlay GL fix (see components/overlay-glfix): cheap glBufferSubData for Valve's overlay on OpenGL games.
+    # GLUON_OVERLAY_GLFIX=0 opts out.
+    glfix = os.path.join(LIB, "libgluon_overlay_glfix.dylib")
+    ins = env.get("STEAM_DYLD_INSERT_LIBRARIES")
+    if ins and env.get("GLUON_OVERLAY_GLFIX") != "0" and os.path.isfile(glfix) and glfix not in ins:
+        env["STEAM_DYLD_INSERT_LIBRARIES"] = ins + ":" + glfix
     compat = env.get("STEAM_COMPAT_DATA_PATH")
     if compat:
         env["WINEPREFIX"] = os.path.join(compat, "pfx")

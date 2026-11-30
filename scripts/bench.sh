@@ -4,6 +4,7 @@
 #
 # Usage: scripts/bench.sh <captain-spirit|little-nightmares|guacamelee|witcher3|appid:relative/exe> [tag]
 # Env:   WARMUP=60 DURATION=40 (seconds), any GLUON_* / DXMT_* / WINE* variable is passed through.
+#        BENCH_SERIES=1 (wined3d +fps only) also writes mean fps per 10 s to build/bench/<stamp>.series.
 #        BENCH_STEAM_OVERLAY=1 injects Valve's overlay like Steam does (STEAM_DYLD_INSERT_LIBRARIES = steamloader +
 #        gameoverlayrenderer from Steam.AppBundle), so overlay A/B runs are reproducible without Steam.
 # Output: one summary line on stdout, appended to build/bench/results.tsv; raw data in build/bench/.
@@ -43,7 +44,7 @@ LOGPID=$!
 OVL=()
 if [ "${BENCH_STEAM_OVERLAY:-0}" = 1 ]; then
   SM="$ST/Steam.AppBundle/Steam/Contents/MacOS"
-  OVL=("STEAM_DYLD_INSERT_LIBRARIES=$SM/steamloader.dylib:$SM/gameoverlayrenderer.dylib" "STEAM_COMPAT_APP_ID=$APPID")
+  OVL=("STEAM_DYLD_INSERT_LIBRARIES=$SM/steamloader.dylib:$SM/gameoverlayrenderer.dylib${BENCH_EXTRA_INSERT:+:$BENCH_EXTRA_INSERT}" "STEAM_COMPAT_APP_ID=$APPID")
 fi
 env ${OVL[@]+"${OVL[@]}"} STEAM_COMPAT_DATA_PATH="$CROOT/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$ST" \
     SteamAppId="$APPID" SteamGameId="$APPID" MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 \
@@ -66,6 +67,12 @@ T0=$(date +%s); C0=$(cputime "$GPID"); : >"$OUT/$STAMP.rss"
 mark=$(date '+%Y-%m-%d %H:%M:%S')
 while [ $(( $(date +%s) - T0 )) -lt "$DURATION" ]; do
   ps -o rss= -p "$GPID" >>"$OUT/$STAMP.rss"; sleep 2
+  if [ "${BENCH_SERIES:-0}" = 1 ] && [ $(( $(date +%s) - ${SLAST:-$T0} )) -ge 10 ]; then  # per-10 s fps (wined3d +fps)
+    SLAST=$(date +%s)
+    grep -ao "approx [0-9.]*fps" "$OUT/$STAMP.out" | awk -v n="${SN:-0}" -v t="$((SLAST-T0))" \
+      'NR>n{s+=$2;c++} END{printf "t=%d fps=%.1f n=%d\n",t,(c?s/c:0),c}' | tee -a "$OUT/$STAMP.series"
+    SN=$(grep -ao "approx [0-9.]*fps" "$OUT/$STAMP.out" | wc -l | tr -d ' ')
+  fi
 done
 T1=$(date +%s); C1=$(cputime "$GPID")
 sleep 2

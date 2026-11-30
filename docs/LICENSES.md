@@ -30,3 +30,4 @@ Components are shipped as separate binaries, so their own licenses continue to a
 ## Rules
 - No proprietary binary may be committed (guarded by `.gitignore`; verify with `git ls-files | grep -Ei 'd3dmetal|crossover'`).
 - NotProton's repository mixes licenses; see its `NOTICE`. Only the parts listed above are reused.
+| Overlay GL fix () | GPL-3.0-or-later (Gluon) | Built from source into dist/gluon/lib |

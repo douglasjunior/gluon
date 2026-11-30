@@ -38,6 +38,19 @@ done
 lipo -create "$SHIM_TMP/shim.arm64.dylib" "$SHIM_TMP/shim.x86_64.dylib" -output "$OUT/libgluon_overlay_shim.dylib"
 codesign -f -s - "$OUT/libgluon_overlay_shim.dylib" >/dev/null 2>&1
 
+# 1c. Overlay GL fix: Valve's overlay streams its vertex data with thousands of tiny glBufferSubData calls per
+# frame; on Apple's Metal-backed OpenGL each forces a command-buffer submit (fps decay on GL/wined3d titles).
+# The launcher appends this library to STEAM_DYLD_INSERT_LIBRARIES; it rebinds the overlay's dlsym import.
+echo "==> overlay glfix"
+GLFIX_TMP="$ROOT/build/overlay-glfix"
+mkdir -p "$GLFIX_TMP"
+for a in arm64 x86_64; do
+  clang -arch $a -mmacosx-version-min=15.0 -dynamiclib -O2 -Wall -Wextra -install_name @rpath/libgluon_overlay_glfix.dylib \
+    -o "$GLFIX_TMP/glfix.$a.dylib" "$ROOT/components/overlay-glfix/overlay_glfix.c"
+done
+lipo -create "$GLFIX_TMP/glfix.arm64.dylib" "$GLFIX_TMP/glfix.x86_64.dylib" -output "$OUT/libgluon_overlay_glfix.dylib"
+codesign -f -s - "$OUT/libgluon_overlay_glfix.dylib" >/dev/null 2>&1
+
 [ -d "$WINE_BUILD" ] || { echo "WARN: $WINE_BUILD missing, skipping lsteamclient/gluon_bridge"; exit 0; }
 
 # 2. lsteamclient (tree copied into the Wine source by scripts/prepare-lsteamclient.sh before configure)
