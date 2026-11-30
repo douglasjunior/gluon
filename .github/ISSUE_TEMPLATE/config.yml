@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/douglasjunior/gluon/tree/main/docs
+    about: Build instructions, configuration, verified games and architecture decisions.
+  - name: Report a security vulnerability
+    url: https://github.com/douglasjunior/gluon/security/advisories/new
+    about: Please report security problems privately, not as a public issue.

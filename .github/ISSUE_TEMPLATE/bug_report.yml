@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Gluon (the setup app, the launcher or the build) does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a specific game, use the "Game report" form instead. Please search existing issues first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. ...\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Gluon version
+      description: Shown in the app, or the release you downloaded.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac model and macOS version
+      placeholder: "MacBook Pro M3, macOS 15.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: gptk
+    attributes:
+      label: Game Porting Toolkit imported?
+      options: ["Yes, 4.0", "Yes, 3.0", "No", "Not sure"]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Setup problems: `~/Library/Logs/Gluon/setup.log`. Game runs: `~/Library/Application Support/gluon/last-run.log` (use the launch option `GLUON_LOG=1 %command%`)."
+      render: text

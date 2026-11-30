@@ -1,0 +1,66 @@
+name: Game report
+description: Report whether a game works (or does not) with Gluon.
+labels: [game-report]
+body:
+  - type: markdown
+    attributes:
+      value: See the [verified games](https://github.com/douglasjunior/gluon/blob/main/docs/GAMES.md) first.
+  - type: input
+    id: game
+    attributes:
+      label: Game and Steam app id
+      placeholder: "The Witcher 3 (292030)"
+    validations:
+      required: true
+  - type: dropdown
+    id: api
+    attributes:
+      label: Graphics API, if you know
+      options: ["DirectX 9", "DirectX 10", "DirectX 11", "DirectX 12", "Not sure"]
+    validations:
+      required: true
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Tool variant
+      options: ["Gluon", "Gluon (Wine 11)"]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac model and macOS version
+    validations:
+      required: true
+  - type: dropdown
+    id: gptk
+    attributes:
+      label: Game Porting Toolkit imported?
+      options: ["Yes, 4.0", "Yes, 3.0", "No"]
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: ["Works", "Works with problems", "Does not start"]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What works and what does not
+      description: Start-up, rendering, input, saves, Steam overlay, performance, and any launch options you used.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "`~/Library/Application Support/gluon/last-run.log`, captured with the launch option `GLUON_LOG=1 %command%`."
+      render: text
+  - type: textarea
+    id: quirk
+    attributes:
+      label: Per-game fix (optional)
+      description: If you wrote a quirk entry (see CONTRIBUTING.md), paste it here.
