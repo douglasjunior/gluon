@@ -4,6 +4,8 @@
 #
 # Usage: scripts/bench.sh <captain-spirit|little-nightmares|guacamelee|witcher3|appid:relative/exe> [tag]
 # Env:   WARMUP=60 DURATION=40 (seconds), any GLUON_* / DXMT_* / WINE* variable is passed through.
+#        BENCH_STEAM_OVERLAY=1 injects Valve's overlay like Steam does (STEAM_DYLD_INSERT_LIBRARIES = steamloader +
+#        gameoverlayrenderer from Steam.AppBundle), so overlay A/B runs are reproducible without Steam.
 # Output: one summary line on stdout, appended to build/bench/results.tsv; raw data in build/bench/.
 #
 # FPS source: MTL_HUD_ENABLED=1 + MTL_HUD_LOG_ENABLED=1 make libMTLHud emit os_log lines
@@ -38,7 +40,12 @@ caffeinate -d -u -t $((WARMUP + DURATION + 150)) &
 CAFFPID=$!
 /usr/bin/log stream --style compact --predicate 'eventMessage CONTAINS "metal-HUD:" AND subsystem == "com.apple.metal.hud"' >"$OUT/$STAMP.hud" 2>&1 &
 LOGPID=$!
-env STEAM_COMPAT_DATA_PATH="$CROOT/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$ST" \
+OVL=()
+if [ "${BENCH_STEAM_OVERLAY:-0}" = 1 ]; then
+  SM="$ST/Steam.AppBundle/Steam/Contents/MacOS"
+  OVL=("STEAM_DYLD_INSERT_LIBRARIES=$SM/steamloader.dylib:$SM/gameoverlayrenderer.dylib" "STEAM_COMPAT_APP_ID=$APPID")
+fi
+env ${OVL[@]+"${OVL[@]}"} STEAM_COMPAT_DATA_PATH="$CROOT/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$ST" \
     SteamAppId="$APPID" SteamGameId="$APPID" MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 \
     GLUON_LOG_FILE="$OUT/$STAMP.out" "$DIST/gluon" waitforexitandrun "./$BASE" >"$OUT/$STAMP.out" 2>&1 &
 LPID=$!
@@ -81,7 +88,10 @@ for (ta,fa),(tb,fb) in zip(pts,pts[1:]):
 avg=(pts[-1][1]-pts[0][1])/(pts[-1][0]-pts[0][0]) if len(pts)>1 else 0
 mn=min(fps) if fps else 0
 if not fps:  # wined3d fps channel fallback: "approx 61.20fps" every 1.5 s, take the last DURATION worth
-    v=[float(x) for x in re.findall(r"approx ([\d.]+)fps",open(out,errors="ignore").read())]
+    v=[]  # game stdout can interleave on the same line, so search anywhere and skip unparsable values
+    for x in re.findall(r"approx (\d+(?:\.\d+)?)fps",open(out,errors="ignore").read()):
+        try: v.append(float(x))
+        except ValueError: pass
     v=v[-max(1,int((int(t1)-int(t0))/1.5)):]
     if v: avg=sum(v)/len(v); mn=min(v); pts=v
 rs=[int(x) for x in open(rss).read().split()]

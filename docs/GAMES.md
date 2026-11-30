@@ -4,7 +4,7 @@ Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through t
 
 | Game | Steam app id | API | Backend | Status | Notes |
 |---|---|---|---|---|---|
-| Guacamelee! Super Turbo Championship Edition | 275390 | D3D9 (32-bit) | wined3d | Played through Steam | About 120 fps in the benchmark, which is the vsync cap |
+| Guacamelee! Super Turbo Championship Edition | 275390 | D3D9 (32-bit) | wined3d | Played through Steam | About 120 fps in the benchmark (vsync cap). With the Steam overlay the shim's GL hook gave 65-73 fps and black flicker, so the shim is skipped for this title (APP_QUIRKS); gameplay with overlay awaiting user validation |
 | Captain Spirit | 845070 | D3D11 | DXMT | Played through Steam | About 60 fps average on the High preset (Steam overlay FPS counter, Apple M5); Steam overlay confirmed |
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
