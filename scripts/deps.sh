@@ -7,6 +7,7 @@
 #   scripts/deps.sh fetch <name> <dest>     download if missing, verify SHA-256 (fails loudly), print dest
 #   scripts/deps.sh check                   validate the SBOM against itself and the submodules
 #   scripts/deps.sh hash <name>...          stable SHA-256 over the selected components (cache keys)
+#   scripts/deps.sh sync                    rewrite submodule versions in the SBOM from the git gitlinks (after a bump)
 # Requires jq (preinstalled on macOS 15 and GitHub runners). Bash 3.2 compatible.
 set -euo pipefail
 
@@ -75,10 +76,10 @@ check() {
         path="$(get "$name" path)"
         head="$(git -C "$ROOT" ls-tree HEAD "$path" 2>/dev/null | awk '$2 == "commit" { print $3 }')"
         [ -n "$head" ] || { echo "FAIL: $name: $path is not a submodule in HEAD" >&2; bad=1; continue; }
-        [ "$head" = "$ver" ] || { echo "FAIL: $name: SBOM version $ver != submodule gitlink $head" >&2; bad=1; }
+        [ "$head" = "$ver" ] || { echo "FAIL: $name: SBOM version $ver != submodule gitlink $head (run scripts/deps.sh sync)" >&2; bad=1; }
         # Also compare with the index (a staged submodule bump not yet committed).
         idx="$(git -C "$ROOT" ls-files -s "$path" | awk '$1 == "160000" { print $2 }')"
-        [ "$idx" = "$ver" ] || { echo "FAIL: $name: SBOM version $ver != index gitlink $idx" >&2; bad=1; }
+        [ "$idx" = "$ver" ] || { echo "FAIL: $name: SBOM version $ver != index gitlink $idx (run scripts/deps.sh sync)" >&2; bad=1; }
         git -C "$ROOT/$path" rev-parse --git-dir >/dev/null 2>&1 || { echo "FAIL: $name: $path is not initialised (git submodule update --init)" >&2; bad=1; continue; }
         [ "$(git -C "$ROOT/$path" rev-parse HEAD)" = "$ver" ] || { echo "FAIL: $name: checkout of $path is not at $ver" >&2; bad=1; }
         ;;
@@ -103,11 +104,30 @@ hash_cmd() { # names...
   for n in "$@"; do comp "$n" | jq -S -c .; done | shasum -a 256 | cut -d' ' -f1
 }
 
+sync() { # rewrite version and purl of every submodule component from the index gitlink (keeps jq's 2-space layout)
+  local name path commit tmp changed=0
+  tmp="$(mktemp)"
+  while IFS= read -r name; do
+    path="$(get "$name" path)"
+    commit="$(git -C "$ROOT" ls-files -s "$path" | awk '$1 == "160000" { print $2 }')"
+    [ -n "$commit" ] || die "$name: $path is not a submodule in the index"
+    jq --arg n "$name" --arg c "$commit" \
+      '(.components[] | select(.name == $n)) |= (.version = $c | if .purl then .purl |= sub("@[0-9a-f]{40}$"; "@" + $c) else . end)' \
+      "$SBOM" >"$tmp"
+    if ! cmp -s "$tmp" "$SBOM"; then cat "$tmp" >"$SBOM"; echo "deps.sh sync: $name -> $commit"; changed=1; fi
+  done <<EOF2
+$(jq -r '.components[] | select(any(.properties[]?; .name == "gluon:kind" and .value == "submodule")) | .name' "$SBOM")
+EOF2
+  rm -f "$tmp"
+  [ "$changed" = 1 ] || echo "deps.sh sync: already up to date"
+}
+
 cmd="${1:-}"; [ $# -eq 0 ] || shift
 case "$cmd" in
   get)   [ $# -eq 2 ] || die "usage: get <name> <field>"; get "$1" "$2" ;;
   fetch) [ $# -eq 2 ] || die "usage: fetch <name> <dest>"; fetch "$1" "$2" ;;
   check) check ;;
   hash)  hash_cmd "$@" ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  sync)  sync ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

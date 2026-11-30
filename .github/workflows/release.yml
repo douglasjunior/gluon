@@ -1,6 +1,7 @@
 # Builds Gluon-<version>.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release.
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
-# release notes; this workflow builds the DMG and uploads both assets to that Release.
+# release notes; this workflow builds the DMG and uploads both assets to that Release. The slow runtime (Wine & co.)
+# comes from a content-addressed pre-release (runtime.yml); it is only rebuilt when its inputs changed.
 
 name: Release
 
@@ -22,10 +23,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Content-addressed prebuilt runtime (see docs/BUILD-PIPELINE.md): reuses the release `runtime-<hash12>` when the
+  # runtime inputs are unchanged (skipped build, minutes) and builds + publishes it first when they are not (~45 min).
+  runtime:
+    name: Prebuilt runtime
+    # The runtime pre-releases themselves (tag runtime-<hash12>) are not app releases.
+    if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
+    uses: ./.github/workflows/runtime.yml
+    secrets: inherit
+
   release:
     name: Build and upload DMG (${{ github.event.release.tag_name || inputs.version }})
+    needs: runtime
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,33 +60,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Ensure Rosetta 2
-        run: |
-          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-            sudo softwareupdate --install-rosetta --agree-to-license
-          fi
-
-      - name: Install build dependencies
-        run: brew install mingw-w64 bison flex pkg-config cmake zstd
-
-      - name: Cache downloaded source tarballs
-        uses: actions/cache@v4
-        with:
-          path: build/dl
-          key: dl-${{ hashFiles('sbom.cdx.json') }}
+      # Only the app is built here: no Rosetta and no bison/flex/cmake (those are for the runtime build).
+      # zstd unpacks the runtime; mingw-w64 provides the PE `strip` that stage-runtime.sh uses to shrink the DLLs.
+      - name: Install tools to unpack and stage the runtime
+        run: brew install zstd mingw-w64
 
       - name: Run Swift unit tests
         run: |
           (cd components/launcher && swift test)
           (cd components/app && swift test)
 
+      - name: Download the prebuilt runtime
+        env:
+          RUNTIME_HASH: ${{ needs.runtime.outputs.hash }}
+        run: ./scripts/runtime-artifact.sh fetch "$RUNTIME_HASH" dist/gluon
+
       - name: Build and verify Gluon DMG
-        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" -- --swift-launcher
+        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --skip-build -- --swift-launcher
 
       - name: Upload DMG to Release
         if: github.event_name == 'release'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" --clobber

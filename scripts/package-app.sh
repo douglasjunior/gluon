@@ -1,29 +1,32 @@
 #!/bin/bash
 # Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 #
-# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [--no-verify]
+# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
 #                                 [-- <extra scripts/stage-runtime.sh flags, e.g. --swift-launcher>]
 #   --version      version for Info.plist, volume name and file name (default 0.1.0)
-#   --skip-build   reuse build/runtime-stage/runtime and dist/gluon as they are (no build.sh / stage-runtime.sh)
+#   --skip-build   do not run build.sh: use dist/gluon as it is (for example a prebuilt runtime fetched with
+#                  scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
+#   --reuse-stage  skip build.sh AND stage-runtime.sh: reuse build/runtime-stage/runtime as it is (stage flags ignored)
 #   --compression  DMG image format: ulmo = LZMA (default; macOS 10.15+, smallest), ulfo = LZFSE (10.11+, fastest to
 #                  mount), udzo = zlib (any macOS). The app requires macOS 13+, so all three are readable.
 #   --no-verify    skip the post-build checks (hdiutil verify, mount, structure, codesign)
 #   Extra stage flags can also come from the PACKAGE_STAGE_FLAGS environment variable.
 #
-# Steps: build.sh (incremental) -> stage-runtime.sh -> legal files (build/legal) -> components/app/build-app.sh
+# Steps: build.sh (incremental; skipped with --skip-build) -> stage-runtime.sh -> legal files (build/legal) -> components/app/build-app.sh
 # (embeds the runtime and legal files, signs ad hoc) -> D3DMetal/GPTK audit -> hdiutil DMG -> verification.
 # Needs only macOS base tools plus what build.sh/swift already need. Never installs anything, never touches Steam
 # or dist/gluon (only reads it).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="0.1.0"; SKIP_BUILD=0; VERIFY=1; COMP=ulmo
+VERSION="0.1.0"; SKIP_BUILD=0; REUSE_STAGE=0; VERIFY=1; COMP=ulmo
 STAGE_FLAGS=(${PACKAGE_STAGE_FLAGS:-})
 while [ $# -gt 0 ]; do
   case "$1" in
-    --help|-h) sed -n '2,15p' "$0"; exit 0 ;;
+    --help|-h) sed -n '2,17p' "$0"; exit 0 ;;
     --version) VERSION="$2"; shift ;;
     --skip-build) SKIP_BUILD=1 ;;
+    --reuse-stage) SKIP_BUILD=1; REUSE_STAGE=1 ;;
     --compression) COMP="$2"; shift ;;
     --no-verify) VERIFY=0 ;;
     --) shift; STAGE_FLAGS+=("$@"); break ;;
@@ -52,12 +55,14 @@ if [ "$SKIP_BUILD" = 0 ]; then
   log "build.sh (incremental)"
   ./scripts/build.sh 2>&1 | tee build/logs/package-build.log | tail -5
   [ "${PIPESTATUS[0]}" = 0 ] || die "build.sh failed (see build/logs/package-build.log)"
+fi
+if [ "$REUSE_STAGE" = 0 ]; then
   log "stage-runtime.sh ${STAGE_FLAGS[*]:-}"
   ./scripts/stage-runtime.sh ${STAGE_FLAGS[@]+"${STAGE_FLAGS[@]}"} 2>&1 | tee build/logs/package-stage.log | tail -5
   [ "${PIPESTATUS[0]}" = 0 ] || die "stage-runtime.sh failed (see build/logs/package-stage.log)"
 else
-  [ -x build/runtime-stage/runtime/bin/wine ] || die "--skip-build but build/runtime-stage/runtime is missing"
-  [ ${#STAGE_FLAGS[@]} -eq 0 ] || echo "note: --skip-build ignores stage flags (${STAGE_FLAGS[*]})"
+  [ -x build/runtime-stage/runtime/bin/wine ] || die "--reuse-stage but build/runtime-stage/runtime is missing"
+  [ ${#STAGE_FLAGS[@]} -eq 0 ] || echo "note: --reuse-stage ignores stage flags (${STAGE_FLAGS[*]})"
 fi
 
 # 2. Legal files --------------------------------------------------------------------------------------------------

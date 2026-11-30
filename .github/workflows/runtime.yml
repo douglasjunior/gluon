@@ -1,0 +1,103 @@
+# Builds and publishes the prebuilt runtime (dist/gluon from scripts/build.sh) as a GitHub pre-release tagged
+# runtime-<first 12 hex of scripts/runtime-hash.sh>, so that app releases (release.yml) do not recompile Wine.
+# Does nothing when a release for the current input hash already exists. See docs/BUILD-PIPELINE.md.
+
+name: Runtime
+
+on:
+  push:
+    branches: [main]
+    # Keep in sync with the inputs listed in scripts/runtime-hash.sh. A false positive only costs a hash check.
+    paths:
+      - sbom.cdx.json
+      - third_party/**
+      - patches/wine-cx/**
+      - components/overlay-glfix/**
+      - components/lsteamclient-compat/**
+      - components/steam-shim/**
+      - launcher/gluon
+      - manifests/**
+      - scripts/build*.sh
+      - scripts/stage-graphics.sh
+      - scripts/prepare-lsteamclient.sh
+      - scripts/deps.sh
+      - scripts/runtime-*.sh
+  workflow_dispatch:
+  # Called by release.yml, so the build-if-missing logic lives in one place.
+  workflow_call:
+    outputs:
+      hash:
+        description: Runtime input hash (sha256)
+        value: ${{ jobs.plan.outputs.hash }}
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    name: Compute the runtime hash
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      hash: ${{ steps.hash.outputs.hash }}
+      short: ${{ steps.hash.outputs.short }}
+      exists: ${{ steps.hash.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check pinned dependencies
+        run: ./scripts/deps.sh check
+
+      - name: Compute the runtime hash and look for its release
+        id: hash
+        run: |
+          hash="$(./scripts/runtime-hash.sh)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "short=${hash:0:12}" >> "$GITHUB_OUTPUT"
+          if ./scripts/runtime-artifact.sh exists "$hash"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Runtime ${hash:0:12} already published; nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Runtime ${hash:0:12} not found; building it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Build and publish runtime-${{ needs.plan.outputs.short }}
+    needs: plan
+    if: needs.plan.outputs.exists == 'false'
+    runs-on: macos-15
+    timeout-minutes: 90
+    # One build per hash, whichever workflow asks for it. A second run for the same hash waits, then finds the
+    # release (publish also tolerates losing the race).
+    concurrency:
+      group: runtime-${{ needs.plan.outputs.short }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Ensure Rosetta 2
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+
+      - name: Install build dependencies
+        run: brew install mingw-w64 bison flex pkg-config cmake zstd
+
+      - name: Cache downloaded source tarballs
+        uses: actions/cache@v4
+        with:
+          path: build/dl
+          key: dl-${{ hashFiles('sbom.cdx.json') }}
+
+      - name: Build, pack and publish the runtime
+        run: ./scripts/runtime-artifact.sh ensure --no-fetch

@@ -1,6 +1,6 @@
 # Build pipeline: pinned dependencies, versioned runtime, fast releases
 
-Status: plan approved by the user on 2026-11-30. Phase 1 (submodules + SBOM, replacing `deps.lock`) is **done**; phase 2 (versioned runtime release) is pending.
+Status: plan approved by the user on 2026-11-30. Phase 1 (submodules + SBOM, replacing `deps.lock`) is **done**; phase 2 (content-addressed runtime release) is **done** (implemented; first end-to-end run on GitHub Actions pending).
 
 ## Problem
 - A release takes ~46 min on GitHub Actions; ~43 min of it is compiling Wine and the Windows-side
@@ -48,3 +48,44 @@ the Wine engine separately and ship it as a versioned artifact with a checksum.
   GitHub Actions.
 - Removed as unused: `dxmt-source` (the build uses the DXMT release archive), `kosmickrisp` (not built or staged by any
   script), `notproton-lsc` (pinned by NotProton's own `lsteamclient/fetch.sh`).
+
+## Phase 2 (done): content-addressed runtime
+### How it works
+- **Boundary.** The artifact is `dist/gluon` as left by `./scripts/build.sh` (Wine CX, DXMT/DXVK/vkd3d-proton, GnuTLS, enabler,
+  overlay, lsteamclient, manifests, Python launcher), unstripped and **not** relocated. Everything after it is cheap and stays in
+  the app release: `stage-runtime.sh` (relocation to `@rpath`/`@loader_path`, stripping, embedding the Swift launcher) and
+  `build-app.sh`. `stage-runtime.sh` only reads `--src` and is path independent (it rewrites every absolute Mach-O install name
+  and fails if a dependency cannot be resolved next to the file), so a tarball built on another machine stages the same way;
+  this was verified by staging a copy extracted under a different path.
+- **Never in the artifact:** the user's GPTK (`lib/gptk`) and anything named `d3dmetal` / `libd3dshared`; `pack` excludes them
+  and fails if one slips in.
+- **Hash.** `scripts/runtime-hash.sh` = sha256 over: `scripts/deps.sh hash` of the SBOM components the cx build uses
+  (wine-cx, dxmt, dxvk, vkd3d-proton, nettle, gnutls, notproton, dobby; **not** python-standalone, which is embedded later by
+  `stage-runtime.sh`, nor wine-upstream), the content of the git-tracked build scripts (`build*.sh`, `stage-graphics.sh`,
+  `prepare-lsteamclient.sh`, `deps.sh`, `runtime-hash.sh`), `patches/wine-cx`, `components/{overlay-glfix,lsteamclient-compat,steam-shim}`,
+  `launcher/gluon`, `manifests/`, the submodule gitlinks, and `RUNTIME_FORMAT`. Paths are sorted (`LC_ALL=C`), content is hashed,
+  mtimes are ignored. `components/app`, `components/launcher` (Swift), tests, docs, workflows, `stage-runtime.sh` and
+  `package-app.sh` are deliberately not inputs: changing them reuses the runtime.
+- **Release.** `scripts/runtime-artifact.sh` (`pack`, `fetch`, `exists`, `publish`, `ensure`) stores it as a GitHub **pre-release**
+  `runtime-<hash12>` (never latest) with `gluon-runtime-<hash>.tar.zst`, `.sha256` and a CycloneDX SBOM of the contents (components +
+  input hash). The release is created as a draft and published after the upload, so a half-uploaded runtime is never seen.
+- **Workflows.** `.github/workflows/runtime.yml` (push to `main` touching runtime inputs, manual, and `workflow_call`): job `plan`
+  computes the hash and checks for the release; job `build` (only when missing; Rosetta, mingw-w64 etc.; concurrency group
+  `runtime-<hash12>`) runs `runtime-artifact.sh ensure --no-fetch` (build.sh, pack, publish). `release.yml` calls it, then its
+  `release` job installs only `zstd` and `mingw-w64` (PE `strip`), runs the Swift tests, fetches the runtime into `dist/gluon`
+  and runs `package-app.sh --skip-build -- --swift-launcher`. An app-only release therefore takes minutes.
+- `package-app.sh --skip-build` now skips only `build.sh` (it still stages `dist/gluon` and honours stage flags, including
+  `--src`); the old "reuse the stage as it is" behaviour is `--reuse-stage`.
+
+### Operating it
+- **Release the app:** publish a GitHub Release with a semver tag (see [BUILDING.md](BUILDING.md)). If `runtime-<hash12>` exists the run
+  fetches it; otherwise it builds and publishes it first (about 45 minutes, once per hash).
+- **Force a runtime rebuild** without changing any input (new runner image, toolchain change, suspicious artifact): bump
+  `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand at any time; the next run
+  rebuilds what it needs.
+- **Check locally:** `scripts/runtime-hash.sh` (add `--list` to see the hashed manifest), `scripts/runtime-artifact.sh exists`.
+  `pack <dir>` and `fetch <hash> <dir> --from-dir <packdir>` work offline for testing.
+- **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's
+  `deps.sh check` says so). That changes the hash, so the merge to `main` builds a new runtime.
+- Caveat: tags `runtime-*` are created by the workflow with `GITHUB_TOKEN`, which does not trigger other workflows; `release.yml`
+  also ignores `published` events whose tag starts with `runtime-`.
