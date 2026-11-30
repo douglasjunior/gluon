@@ -149,7 +149,7 @@ Bug reports, game compatibility reports and pull requests are welcome. See [CONT
 
 ## 🙏 Credits
 
-Gluon stands on the shoulders of [Wine](https://www.winehq.org/) and [CodeWeavers](https://www.codeweavers.com/), [Proton](https://github.com/ValveSoftware/Proton) by Valve, [NotProton](https://github.com/NotProtonNot/NotProton), [DXMT](https://github.com/3Shain/dxmt), [DXVK](https://github.com/doitsujin/dxvk), [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton), [KosmicKrisp](https://github.com/procrastinine/maclauncher-kosmickrisp), [Dobby](https://github.com/jmpews/Dobby), and Apple's Game Porting Toolkit (D3DMetal), which users import themselves and which is never redistributed.
+Gluon stands on the shoulders of [Wine](https://www.winehq.org/) and [CodeWeavers](https://www.codeweavers.com/), [Proton](https://github.com/ValveSoftware/Proton) by Valve, [NotProton](https://github.com/NotProtonNot/NotProton), [DXMT](https://github.com/3Shain/dxmt), [DXVK](https://github.com/doitsujin/dxvk), [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton), [Dobby](https://github.com/jmpews/Dobby), and Apple's Game Porting Toolkit (D3DMetal), which users import themselves and which is never redistributed.
 
 ## 📄 License
 
