@@ -1,291 +1,368 @@
-# M6 UI spec — Gluon.app setup wizard and Manage view
+# M6 UI spec — Gluon.app setup and Home
 
-Status: draft (T0, 2026-11-30). Companion to [M6-INSTALLER.md](M6-INSTALLER.md).
-Input for T2 (SwiftUI app). English only.
+Status: draft rev 2 (T0, 2026-11-30). Companion to [M6-INSTALLER.md](M6-INSTALLER.md).
+Input for T2 (SwiftUI app). English only. Replaces rev 1 (macOS sidebar wizard, 680 × 480).
 
-## 0. Research findings and limits
+## 0. Scope and basis
 
-- **Longshot: no public project found.** Searches for "Longshot" recomp/launcher returned nothing
-  relevant. Do not cite it as a reference.
-- **Hookshot is not an N64 project.** It is a fan-made PC port of the Switch 2 remake of Ocarina of
-  Time, built locally from the user's own game files by a separate Windows builder. It is Windows-only,
-  so there is no macOS UI to copy.
-- **Hookshot setup flow (secondhand):** download the builder from the releases page, point it at the
-  game files (a single `.nup` file or unpacked `romfs`/`exefs` folders), pick an install folder and
-  language, start the build (10–45 min, about 60 GB free). The launcher shows Play and "Update next to
-  Play". The first start after an update rebuilds shaders, with a progress window. Requirements listed:
-  64-bit Windows 10/11, Vulkan 1.3 GPU with mesh shaders, 16 GB RAM. These come from third-party
-  summaries, not the project README, so treat them as unverified.
-- **N64RecompLauncher (SirDiabo):** the README documents a three-step manual install (download, extract,
-  run), a .NET 9 prerequisite, and a "Download/Launch" button. It documents **no** first-run wizard,
-  no ROM-selection screen, no success or error screens. It is friendly and informal ("Thank you!",
-  "Important", "Do not share your Token!").
-- **Not found:** no screenshots described in text, no written first-run walkthrough, no error copy.
-- **Conclusion:** there is no reliable layout or copy to copy. This spec uses common friendly macOS
-  installer patterns (sidebar step rail, one primary button, plain-language copy, "Details"
-  disclosure). Everything below is our design, not a reproduction of those apps.
+- Gluon.app follows the **interaction and visual patterns** of a dark, custom-chrome game launcher
+  seen in user-provided screenshots: a centred hero on first run, a stepper for multi-step setup,
+  progress screens with a task card, a dimmed choice dialog, a FROM → TO change preview, and a
+  two-column home screen.
+- Nothing is copied from that launcher: no name, icon, artwork, text or assets. Copy below is Gluon's own.
+- **v1 is dark only.** The app forces the dark appearance. A light theme is not required for v1 and is
+  not designed here; the colour tokens in §1 are the only place a future light theme would change.
+- Steam, Apple and Mac appear only in running copy, never in artifact names (`Gluon.app`,
+  `Gluon-<ver>.dmg`).
 
-## 1. Global rules
+## 1. Visual language
 
-- **Window:** single window, 680 × 480 pt, not resizable below 640 × 440. Title bar hidden text, title
-  shown as "Gluon Setup" (wizard) or "Gluon" (Manage). Remember position only.
-- **Layout:** left **step rail** (180 pt wide) listing the five steps with state glyphs; right
-  **content pane** (fills the rest) with hero title, body, optional list/cards, and a bottom **action
-  bar** (secondary left, primary right). Exactly one primary button per screen.
-- **Step glyphs:** ○ not started, ● current, ✓ done, ! needs action, ✕ error. Glyph plus text, never
-  colour alone.
-- **Copy:** short sentences, second person, no jargon in body text. Technical words (DXMT, GPTK,
-  enabler, `config.vdf`, Rosetta, TCC, ad-hoc signing) appear only inside a **Details** disclosure
-  (collapsed by default, shows the raw log for that step).
-- **Button labels:** verbs ("Continue", "Install Rosetta", "Choose file…"). Destructive actions say
-  what they undo ("Remove Gluon from Steam").
-- **Quit / resume:** the wizard stores the last completed step in the app's support folder; reopening
-  resumes there and re-runs every check (state is never trusted from last time).
-- **Icons:** SF Symbols only; `checkmark.circle.fill`, `exclamationmark.triangle.fill`,
-  `xmark.octagon.fill`, `arrow.down.circle`, `externaldrive`, `gamecontroller`.
-- **Dark mode:** system colours only (`.primary`, `.secondary`, `Color(nsColor: .controlBackgroundColor)`,
-  accent). Status colours: green/orange/red also paired with glyph and text. No hard-coded backgrounds.
-- **Motion:** respect Reduce Motion; progress uses determinate bars where the step knows its size,
-  spinner otherwise.
+### 1.1 Window and chrome
+- **Size:** 960 × 600 pt, fixed in v1 (minimum 900 × 560 if the user resizes). Corner radius per macOS.
+- **No standard title bar:** `.windowStyle(.hiddenTitleBar)`; the traffic-light buttons are hidden
+  (`standardWindowButton(...).isHidden = true`). Keyboard shortcuts ⌘M and ⌘W still work.
+- **Top bar (full width, 56 pt high):** left = app icon (28 pt) + **Gluon** (bold 15 pt) + small
+  version text (`v<version>`, secondary). Right = three round icon buttons (32 pt, surface fill):
+  **Settings** (`gearshape`), **Minimize** (`minus`), **Close** (`xmark`). Each has an accessible label.
+- **Stepper** (setup only) sits centred in the top bar, below the chrome row, see §1.4.
 
-## 2. Screens
+### 1.2 Colour tokens (defined once, used everywhere)
 
-### Screen 1 — Welcome
-- **Title:** Welcome to Gluon
-- **Body:** Gluon lets you play Windows games on your Mac, through Steam. It takes about five minutes.
-- **Content:** app icon; three bullet lines: "Your game files stay on your Mac." / "Nothing is
-  changed in Steam until you choose." / "Everything can be undone."
-- **Primary:** Continue · **Secondary:** none (Quit via ⌘Q)
-- **States:** always ready.
-- **Backend:** none. On Continue, run `SystemCheck.quick()` in background (no UI yet).
-- **Details:** version, build date, licence link (`LICENSE`, `docs/LICENSES.md`).
-
-### Screen 2 — Check your Mac
-- **Title:** Checking your Mac
-- **Body:** We check a few things Gluon needs. Anything with a Fix button can be fixed here.
-- **Content:** checklist, one row per check, each with glyph, label, one-line result, optional button:
-  1. Apple silicon (arm64) — "This Mac has an Apple chip." / error: "Gluon needs an Apple chip. Intel
-     Macs are not supported yet."
-  2. macOS version (13 or later) — error: "Update macOS to continue." (button: Open Software Update)
-  3. Rosetta 2 — needed for some Steam helpers. Not installed: "Rosetta is needed for Steam." Button
-     **Install Rosetta**, then a standard macOS password prompt.
-  4. Steam — found at `/Applications/Steam.app`: "Steam found." Not found: "Install Steam first." Button
-     **Open Steam download page** (opens browser; no download by Gluon).
-  5. Disk space — ≥ 15 GB free: "Enough space." Else: "You need about 15 GB free. You have X GB."
-  6. Gluon location — app is in `/Applications`: "Gluon is in Applications." If run from the DMG or
-     translocated: "Move Gluon to Applications first." Button **Move to Applications** (copies, relaunches).
-  7. App Management permission (needed to change Steam, checked in Screen 4) — shown as "Later" here.
-- **Primary:** Continue (enabled when no blocking failure; checks 1, 2, 6 block; 3, 4, 5 may be
-  skipped with a warning "Some features will not work yet.") · **Secondary:** Back
-- **States:** *checking* (spinner per row, "Checking…"); *ok* (✓ + result); *needs action* (! + Fix
-  button); *error* (✕ + plain reason + fix, Details shows `uname`, `sw_vers`, `df` output).
-- **Backend:** `SystemCheck.run()` (arch, sw_vers, `pkgutil`/`/usr/libexec/oah` for Rosetta, Steam
-  path, `statfs`), `Rosetta.install()` = `softwareupdate --install-rosetta --agree-to-license`,
-  `Steam.locate()`, `Bundle.location`.
-- **Details:** raw command output per row.
-
-### Screen 3 — DirectX 12 games (optional)
-- **Title:** Some games need one more free download
-- **Body:** Many Windows games use DirectX 12. Apple provides the free Game Porting Toolkit for them.
-  Gluon can't include it, so you add it yourself. You can skip this and add it later.
-- **Content:** two numbered cards.
-  1. **Get the toolkit** — button **Open Apple's download page** (opens browser). Caption: "Download
-     the Game Porting Toolkit disk image (a .dmg file)."
-  2. **Add it to Gluon** — drop zone (dashed border, 360 × 120 pt): "Drop the .dmg here, or choose it."
-     Button **Choose file…** (`NSOpenPanel`, filtered to `.dmg`).
-- **Primary:** Continue (enabled once import succeeds) · **Secondary:** Back · **Tertiary (text
-  button):** Skip for now
-- **States:**
-  - *waiting*: drop zone idle.
-  - *checking* (file dropped): "Checking the file…" with spinner; verifies it is a DMG containing
-    the expected GPTK framework.
-  - *ok*: ✓ "Game Porting Toolkit added." with version. Continue enabled.
-  - *needs action*: "Skip for now" is the only path when nothing is added; caption says games needing
-    DirectX 12 will not start.
-  - *error* — wrong file: "That file is not the Game Porting Toolkit. Download it from Apple's page
-    above." — Details lists the mount contents. Error — copy failed (disk full): "Not enough space to
-    add the toolkit." Error — mount failed: "Gluon could not open that file. Try downloading it again."
-- **Backend:** `Gptk.importDMG(url)` (same logic as `scripts/import-gptk.sh`: `hdiutil attach -readonly
-  -nobrowse`, copy, `hdiutil detach`), `NSWorkspace.open(url)` for Apple's page.
-- **Note:** the drop zone also accepts a dragged DMG from Finder; accept only `public.disk-image`.
-
-### Screen 4 — Connect to Steam
-- **Title:** How should Gluon run with Steam?
-- **Body:** Choose one. You can change this later on the Manage screen. Both options can be undone.
-- **Content:** two selectable cards (radio behaviour, keyboard-selectable):
-  - **Install into Steam** (recommended) — "Games you add in Steam can use Gluon. Gluon can also be
-    the default for Windows-only games." Badge: "Changes Steam."
-  - **Just open Steam in compatibility mode** — "Steam opens with Gluon for this session only. Steam
-    itself is not changed." Badge: "No changes."
-  - Below the selected card, a **What will change** box (always visible, lists exact items, see §3).
-  - Checkbox under Install: **Make Gluon the default for Windows-only games** (off by default, one
-    line of caption: "Games without a Mac version will use Gluon. You can still pick another tool per
-    game.").
-- **Primary:** Install into Steam / Open Steam (label follows the selected card) · **Secondary:** Back
-- **States:**
-  - *needs action* — App Management not granted: banner "Gluon needs permission to change Steam."
-    Button **Open System Settings** (deep link to Privacy & Security → App Management), then
-    **Check again**.
-  - *working* — progress rail with sub-steps (see §3); "Quit Steam?" sheet if Steam is running:
-    "Steam must close to make this change. Quit Steam now?" Buttons: **Quit Steam** (primary), **Cancel**.
-  - *error* — "Steam could not be changed. Nothing was left half-done." (Gluon rolls back the steps
-    it completed.) Button **Try again**, **Restore Steam** (secondary), Details shows the step log.
-- **Backend:** `Steam.status()`; on Install: `Steam.quit()` (AppleScript `quit`), `ToolLink.create()`
-  (`compatibilitytools.d/gluon_proton` → `Resources/runtime`), `Enabler.install()` (Steam.app
-  Info.plist + enabler, ad-hoc re-sign), optional `ConfigVdf.setDefault()`; on compat-mode:
-  `Steam.launchWithEnabler(sessionOnly: true)`.
-
-### Screen 5 — Done
-- **Title:** You are ready
-- **Body:** Gluon is set up. Open Steam and pick a Windows game.
-- **Content:** summary card with ✓ per completed step; a "How to play" line:
-  - If default enabled: "Nothing else to do. Windows-only games will use Gluon."
-  - Otherwise: "Right-click a game → Properties → Compatibility → choose Gluon."
-  - Link: **See games that work** (opens the games list from `docs/GAMES.md` in the browser).
-- **Primary:** Open Steam · **Secondary:** Finish (closes wizard, opens Manage)
-- **States:** always ready; if some steps were skipped, a yellow card lists them with **Fix** buttons
-  that jump to the screen.
-- **Backend:** `Steam.launch()`; write `setup-complete` marker in the support folder.
-
-## 3. "What will change" preview (Screen 4)
-
-Shown before any change, as a list with a size/impact tag each. Nothing runs until the user presses
-the primary button.
-
-| Item | Where | Reversible by |
+| Token | Value | Use |
 |---|---|---|
-| Compatibility tool link `gluon_proton` | `~/Library/Application Support/Steam/compatibilitytools.d/` | Restore Steam / Uninstall |
-| Steam enabler + Info.plist entry | `/Applications/Steam.app` (re-signed ad hoc) | Restore Steam (from backup) |
-| Steam Play default (optional) | Steam `config.vdf` | Restore Steam |
-| Steam closed during change | — | — |
+| `bg.window` | `#16181D` | window background |
+| `bg.surface` | `#1F2128` | cards, rows, drop zone |
+| `bg.raised` | `#272A33` | hover, pressed, selected-card fill |
+| `border.subtle` | `#2C2F38`, 1 pt | card borders |
+| `border.selected` | `#4169E1`, 2 pt | selected radio card, focused control |
+| `text.primary` | `#F2F3F5` | titles, values |
+| `text.secondary` | `#9AA0AE` | body, subtitles, detail text |
+| `text.tertiary` | `#6B7180` | hints, footnotes (use only on `bg.window`) |
+| `accent.blue` | `#4169E1` | primary buttons (white label, 4.8:1) |
+| `accent.green` | `#5BB98C` | positive primary, "Open Steam" / "Play" (dark label `#16181D`, 7.3:1) |
+| `status.ok` | `#5BB98C` | check icon |
+| `status.warn` | `#E0A526` | amber banner tint (text stays primary) |
+| `status.danger` | `#E5484D` | "Replaced" badge, destructive buttons, errors |
 
-Progress rail sub-steps while working: "Quitting Steam" → "Linking Gluon" → "Updating Steam" →
-"Setting default" (if chosen) → "Starting Steam" (skipped for compat-mode only). Each sub-step ✓ or ✕.
+Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against its surface.
 
-## 4. Manage screen (after setup)
+### 1.3 Type and shape
+- **Font:** system sans (SF Pro). No bundled fonts.
+- **Hero title** 32 pt bold; **screen title** 26 pt bold; **card title** 15 pt semibold;
+  **body** 13 pt regular `text.secondary`; **hint / footnote** 11 pt `text.tertiary`.
+- **Section label:** 11 pt semibold, UPPERCASE, tracking +0.8, `text.secondary`. Optional right-aligned
+  link ("+ Check library") on the same baseline.
+- **Cards:** `bg.surface`, 1 pt `border.subtle`, 10 pt radius, 16 pt padding.
+- **Badges:** 11 pt semibold, 6 pt radius, 2 pt × 8 pt padding. Neutral = `bg.raised`; "Replaced"
+  = danger; tags such as `DX11 · DXMT` = neutral with an icon.
 
-Opened from the Done screen or a **Manage** toolbar button; the sidebar becomes a single list
-(no wizard steps). Window 680 × 480.
+### 1.4 Stepper (setup flow only)
+- Pills in a row, centred: `✓ Check Mac › ② DirectX 12 › ③ Steam › ④ Done`.
+- Completed: check icon + label, `status.ok`. Current: filled `accent.blue` pill with its number.
+  Upcoming: outlined pill, number, `text.tertiary`. Pills are not clickable except completed ones.
+- Hidden on Welcome and Done/Home; shown from "Check Mac" through "Install progress".
 
-- **Title:** Gluon
-- **Body:** Gluon is set up. Here you can check it or undo changes.
-- **Content:** status list (same rows as Screen 2 plus Steam mode and Game Porting Toolkit status),
-  and a list of actions, each a row with a button:
-  1. **Check everything** — re-runs Screen 2 + 3 checks. Status: "Checking…" / "All good" / "Needs
-     attention" with count.
-  2. **Run setup steps again** — opens the wizard at a chosen step (menu: Check your Mac, DirectX 12,
-     Connect to Steam).
-  3. **Change Steam connection** — switch between Install into Steam and compat mode (runs Screen 4).
-  4. **Show logs** — opens `~/Library/Logs/Gluon/` in Finder. Also **Copy diagnostics** (copies the
-     latest log summary; no personal paths beyond the home folder name).
-  5. **Restore Steam** — "Remove Gluon from Steam and put Steam back the way it was." Confirmation
-     sheet; destructive button is red; Cancel is default.
-  6. **Uninstall Gluon** — "Remove Gluon's files and its Steam changes. Your games are not deleted."
-     Confirmation with the same pattern. Final step: "Move Gluon to the Trash to finish." (Gluon does not
-     delete itself.)
-- **Primary:** none (rows carry their own buttons). **Secondary:** Close.
-- **States:** each row shows *checking* / *ok* / *needs action* / *error* (with fix) as in §1.
-- **Backend:** `SystemCheck.run()`, `Gptk.status()`, wizard routing, `Steam.restore()` (restores
-  backed-up Info.plist and removes tool link, re-signs), `Uninstall.run()` (restore first, then remove
-  `Resources/runtime` links and logs), `Logs.reveal()`.
+### 1.5 Buttons and footer
+- **Primary:** blue (`accent.blue`) with a leading SF Symbol (e.g. `arrow.down.circle`). Positive
+  "Open Steam" is green. One primary per screen.
+- **Secondary:** `bg.surface` fill, `border.subtle`, `text.primary`.
+- **Text action:** `text.secondary`, underline on hover. Used for "Show details", "Skip for now".
+- **Footer row (every screen):** left = hint or text action; right = Back (secondary) and the primary.
+  Footer sits 24 pt above the window bottom.
 
-## 5. Error copy rules
+### 1.6 Motion and icons
+- SF Symbols only. Status icons: `checkmark.circle.fill`, `circle` (empty), `exclamationmark.triangle.fill`,
+  `xmark.octagon.fill`, spinner (`ProgressView`).
+- Reduce Motion: no hero or stepper animation; spinner replaced by "Working…" text plus a static icon.
+- Progress bar animates only when Reduce Motion is off.
 
-- Say what happened, then what to do. "Steam is open. Quit Steam to continue." not "Error 0x3F".
-- Never blame the user. Never show raw exit codes outside Details.
-- Every error offers one fix button or a clear next action; "Try again" is always present.
-- Log every error to `~/Library/Logs/Gluon/setup.log`; Details shows the last 30 lines for that step.
+## 2. Navigation and routing
 
-## 6. Accessibility
+- **First run** (no `setup-complete` marker): Welcome → Check Mac → DirectX 12 → Connect to Steam →
+  Install progress (only if "Install into Steam" chosen) → Done/Home.
+- **Later launches:** Home. Setup screens are re-entered from Home cards or Settings.
+- Every screen re-runs its checks on entry; saved state only decides where to start, never whether a
+  step passed.
+- Back is always available except during a running progress screen.
 
-- **Keyboard:** Tab order follows reading order: step rail (as a list), content, action bar.
-  Return = primary, Escape = secondary/Cancel. ⌘. cancels a running step after confirmation.
-  Arrow keys move between Connect cards; Space selects.
-- **VoiceOver:** step rail items labelled "Step 2 of 5, Check your Mac, needs action". Glyphs marked
-  decorative; status conveyed in the label. Progress bars expose value and label. Drop zone
-  labelled "Drop zone for the Game Porting Toolkit disk image. Press Choose file to pick one
-  instead." Hero titles use the heading trait.
-- **Dark mode:** verified in both appearances; contrast ≥ 4.5:1 for body text.
-- **Text size:** use Dynamic Type-compatible system fonts; layout must survive ×1.3 without clipping
-  (grow the window before truncating; never truncate body text).
-- **Colour:** never the only signal; glyph and text always present.
-- **Motion:** no autoplaying animation; respect Reduce Motion.
+## 3. Screens
 
-## 7. Layout sketches (ASCII, 680 × 480)
+### 3.1 Welcome (hero)
+- **Content:** centred app icon (96 pt); title **Play your Windows games on your Mac**; subtitle
+  "Steam games run through Gluon. Setup takes a couple of minutes."; one blue button **Set up**
+  (`arrow.down.circle` icon); small metadata line "Needs Steam and about N GB of free space"
+  (`N` = TBD, from the measured runtime + prefix size in T1); hint line "Nothing changes in Steam
+  until you choose."
+- **Primary:** Set up. No Back. No stepper.
+- **Backend:** `SystemCheck.quick()` in background on appear.
 
-Screen 2 — Check your Mac
 ```
 +--------------------------------------------------------------+
-| ( )  Gluon Setup                                             |
-+-------------------+------------------------------------------+
-| ✓ Welcome         |  Checking your Mac                       |
-| ● Check your Mac  |  We check a few things Gluon needs.      |
-| ○ DirectX 12      |                                          |
-| ○ Connect Steam   |  ✓ Apple chip            This Mac has…   |
-| ○ Done            |  ✓ macOS 14.5            Good.           |
-|                   |  ! Rosetta 2             [Install Rosetta]|
-|                   |  ✓ Steam                 Found.          |
-|                   |  ✓ Disk space            182 GB free.    |
-|                   |                                          |
-|                   |  ▸ Details                               |
-|                   |                                          |
-|                   |  [ Back ]                 [ Continue ]   |
-+-------------------+------------------------------------------+
+| [icon] Gluon v0.x                          [gear] [-] [x]    |
++--------------------------------------------------------------+
+|                                                              |
+|                          [  app icon  ]                      |
+|                                                              |
+|           Play your Windows games on your Mac                |
+|     Steam games run through Gluon. Setup takes a couple      |
+|                        of minutes.                           |
+|                                                              |
+|                  [ ⬇ Set up ]  (blue)                        |
+|                                                              |
+|        Needs Steam and about N GB of free space              |
+|        Nothing changes in Steam until you choose.            |
++--------------------------------------------------------------+
 ```
 
-Screen 3 — DirectX 12 (optional)
+### 3.2 Check your Mac (task list)
+- **Title:** Check your Mac. **Subtitle:** "Gluon needs these. Continue unlocks when the required ones pass."
+- **Layout:** one task card with rows in the progress-screen pattern (§3.6): status icon, name, detail
+  text, inline action on the right. Rows:
+  1. **Apple silicon** — "This Mac has an Apple chip." Required.
+  2. **macOS version** — "macOS 14.5 or later." Required (13+ supported; error below 13).
+  3. **Rosetta 2** — "Needed for Steam helpers." Action **Install** → standard admin prompt
+     (`softwareupdate --install-rosetta --agree-to-license`). Required.
+  4. **Steam** — "Found at /Applications/Steam.app." Not found: "Install Steam first." Action
+     **Open Steam download page** (browser only). Required.
+  5. **Free space** — "182 GB free (about N GB needed)." Short: "You have X GB; Gluon needs N GB." Required.
+- **Footer:** left = text action **Show details** (raw command output per row); right = Back, Continue.
+- **Continue** is enabled when all required rows are ✓. A failing optional row would show an amber note.
+- **States per row:** spinner "Checking…" · ✓ "Done" · empty circle "Waiting" · ! "Needs action" + button ·
+  ✕ error with the plain reason.
+- **Backend:** `SystemCheck.run()` (arch, `sw_vers`, `/usr/libexec/oah`, Steam path, `statfs`).
+
 ```
-|  ● DirectX 12     |  Some games need one more free download  |
-|                   |  Gluon can't include Apple's toolkit…    |
-|                   |  1  Get the toolkit   [Open Apple's page]|
-|                   |  2  Add it to Gluon                      |
-|                   |   ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐    |
-|                   |   Drop the .dmg here, or choose it.      |
-|                   |   └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘    |
-|                   |  Skip for now   [Back]     [Continue]    |
++--------------------------------------------------------------+
+| (✓ Check Mac) › (2 DirectX 12) › (3 Steam) › (4 Done)        |
++--------------------------------------------------------------+
+| Check your Mac                                               |
+| Gluon needs these. Continue unlocks when required pass.      |
+|                                                    182 GB ok |
+| +----------------------------------------------------------+ |
+| | (✓) Apple silicon        This Mac has an Apple chip.     | |
+| | (✓) macOS version        macOS 14.5                      | |
+| | ( ) Rosetta 2            Needed for Steam helpers.       | |
+| |                                          [ Install ]     | |
+| | (✓) Steam                /Applications/Steam.app         | |
+| | (✓) Free space           182 GB free (N GB needed)       | |
+| +----------------------------------------------------------+ |
+| Show details                         [ Back ]  [ Continue ]  |
++--------------------------------------------------------------+
 ```
 
-Screen 4 — Connect to Steam
+### 3.3 DirectX 12 (optional)
+- **Title:** DirectX 12 games (optional). **Subtitle:** "Some games need Apple's free Game Porting Toolkit.
+  Gluon cannot include it, so you add it yourself. You can skip this."
+- **Layout:** two cards side by side, each with a number badge.
+  1. **Get the toolkit** — body "Download the Game Porting Toolkit disk image (.dmg) from Apple."
+     Button **Open Apple's download page** (blue, `safari`).
+  2. **Add it to Gluon** — drop zone (dashed `border.subtle`, 2 pt, 100 pt high): "Drop the .dmg here, or
+     click to choose one." Accepts `public.disk-image` only; click opens `NSOpenPanel`.
+- **Status card** (appears after import): green check, **GPTK 4.0 imported**, detail "Ready for
+  DirectX 12 games. Source: <file name>." Replaces the drop zone; a text action "Replace" re-opens it.
+- **Errors (inline, under the drop zone):** wrong file → "That is not the Game Porting Toolkit. Download it from
+  Apple's page." · not enough space → "Not enough space to add the toolkit." · mount failed → "Gluon could
+  not open that file. Try downloading it again."
+- **Footer:** left = nothing; right = Back (secondary), **Skip** (secondary), **Continue** (primary,
+  enabled after import; when skipped, Continue is enabled and a hint says DirectX 12 games will not start).
+- **Backend:** `Gptk.importDMG(url)` (`hdiutil attach -readonly -nobrowse`, copy, `hdiutil detach`; same
+  logic as `scripts/import-gptk.sh`), `NSWorkspace.open` for Apple's page.
+
 ```
-|  ● Connect Steam  |  How should Gluon run with Steam?        |
-|                   |  (•) Install into Steam   [Changes Steam]|
-|                   |      [x] Make Gluon the default …        |
-|                   |  ( ) Just open Steam…     [No changes]   |
-|                   |  What will change: link, enabler, …      |
-|                   |  [ Back ]            [ Install into Steam ]|
++--------------------------------------------------------------+
+| (✓ Check Mac) › (2 DirectX 12) › (3 Steam) › (4 Done)        |
++--------------------------------------------------------------+
+| DirectX 12 games (optional)                                  |
+| Some games need Apple's free Game Porting Toolkit.           |
+| +-----------------------+  +-----------------------------+  |
+| | (1) Get the toolkit   |  | (2) Add it to Gluon         |  |
+| | Download the .dmg.    |  | ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐    |  |
+| | [ Open Apple's page ] |  |   Drop the .dmg here,       |  |
+| |                       |  |   or click to choose one.   |  |
+| +-----------------------+  | └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘    |  |
+| (after import: ✓ GPTK 4.0 imported, Replace)                 |
+| Skip for now                       [ Back ] [Skip] [Continue]|
++--------------------------------------------------------------+
 ```
 
-Screen 5 — Done
+### 3.4 Connect to Steam (choice)
+- **Title:** Connect to Steam. **Subtitle:** "Choose one. Both can be undone."
+- **Layout:** two large radio cards, keyboard-selectable (arrow keys move, Space selects).
+  - **Install into Steam** — *Recommended* badge. "Games in Steam can run with Gluon. Permanent and
+    reversible." Tag **Changes Steam**.
+  - **Just open Steam in compatibility mode** — "Steam opens with Gluon for this session only." Tag **No changes**.
+  - Selected card: `border.selected` 2 pt, `bg.raised` fill.
+- **Under Install:** checkbox **Make Gluon the default for Windows-only games** (off by default); caption
+  "Native Mac games stay native. You can still pick another tool per game."
+- **Footer:** left = hint "Steam will be closed and reopened." (only for Install); right = Back, primary
+  (**Install into Steam** or **Open Steam**; label follows the selected card) → goes to §3.5 for Install.
+- **Modal variant:** if more than one Steam is found, a choice dialog (§3.4a) asks which one to use first.
+- **States:** App Management missing → amber banner "Gluon needs permission to change Steam." with
+  **Open System Settings** and **Check again**. Steam running → confirmation sheet "Quit Steam now?"
+  (**Quit Steam**, **Cancel**).
+
+**3.4a Choice dialog (modal, used when several Steam installs exist)**
+- Background dimmed (black 55%). Dialog 520 pt wide, `bg.surface`, 14 pt radius.
+- Title "Which Steam should Gluon use?" · subtitle "Gluon found more than one copy."
+- Radio rows: name + tag line, e.g. `/Applications/Steam.app` — "Found" / `~/Applications/Steam.app` —
+  "Not found on this Mac" (disabled row, `text.tertiary`). Selected row: blue border.
+- Footer: **Cancel** (secondary), **Continue** (primary, disabled until a row is selected).
+
+### 3.5 What changes in Steam (change preview)
+- **Title:** What changes in Steam. **Subtitle:** "Nothing changes until you choose Install."
+- **FROM → TO:** two cards joined by an arrow. FROM **Steam today**; TO **Steam with Gluon**, whose
+  Steam.app row carries a red **Replaced** badge.
+- **Amber banner** (`status.warn` tint, `exclamationmark.triangle.fill`), listing:
+  - Enabler added to Steam.app and re-signed (ad hoc).
+  - Gluon registered as a Steam compatibility tool.
+  - Optional: Gluon set as default for Windows-only games (only if the checkbox is on).
+- **Checkbox** (same as §3.4), restated with its caption.
+- **Backup note:** folder icon + "Backup first, to ~/Library/Application Support/gluon/backups".
+- **Footer:** left = hint "Steam will be closed and reopened."; right = Back, **Install** (primary, blue).
+
 ```
-|  ✓ Done           |  You are ready                           |
-|                   |  ✓ Checks  ✓ Steam  ✓ Gluon linked       |
-|                   |  Right-click a game → Properties…        |
-|                   |  See games that work →                   |
-|                   |  [ Finish ]              [ Open Steam ]  |
++--------------------------------------------------------------+
+| What changes in Steam                                        |
+| Nothing changes until you choose Install.                    |
+| +----------------------+   →   +------------------------+    |
+| | Steam today          |       | Steam with Gluon       |    |
+| | Gluon: not installed |       | Gluon: compat tool     |    |
+| | Default: Steam Play  |       | Steam.app  [Replaced]  |    |
+| +----------------------+       +------------------------+    |
+| (!) Enabler added to Steam.app and re-signed.                |
+|     Gluon registered as a compatibility tool.                |
+|     Optional: Gluon default for Windows-only games.          |
+| [x] Make Gluon the default for Windows-only games            |
+| [folder] Backup first, to ~/Library/Application Support/...  |
+| Steam will be closed and reopened.      [ Back ] [ Install ] |
++--------------------------------------------------------------+
 ```
 
-## 8. Sources
+### 3.6 Install progress (build-progress pattern)
+- **Title:** Setting up Gluon. **Subtitle:** "You can keep using your Mac. Steam will reopen when done."
+- **Header right:** big percentage (34 pt bold) and "About N min left" (text.secondary). Segmented bar
+  (12 segments, filled = completed tasks + current task fraction).
+- **Task card:** one row per task, each with status icon, name, detail, and elapsed or estimated
+  time at right:
+  1. **Quit Steam** — "Done" / 4 s.
+  2. **Register Gluon** — "Done".
+  3. **Install enabler** — spinner, "Re-signing Steam.app…" / "0:38".
+  4. **Set default** — "Windows-only games" (omitted if the checkbox was off).
+  5. **Reopen Steam** — empty circle, "Waiting".
+- **Footer:** left = text action **Show details** (step log); right = **Cancel** (secondary).
+  Cancel asks "Undo the steps so far?" then rolls back. Cancel is disabled during Install enabler
+  (re-signing cannot be interrupted safely; label says "Finishing…").
+- **Failure:** the failing row turns ✕ with a plain reason; buttons **Try again** and **Restore Steam**.
+- **Backend:** `Steam.quit()` (AppleScript), `ToolLink.create()`, `Enabler.install()`,
+  `ConfigVdf.setDefault()`, `Steam.launch()`.
 
-- [Hookshot project and README, NotRexed/Hookshot](https://github.com/NotRexed/Hookshot): the GitHub
-  page returned 404 on fetch; its releases were checked via the mirror below instead.
-- [Hookshot v2.0.8 release notes (newreleases.io)](https://newreleases.io/project/github/NotRexed/Hookshot/release/v2.0.8):
-  builder download, "Update next to Play", shader rebuild on first start, `HOOKSHOT_KEEP_BUILD_FILES`,
-  known GPU issues. Secondhand summary; "Not mentioned" list used for the gaps above.
-- [Hookshot v2.0.3 release notes (newreleases.io)](https://newreleases.io/project/github/NotRexed/Hookshot/release/v2.0.3):
-  listed in search results; not fetched.
-- [Hookshot Ocarina of Time remake PC port (Dsogaming)](https://dsogaming.com/news/the-legend-of-zelda-ocarina-of-time-remake-gets-an-unofficial-pc-port/):
-  listed in search results; not fetched. Search summary used for: builder accepts `.nup` or
-  `romfs`/`exefs`, 10–45 min build, ~60 GB, 64-bit Windows 10/11, Vulkan 1.3, 16 GB RAM (unverified).
-- [SirDiabo/N64RecompLauncher](https://github.com/SirDiabo/N64RecompLauncher): three-step manual
-  install, .NET 9 prerequisite, "Download/Launch" button, informal tone; no first-run wizard
-  documented.
-- [RecompLauncher (Tweaktown)](https://www.tweaktown.com/news/114334/recomplauncher-catalogs-200-plus-fan-made-console-ports-for-windows-linux-and-macos-with-desktop-app-planned/index.html):
-  catalogue context only; desktop app not yet out. Used for nothing in the UI spec.
-- Search for "Longshot": no relevant project found, nothing used.
+```
++--------------------------------------------------------------+
+| Setting up Gluon                                    58%      |
+| You can keep using your Mac. Steam reopens when done.        |
+|                                     About 2 min left         |
+| [██████████████████░░░░░░░░░░░░]                              |
+| +----------------------------------------------------------+ |
+| | (✓) Quit Steam            Done                    4 s    | |
+| | (✓) Register Gluon        Done                    1 s    | |
+| | (◐) Install enabler       Re-signing Steam.app…   0:38   | |
+| | ( ) Set default           Windows-only games      est 5s | |
+| | ( ) Reopen Steam          Waiting                 est 10s| |
+| +----------------------------------------------------------+ |
+| Show details                                  [ Cancel ]     |
++--------------------------------------------------------------+
+```
 
-## 9. Open questions for the user
+### 3.7 Done and Home (after setup)
+Single screen for every later launch. Two columns, 960 pt window: left 360 pt, right fills.
 
-1. Is there a reference app for the Gluon wizard the user prefers, since the Longshot/Hookshot
-   references did not yield usable setup UX?
-2. Confirm "Install into Steam" is the recommended default (plan says so); confirm the 15 GB disk
-   threshold (estimate, not measured).
+- **Left column**
+  - Title **Gluon** (34 pt bold) + version badge (`v<version>`).
+  - Status line: "Installed in Steam · Default for Windows games" (or "Installed in Steam" /
+    "Compatibility mode, this session only").
+  - Action card 1: icon + **DirectX 12** + subtitle "GPTK imported" or "Not set up" + chevron `›`.
+  - Action card 2: icon + **Steam integration** + subtitle "Install into Steam" + chevron.
+  - Big green **Open Steam** button (full width, 52 pt high, dark label, `arrow.up.forward.app`).
+  - Line under button: "Gluon was last checked today." (tertiary).
+- **Right column**
+  - Section label **YOUR GAMES** with right-aligned link **+ Check Steam library** (re-scan).
+  - Game cards (`bg.surface`, 10 pt radius): star icon if Gluon is the default for that game; title;
+    subtitle "Last played 3 days ago · 2.1 GB"; badges: backend tag (e.g. `DX11 · DXMT`,
+    `DX12 · D3DMetal`). Source: Steam config and compatibility logs.
+  - Empty state: "No games have run with Gluon yet. Start one from Steam."
+- **Footnote** (bottom of right column): "Game data uses 8.4 GB · Check for updates" (link opens the
+  releases page; updates are manual in v1).
+- **Top bar:** gear opens Settings (§3.8); the stepper is hidden.
+
+```
++--------------------------------------------------------------+
+| [icon] Gluon v0.x                          [gear] [-] [x]    |
++--------------------------------------------------------------+
+| Gluon  [v0.x]          | YOUR GAMES      + Check Steam library|
+| Installed in Steam ·   | +----------------------------------+ |
+| Default for Windows    | | ★ Game title                     | |
+|                        | | Last played 3 days ago · 2.1 GB  | |
+| +--------------------+ | | [DX11 · DXMT]                    | |
+| | DirectX 12         | | +----------------------------------+ |
+| | GPTK imported    › | | +----------------------------------+ |
+| +--------------------+ | | Game title                       | |
+| +--------------------+ | | Last played 1 week ago           | |
+| | Steam integration  | | | [DX12 · D3DMetal]                | |
+| | Install into Steam›| | +----------------------------------+ |
+| +--------------------+ |                                      |
+| [ ▶ Open Steam ]       | Game data uses 8.4 GB · Check for    |
+| (green)                | updates                              |
++--------------------------------------------------------------+
+```
+
+### 3.8 Settings (gear)
+- Opens as a dimmed sheet over Home (same dialog style as §3.4a), 600 pt wide.
+- **Logs:** row "Open log folder" → reveals `last-run.log` and the logs folder in Finder
+  (`~/Library/Logs/Gluon/`).
+- **Advanced:** toggles, each with a one-line hint and "Restart Steam to apply":
+  - Overlay shim (on/off).
+  - msync (on/off).
+  - Verbose logging (on/off).
+- **Steam and removal:**
+  - **Restore Steam** — "Remove Gluon from Steam and put Steam back the way it was." Opens §3.5 in
+    restore mode (TO shows "Steam as before"); destructive button `status.danger`; Cancel is default.
+  - **Uninstall Gluon** — "Removes Gluon's files and its Steam changes. Your games are not deleted."
+    Same preview pattern; final line "Move Gluon to the Trash to finish."
+- **Footer:** right = Close (secondary).
+
+## 4. Copy and error rules
+
+- Say what happened, then what to do: "Steam is open. Quit Steam to continue." Never raw codes.
+- Technical words (GPTK, DXMT, enabler, `config.vdf`, Rosetta, App Management, ad-hoc signing) appear only
+  in detail text or under **Show details**.
+- Every error offers one fix button or a clear next action; "Try again" is always present.
+- Errors are logged to `~/Library/Logs/Gluon/setup.log`; Show details shows the last 30 lines for that step.
+- Button labels are verbs. Destructive buttons name what they undo.
+
+## 5. Accessibility (adapted to the custom chrome)
+
+- **Keyboard:** Tab order follows reading order: top bar, stepper (completed pills only), content,
+  footer. Return = primary, Escape = secondary/Cancel. ⌘M minimize, ⌘W close, ⌘, opens Settings.
+  Arrow keys move through choice cards and game cards; Space selects.
+- **VoiceOver:** every custom chrome button has a label ("Settings", "Minimize", "Close"). Stepper reads
+  "Step 2 of 4, DirectX 12, current". Task rows read name + status + detail ("Rosetta 2, needs action,
+  Needed for Steam helpers"). Progress exposes percentage and label. Drop zone label: "Drop zone for the
+  Game Porting Toolkit disk image. Press Choose to pick one." Hero and screen titles use the heading trait.
+- **High contrast:** when `accessibilityDisplayShouldIncreaseContrast` is on, card borders become 2 pt
+  `text.secondary` and `text.tertiary` is raised to `text.secondary`.
+- **Reduce Motion:** no hero or progress animation; spinner becomes static "Working…" text (see §1.6).
+- **Text size:** layouts must survive ×1.3 without clipping; body text never truncates (grow the card first).
+- **Colour:** never the only signal; icon and text always present. Green/blue/red pass 4.5:1 with their labels.
+
+## 6. Open questions
+
+1. **N GB** (hero and check rows): fill in from the measured runtime size (T1) plus prefix headroom.
+2. Confirm **Install into Steam** as the recommended card (plan says so).
+3. Confirm the **backup folder** path shown in §3.5 once T1 defines it.
+4. The installer doc (M6-INSTALLER.md, "Wizard steps") still describes a sidebar rail; this spec
+   supersedes that layout and the installer doc should be updated to match (not done here).
+
+## 7. Visual patterns source
+
+Visual patterns from user-provided screenshots of the Longshot launcher (not redistributed); no assets
+reused.

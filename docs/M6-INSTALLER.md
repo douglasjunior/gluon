@@ -25,9 +25,9 @@ Python, cmake, Xcode or command line tools on the user's machine.
 
 ## Architecture decisions
 1. **App UI**: native SwiftUI app (`components/app/`), universal binary (arm64 + x86_64), macOS 13+.
-   Wizard window with a progress rail of steps, large friendly copy, one primary button per screen,
-   "Details" disclosure for technical logs. Plus a small "Manage" view after setup (status, re-run
-   steps, open logs, uninstall).
+   Dark custom-chrome window (960x600), first-run hero, top stepper pills, progress task lists,
+   change previews and a post-setup Home with a green "Open Steam" button and a "Your games" list.
+   The screen-by-screen spec is `docs/M6-UI-SPEC.md`.
 2. **Runtime inside the bundle**: `Gluon.app/Contents/Resources/runtime/` = the current `dist/gluon/`
    tree (Wine CX 26.3.0, DXMT, lsteamclient, enabler, overlay shim + glfix, GnuTLS, launcher,
    manifests). The Steam tool link `compatibilitytools.d/gluon_proton` points at it, so the app must
