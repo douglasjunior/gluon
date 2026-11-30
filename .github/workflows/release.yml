@@ -87,7 +87,7 @@ jobs:
 
       - name: Upload DMG workflow artifact
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Gluon-${{ steps.version.outputs.version }}
           path: |
