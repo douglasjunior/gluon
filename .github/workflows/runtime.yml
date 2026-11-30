@@ -1,6 +1,6 @@
 # Builds and publishes the prebuilt runtime (dist/gluon from scripts/build.sh) as a GitHub pre-release tagged
 # runtime-<first 12 hex of scripts/runtime-hash.sh>, so that app releases (release.yml) do not recompile Wine.
-# Does nothing when a release for the current input hash already exists. See docs/BUILD-PIPELINE.md.
+# Does nothing when a release for the current input hash already exists. See docs/adr/0021-content-addressed-prebuilt-runtime.md.
 
 name: Runtime
 

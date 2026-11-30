@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Content-addressed prebuilt runtime (see docs/BUILD-PIPELINE.md): reuses the release `runtime-<hash12>` when the
+  # Content-addressed prebuilt runtime (see docs/adr/0021-content-addressed-prebuilt-runtime.md): reuses the release `runtime-<hash12>` when the
   # runtime inputs are unchanged (skipped build, minutes) and builds + publishes it first when they are not (~45 min).
   runtime:
     name: Prebuilt runtime

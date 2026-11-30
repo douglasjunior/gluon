@@ -6,7 +6,7 @@ extension Color {
     }
 }
 
-/// Colour tokens from docs/M6-UI-SPEC.md §1.2.
+/// Colour tokens from docs/design/app-ui.md §1.2.
 enum T {
     static let bgWindow = Color(hex: 0x16181D)
     static let bgSurface = Color(hex: 0x1F2128)
