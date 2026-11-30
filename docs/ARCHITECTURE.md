@@ -1,6 +1,6 @@
 # Architecture
 
-Gluon is inspired by NotProton, but it is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the source tarball is downloaded at build time (pinned by sha256 in `deps.lock`); no CrossOver binaries are used or shipped.
+Gluon is inspired by NotProton, but it is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the source tarball is downloaded at build time (pinned by sha256 in `sbom.cdx.json`); no CrossOver binaries are used or shipped.
 
 ## Flow
 ```
@@ -42,7 +42,7 @@ Graphics backend ──> Metal ──> Windows game
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (opt-in; D3D9 default once KosmicKrisp ships) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
-| lsteamclient | Steamworks bridge in Wine | Proton code (commit pinned as `notproton-lsc` in `deps.lock`, fetched by NotProton's `fetch.sh`), built locally; `third_party/Proton` is not used by any script |
+| lsteamclient | Steamworks bridge in Wine | Proton code (commit pinned by NotProton's own `fetch.sh`), built locally; `third_party/Proton` is not used by any script |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
 | Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `NOTPROTON_OVERLAY_SHIM` (set by the launcher) | NotProton `overlay-shim`, built into `lib/libgluon_overlay_shim.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool | Adapted from NotProton `dylib` |
@@ -56,7 +56,7 @@ Two Wine bases can be built side by side and selected per game in Steam's compat
 | | Gluon (`cx`, default) | Gluon (Wine 11) (`upstream`) |
 |---|---|---|
 | Steam tool name / display name | `gluon_proton` / "Gluon" | `gluon_proton_wine11` / "Gluon (Wine 11)" |
-| Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `deps.lock`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `deps.lock`, tag commit `db11d0f`) extracted into `third_party/wine` |
+| Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `sbom.cdx.json`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `sbom.cdx.json`, tag commit `db11d0f`) extracted into `third_party/wine` |
 | Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
 | Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |
 | msync | yes (`WINEMSYNC=1` set by the launcher) | no (launcher does not set it) |
@@ -79,7 +79,7 @@ Selection via `GLUON_D3D9`, `GLUON_D3D11`, `GLUON_D3D12` (values `dxvk`, `dxmt`,
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while `./gluon-cli launch-steam` attempts non-modifying injection.
 
 ## Build layout
-`scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `deps.lock`.
+`scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules (`scripts/deps.sh`).
 
 ## Per-game quirks
 The shipped table is `Quirks.table` in `components/launcher/Sources/GluonKit/Quirks.swift`, mirrored by `APP_QUIRKS` in the Python reference `launcher/gluon` (`tests/launcher-parity.sh` keeps them identical), keyed by `SteamAppId` (Proton-style per-app fixes). An entry holds env

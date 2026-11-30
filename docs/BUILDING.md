@@ -19,9 +19,9 @@ The build scripts never install host packages: when something is missing they st
 ./scripts/build.sh --clean              # remove the selected variant's build dir and dist first
 ```
 
-Downloads are verified against the pins in `deps.lock` and cached in `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
+Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through `scripts/deps.sh`) and cached in `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
-The Steam enabler and `lsteamclient` build need NotProton and Dobby checked out at the refs pinned in `deps.lock` into `third_party/NotProton` (and `third_party/NotProton/vendor/dobby`); `.github/workflows/release.yml` shows the exact `git clone` / `git checkout` steps.
+NotProton and Dobby are git submodules (`third_party/NotProton`, `third_party/dobby`). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout; `scripts/build-steam.sh` links Dobby to `third_party/NotProton/vendor/dobby` where NotProton's Makefile expects it. `scripts/deps.sh check` validates the pins (needs `jq`).
 
 ## Test: `scripts/smoke.sh`
 

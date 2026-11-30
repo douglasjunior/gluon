@@ -19,6 +19,22 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Validate dependency pins (SBOM + submodules)
+        env:
+          CDX_VERSION: v0.33.1
+          CDX_SHA256: 750c148780154833f6401f9067d08c5a4c31567b6ee3c26c062c3a95c62d741c  # cyclonedx-osx-arm64
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cdx"
+          curl -fsSL -o "$RUNNER_TEMP/cdx/cyclonedx" \
+            "https://github.com/CycloneDX/cyclonedx-cli/releases/download/$CDX_VERSION/cyclonedx-osx-arm64"
+          echo "$CDX_SHA256  $RUNNER_TEMP/cdx/cyclonedx" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/cdx/cyclonedx"
+          "$RUNNER_TEMP/cdx/cyclonedx" validate --input-file sbom.cdx.json --input-format json --input-version v1_6 --fail-on-errors
+          ./scripts/deps.sh check
 
       - name: Repo and script lint
         run: |

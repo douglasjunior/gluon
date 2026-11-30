@@ -1,6 +1,8 @@
 build/
 dist/
-third_party/
+# extracted Wine source tarballs (not git deps; see sbom.cdx.json)
+third_party/wine/
+third_party/wine-cx/
 tests/samples/bin/
 *.dmg
 *.tar.*

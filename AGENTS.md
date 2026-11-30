@@ -18,7 +18,7 @@ users import it with `scripts/import-gptk.sh`.
 
 ## Conventions
 - Everything (docs, code comments, commit messages, script output) is in English. Exception: README.pt-BR.md (user-facing Portuguese translation of README.md) and the app's pt-BR localization. Keep README.pt-BR.md in sync when README.md changes.
-- Pin every dependency in `deps.lock`.
+- Pin every dependency: git dependencies as submodules under `third_party/`, archives in `sbom.cdx.json` (read only through `scripts/deps.sh`).
 - One commit per milestone or significant sub-deliverable.
 - Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line ≤ 72 chars, lowercase, no trailing period.
 - Never commit proprietary binaries (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must be empty.

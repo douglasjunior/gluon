@@ -1,0 +1,351 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "gluon",
+      "name": "gluon",
+      "description": "Compatibility tool that runs Windows games on Apple Silicon Macs",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/douglasjunior/gluon"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "framework",
+      "bom-ref": "wine-cx",
+      "name": "wine-cx",
+      "version": "26.3.0",
+      "description": "CodeWeavers LGPL Wine source (sources/wine, Wine 11.0-based); only the LGPL source is used",
+      "purl": "pkg:generic/wine-cx@26.3.0?download_url=https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "framework",
+      "bom-ref": "wine-upstream",
+      "name": "wine-upstream",
+      "version": "11.0",
+      "description": "Upstream WineHQ wine-11.0 (tag commit db11d0fe6a169c457e23d007e20404643d067aa8); optional variant, build.sh --wine=upstream",
+      "purl": "pkg:generic/wine-upstream@11.0?download_url=https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "dxmt",
+      "name": "dxmt",
+      "version": "0.80",
+      "description": "DXMT prebuilt release (Direct3D 10/11 to Metal)",
+      "purl": "pkg:generic/dxmt@0.80?download_url=https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "dxvk",
+      "name": "dxvk",
+      "version": "3.2",
+      "description": "DXVK prebuilt release (Direct3D to Vulkan)",
+      "purl": "pkg:generic/dxvk@3.2?download_url=https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-3.2.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "17449ed21602377971289eb2984750699825ac1bac3bbfa2426b2bba0f355692"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Zlib"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-3.2.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vkd3d-proton",
+      "name": "vkd3d-proton",
+      "version": "3.1",
+      "description": "vkd3d-proton prebuilt release (Direct3D 12 to Vulkan)",
+      "purl": "pkg:generic/vkd3d-proton@3.1?download_url=https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nettle",
+      "name": "nettle",
+      "version": "3.10.1",
+      "description": "Nettle crypto library (GnuTLS dependency, built with mini-gmp)",
+      "purl": "pkg:generic/nettle@3.10.1?download_url=https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-or-later OR GPL-2.0-or-later"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "gnutls",
+      "name": "gnutls",
+      "version": "3.8.9",
+      "description": "GnuTLS (Wine schannel TLS backend)",
+      "purl": "pkg:generic/gnutls@3.8.9?download_url=https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "python-standalone",
+      "name": "python-standalone",
+      "version": "3.13.18+20261124",
+      "description": "CPython 3.13.18 (python-build-standalone 20261124, aarch64) embedded by the Python launcher variant of stage-runtime.sh (not used with --swift-launcher)",
+      "purl": "pkg:generic/python-standalone@3.13.18+20261124?download_url=https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%252B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "PSF-2.0 AND MPL-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "notproton",
+      "name": "notproton",
+      "version": "2f9cad4da992abaa67641200e5098d37c9e79bb9",
+      "description": "NotProton: Steam enabler, overlay shim and lsteamclient fetch",
+      "purl": "pkg:github/NotProtonNot/NotProton@2f9cad4da992abaa67641200e5098d37c9e79bb9",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-only"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/NotProtonNot/NotProton.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "submodule"
+        },
+        {
+          "name": "gluon:path",
+          "value": "third_party/NotProton"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "dobby",
+      "name": "dobby",
+      "version": "5dfc8546954ce3b3198132ab13fddb89ee92cdd7",
+      "description": "Dobby inline hook library, built for NotProton (linked at third_party/NotProton/vendor/dobby)",
+      "purl": "pkg:github/jmpews/Dobby@5dfc8546954ce3b3198132ab13fddb89ee92cdd7",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/jmpews/Dobby.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "submodule"
+        },
+        {
+          "name": "gluon:path",
+          "value": "third_party/dobby"
+        }
+      ]
+    }
+  ]
+}

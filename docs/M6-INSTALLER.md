@@ -34,7 +34,7 @@ Python, cmake, Xcode or command line tools on the user's machine.
    live in a stable location: the app refuses to install from the DMG / App Translocation and asks to
    be moved to /Applications first.
 3. **Python**: the Steam-facing launcher (`launcher/gluon`) and `steam-compat-map.py` stay Python for
-   now; the app embeds a relocatable CPython (python-build-standalone, pinned in `deps.lock`) and the
+   now; the app embeds a relocatable CPython (python-build-standalone, pinned in `sbom.cdx.json`) and the
    `gluon` entry point becomes a tiny shell wrapper that runs the embedded interpreter. (A later
    milestone may port the launcher to a compiled binary.)
 4. **Actions**: the GUI does not shell out to the dev scripts blindly. Each wizard action is a small,
@@ -92,7 +92,7 @@ Python, cmake, Xcode or command line tools on the user's machine.
 `./scripts/package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [-- <stage-runtime flags>]`
 (`PACKAGE_STAGE_FLAGS` env also works, e.g. `--swift-launcher`). Output: `dist/Gluon-<version>.dmg` + `.sha256`.
 - Flow: `build.sh` -> `stage-runtime.sh` -> `build/legal/` (LICENSE, LICENSES.md, SOURCE.txt generated from
-  `deps.lock` + the packaged commit) -> `components/app/build-app.sh --sign-outer-only` (new flag: inner Mach-O that
+  `sbom.cdx.json` + the packaged commit) -> `components/app/build-app.sh --sign-outer-only` (new flag: inner Mach-O that
   already verify are not re-signed; env `GLUON_LEGAL_DIR` copies the legal files into `Contents/Resources/legal`
   before the single outer ad-hoc signature) -> D3DMetal/GPTK find-audit (fails the build) -> `hdiutil create`.
 - DMG contents (volume `Gluon <version>`, HFS+): `Gluon.app`, `Applications` symlink, `Licenses/`, `Read me first.txt`

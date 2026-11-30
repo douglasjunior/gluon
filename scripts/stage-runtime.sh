@@ -14,7 +14,7 @@
 #      Wine's developer tools and __pycache__;
 #   2. makes every Mach-O relocatable: no absolute install names / dependencies outside /usr/lib and /System
 #      (rewritten to @rpath / @loader_path), duplicate dylib copies become symlinks; fails if anything is left;
-#   3. embeds python-build-standalone (pinned below and in deps.lock, sha256-verified, aarch64 only), trimmed;
+#   3. embeds python-build-standalone (pinned in sbom.cdx.json, sha256-verified, aarch64 only), trimmed;
 #   4. installs the launcher as gluon.py plus a POSIX sh entry point `gluon` that runs the embedded Python, and the
 #      Steam/GPTK helper scripts under scripts/ (they take the runtime location from their own path);
 #   5. strips Mach-O (strip -S/-x) and PE debug info (mingw strip --strip-debug, if available), ad-hoc re-signs;
@@ -42,13 +42,11 @@ done
 case "$SRC" in /*) ;; *) SRC="$PWD/$SRC" ;; esac
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 
-# python-build-standalone (pinned; same values in deps.lock). aarch64 only: the launcher merely spawns
+# python-build-standalone (pinned in sbom.cdx.json as python-standalone). aarch64 only: the launcher merely spawns
 # `arch -x86_64 ... wine`, so the Python process architecture is irrelevant and Rosetta is needed for Wine anyway.
-PY_TAG=20261124
-PY_VER=3.13.18
-PY_FILE="cpython-$PY_VER+$PY_TAG-aarch64-apple-darwin-install_only_stripped.tar.gz"
-PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/cpython-$PY_VER%2B$PY_TAG-aarch64-apple-darwin-install_only_stripped.tar.gz"
-PY_SHA=296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967
+PY_FULL="$("$ROOT/scripts/deps.sh" get python-standalone version)"  # <cpython version>+<release tag>
+PY_VER="${PY_FULL%%+*}" PY_TAG="${PY_FULL##*+}"
+PY_FILE="$("$ROOT/scripts/deps.sh" get python-standalone file)"
 
 DL="$ROOT/build/dl"
 LOGS="$ROOT/build/logs"
@@ -62,11 +60,9 @@ case "$OUT" in "$SRC"|"$SRC"/*|/|"$HOME") die "refusing to use $OUT as output di
 mkdir -p "$DL" "$LOGS"
 
 # 0. Python download ------------------------------------------------------------------------------------------------
-if [ "$SWIFT" = 0 ] && [ ! -f "$DL/$PY_FILE" ]; then
-  log "Downloading python-build-standalone $PY_VER ($PY_TAG)"
-  curl -fL -o "$DL/$PY_FILE.part" "$PY_URL" && mv "$DL/$PY_FILE.part" "$DL/$PY_FILE"
+if [ "$SWIFT" = 0 ]; then
+  "$ROOT/scripts/deps.sh" fetch python-standalone "$DL/$PY_FILE" >/dev/null
 fi
-[ "$SWIFT" = 1 ] || [ "$(shasum -a 256 "$DL/$PY_FILE" | cut -d' ' -f1)" = "$PY_SHA" ] || die "checksum mismatch for $DL/$PY_FILE"
 
 # 1. Copy ---------------------------------------------------------------------------------------------------------
 log "Copying $SRC -> $OUT"

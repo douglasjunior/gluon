@@ -18,7 +18,7 @@ the way NotProton does it, but WITHOUT depending on CrossOver.
 - Proton: https://github.com/ValveSoftware/Proton (build system, proton script, lsteamclient, wine patches)
 - NotProton: https://github.com/NotProtonNot/NotProton (dylib that enables Steam Play in macOS Steam,
   lsteamclient port, steam-shim, ntdll-patch). Base for the enabler and for lsteamclient.
-- CodeWeavers' public LGPL Wine source (the Wine base, fetched at build time, pinned in `deps.lock`): https://media.codeweavers.com/pub/crossover/source/ (upstream Wine for reference: https://gitlab.winehq.org/wine/wine)
+- CodeWeavers' public LGPL Wine source (the Wine base, fetched at build time, pinned in `sbom.cdx.json`): https://media.codeweavers.com/pub/crossover/source/ (upstream Wine for reference: https://gitlab.winehq.org/wine/wine)
 - DXMT (D3D10/11 → Metal): https://github.com/3Shain/dxmt
 - DXVK: https://github.com/doitsujin/dxvk
 - vkd3d-proton: https://github.com/HansKristian-Work/vkd3d-proton
@@ -103,7 +103,7 @@ Rules:
 - Environment: macOS on Apple Silicon. Install dependencies with Homebrew/Xcode CLT; never use sudo
   without asking.
 - Long builds (wine, mesa) run in the background; track them through logs in `build/logs/`.
-- Pin every submodule/dependency version in `deps.lock` (commit hash).
+- Pin every dependency: git submodules (commit) and `sbom.cdx.json` (archive URL + SHA-256).
 - One commit per milestone (or per significant sub-deliverable), with clear English messages.
 - Never commit proprietary binaries (D3DMetal, CrossOver, Steam). Guard with `.gitignore`.
 - When blocked on something only the user can do (Steam login, GPTK download, macOS security

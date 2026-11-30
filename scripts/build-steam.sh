@@ -14,7 +14,14 @@ mkdir -p "$OUT"
 
 # 1. Enabler dylib (universal arm64 + x86_64)
 echo "==> enabler"
-[ -d "$NP/vendor/dobby" ] || { echo "ERROR: NotProton vendor/dobby missing (third_party/NotProton must be the pinned checkout from deps.lock)" >&2; exit 1; }
+# Dobby is its own submodule (third_party/dobby); NotProton's Makefile expects it at vendor/dobby, so link it there
+# (the NotProton submodule is configured with ignore = untracked, so the link never dirties it).
+[ -f "$ROOT/third_party/dobby/CMakeLists.txt" ] || { echo "ERROR: third_party/dobby missing (run: git submodule update --init)" >&2; exit 1; }
+[ -f "$NP/Makefile" ] || { echo "ERROR: third_party/NotProton missing (run: git submodule update --init)" >&2; exit 1; }
+if [ ! -L "$NP/vendor/dobby" ]; then
+  [ ! -e "$NP/vendor/dobby" ] || rmdir "$NP/vendor/dobby" 2>/dev/null || { echo "ERROR: $NP/vendor/dobby exists and is not a link; remove it" >&2; exit 1; }
+  ln -s ../../dobby "$NP/vendor/dobby"
+fi
 [ -f "$NP/build/dobby/libdobby.a" ] || make -C "$NP" dobby >/dev/null
 make -C "$NP" dylib >/dev/null
 cp -f "$NP/out/notproton.dylib" "$OUT/libgluon_enabler.dylib"

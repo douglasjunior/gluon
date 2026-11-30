@@ -2,7 +2,7 @@
 
 | Milestone | State | Notes |
 |---|---|---|
-| M0 Research & architecture | Done (`8d56ddc`) | `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `deps.lock` |
+| M0 Research & architecture | Done (`8d56ddc`) | `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `deps.lock` (since replaced by `sbom.cdx.json` + submodules) |
 | M1 Wine build | Done (`066e559`), base switched to CodeWeavers LGPL Wine 26.3.0 (2026-11-29) | `x86_64` under Rosetta 2, WoW64 `i386,x86_64`; `wine cmd /c ver` passes. Upstream Wine 11 remains available as the optional `--wine=upstream` variant (`dist/gluon-wine11`, not tracked) |
 | M2 Graphics | Done (`75141da`) | DXMT v0.80 (`D3D11 via DXMT` passes on Apple M5), DXVK v3.2, vkd3d-proton v3.1, `import-gptk.sh`, D3D samples |
 | M3 Steam integration | Done (`a8d87f2`) | `libgluon_enabler.dylib`, `lsteamclient` (i386/x86_64 PE + x86_64 Unix), `gluon` launcher, `Gluon` VDF manifests, `install-steam.sh` |
@@ -15,7 +15,7 @@
 Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (build: `scripts/build.sh`, ~11 min from scratch on this machine). Verified on the new `dist/gluon`: smoke PASS (ver, D3D11/DXMT, D3D12/D3DMetal); Captain Spirit via `steam://run` (1470x956 window, ~270% CPU); Guacamelee! (32-bit D3D9) 120 fps and Little Nightmares ~103 fps via the same `gluon waitforexitandrun` path (`scripts/bench.sh`). Launcher defaults added: `WINEMSYNC=1`, `winedbg.exe=d`, `mscoree,mshtml=` (a prefix created by another Wine build hangs forever in `wine.inf` at the Mono/Gecko prompt otherwise). Old upstream-Wine-11 dist kept at `dist/gluon-wine11` (untracked backup, safe to delete).
 
 ## Optional Wine 11 variant (2026-11-29)
-`./scripts/build.sh --wine=upstream` rebuilds upstream WineHQ `wine-11.0` (pinned in `deps.lock` as `wine-upstream`, patches in `patches/wine-upstream/`) into `dist/gluon-wine11`, registered in Steam as **Gluon (Wine 11)** via `./scripts/install-steam.sh --with-wine11`. Known limits: no msync, no D3DMetal (see the `%gs` diagnosis below). The launcher reads `share/gluon/variant` and falls back automatically. Smoke on this variant: see `docs/PROGRESS.md`.
+`./scripts/build.sh --wine=upstream` rebuilds upstream WineHQ `wine-11.0` (pinned in `sbom.cdx.json` as `wine-upstream`, patches in `patches/wine-upstream/`) into `dist/gluon-wine11`, registered in Steam as **Gluon (Wine 11)** via `./scripts/install-steam.sh --with-wine11`. Known limits: no msync, no D3DMetal (see the `%gs` diagnosis below). The launcher reads `share/gluon/variant` and falls back automatically. Smoke on this variant: see `docs/PROGRESS.md`.
 
 ## Game compatibility (Steam path, 2026-11-29)
 D3D11 via DXMT now works for windowed games. Root causes fixed (`da0d86f`, `f4803a3`):

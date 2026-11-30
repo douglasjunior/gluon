@@ -86,16 +86,22 @@ cp docs/LICENSES.md "$LEGAL/LICENSES.md"
   echo "Wine (LGPL-2.1-or-later), with Gluon's patches from patches/wine-cx/"
   echo "  Built from the CodeWeavers LGPL Wine source of CrossOver 26.3.0 (sources/wine). No CrossOver binaries are"
   echo "  included in Gluon."
-  awk -F'|' '$1 ~ /^wine-cx[ ]/ { gsub(/^ +| +$/,"",$2); gsub(/^ +| +$/,"",$4); print "  Tarball    : " $2; print "  SHA-256    : " $4 }' deps.lock
+  echo "  Tarball    : $(scripts/deps.sh get wine-cx url)"
+  echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
   echo
-  echo "Other bundled third-party components (name | source | version/ref | pinned sha256 or commit)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant), notproton-lsc and
-  # lsteamclient (built locally from Valve's source), see LICENSES.md.
-  awk -F'|' '
-    /^#/ || NF < 4 { next }
-    { for (i=1;i<=4;i++) gsub(/^ +| +$/,"",$i) }
-    $1=="wine-cx" || $1=="wine-upstream" || $1=="notproton-lsc" { next }
-    { printf "  - %s\n      source : %s\n      ref    : %s\n      pin    : %s\n", $1, $2, $3, $4 }' deps.lock
+  echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
+  # Components that are not shipped in the app are left out: wine-upstream (optional variant), and python-standalone
+  # unless the Python launcher is embedded. lsteamclient (Valve's source) is built locally, see LICENSES.md.
+  PY_EMBEDDED=0; [ -d build/runtime-stage/runtime/python ] && PY_EMBEDDED=1
+  for dep in $(jq -r '.components[].name' sbom.cdx.json); do
+    case "$dep" in wine-cx|wine-upstream) continue ;; python-standalone) [ "$PY_EMBEDDED" = 1 ] || continue ;; esac
+    printf '  - %s %s (%s)\n      source : %s\n' "$dep" "$(scripts/deps.sh get "$dep" version)" "$(scripts/deps.sh get "$dep" license)" "$(scripts/deps.sh get "$dep" url)"
+    if [ -n "$(jq -r --arg n "$dep" '.components[] | select(.name == $n) | [.hashes[]? | .content][0] // empty' sbom.cdx.json)" ]; then
+      printf '      sha256 : %s\n' "$(scripts/deps.sh get "$dep" sha256)"
+    else
+      printf '      commit : %s (git submodule %s)\n' "$(scripts/deps.sh get "$dep" version)" "$(scripts/deps.sh get "$dep" path)"
+    fi
+  done
   echo
   echo "Components with their own source offers: Wine's LGPL libraries (including DXMT and vkd3d-proton) may be"
   echo "relinked/replaced: they are separate dynamic libraries / DLLs inside Gluon.app/Contents/Resources/runtime/."

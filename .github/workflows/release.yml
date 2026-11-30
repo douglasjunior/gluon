@@ -28,6 +28,11 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check pinned dependencies
+        run: ./scripts/deps.sh check
 
       - name: Read the version from the release tag
         id: version
@@ -55,23 +60,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/dl
-          key: dl-${{ hashFiles('deps.lock') }}
-
-      - name: Fetch pinned NotProton and Dobby
-        run: |
-          set -euo pipefail
-          lock_field() {
-            awk -F'|' -v k="$1" -v col="$2" '$1 ~ "^"k"[[:space:]]*$" { gsub(/^ +| +$/, "", $col); print $col }' deps.lock
-          }
-          NP_URL="$(lock_field notproton 2)"
-          NP_REF="$(lock_field notproton 4)"
-          DOBBY_URL="$(lock_field dobby 2)"
-          DOBBY_REF="$(lock_field dobby 4)"
-          mkdir -p third_party
-          git clone --filter=blob:none "$NP_URL" third_party/NotProton
-          git -C third_party/NotProton checkout "$NP_REF"
-          git clone --filter=blob:none "$DOBBY_URL" third_party/NotProton/vendor/dobby
-          git -C third_party/NotProton/vendor/dobby checkout "$DOBBY_REF"
+          key: dl-${{ hashFiles('sbom.cdx.json') }}
 
       - name: Run Swift unit tests
         run: |

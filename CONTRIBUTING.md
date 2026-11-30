@@ -22,7 +22,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 
 - **English everywhere:** docs, code comments, commit messages and script output.
 - **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable.
-- **Pin every dependency** in `deps.lock` (URL, ref and sha256 or commit).
+- **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256, license); read pins only through `scripts/deps.sh`.
 - **Never commit proprietary binaries** (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must print nothing; CI checks it.
 - **Naming:** do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. The one documented exception is the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`): Steam's macOS client only maps Cloud path roots into the prefix for tools whose name contains "proton". The names users see stay "Gluon" and "Gluon (Wine 11)".
 - **Host safety (agents and scripts):** ask the user before installing or uninstalling anything on the host (Homebrew and so on) or touching anything outside the repository, including `Steam.app`. Record pending requests in `docs/STATUS.md` under "User actions". Build scripts must never install host packages.
@@ -52,7 +52,7 @@ CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`
 - [ ] Commits follow Conventional Commits; docs updated (README for user-facing changes, `docs/` for technical ones).
-- [ ] No proprietary binaries; new dependencies pinned in `deps.lock` with their license in [docs/LICENSES.md](docs/LICENSES.md).
+- [ ] No proprietary binaries; new dependencies pinned (submodule or `sbom.cdx.json`) with their license in [docs/LICENSES.md](docs/LICENSES.md).
 
 ## License
 

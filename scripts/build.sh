@@ -31,8 +31,7 @@ if [ "$VARIANT" = cx ]; then
   WINE_SRC="$ROOT/third_party/wine-cx"
   WINE_BUILD="$BUILD/wine-cx"
   PATCH_DIR="$ROOT/patches/wine-cx"
-  WINE_TARBALL_URL=https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz
-  WINE_TARBALL_SHA=ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872
+  WINE_DEP=wine-cx
   WINE_TARBALL="$BUILD/dl/wine-cx-26.3.0.tar.gz"
   TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
 else
@@ -40,11 +39,11 @@ else
   WINE_SRC="$ROOT/third_party/wine"
   WINE_BUILD="$BUILD/wine-upstream"
   PATCH_DIR="$ROOT/patches/wine-upstream"
-  WINE_TARBALL_URL=https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz
-  WINE_TARBALL_SHA=c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701
+  WINE_DEP=wine-upstream
   WINE_TARBALL="$BUILD/dl/wine-11.0.tar.xz"
   TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
 fi
+WINE_TARBALL_SHA="$("$ROOT/scripts/deps.sh" get "$WINE_DEP" sha256)"
 # Consumed by build-gnutls.sh, stage-graphics.sh, build-steam.sh
 export DIST WINE_SRC WINE_BUILD VARIANT
 [ "$CLEAN" = 0 ] || rm -rf "$WINE_BUILD" "$DIST"
@@ -72,11 +71,7 @@ if [ ! -x "$DIST/bin/wine" ]; then
     # product binaries are ever downloaded), extract it and apply patches/wine-cx/*.patch.
     stamp="$WINE_TARBALL_SHA+$stamp"
     if [ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" != "$stamp" ]; then
-      if [ ! -f "$WINE_TARBALL" ]; then
-        log "Downloading CodeWeavers Wine source 26.3.0"
-        curl -fL -o "$WINE_TARBALL.part" "$WINE_TARBALL_URL" && mv "$WINE_TARBALL.part" "$WINE_TARBALL"
-      fi
-      [ "$(shasum -a 256 "$WINE_TARBALL" | cut -d' ' -f1)" = "$WINE_TARBALL_SHA" ] || die "checksum mismatch for $WINE_TARBALL"
+      "$ROOT/scripts/deps.sh" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
       log "Extracting Wine source and applying patches/wine-cx/"
       rm -rf "$WINE_SRC" "$WINE_BUILD"
       mkdir -p "$WINE_SRC"
@@ -88,14 +83,10 @@ if [ ! -x "$DIST/bin/wine" ]; then
       echo "$stamp" >"$WINE_SRC/.gluon-stamp"
     fi
   else
-    # Upstream WineHQ release tarball wine-11.0 (the tag db11d0fe in deps.lock), sha256-verified, plus patches/wine-upstream/*.patch.
+    # Upstream WineHQ release tarball wine-11.0 (pinned in sbom.cdx.json), sha256-verified, plus patches/wine-upstream/*.patch.
     stamp="$WINE_TARBALL_SHA+$stamp"
     if [ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" != "$stamp" ]; then
-      if [ ! -f "$WINE_TARBALL" ]; then
-        log "Downloading upstream Wine 11.0 source"
-        curl -fL -o "$WINE_TARBALL.part" "$WINE_TARBALL_URL" && mv "$WINE_TARBALL.part" "$WINE_TARBALL"
-      fi
-      [ "$(shasum -a 256 "$WINE_TARBALL" | cut -d' ' -f1)" = "$WINE_TARBALL_SHA" ] || die "checksum mismatch for $WINE_TARBALL"
+      "$ROOT/scripts/deps.sh" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
       log "Extracting Wine source and applying patches/wine-upstream/"
       rm -rf "$WINE_SRC" "$WINE_BUILD"
       mkdir -p "$WINE_SRC"
