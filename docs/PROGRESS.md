@@ -4,13 +4,15 @@
 M0–M4 complete. Wine base is now CodeWeavers' LGPL Wine source 26.3.0 (`scripts/build.sh` fetches and sha256-verifies the tarball, applies `patches/wine-cx/`, builds in `build/wine-cx`). Smoke: wine ver, D3D11/DXMT and D3D12/D3DMetal PASS. Captain Spirit (DX11) runs via Steam; Guacamelee (32-bit D3D9) and Little Nightmares run via the bench harness; msync (`WINEMSYNC=1`) is the default.
 
 ## Next step
-M6: Gluon.app guided installer distributed as a DMG — plan in `docs/M6-INSTALLER.md` (T0 UI spec, T1 relocatable runtime + embedded Python, T2 SwiftUI wizard, T3 packaging, T4 end-to-end test).
+M6 T4: end-to-end test of `dist/Gluon-0.1.0.dmg` on this Mac (drag to `/Applications`, first-launch Gatekeeper flow, Rosetta/Steam checks, GPTK import, Install into Steam vs compatibility mode, Restore Steam) and final M6 docs (`README.md`, `docs/STATUS.md`, `docs/TESTING-STEAM.md`, `docs/M6-INSTALLER.md`). T0–T3 and the native Swift launcher port are done.
 
 ## Open decisions / blockers
 - User manual Steam test (M5) and optional Apple ID GPTK download for D3D12.
 - KosmicKrisp + `Vulkan-Loader` build deferred to M7 (`arm64` native stack).
 
 ## Log
+- 2026-11-30 — Antigravity — M6 T3 committed (`6801125`) + native Swift launcher port (`98391e9`): `components/launcher/` (`GluonKit`, `gluon`, `steam-compat-map`), `GluonKitTests` 22/22 PASS, `tests/launcher-parity.sh` 602/602 PASS. Rebuilt `dist/Gluon-0.1.0.dmg` via `./scripts/package-app.sh --version 0.1.0 -- --swift-launcher` (no embedded Python): 680 MB app, 146 MB ULMO DMG, `hdiutil verify` + `codesign --verify --deep --strict` PASS.
+- 2026-11-30 — Claude (Sonnet subagent) — M6 T3: `scripts/package-app.sh` (build -> stage -> legal files + SOURCE.txt -> `build-app.sh --sign-outer-only` -> D3DMetal audit -> ULMO DMG -> verify). `dist/Gluon-0.1.0.dmg` 154 MB (app 708 MB), `hdiutil verify` and `codesign --verify --deep --strict` pass; quarantined copy is rejected by spctl as expected. README Install, TESTING-STEAM Option 0 and M6-INSTALLER T3 notes added. Not committed.
 - 2026-11-30 — Claude (Sonnet subagent) — M6 T2: SwiftUI `Gluon.app` in `components/app/` (GluonCore action layer + UI, en + pt-BR, custom dark chrome per `docs/M6-UI-SPEC.md`, `build-app.sh` embeds `build/runtime-stage/runtime` and ad-hoc signs; 10 unit tests pass). Steam-touching actions verified only with `--dry-run` so far.
 - 2026-11-30 — Claude (Sonnet/Haiku subagents) — M6 T0+T1: UI spec (`docs/M6-UI-SPEC.md`, reference visual language from user screenshots; ASCII wireframes kept as documentation only); relocatable runtime via `scripts/stage-runtime.sh` (fixed absolute nettle/hogweed deps, embedded python-build-standalone CPython 3.13 aarch64, `gluon` sh wrapper, scripts take the runtime location, GPTK in `~/Library/Application Support/gluon/gptk`, stripped 1.8 GB -> 786 MB; smoke PASS from a relocated copy).
 - 2026-11-30 — Claude — M6 planned: `docs/M6-INSTALLER.md` (SwiftUI wizard app with the runtime bundled, embedded Python, DMG). Backlog: FOSS D3D12 via vkd3d-proton, D3D9 via DXVK on MoltenVK (parked).
