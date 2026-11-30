@@ -1,16 +1,20 @@
 #!/bin/bash
 # Builds Gluon.app into build/app/Gluon.app (arm64; Gluon requires Apple silicon anyway).
-# Usage: components/app/build-app.sh [--version X.Y.Z] [--no-runtime]
+# Usage: components/app/build-app.sh [--version X.Y.Z] [--no-runtime] [--sign-outer-only]
+#   --sign-outer-only  inner Mach-O files that already carry a valid signature (scripts/stage-runtime.sh signs them)
+#                      are left alone; only unsigned/invalid ones and the bundle itself are (re)signed.
+#   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
 #   Embeds build/runtime-stage/runtime (from scripts/stage-runtime.sh) as Contents/Resources/runtime and
 #   ad-hoc signs inner code first, then the bundle. Does not create the DMG (see scripts/package-app.sh).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-VERSION="0.1.0"; WITH_RUNTIME=1
+VERSION="0.1.0"; WITH_RUNTIME=1; OUTER_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift ;;
     --no-runtime) WITH_RUNTIME=0 ;;
+    --sign-outer-only) OUTER_ONLY=1 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -47,8 +51,13 @@ if [ "$WITH_RUNTIME" = 1 ]; then
   # Sign inner Mach-O files first (ad hoc), then the bundle. The runtime keeps its own layout.
   find "$APP/Contents/Resources/runtime" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 |
     while IFS= read -r -d '' f; do
-      if file -b "$f" | grep -q 'Mach-O'; then codesign --force --sign - "$f" >/dev/null 2>&1 || echo "warn: could not sign $f" >&2; fi
+      if file -b "$f" | grep -q 'Mach-O'; then
+        if [ "$OUTER_ONLY" = 1 ] && codesign --verify --strict "$f" >/dev/null 2>&1; then continue; fi
+        codesign --force --sign - "$f" >/dev/null 2>&1 || echo "warn: could not sign $f" >&2; fi
     done
+fi
+if [ -n "${GLUON_LEGAL_DIR:-}" ]; then
+  rm -rf "$APP/Contents/Resources/legal"; ditto "$GLUON_LEGAL_DIR" "$APP/Contents/Resources/legal"
 fi
 codesign --force --sign - "$APP/Contents/MacOS/Gluon"
 codesign --force --sign - "$APP"
