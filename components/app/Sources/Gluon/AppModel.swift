@@ -157,7 +157,7 @@ final class AppModel: ObservableObject {
     }
 
     func startJob() {
-        showQuitConfirm = false; failed = false; logLines = []; percent = 0; finishing = false
+        showQuitConfirm = false; showAppManagement = false; failed = false; logLines = []; percent = 0; finishing = false
         switch previewMode {
         case .install:
             jobTitle = L("Setting up Gluon")

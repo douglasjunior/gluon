@@ -25,6 +25,9 @@
 "Steam is still open. Quit Steam, then try again." = "O Steam ainda está aberto. Feche o Steam e tente de novo.";
 "Undoing the changes…" = "Desfazendo as alterações…";
 "Gluon needs permission to change Steam." = "O Gluon precisa de permissão para alterar o Steam.";
+"1. Click Open System Settings below (Privacy & Security › App Management)." = "1. Clique em Abrir Ajustes do Sistema abaixo (Privacidade e Segurança › Gerenciamento de Apps).";
+"2. Turn on the switch next to Gluon (or click + and add Gluon from Applications)." = "2. Ative a chave ao lado de Gluon (ou clique em + e adicione o Gluon da pasta Aplicativos).";
+"3. Come back here and try again." = "3. Volte para cá e tente de novo.";
 "Something went wrong. Open Show details for the log." = "Algo deu errado. Abra Mostrar detalhes para ver o registro.";
 "Opening Steam…" = "Abrindo o Steam…";
 "Removing…" = "Removendo…";

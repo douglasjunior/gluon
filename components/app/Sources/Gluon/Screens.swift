@@ -198,7 +198,7 @@ struct ConnectView: View {
                     Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
                 }
             }
-            if m.showAppManagement { appManagement }
+            if m.showAppManagement { AppManagementBanner(showCheckAgain: true) { m.showAppManagement = false } }
             if let n = m.compatNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.system(size: 12)).foregroundColor(T.warn) }
             Spacer(minLength: 0)
             Footer {
@@ -211,15 +211,6 @@ struct ConnectView: View {
                 }
             }
         }
-    }
-    var appManagement: some View {
-        Banner(text: "Gluon needs permission to change Steam.", lines: [])
-            .overlay(alignment: .trailing) {
-                HStack {
-                    Button("Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!) }.buttonStyle(OutlineButton())
-                    Button("Check again") { m.showAppManagement = false }.buttonStyle(OutlineButton())
-                }.padding(.trailing, 12)
-            }
     }
     func choiceCard(_ c: Choice, _ title: LocalizedStringKey, _ body: LocalizedStringKey, _ tag: LocalizedStringKey, _ icon: String, rec: Bool) -> some View {
         Button { m.choice = c } label: {
@@ -315,6 +306,7 @@ struct ProgressScreen: View {
                     }
                 }.padding(-16).padding(.vertical, 4)
             }
+            if m.showAppManagement { AppManagementBanner(showCheckAgain: false) }
             if m.showDetails { LogView(text: m.logLines.suffix(30).joined(separator: "\n")) }
             Spacer(minLength: 0)
             Footer {
@@ -344,6 +336,36 @@ struct SegmentBar: View {
             }
         }.animation(animate ? .easeInOut(duration: 0.25) : nil, value: fraction)
         .accessibilityElement().accessibilityLabel(Text("Progress")).accessibilityValue(Text(verbatim: "\(Int(fraction * 100))%"))
+    }
+}
+
+struct AppManagementBanner: View {
+    var showCheckAgain: Bool
+    var onCheckAgain: (() -> Void)? = nil
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundColor(T.warn)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Gluon needs permission to change Steam.").font(.system(size: 13, weight: .semibold)).foregroundColor(T.text1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("1. Click Open System Settings below (Privacy & Security › App Management).")
+                    Text("2. Turn on the switch next to Gluon (or click + and add Gluon from Applications).")
+                    Text("3. Come back here and try again.")
+                }
+                .font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("Open System Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!)
+                    }.buttonStyle(OutlineButton())
+                    if showCheckAgain {
+                        Button("Check again") { onCheckAgain?() }.buttonStyle(OutlineButton())
+                    }
+                }.padding(.top, 4)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14).background(RoundedRectangle(cornerRadius: 10).fill(T.warn.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.warn.opacity(0.5)))
     }
 }
 
