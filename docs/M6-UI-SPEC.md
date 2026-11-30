@@ -150,30 +150,39 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 +--------------------------------------------------------------+
 ```
 
-### 3.3 DirectX 12 (optional)
-- **Title:** DirectX 12 games (optional). **Subtitle:** "Some games need Apple's free Game Porting Toolkit.
-  Gluon cannot include it, so you add it yourself. You can skip this."
-- **Layout:** two cards side by side, each with a number badge.
-  1. **Get the toolkit** — body "Download the Game Porting Toolkit disk image (.dmg) from Apple."
-     Button **Open Apple's download page** (blue, `safari`).
+### 3.3 DirectX 12 (a regular step)
+Every Mac user has an Apple ID and can download Apple's free Game Porting Toolkit, so this is a normal
+setup step, not an optional extra. The screen's job is to explain clearly how to get it.
+- **Title:** Add DirectX 12 support. **Subtitle:** "Many recent games use DirectX 12. Gluon runs them with
+  Apple's free Game Porting Toolkit. Gluon can't include it, but getting it takes a few minutes."
+- **Layout:** two cards side by side, each with a number badge, written as a short how-to.
+  1. **Download it from Apple** — numbered mini-steps in plain words: "Sign in with your Apple ID (the
+     same one you use on this Mac)" · "Download **Game Porting Toolkit** (the .dmg file)" · "Come back
+     here." Button **Open Apple's download page** (blue, `safari`). A "Details" disclosure explains what
+     the toolkit is and that it stays on this Mac only.
   2. **Add it to Gluon** — drop zone (dashed `border.subtle`, 2 pt, 100 pt high): "Drop the .dmg here, or
-     click to choose one." Accepts `public.disk-image` only; click opens `NSOpenPanel`.
-- **Status card** (appears after import): green check, **GPTK 4.0 imported**, detail "Ready for
-  DirectX 12 games. Source: <file name>." Replaces the drop zone; a text action "Replace" re-opens it.
+     click to choose one." Accepts `public.disk-image` only; click opens `NSOpenPanel`. Gluon also looks
+     in ~/Downloads and offers a found file ("Found Game_Porting_Toolkit_4.0.dmg in Downloads — Add it").
+- **Status card** (appears after import): green check, **DirectX 12 ready**, detail "Game Porting Toolkit
+  added. Source: <file name>." Replaces the drop zone; a text action "Replace" re-opens it.
 - **Errors (inline, under the drop zone):** wrong file → "That is not the Game Porting Toolkit. Download it from
   Apple's page." · not enough space → "Not enough space to add the toolkit." · mount failed → "Gluon could
   not open that file. Try downloading it again."
-- **Footer:** left = nothing; right = Back (secondary), **Skip** (secondary), **Continue** (primary,
-  enabled after import; when skipped, Continue is enabled and a hint says DirectX 12 games will not start).
+- **Footer:** left = text action "Do this later" (de-emphasised; shows a confirmation "DirectX 12 games
+  won't start until you add it. You can add it any time from the Gluon window."); right = Back
+  (secondary), **Continue** (primary, enabled after import).
+- **Home:** if it was postponed, the DirectX 12 card shows an amber "Needs setup" state with an **Add**
+  button (it is a to-do, not an extra).
 - **Backend:** `Gptk.importDMG(url)` (`hdiutil attach -readonly -nobrowse`, copy, `hdiutil detach`; same
-  logic as `scripts/import-gptk.sh`), `NSWorkspace.open` for Apple's page.
+  logic as `scripts/import-gptk.sh`, destination `~/Library/Application Support/gluon/gptk`),
+  `NSWorkspace.open` for Apple's page.
 
 ```
 +--------------------------------------------------------------+
 | (✓ Check Mac) › (2 DirectX 12) › (3 Steam) › (4 Done)        |
 +--------------------------------------------------------------+
-| DirectX 12 games (optional)                                  |
-| Some games need Apple's free Game Porting Toolkit.           |
+| Add DirectX 12 support                                       |
+| Many games use DirectX 12: get Apple's free toolkit.         |
 | +-----------------------+  +-----------------------------+  |
 | | (1) Get the toolkit   |  | (2) Add it to Gluon         |  |
 | | Download the .dmg.    |  | ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐    |  |
@@ -181,7 +190,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 | |                       |  |   or click to choose one.   |  |
 | +-----------------------+  | └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘    |  |
 | (after import: ✓ GPTK 4.0 imported, Replace)                 |
-| Skip for now                       [ Back ] [Skip] [Continue]|
+| Do this later                             [ Back ] [Continue]|
 +--------------------------------------------------------------+
 ```
 
@@ -280,7 +289,7 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
   - Title **Gluon** (34 pt bold) + version badge (`v<version>`).
   - Status line: "Installed in Steam · Default for Windows games" (or "Installed in Steam" /
     "Compatibility mode, this session only").
-  - Action card 1: icon + **DirectX 12** + subtitle "GPTK imported" or "Not set up" + chevron `›`.
+  - Action card 1: icon + **DirectX 12** + subtitle "Ready" or, if postponed, an amber "Needs setup" with an Add button + chevron `›`.
   - Action card 2: icon + **Steam integration** + subtitle "Install into Steam" + chevron.
   - Big green **Open Steam** button (full width, 52 pt high, dark label, `arrow.up.forward.app`).
   - Line under button: "Gluon was last checked today." (tertiary).

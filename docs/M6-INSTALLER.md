@@ -15,8 +15,8 @@ The app must contain everything needed at runtime, already built for the user's 
 Python, cmake, Xcode or command line tools on the user's machine.
 
 ## Constraints (from BRIEF/AGENTS)
-- Everything open-source; D3DMetal/GPTK is never bundled: the wizard guides the user to download it
-  from Apple and imports it (`scripts/import-gptk.sh` logic).
+- Everything open-source; D3DMetal/GPTK is never bundled: the wizard walks the user through downloading
+  it from Apple (a regular setup step) and imports it (`scripts/import-gptk.sh` logic).
 - No "Proton", "Steam", "Mac" or "Apple" in artifact names (app = `Gluon.app`, DMG = `Gluon-<ver>.dmg`;
   the internal compat-tool id `gluon_proton` is the documented exception).
 - Licenses: ship `LICENSE`, `docs/LICENSES.md` and the LGPL source offer (Wine = CodeWeavers LGPL
@@ -62,8 +62,10 @@ Python, cmake, Xcode or command line tools on the user's machine.
 1. **Welcome** — what Gluon does, in one sentence; Continue.
 2. **Check your Mac** — Apple Silicon, macOS version, Rosetta 2 (Install button), Steam installed and
    where, enough disk space. Green ticks / one-click fixes.
-3. **DirectX 12 (optional)** — explains that DX12 games need Apple's free Game Porting Toolkit; "Open
-   Apple's download page" + drop zone for the DMG; Skip allowed.
+3. **DirectX 12** — a regular step (every Mac user has an Apple ID): explains in plain words how to
+   download Apple's free Game Porting Toolkit, "Open Apple's download page" + drop zone for the DMG
+   (also auto-detected in ~/Downloads); "Do this later" is a de-emphasised link and Home then shows it
+   as a to-do.
 4. **Connect to Steam** — choose: **Install into Steam** (recommended; permanent, reversible, can make
    Gluon the default for Windows-only games) or **Just open Steam in compatibility mode** (nothing
    is changed). Shows exactly what will change before doing it.
