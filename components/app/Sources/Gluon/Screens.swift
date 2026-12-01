@@ -197,11 +197,9 @@ struct ConnectView: View {
                 choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: true)
                 choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon just this once. Nothing is changed.", "No changes", "checkmark.shield", rec: false)
             }
-            if m.choice == .install {
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
-                    Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
+                Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
             }
             if m.steamChecked && m.steamPath == nil {
                 Label { Text("Steam was not found on this Mac. Go back, install Steam, then check again.") } icon: { Image(systemName: "exclamationmark.triangle.fill") }

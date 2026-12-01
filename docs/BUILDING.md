@@ -51,6 +51,8 @@ Usage: `./scripts/install-steam.sh [--runtime <dir>] [--dry-run] [--skip-gptk] [
 ./scripts/install-steam.sh --with-wine11 --set-default     # with Steam fully quit (Cmd+Q)
 ```
 
+Both scripts are thin shims over the native Swift `gluon-setup` ([ADR 0022](adr/0022-setup-steps-native-in-swift.md); `components/app`, built on first use or staged by `scripts/install-launcher.sh`); `Gluon.app` calls the same Swift code directly.
+
 Run it from **your own Terminal**: macOS App Management blocks background tools from modifying `/Applications/Steam.app`.
 
 `Steam.app` ships with the macOS Hardened Runtime, so Steam Play for Windows games is not available on an unmodified bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enabler.dylib`, adapted from NotProton), ad-hoc re-signs `Steam.app` and links the tool into `~/Library/Application Support/Steam/compatibilitytools.d/`. Everything is reversible:
@@ -91,7 +93,7 @@ For UI work only, build the app without a runtime:
 
 ## Swift packages and tests
 
-- `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI): `cd components/app && swift test`
+- `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI): `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
 - The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
 

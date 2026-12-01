@@ -1,18 +1,34 @@
 import Foundation
+import GluonKit
 
-public enum GptkError: Error, Equatable { case notDiskImage, scriptMissing, failed(String) }
+public enum GptkError: Error, Equatable { case notDiskImage, notFound(String), noRuntimeFolder, failed(String) }
 
-/// Wraps `runtime/scripts/import-gptk.sh`.
+/// Port of `scripts/import-gptk.sh` (ADR 0022): imports the user's own Game Porting Toolkit runtime into
+/// `<runtime>/lib/gptk` (repo layout) or, for a staged runtime (`share/gluon/staged`), into
+/// `~/Library/Application Support/gluon/gptk` so the signed bundle is never modified. `GLUON_GPTK_DIR` overrides both.
 public struct GptkImporter {
     public var runtime: URL
     public var paths: Paths
     public init(runtime: URL, paths: Paths = Paths()) { self.runtime = runtime; self.paths = paths }
 
-    public var script: URL { runtime.appendingPathComponent("scripts/import-gptk.sh") }
-
     public func isImported() -> Bool {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: paths.gptkDir.path)) ?? []
         return !items.filter { !$0.hasPrefix(".") }.isEmpty
+    }
+
+    /// Where the toolkit goes (the script's `DEST`).
+    public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        if let o = env["GLUON_GPTK_DIR"], !o.isEmpty { return URL(fileURLWithPath: o) }
+        if FS.isFile(runtime.appendingPathComponent("share/gluon/staged").path) {
+            return paths.home.appendingPathComponent("Library/Application Support/gluon/gptk")
+        }
+        return runtime.appendingPathComponent("lib/gptk")
+    }
+
+    /// True for the upstream Wine 11 variant, where D3DMetal does not work.
+    public var isUpstreamVariant: Bool {
+        (try? String(contentsOf: runtime.appendingPathComponent("share/gluon/variant"), encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) == "upstream"
     }
 
     /// Looks for a Game Porting Toolkit disk image in a folder (default ~/Downloads); newest name wins.
@@ -24,13 +40,110 @@ public struct GptkImporter {
         }.sorted().last.map { dir.appendingPathComponent($0) }
     }
 
+    /// App entry point: a dropped file must be a disk image.
     public func importDMG(_ url: URL, onLine: (@Sendable (String) -> Void)? = nil) async throws {
         guard url.pathExtension.lowercased() == "dmg" else { throw GptkError.notDiskImage }
-        guard FileManager.default.isExecutableFile(atPath: script.path) else { throw GptkError.scriptMissing }
-        let r = try await ProcessRunner.run("/bin/bash", [script.path, "--dist", runtime.path, url.path],
-                                            env: ["GLUON_GPTK_DIR": paths.gptkDir.path], timeout: 900, onLine: onLine)
-        if !r.ok { throw GptkError.failed(r.output.split(separator: "\n").last.map(String.init) ?? "") }
+        try await importToolkit(from: url, onLine: onLine)
+    }
+
+    /// First directory below `root` (depth-first, name order, `root` itself included) whose path ends in `suffix`.
+    static func findDir(in root: URL, suffix: String, maxDepth: Int) -> URL? {
+        func walk(_ u: URL, _ depth: Int) -> URL? {
+            if u.path.hasSuffix(suffix) { return u }
+            guard depth < maxDepth else { return nil }
+            let kids = ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).sorted()
+            for k in kids {
+                let c = u.appendingPathComponent(k)
+                if FS.isDir(c.path), !FS.isLink(c.path), let f = walk(c, depth + 1) { return f }
+            }
+            return nil
+        }
+        return walk(root, 0)
+    }
+
+    static func findFile(in root: URL, matching: (String) -> Bool, maxDepth: Int) -> URL? {
+        func walk(_ u: URL, _ depth: Int) -> URL? {
+            let kids = ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).sorted()
+            for k in kids {
+                let c = u.appendingPathComponent(k)
+                if matching(k) { return c }
+                if depth + 1 < maxDepth, FS.isDir(c.path), !FS.isLink(c.path), let f = walk(c, depth + 1) { return f }
+            }
+            return nil
+        }
+        return walk(root, 0)
+    }
+
+    /// Imports a Game Porting Toolkit `.dmg` (nested "Evaluation environment" images are followed) or an extracted folder.
+    public func importToolkit(from source: URL, onLine: (@Sendable (String) -> Void)? = nil) async throws {
+        let fm = FileManager.default
+        let log: (String) -> Void = { onLine?($0) }
+        guard FS.lexists(source.path) else { throw GptkError.notFound(source.path) }
+        if isUpstreamVariant {
+            log("WARNING: \(runtime.path) is the upstream Wine 11 variant; D3DMetal is not supported there (see docs/STATUS.md).")
+        }
+        let dest = destination()
+        var mounts: [URL] = []
+        defer {
+            for m in mounts.reversed() {
+                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); p.arguments = ["detach", "-quiet", m.path]
+                try? p.run(); p.waitUntilExit()
+                try? fm.removeItem(at: m)
+            }
+        }
+        func mount(_ image: URL) async throws -> URL {
+            let m = fm.temporaryDirectory.appendingPathComponent("gluon-gptk-" + UUID().uuidString)
+            try fm.createDirectory(at: m, withIntermediateDirectories: true)
+            mounts.append(m)
+            let r = try await ProcessRunner.run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", m.path, image.path], timeout: 600)
+            if !r.ok { throw GptkError.failed(r.output.split(separator: "\n").last.map(String.init) ?? "hdiutil attach failed") }
+            return m
+        }
+
+        var src = source
+        if FS.isFile(source.path), source.pathExtension.lowercased() == "dmg" {
+            src = try await mount(source)
+            if let inner = Self.findFile(in: src, matching: { $0.contains("Evaluation") && $0.hasSuffix(".dmg") }, maxDepth: 2) {
+                src = try await mount(inner)
+            }
+        }
+
+        let redist = Self.findDir(in: src, suffix: "/redist/lib", maxDepth: 3)
+        let ext = Self.findDir(in: src, suffix: "/lib/external", maxDepth: 4)
+        guard redist != nil || ext != nil else { throw GptkError.noRuntimeFolder }
+
+        if FS.lexists(dest.path) { try fm.removeItem(at: dest) }
+        let from = redist ?? ext!
+        let to = redist != nil ? dest : dest.appendingPathComponent("external")
+        try fm.createDirectory(at: to, withIntermediateDirectories: true)
+        let r = try await ProcessRunner.run("/usr/bin/ditto", [from.path, to.path], timeout: 900)
+        if !r.ok { throw GptkError.failed(r.output.split(separator: "\n").last.map(String.init) ?? "ditto failed") }
+
+        // Move Wine's own d3d12.dll out of lib/wine/ so WINEDLLPATH can select GPTK cleanly.
+        for arch in ["x86_64-windows", "i386-windows"] {
+            let dll = runtime.appendingPathComponent("lib/wine/\(arch)/d3d12.dll")
+            if FS.isFile(dll.path) {
+                let dir = runtime.appendingPathComponent("lib/wined3d/\(arch)")
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let d = dir.appendingPathComponent("d3d12.dll")
+                if FS.lexists(d.path) { try fm.removeItem(at: d) }
+                try fm.moveItem(at: dll, to: d)
+            }
+        }
+        log("Imported the Direct3D runtime from your toolkit into \(dest.path)")
+        log("Select it with GLUON_D3D12=d3dmetal (default) or GLUON_D3D11=d3dmetal.")
     }
 
     public static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game")!
+
+    /// `import-gptk.sh --open`.
+    public static func openDownloadPage(log: (String) -> Void, command: String = "./scripts/import-gptk.sh") async {
+        _ = try? await ProcessRunner.run("/usr/bin/open", [applePage.absoluteString], timeout: 15)
+        log("Opened Apple's download page. Which file to download:")
+        log("  - Recommended (macOS 27+): Game Porting Toolkit 4.0 (e.g. 4.0 beta 3)")
+        log("  - Stable fallback: Game Porting Toolkit 3.0")
+        log("  - Pick the 'Evaluation environment for Windows games' .dmg (not Metal Shader Converter).")
+        log("Then run:")
+        log("  \(command) ~/Downloads/Game_Porting_Toolkit_*.dmg")
+    }
 }

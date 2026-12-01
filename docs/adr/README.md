@@ -33,3 +33,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
 | [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Accepted | 2026-11-30 |
+| [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Accepted | 2026-12-01 |

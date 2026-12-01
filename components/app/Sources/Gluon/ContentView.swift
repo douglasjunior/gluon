@@ -196,9 +196,15 @@ struct ContentView: View {
     }
     @ViewBuilder var overlays: some View {
         if m.showSteamChoice { SteamChoiceDialog() }
-        if m.showQuitConfirm {
-            ConfirmDialog(title: "Quit Steam now?", message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.", confirm: "Quit Steam",
-                          onConfirm: { m.startJob() }, onCancel: { m.showQuitConfirm = false })
+        if let p = m.quitPrompt {
+            switch p {
+            case .install:
+                ConfirmDialog(title: "Quit Steam now?", message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.", confirm: "Quit Steam",
+                              onConfirm: { m.acceptQuitPrompt() }, onCancel: { m.cancelQuitPrompt() })
+            case .openSteam:
+                ConfirmDialog(title: "Restart Steam to use Gluon?", message: "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause.", confirm: "Quit and reopen",
+                              onConfirm: { m.acceptQuitPrompt() }, onCancel: { m.cancelQuitPrompt() })
+            }
         }
         if m.showPostpone {
             ConfirmDialog(title: "Do this later?", message: "DirectX 12 games won't start until you add it. You can add it any time from the Gluon window.",

@@ -197,3 +197,6 @@
 "About" = "Sobre";
 "Source code on GitHub" = "Código-fonte no GitHub";
 "Open source, GPL-3.0-or-later" = "Código aberto, GPL-3.0 ou posterior";
+"Restart Steam to use Gluon?" = "Reiniciar o Steam para usar o Gluon?";
+"Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause." = "O Steam já está aberto. Ele precisa ser reiniciado para o Gluon ser registrado e definido como padrão. O Gluon vai fechá-lo e abri-lo de novo. Downloads em andamento serão pausados.";
+"Quit and reopen" = "Fechar e abrir de novo";

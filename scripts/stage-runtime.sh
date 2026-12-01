@@ -66,10 +66,10 @@ rsync -a $EXCL "$SRC/" "$OUT/"
 # The vkd3d-proton installer script is not needed at runtime.
 rm -f "$OUT/lib/vkd3d-proton/setup_vkd3d_proton.sh"
 # The launcher is never taken from $SRC: always rebuilt from components/launcher (replaces a fetched runtime's copy).
-rm -f "$OUT/gluon" "$OUT/scripts/steam-compat-map"
+rm -f "$OUT/gluon" "$OUT/scripts/steam-compat-map" "$OUT/scripts/gluon-setup"
 "$ROOT/scripts/install-launcher.sh" "$OUT"
 mkdir -p "$OUT/scripts"
-for s in install-steam.sh import-gptk.sh; do install -m 755 "$ROOT/scripts/$s" "$OUT/scripts/$s"; done
+for s in install-steam.sh import-gptk.sh gluon-setup.sh; do install -m 755 "$ROOT/scripts/$s" "$OUT/scripts/$s"; done
 
 # 2. Relocatable Mach-O ---------------------------------------------------------------------------------------------
 is_macho() { # file: Mach-O thin/fat magic
@@ -154,10 +154,10 @@ while read -r f; do
   id="$(otool -D "$f" 2>/dev/null | sed -n 2p)"
   case "$id" in /*) echo "ERROR: absolute install name in $f: $id"; fail=1 ;; esac
 done <"$macho_list"
-for f in "$OUT/gluon" "$OUT/scripts/steam-compat-map"; do
+for f in "$OUT/gluon" "$OUT/scripts/steam-compat-map" "$OUT/scripts/gluon-setup"; do
   if strings -a "$f" | grep -q -e '/Users/' -e '/opt/homebrew'; then echo "NOTE: $f embeds a host path (check)"; fi
 done
-for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh"; do
+for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/gluon-setup.sh"; do
   if grep -n -e '/Users/' -e '/opt/homebrew' -e 'dist/gluon/' "$f" | grep -v -e '^[0-9]*:#' >/dev/null; then
     echo "NOTE: $f mentions a repo path outside comments (check)"; grep -n -e '/Users/' -e '/opt/homebrew' "$f" | head -3
   fi

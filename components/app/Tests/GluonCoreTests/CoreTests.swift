@@ -66,22 +66,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(withoutDefault.map(\.id), ["42"])
     }
 
-    func testParseStep() {
-        XCTAssertEqual(SteamInstaller.parseStep("==> 2. Register Gluon in Steam compatibilitytools.d"), .register)
-        XCTAssertEqual(SteamInstaller.parseStep("==> 3. Enable Steam Play in Steam.app (reversible)"), .enabler)
-        XCTAssertEqual(SteamInstaller.parseStep("==> 4. Make Gluon the Steam Play default"), .setDefault)
-        XCTAssertNil(SteamInstaller.parseStep("==> 2b. Register Gluon (Wine 11)"))
-        XCTAssertNil(SteamInstaller.parseStep("   Installed: x"))
-    }
-
-    func testInstallerArguments() {
-        let i = SteamInstaller(runtime: URL(fileURLWithPath: "/rt"), dryRun: true)
-        let a = i.arguments(setDefault: true, uninstall: false)
-        XCTAssertEqual(a, ["/rt/scripts/install-steam.sh", "--runtime", "/rt", "--yes", "--skip-gptk", "--set-default", "--dry-run"])
-        XCTAssertTrue(i.arguments(setDefault: true, uninstall: true).contains("--uninstall-enabler"))
-        XCTAssertFalse(i.arguments(setDefault: true, uninstall: true).contains("--set-default"))
-    }
-
     func testStateRoundTrip() throws {
         let home = tmp(); let p = Paths(home: home)
         var s = SetupState(); s.setupComplete = true; s.steamMode = .installed; s.defaultForWindowsGames = true
@@ -134,20 +118,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(big.space().status, .failed)
     }
 
-    /// Runs the real install script in dry-run mode against a scratch HOME (never touches Steam).
-    func testInstallDryRunAgainstStagedRuntime() async throws {
-        let rt = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GLUON_APP_RUNTIME"] ?? "")
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: rt.appendingPathComponent("scripts/install-steam.sh").path), "GLUON_APP_RUNTIME not set")
-        let home = tmp()
-        var steps: [InstallStep] = []
-        let inst = SteamInstaller(runtime: rt, dryRun: true)
-        let r = try await ProcessRunner.run("/bin/bash", inst.arguments(setDefault: true, uninstall: false), env: ["HOME": home.path]) { l in
-            if let s = SteamInstaller.parseStep(l) { steps.append(s) }
-        }
-        XCTAssertTrue(r.ok, r.output)
-        XCTAssertTrue(steps.contains(.register) && steps.contains(.enabler))
-    }
-
     func testQuitReturnsImmediatelyWhenNotRunning() async {
         var asked = false
         let ok = await SteamControl.quit(running: { false }, requestQuit: { asked = true }, requestExitURL: { asked = true })
@@ -172,15 +142,4 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(urls, 1)
     }
 
-    func testCompatLauncherRegistersTool() throws {
-        let home = tmp(); let rt = tmp(); let p = Paths(home: home)
-        let dir = p.steamSupport.appendingPathComponent("compatibilitytools.d")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: dir.appendingPathComponent("gluon").path, withDestinationPath: "/old")
-        XCTAssertTrue(CompatLauncher(runtime: rt, paths: p).registerTool())
-        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: dir.appendingPathComponent("gluon_proton").path), rt.path)
-        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: dir.appendingPathComponent("gluon").path))
-        XCTAssertTrue(SteamLibrary(steamSupport: p.steamSupport).toolLinked())
-        XCTAssertTrue(CompatLauncher(runtime: rt, paths: p).registerTool())
-    }
 }

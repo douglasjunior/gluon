@@ -174,8 +174,8 @@ setup step, not an optional extra. The screen's job is to explain clearly how to
   (secondary), **Continue** (primary, enabled after import).
 - **Home:** if it was postponed, the DirectX 12 card shows an amber "Needs setup" state with an **Add**
   button (it is a to-do, not an extra).
-- **Backend:** `Gptk.importDMG(url)` (`hdiutil attach -readonly -nobrowse`, copy, `hdiutil detach`; same
-  logic as `scripts/import-gptk.sh`, destination `~/Library/Application Support/gluon/gptk`),
+- **Backend:** `GptkImporter.importDMG(url)` (`hdiutil attach -readonly -nobrowse`, copy, `hdiutil detach`; the same
+  Swift code as `gluon-setup import-gptk`, [ADR 0022](../adr/0022-setup-steps-native-in-swift.md); destination `~/Library/Application Support/gluon/gptk`),
   `NSWorkspace.open` for Apple's page.
 
 ```

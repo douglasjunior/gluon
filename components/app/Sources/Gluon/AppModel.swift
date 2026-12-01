@@ -56,7 +56,9 @@ final class AppModel: ObservableObject {
     // Overlays
     @Published var showSettings = false
     @Published var showSteamChoice = false
-    @Published var showQuitConfirm = false
+    /// Set while the "Steam is open, quit it?" dialog is up; `confirmSteamClosed` stores what to do after "Quit".
+    @Published var quitPrompt: QuitPrompt?
+    private var afterQuitConfirm: (() -> Void)?
     @Published var showPostpone = false
     @Published var showCancel = false
     @Published var showRemoveConfirm = false
@@ -80,7 +82,7 @@ final class AppModel: ObservableObject {
         if let p = state.steamAppPath { return FileManager.default.fileExists(atPath: p) }
         return false
     }
-    var modalOpen: Bool { showSettings || showSteamChoice || showQuitConfirm || showPostpone || showCancel || showRemoveConfirm || showAppManagement }
+    var modalOpen: Bool { showSettings || showSteamChoice || quitPrompt != nil || showPostpone || showCancel || showRemoveConfirm || showAppManagement }
     var requiredOK: Bool { checks.count == 5 && checks.allSatisfy { !$0.required || $0.status == .ok } }
 
     func bootstrap() {
@@ -154,22 +156,51 @@ final class AppModel: ObservableObject {
     }
 
     func openCompat() {
-        guard let rt = runtime, let app = steamPath else { return }
+        guard steamPath != nil else { return }
+        launchCompat(setDefault: setDefault) { [weak self] r in
+            guard let self else { return }
+            if r.hardenedRuntime { self.compatNote = L("This version of Steam may block the try-out mode. If your games do not offer Gluon, go back and choose Install into Steam.") }
+            self.state.steamMode = .compatibility; self.state.setupComplete = true; self.state.defaultForWindowsGames = self.setDefault; try? self.state.save(self.paths)
+            if !r.launched { self.compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.") } else { self.route = .home; self.refreshHome() }
+        }
+    }
+
+    // MARK: Closing Steam (shared by install, restore and the compat launch)
+    /// Runs `action` once Steam is closed as far as the user is concerned: immediately when it is not running (or in dry-run),
+    /// otherwise after the user confirms the dialog. The quitting itself (macOS quit event, wait, timeout) is `SteamControl.quit`.
+    func confirmSteamClosed(_ prompt: QuitPrompt, then action: @escaping () -> Void) {
         Task {
-            let r = await CompatLauncher(runtime: rt, paths: paths).launch(steamApp: app, dryRun: dryRun)
-            if r.hardenedRuntime { compatNote = L("This version of Steam may block the try-out mode. If your games do not offer Gluon, go back and choose Install into Steam.") }
-            state.steamMode = .compatibility; state.setupComplete = true; try? state.save(paths)
-            if !r.launched { compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.") } else { route = .home; refreshHome() }
+            let running = await SteamControl.isRunning()
+            if dryRun || !running { action(); return }
+            afterQuitConfirm = action; quitPrompt = prompt
+        }
+    }
+    func acceptQuitPrompt() { quitPrompt = nil; let a = afterQuitConfirm; afterQuitConfirm = nil; a?() }
+    func cancelQuitPrompt() { quitPrompt = nil; afterQuitConfirm = nil }
+
+    /// Registers Gluon (and, if asked, makes it the default), then opens Steam without modifying Steam.app.
+    private func launchCompat(setDefault: Bool, done: @escaping @MainActor (CompatLaunchResult) -> Void) {
+        guard let rt = runtime, let app = steamPath ?? state.steamAppPath else { return }
+        confirmSteamClosed(.openSteam) { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in
+                if !self.dryRun, !(await SteamControl.quit()) {
+                    self.compatNote = L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."); return
+                }
+                let r = await SteamSetup(runtime: rt, paths: self.paths, steamApp: app, dryRun: self.dryRun).launchCompat(setDefault: setDefault)
+                if case .failed(let why) = r.mapping { self.add("config.vdf: \(why)") }
+                done(r)
+            }
         }
     }
 
     // MARK: Install / restore / uninstall jobs
     func requestInstall() {
-        Task { if await SteamControl.isRunning() && !dryRun { showQuitConfirm = true } else { startJob() } }
+        confirmSteamClosed(.install) { [weak self] in self?.startJob() }
     }
 
     func startJob() {
-        showQuitConfirm = false; showAppManagement = false; failed = false; logLines = []; finishing = false
+        showAppManagement = false; failed = false; logLines = []; finishing = false
         switch previewMode {
         case .install:
             jobTitle = L("Setting up Gluon")
@@ -207,7 +238,6 @@ final class AppModel: ObservableObject {
         case .register: begin("register", L("Connecting…"))
         case .enabler: finish("register"); begin("enabler", L("Preparing the Steam app. This can take a minute…"))
         case .setDefault: finish("enabler"); finish("register"); begin("default", L("Updating Steam's settings…"))
-        case .none: break
         }
     }
     var enablerRunning: Bool { tasks.first { $0.id == "enabler" }?.status == .running }
@@ -218,23 +248,22 @@ final class AppModel: ObservableObject {
         begin("quit", L("Closing Steam…"))
         if !dryRun, !(await SteamControl.quit()) { fail("quit", L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again.")); return }
         finish("quit")
-        let inst = SteamInstaller(runtime: rt, dryRun: dryRun)
+        let flow = SetupFlow(SteamSetup(runtime: rt, paths: paths, steamApp: steamPath ?? state.steamAppPath ?? "/Applications/Steam.app", dryRun: dryRun))
+        let onLine: (String) -> Void = { [weak self] l in Task { @MainActor in self?.add(l) } }
         let first = uninstall ? "remove" : "register"
         begin(first, uninstall ? L("Undoing the changes…") : L("Connecting…"))
         do {
-            let r = try await inst.run(setDefault: setDefault, uninstall: uninstall,
-                                       onStep: { [weak self] s in Task { @MainActor in self?.advance(s) } },
-                                       onLine: { [weak self] l in Task { @MainActor in self?.add(l) } })
+            if uninstall { try await flow.uninstall(onLine: onLine) }
+            else { try await flow.install(skipGptk: true, setDefault: setDefault, onStep: { [weak self] s in Task { @MainActor in self?.advance(s) } }, onLine: onLine) }
             if Task.isCancelled { return }
-            if !r.ok {
-                let denied = r.output.contains("Operation not permitted")
-                showAppManagement = denied
-                let cur = tasks.first { $0.status == .running }?.id ?? first
-                fail(cur, denied ? L("Allow it in System Settings, then press Try again.") : L("Something went wrong. Press Try again. If it keeps happening, open Show details and share the log in a bug report."))
-                return
-            }
         } catch {
-            add("\(error)"); fail(first, L("Something went wrong. Press Try again. If it keeps happening, open Show details and share the log in a bug report.")); return
+            if Task.isCancelled { return }
+            add("\(error)")
+            let denied = (error as? SetupError)?.isPermissionDenied ?? false
+            showAppManagement = denied
+            let cur = tasks.first { $0.status == .running }?.id ?? first
+            fail(cur, denied ? L("Allow it in System Settings, then press Try again.") : L("Something went wrong. Press Try again. If it keeps happening, open Show details and share the log in a bug report."))
+            return
         }
         for t in tasks where t.status == .running || (t.id != "reopen" && t.id != "quit" && t.status == .waiting) { finish(t.id) }
         switch previewMode {
@@ -269,7 +298,7 @@ final class AppModel: ObservableObject {
         guard previewMode == .install, let rt = runtime else { route = .home; return }
         let dry = dryRun
         Task {
-            if !dry { _ = try? await SteamInstaller(runtime: rt).run(setDefault: false, uninstall: true) }
+            if !dry { try? await SetupFlow(SteamSetup(runtime: rt, paths: paths, steamApp: steamPath ?? state.steamAppPath ?? "/Applications/Steam.app")).uninstall() }
             route = .connect
         }
     }
@@ -282,8 +311,8 @@ final class AppModel: ObservableObject {
     }
     func openSteam() {
         guard let app = steamPath ?? state.steamAppPath else { return }
-        if state.steamMode == .compatibility, let rt = runtime {
-            Task { _ = await CompatLauncher(runtime: rt, paths: paths).launch(steamApp: app, dryRun: dryRun) }
+        if state.steamMode == .compatibility, runtime != nil {
+            launchCompat(setDefault: state.defaultForWindowsGames) { _ in }
         } else if !dryRun { Task { _ = await SteamControl.launch(appPath: app) } }
     }
 
@@ -293,3 +322,6 @@ final class AppModel: ObservableObject {
     }
     func quitApp() { NSApp.terminate(nil) }
 }
+
+/// Which "Steam is open" confirmation is showing (different wording; both end in the same quit flow).
+enum QuitPrompt { case install, openSteam }

@@ -122,7 +122,7 @@ enum SnapshotRunner {
         ("10d-home-steam-missing", { games($0); $0.steamInstalls = []; $0.selectedSteam = nil; $0.state.steamAppPath = nil; $0.route = .home }),
         ("11-settings", { games($0); $0.route = .home; $0.showSettings = true }),
         ("11b-settings-options-off", { games($0); $0.settings.overlayShim = false; $0.settings.msync = false; $0.settings.verboseLogging = true; $0.route = .home; $0.showSettings = true }),
-        ("12-quit-steam-confirm", { games($0); $0.previewMode = .install; $0.route = .preview; $0.showQuitConfirm = true }),
+        ("12-quit-steam-confirm", { games($0); $0.previewMode = .install; $0.route = .preview; $0.quitPrompt = .install }),
         ("13-postpone-confirm", { $0.gptkImported = false; $0.route = .directx; $0.showPostpone = true }),
         ("14-cancel-confirm", { tasks($0); $0.route = .progress; $0.showCancel = true }),
         ("15-restore-confirm", { $0.previewMode = .restore; $0.route = .preview; $0.showRemoveConfirm = true }),
