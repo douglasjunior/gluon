@@ -147,4 +147,28 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(r.ok, r.output)
         XCTAssertTrue(steps.contains(.register) && steps.contains(.enabler))
     }
+
+    func testQuitReturnsImmediatelyWhenNotRunning() async {
+        var asked = false
+        let ok = await SteamControl.quit(running: { false }, requestQuit: { asked = true }, requestExitURL: { asked = true })
+        XCTAssertTrue(ok)
+        XCTAssertFalse(asked)
+    }
+
+    func testQuitSucceedsAfterQuitEvent() async {
+        var alive = true, events = 0
+        let ok = await SteamControl.quit(timeout: 5, retryAfter: 2, pollInterval: 0.01,
+                                         running: { alive }, requestQuit: { events += 1; alive = false }, requestExitURL: { events += 100 })
+        XCTAssertTrue(ok)
+        XCTAssertEqual(events, 1)
+    }
+
+    func testQuitFallsBackToExitURLThenTimesOut() async {
+        var quits = 0, urls = 0
+        let ok = await SteamControl.quit(timeout: 0.5, retryAfter: 0.1, pollInterval: 0.01,
+                                         running: { true }, requestQuit: { quits += 1 }, requestExitURL: { urls += 1 })
+        XCTAssertFalse(ok)
+        XCTAssertEqual(quits, 1)
+        XCTAssertEqual(urls, 1)
+    }
 }
