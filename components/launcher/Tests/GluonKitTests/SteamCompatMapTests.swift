@@ -64,6 +64,32 @@ final class SteamCompatMapTests: XCTestCase {
         XCTAssertTrue(r.text.contains("\t\t\t\t\t\"0\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"gluon_proton\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n\t\t\t\t\t\t\"priority\"\t\t\"75\"\n\t\t\t\t\t}\n"))
     }
 
+    func testUnsetDefaultRemovesOnlyTheMatchingGlobalEntry() throws {
+        let own = Self.withZero.replacingOccurrences(of: "\"old\"", with: "\"gluon_proton\"")
+        let r = try SteamCompatMap.edit(text: own, renames: [:], setDefault: nil, unsetDefault: "gluon_proton", config: "c")
+        XCTAssertEqual(r.changes, ["app 0: gluon_proton -> (removed)"])
+        XCTAssertEqual(r.text, Self.base, "only the \"0\" block disappears; per-game entries stay")
+        // a different global tool is left alone
+        let other = try SteamCompatMap.edit(text: Self.withZero, renames: [:], setDefault: nil, unsetDefault: "gluon_proton", config: "c")
+        XCTAssertTrue(other.changes.isEmpty)
+        XCTAssertEqual(other.text, Self.withZero)
+        // no global entry: nothing to do; idempotent after removal
+        XCTAssertTrue(try SteamCompatMap.edit(text: Self.base, renames: [:], setDefault: nil, unsetDefault: "gluon_proton", config: "c").changes.isEmpty)
+        XCTAssertTrue(try SteamCompatMap.edit(text: r.text, renames: [:], setDefault: nil, unsetDefault: "gluon_proton", config: "c").changes.isEmpty)
+        // CRLF files keep their line endings
+        let crlf = own.replacingOccurrences(of: "\n", with: "\r\n")
+        XCTAssertEqual(try SteamCompatMap.edit(text: crlf, renames: [:], setDefault: nil, unsetDefault: "gluon_proton", config: "c").text, Self.crlf)
+    }
+
+    func testUnsetDefaultThroughRunBacksUpFirst() throws {
+        let cfg = FS.join(tmp, "config.vdf")
+        let own = Self.withZero.replacingOccurrences(of: "\"old\"", with: "\"gluon_proton\"")
+        write(cfg, own)
+        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FS.join(tmp, "bak"), unsetDefault: "gluon_proton"), steamRunning: false, stamp: "S")
+        XCTAssertEqual(FS.readBytes(r.backup!), Array(own.utf8))
+        XCTAssertEqual(String(decoding: FS.readBytes(cfg)!, as: UTF8.self), Self.base)
+    }
+
     func testRefusesWhileSteamRuns() {
         write(FS.join(tmp, "config.vdf"), Self.base)
         let o = SteamCompatMap.Options(config: FS.join(tmp, "config.vdf"), backupDir: FS.join(tmp, "bak"), setDefault: "x")

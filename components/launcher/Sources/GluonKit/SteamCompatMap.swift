@@ -8,11 +8,14 @@ public enum SteamCompatMap {
         public var backupDir: String
         public var renames: [String: String] = [:]
         public var setDefault: String?
-        public init(config: String, backupDir: String, renames: [String: String] = [:], setDefault: String? = nil) {
+        /// Removes the global default ("0" entry) only when it points to this tool; any other default is left alone.
+        public var unsetDefault: String?
+        public init(config: String, backupDir: String, renames: [String: String] = [:], setDefault: String? = nil, unsetDefault: String? = nil) {
             self.config = config
             self.backupDir = backupDir
             self.renames = renames
             self.setDefault = setDefault
+            self.unsetDefault = unsetDefault
         }
     }
     public struct Failure: Error { public let message: String }
@@ -53,7 +56,7 @@ public enum SteamCompatMap {
     }
 
     /// Applies the edit in memory: returns the new lines and the change descriptions.
-    public static func edit(text: String, renames: [String: String], setDefault: String?, config: String) throws -> (text: String, changes: [String]) {
+    public static func edit(text: String, renames: [String: String], setDefault: String?, unsetDefault: String? = nil, config: String) throws -> (text: String, changes: [String]) {
         var lines = text.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { trimmed($0) == "\"CompatToolMapping\"" }) else {
             throw Failure(message: "steam-compat-map: no CompatToolMapping block in \(config)")
@@ -94,7 +97,29 @@ public enum SteamCompatMap {
             lines.insert(contentsOf: block, at: start + 2)
             changed.append("app 0: (new) -> \(d) priority 75")
         }
+        if let u = unsetDefault, !u.isEmpty, setDefault?.isEmpty ?? true,
+           removeDefaultBlock(&lines, from: start + 1, to: endIdx, indent: indent, tool: u) {
+            changed.append("app 0: \(u) -> (removed)")
+        }
         return (lines.joined(separator: "\n"), changed)
+    }
+
+    /// Deletes the `"0" { ... }` entry inside the mapping block when its name is `tool`. Returns whether it removed anything.
+    static func removeDefaultBlock(_ lines: inout [String], from: Int, to: Int, indent: Int, tool: String) -> Bool {
+        guard let z = (from..<to).first(where: { appId(lines[$0]) == "0" && leadingTabs(lines[$0]) == indent + 1 }),
+              z + 1 < to, trimmed(lines[z + 1]) == "{" else { return false }
+        var depth = 0
+        var close: Int?
+        for i in (z + 1)..<to {
+            let s = trimmed(lines[i])
+            if s == "{" { depth += 1 } else if s == "}" { depth -= 1; if depth == 0 { close = i; break } }
+        }
+        guard let c = close else { return false }
+        var name: String?
+        for i in (z + 2)..<c { if let n = nameLine(lines[i]) { name = n.1; break } }
+        guard name == tool else { return false }
+        lines.removeSubrange(z...c)
+        return true
     }
 
     /// Reads, edits, backs up and writes config.vdf. Returns nil changes when there was nothing to do.
@@ -105,7 +130,7 @@ public enum SteamCompatMap {
         guard let bytes = FS.readBytes(o.config), let text = String(bytes: bytes, encoding: .utf8) else {
             throw Failure(message: "steam-compat-map: cannot read \(o.config)")
         }
-        let (newText, changes) = try edit(text: text, renames: o.renames, setDefault: o.setDefault, config: o.config)
+        let (newText, changes) = try edit(text: text, renames: o.renames, setDefault: o.setDefault, unsetDefault: o.unsetDefault, config: o.config)
         if changes.isEmpty { return Result(changes: [], backup: nil) }
         try FS.makedirs(o.backupDir)
         let ops = Ops()
