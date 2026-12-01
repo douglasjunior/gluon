@@ -5,11 +5,11 @@ set -euo pipefail
 SD="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SD/.." && pwd)"
 export GLUON_ROOT="$ROOT"
+# Staged runtime: the binary next to this script. Repo checkout: always an incremental build, so it never runs a stale
+# copy (e.g. dist/gluon/scripts/gluon-setup from an older build.sh).
 BIN=""
-for c in "$SD/gluon-setup" "$ROOT/dist/gluon/scripts/gluon-setup" "${GLUON_RUNTIME:+$GLUON_RUNTIME/scripts/gluon-setup}"; do
-  [ -n "$c" ] && [ -x "$c" ] && { BIN="$c"; break; }
-done
-if [ -z "$BIN" ] && [ -f "$ROOT/components/app/Package.swift" ]; then
+if [ -x "$SD/gluon-setup" ]; then BIN="$SD/gluon-setup"
+elif [ -f "$ROOT/components/app/Package.swift" ]; then
   command -v swift >/dev/null || { echo "ERROR: swift not found (install the Xcode command line tools)" >&2; exit 1; }
   mkdir -p "$ROOT/build/logs"
   echo "==> Building gluon-setup (components/app)" >&2
