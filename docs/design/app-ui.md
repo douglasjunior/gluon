@@ -394,6 +394,14 @@ says what happened and what to do, next to a button that does it.
 - **Connect.** Cards: "Install into Steam" (recommended) and "Try it without changing Steam" (was "compatibility
   mode"). If Steam is not found, a warning explains it and the primary button stays disabled. The middle area scrolls so
   nothing is pushed off screen.
+  "Try it without changing Steam" is offered only when it can work (`SteamSetup.canTryOut`: Steam.app's main binary is
+  not signed with the Hardened Runtime, which makes dyld ignore the injection). Otherwise the screen shows the single
+  "Install into Steam" path with the line that it can be undone any time. The checkbox says it can be changed later on Home.
+- **Home.** Status line, Steam card, game tags and toggle all derive from the mode (installed / try-out), the default
+  choice and `canTryOut`. The "Use Gluon for all Windows games" checkbox edits the global Steam Play default
+  (Steam is quit and reopened when it is running; cancelling leaves it unchanged). In try-out mode a secondary
+  "Install into Steam" sits above "Open Steam". If a try-out Steam.app has become stock again (Steam updated itself),
+  the Steam card says so and "Install into Steam" is the primary action.
 - **Preview.** Cards say "Gluon: not set up / ready to use" and "Steam app: untouched / updated / back to the original".
   The banner explains the change in plain words; the ad hoc signature and registration are under **Details**. Restore and
   Uninstall ask for confirmation (`ConfirmDialog`, danger button) that states the consequences; **Return** never

@@ -44,6 +44,8 @@ final class AppModel: ObservableObject {
     @Published var setDefault = false
     @Published var previewMode: PreviewMode = .install
     @Published var compatNote: String?
+    /// Whether "try it without changing Steam" can work with the Steam.app on this Mac (nil until checked; treated as yes).
+    @Published var tryOutAvailable: Bool?
 
     // Progress
     @Published var tasks: [TaskRow] = []
@@ -69,6 +71,9 @@ final class AppModel: ObservableObject {
     @Published var moveFailed = false
 
     // Home
+    /// True while the "Use Gluon for all Windows games" change is being applied (the toggle is disabled meanwhile).
+    @Published var defaultBusy = false
+    @Published var defaultNote: String?
     @Published var games: [GameEntry] = []
     @Published var steamRunning = false
     /// True once the search for Steam has finished, so "Steam not found" is never shown while still looking.
@@ -92,13 +97,28 @@ final class AppModel: ObservableObject {
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
         if route == .home { refreshHome() }
-        Task { steamInstalls = await SteamLocator.locate(home: paths.home); steamChecked = true }
+        Task { steamInstalls = await SteamLocator.locate(home: paths.home); steamChecked = true; await refreshTryOut() }
     }
+
+    /// Asks `SteamSetup.canTryOut` about the Steam.app Gluon would use. Without it the wizard offers only "Install into
+    /// Steam", and a try-out Home (Steam has since updated itself) asks to install again.
+    func refreshTryOut() async {
+        guard let rt = runtime, let app = steamPath ?? state.steamAppPath else { tryOutAvailable = nil; return }
+        let ok = await SteamSetup(runtime: rt, paths: paths, steamApp: app).canTryOut()
+        tryOutAvailable = ok
+        if !ok && choice == .compat { choice = .install }
+    }
+    /// Try-out Home whose Steam.app is stock again: Gluon is not injected any more, so it has to be installed.
+    var tryOutBroken: Bool { state.steamMode == .compatibility && tryOutAvailable == false }
+
+    /// Home's "Install into Steam": the normal install flow, starting at its preview.
+    func installFromHome() { choice = .install; setDefault = state.defaultForWindowsGames; previewMode = .install; go(.preview) }
 
     func add(_ s: String) { log.add(s); logLines.append(s); if logLines.count > 400 { logLines.removeFirst(100) } }
 
     func go(_ r: Route) { withAnimation(.easeInOut(duration: 0.15)) { route = r }; if r == .check { runChecks() }
-        if r == .directx { gptkFound = GptkImporter.findDownloaded(in: paths.downloads) } }
+        if r == .directx { gptkFound = GptkImporter.findDownloaded(in: paths.downloads) }
+        if r == .connect { Task { await refreshTryOut() } } }
 
     // MARK: Checks
     func runChecks() {
@@ -162,8 +182,7 @@ final class AppModel: ObservableObject {
         guard steamPath != nil else { return }
         launchCompat(setDefault: setDefault) { [weak self] r in
             guard let self else { return }
-            if r.hardenedRuntime { self.compatNote = L("This version of Steam may block the try-out mode. If your games do not offer Gluon, go back and choose Install into Steam.") }
-            self.state.steamMode = .compatibility; self.state.setupComplete = true; self.state.defaultForWindowsGames = self.setDefault; try? self.state.save(self.paths)
+            self.state.steamMode = .compatibility; self.state.steamAppPath = self.steamPath; self.state.setupComplete = true; self.state.defaultForWindowsGames = self.setDefault; try? self.state.save(self.paths)
             if !r.launched { self.compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.") } else { self.route = .home; self.refreshHome() }
         }
     }
@@ -310,13 +329,58 @@ final class AppModel: ObservableObject {
     func refreshHome() {
         games = SteamLibrary(steamSupport: paths.steamSupport).games()
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
-        Task { steamRunning = await SteamControl.isRunning() }
+        Task { steamRunning = await SteamControl.isRunning(); await refreshTryOut() }
     }
     func openSteam() {
         guard let app = steamPath ?? state.steamAppPath else { return }
         if state.steamMode == .compatibility, runtime != nil {
             launchCompat(setDefault: state.defaultForWindowsGames) { _ in }
         } else if !dryRun { Task { _ = await SteamControl.launch(appPath: app) } }
+    }
+
+    /// "Use Gluon for all Windows games" on Home. `state` only changes once config.vdf has been edited, so cancelling the
+    /// quit dialog or a failure leaves the toggle where it was. config.vdf is only editable while Steam is closed: Steam is
+    /// quit (macOS quit event), edited, then reopened the way the current mode opens it, but only if it was running.
+    func requestGlobalDefault(_ on: Bool) {
+        guard on != state.defaultForWindowsGames, !defaultBusy else { return }
+        defaultNote = nil
+        confirmSteamClosed(.changeDefault) { [weak self] in
+            guard let self else { return }
+            self.defaultBusy = true
+            Task { @MainActor in
+                await self.applyGlobalDefault(on)
+                self.defaultBusy = false
+            }
+        }
+    }
+
+    private func applyGlobalDefault(_ on: Bool) async {
+        guard let rt = runtime, let app = steamPath ?? state.steamAppPath else {
+            defaultNote = L("Gluon could not change this. Nothing was changed. Try again."); return
+        }
+        let running = await SteamControl.isRunning()
+        let wasRunning = !dryRun && running
+        if wasRunning, !(await SteamControl.quit()) {
+            defaultNote = L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."); return
+        }
+        let setup = SteamSetup(runtime: rt, paths: paths, steamApp: app, dryRun: dryRun)
+        do {
+            if dryRun { add("[dry-run] would set the global default to \(on)") }
+            else if case .skippedSteamRunning = try setup.setGlobalDefault(on) { throw SetupError("Steam is running") }
+            state.defaultForWindowsGames = on
+            try? state.save(paths)
+        } catch {
+            add("config.vdf: \(error)")
+            defaultNote = L("Gluon could not change this. Nothing was changed. Try again.")
+        }
+        if wasRunning { await reopenSteam(app: app) }
+    }
+
+    /// Reopens Steam the way the current mode does (try-out: Gluon's own launch with the enabler; installed: plain open).
+    private func reopenSteam(app: String) async {
+        if state.steamMode == .compatibility, let rt = runtime {
+            _ = await SteamSetup(runtime: rt, paths: paths, steamApp: app).launchCompat(setDefault: state.defaultForWindowsGames)
+        } else { _ = await SteamControl.launch(appPath: app) }
     }
 
     func saveSettings() { try? settings.save(paths) }
@@ -327,4 +391,4 @@ final class AppModel: ObservableObject {
 }
 
 /// Which "Steam is open" confirmation is showing (different wording; both end in the same quit flow).
-enum QuitPrompt { case install, openSteam }
+enum QuitPrompt { case install, openSteam, changeDefault }

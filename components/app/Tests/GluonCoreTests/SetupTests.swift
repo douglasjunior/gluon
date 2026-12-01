@@ -149,7 +149,61 @@ final class SetupTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: cfg).contains("gluon_proton"))
     }
 
+    func testSetGlobalDefaultOnThenOffKeepsPerGameChoices() throws {
+        let (e, s) = try makeEnv()
+        let own = legacyEntry.replacingOccurrences(of: "\"gluon\"", with: "\"gluon_proton\"")
+        let cfg = try config(e.paths, own)
+        guard case .changed(let backup, let on) = try s.setGlobalDefault(true) else { return XCTFail() }
+        XCTAssertNotNil(backup); XCTAssertEqual(on, ["app 0: (new) -> gluon_proton priority 75"])
+        XCTAssertEqual(try s.setGlobalDefault(true), .unchanged)
+        guard case .changed(_, let off) = try s.setGlobalDefault(false) else { return XCTFail() }
+        XCTAssertEqual(off, ["app 0: gluon_proton -> (removed)"])
+        let text = try String(contentsOf: cfg)
+        XCTAssertFalse(text.contains("\"0\""))
+        XCTAssertTrue(text.contains("\"42\"") && text.contains("\"gluon_proton\""), "the per-game choice stays")
+        XCTAssertEqual(try s.setGlobalDefault(false), .unchanged)
+    }
+
+    func testSetGlobalDefaultOffLeavesAnotherToolsDefault() throws {
+        let (e, s) = try makeEnv()
+        let other = "\t\t\t\t\t\"0\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"proton_9\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n\t\t\t\t\t\t\"priority\"\t\t\"75\"\n\t\t\t\t\t}\n"
+        let cfg = try config(e.paths, other + legacyEntry)
+        let before = try String(contentsOf: cfg)
+        XCTAssertEqual(try s.setGlobalDefault(false), .unchanged)
+        XCTAssertEqual(try String(contentsOf: cfg), before)
+    }
+
+    func testSetGlobalDefaultSkippedWhileSteamRunningOrWithoutConfig() throws {
+        let (e, s) = try makeEnv()
+        XCTAssertEqual(try s.setGlobalDefault(false), .skippedNoConfig)
+        let cfg = try config(e.paths, legacyEntry)
+        let before = try String(contentsOf: cfg)
+        e.signed.running = true
+        XCTAssertEqual(try s.setGlobalDefault(true), .skippedSteamRunning)
+        XCTAssertEqual(try s.setGlobalDefault(false), .skippedSteamRunning)
+        XCTAssertEqual(try String(contentsOf: cfg), before)
+    }
+
     // MARK: compat launch mode
+    func testCanTryOutFollowsTheHardenedRuntimeFlag() async throws {
+        var (e, s) = try makeEnv()
+        let cfg = try config(e.paths, legacyEntry)
+        let before = try String(contentsOf: cfg)
+        var asked: [String] = []
+        s.hardenedRuntime = { asked.append($0); return false }
+        let ok = await s.canTryOut()
+        XCTAssertTrue(ok); XCTAssertEqual(asked, [e.app.path])
+        s.hardenedRuntime = { _ in true }
+        let stock = await s.canTryOut()
+        XCTAssertFalse(stock)
+        // a stock Steam.app is never launched "without the enabler": nothing is registered, mapped or opened
+        let r = await s.launchCompat(setDefault: true)
+        XCTAssertFalse(r.launched)
+        XCTAssertTrue(e.signed.opened.isEmpty)
+        XCTAssertFalse(FS.lexists(s.link("gluon_proton").path))
+        XCTAssertEqual(try String(contentsOf: cfg), before)
+    }
+
     func testLaunchCompatRegistersMapsAndOpens() async throws {
         let (e, s) = try makeEnv()
         let cfg = try config(e.paths, legacyEntry)

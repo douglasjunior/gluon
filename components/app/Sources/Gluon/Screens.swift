@@ -191,15 +191,16 @@ struct ConnectView: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScreenTitle(title: "Connect to Steam", subtitle: "Choose one. Both can be undone.")
+            ScreenTitle(title: "Connect to Steam", subtitle: m.tryOutAvailable == false ? "Gluon is added to Steam. You can undo it any time." : "Choose one. Both can be undone.")
             ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 16) {
-                choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: true)
-                choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon from here. Steam.app itself is not modified.", "Steam.app untouched", "checkmark.shield", rec: false)
+                choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: m.tryOutAvailable != false)
+                if m.tryOutAvailable != false { choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon from here. Steam.app itself is not modified.", "Steam.app untouched", "checkmark.shield", rec: false) }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
                 Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
+                Text("You can change this later on the Home screen.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
             }
             if m.steamChecked && m.steamPath == nil {
                 Label { Text("Steam was not found on this Mac. Go back, install Steam, then check again.") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
@@ -224,7 +225,7 @@ struct ConnectView: View {
             Card(selected: m.choice == c) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Image(systemName: m.choice == c ? "largecircle.fill.circle" : "circle").foregroundColor(m.choice == c ? T.blue : T.text3)
+                        if m.tryOutAvailable != false { Image(systemName: m.choice == c ? "largecircle.fill.circle" : "circle").foregroundColor(m.choice == c ? T.blue : T.text3) }
                         Spacer()
                         if rec { Badge(text: "Recommended", color: T.blue) }
                     }.frame(minHeight: 22)
@@ -232,7 +233,7 @@ struct ConnectView: View {
                     Text(body).font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Badge(text: tag, icon: icon)
-                }.frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
+                }.frame(maxWidth: .infinity, minHeight: m.tryOutAvailable == false ? 0 : 150, alignment: .leading)
             }
         }.buttonStyle(.plain).accessibilityAddTraits(m.choice == c ? .isSelected : [])
     }
@@ -258,6 +259,7 @@ struct PreviewView: View {
                 Banner(text: "Gluon adds a small helper to Steam so Steam can use it.",
                        lines: ["You choose Gluon for a game in its Properties, under Compatibility."] + (m.setDefault ? ["Gluon is also used for every Windows-only game."] : []))
                 Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
+                Text("You can change this later on the Home screen.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
             }
             Label { Text("A backup of Steam's settings is saved first.") } icon: { Image(systemName: "clock.arrow.circlepath") }
                 .font(.system(size: 12)).foregroundColor(T.text2)
@@ -393,11 +395,26 @@ struct AppManagementDialog: View {
 // MARK: Home
 struct HomeView: View {
     @EnvironmentObject var m: AppModel
+    /// Everything on this screen is derived from the mode, the default choice and whether try-out still works.
     var status: String {
         switch m.state.steamMode {
-        case .installed?: return m.state.defaultForWindowsGames ? L("Installed in Steam · Default for Windows games") : L("Installed in Steam")
-        case .compatibility?: return L("Try-out mode, this session only")
+        case .installed?: return L("Installed in Steam")
+        case .compatibility?: return m.tryOutBroken ? L("Steam was updated") : L("Try-out mode")
         case nil: return L("Not connected to Steam yet")
+        }
+    }
+    var steamCardText: LocalizedStringKey {
+        switch m.state.steamMode {
+        case .installed?: return "Installed. Steam opens with Gluon every time."
+        case .compatibility?: return m.tryOutBroken ? "Steam updated itself. Install Gluon again to keep using it." : "Try-out: open Steam from here."
+        case nil: return "Not connected. Choose to connect."
+        }
+    }
+    var gameTag: LocalizedStringKey? {
+        switch m.state.steamMode {
+        case .installed?: return "Runs with Gluon"
+        case .compatibility?: return m.tryOutBroken ? nil : "Runs with Gluon when Steam is opened from here"
+        case nil: return nil
         }
     }
     var body: some View {
@@ -414,21 +431,46 @@ struct HomeView: View {
             Text(verbatim: status).font(.system(size: 13)).foregroundColor(T.text2)
             actionCard(icon: "cube.transparent", title: "DirectX 12", subtitle: m.gptkImported ? "Ready" : (m.state.gptkPostponed ? "Postponed. These games won't start yet." : "Needs setup"), warn: !m.gptkImported,
                        button: m.gptkImported ? nil : "Add") { m.go(.directx) }
-            actionCard(icon: "gamecontroller", title: "Steam connection", subtitle: m.state.steamMode == .installed ? "Connected" : "Not connected. Choose to connect.", warn: false, button: nil) {
+            actionCard(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText, warn: m.tryOutBroken, button: nil) {
                 m.choice = .install; m.go(.connect)
             }
+            if m.state.steamMode != nil && !m.tryOutBroken { defaultToggle }
             Spacer(minLength: 0)
-            Button { m.openSteam() } label: {
-                Label("Open Steam", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
-            }.buttonStyle(FilledButton(color: T.green, label: T.bgWindow, height: 52)).keyboardShortcut(.defaultAction)
-                .disabled(!m.steamAvailable)
+            if m.tryOutBroken {
+                Button { m.installFromHome() } label: {
+                    Label("Install into Steam", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                }.buttonStyle(FilledButton(height: 52)).keyboardShortcut(.defaultAction).disabled(!m.steamAvailable)
+            } else {
+                if m.state.steamMode == .compatibility {
+                    HStack(spacing: 12) {
+                        Text("Then Steam always opens with Gluon.").font(.system(size: 11)).foregroundColor(T.text3).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("Install into Steam") { m.installFromHome() }.buttonStyle(OutlineButton()).disabled(!m.steamAvailable)
+                    }
+                }
+                Button { m.openSteam() } label: {
+                    Label("Open Steam", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
+                }.buttonStyle(FilledButton(color: T.green, label: T.bgWindow, height: 52)).keyboardShortcut(.defaultAction)
+                    .disabled(!m.steamAvailable)
+            }
             if m.steamChecked && !m.steamAvailable {
                 Label { Text("Steam was not found on this Mac. Install Steam, then reopen Gluon.") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                     .font(.system(size: 12)).foregroundColor(T.warn)
-            } else if let d = m.state.lastCheck {
+            } else if m.state.steamMode != .compatibility, let d = m.state.lastCheck {
                 Text(verbatim: L("Last checked %@", relative(d))).font(.system(size: 11)).foregroundColor(T.text3)
             }
         }.padding(.bottom, 24)
+    }
+    var defaultToggle: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Use Gluon for all Windows games", isOn: Binding(get: { m.state.defaultForWindowsGames }, set: { m.requestGlobalDefault($0) }))
+                    .toggleStyle(.checkbox).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1).disabled(m.defaultBusy || m.modalOpen)
+                Text("When on, games set to \"Default\" in their Properties → Compatibility use Gluon.")
+                    .font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+                if let n = m.defaultNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.system(size: 12)).foregroundColor(T.warn).padding(.leading, 20) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
     func actionCard(icon: String, title: LocalizedStringKey, subtitle: LocalizedStringKey, warn: Bool, button: LocalizedStringKey?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -478,7 +520,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: g.name).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
                     Text(verbatim: sub(g)).font(.system(size: 12)).foregroundColor(T.text2)
-                    Badge(text: "Runs with Gluon", icon: "checkmark.circle")
+                    if let t = gameTag { Badge(text: t, icon: "checkmark.circle") }
                 }
                 Spacer()
             }

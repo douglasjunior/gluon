@@ -28,7 +28,6 @@ public struct SetupError: Error, CustomStringConvertible, Equatable {
 
 public struct CompatLaunchResult {
     public var launched: Bool
-    public var hardenedRuntime: Bool
     public var mapping: SteamSetup.MapOutcome
 }
 
@@ -202,10 +201,21 @@ public struct SteamSetup {
     /// Edits config.vdf with the launcher's native editor (`SteamCompatMap`): legacy ids -> new ids, optional global
     /// default, backup first. Skipped (not an error) while Steam runs; a missing config.vdf is `.skippedNoConfig`.
     public func applyMapping(setDefault: Bool, renames: [String: String]? = nil) throws -> MapOutcome {
+        try editMapping(renames: renames ?? Self.legacyRenames, setDefault: setDefault ? Self.toolID : nil, unsetDefault: nil)
+    }
+
+    /// Turns "Gluon for every Windows game" on or off. On = `applyMapping(setDefault: true)`. Off removes only the global
+    /// default ("0") and only when it points to Gluon: per-game choices and another tool's default are left as they are.
+    public func setGlobalDefault(_ on: Bool) throws -> MapOutcome {
+        on ? try applyMapping(setDefault: true)
+           : try editMapping(renames: [:], setDefault: nil, unsetDefault: Self.toolID)
+    }
+
+    private func editMapping(renames: [String: String], setDefault: String?, unsetDefault: String?) throws -> MapOutcome {
         if steamRunning() { return .skippedSteamRunning }
         guard FS.isFile(configFile.path) else { return .skippedNoConfig }
         let o = SteamCompatMap.Options(config: configFile.path, backupDir: paths.backupsDir.path,
-                                       renames: renames ?? Self.legacyRenames, setDefault: setDefault ? Self.toolID : nil)
+                                       renames: renames, setDefault: setDefault, unsetDefault: unsetDefault)
         do {
             let r = try SteamCompatMap.run(o, steamRunning: false)
             return r.changes.isEmpty ? .unchanged : .changed(backup: r.backup, changes: r.changes)
@@ -218,23 +228,26 @@ public struct SteamSetup {
     }
 
     // MARK: compat launch mode ("Open Steam without modifying it")
+    /// Whether "try it without changing Steam" can work: dyld ignores DYLD_INSERT_LIBRARIES for a binary signed with the
+    /// Hardened Runtime, which is how Steam ships. Only a Steam.app that Gluon re-signed (ad hoc, no runtime flag) accepts the
+    /// injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
+    public func canTryOut() async -> Bool { !(await hardenedRuntime(steamApp)) }
+
     /// Registers the tool, copies the enabler signatures, optionally makes Gluon the global default (config.vdf; only
     /// possible while Steam is closed, otherwise reported as `.skippedSteamRunning`) and starts Steam with the enabler
     /// injected via DYLD_INSERT_LIBRARIES. Steam.app is not modified. The caller closes Steam first (`SteamControl`).
-    /// Caveat: Steam.app uses the Hardened Runtime, so dyld ignores the injection unless Steam.app was re-signed by
-    /// "Install into Steam"; the result reports it so the UI can warn.
+    /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
-        let hard = await hardenedRuntime(steamApp)
         var mapping = MapOutcome.unchanged
-        guard FS.isFile(enablerSource.path) else { return .init(launched: false, hardenedRuntime: hard, mapping: mapping) }
+        guard FS.isFile(enablerSource.path), await canTryOut() else { return .init(launched: false, mapping: mapping) }
         if !dryRun {
             // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
             try? registerTool()
             try? copySignatures()
             do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         }
-        if dryRun { return .init(launched: true, hardenedRuntime: hard, mapping: mapping) }
+        if dryRun { return .init(launched: true, mapping: mapping) }
         let ok = await openApp(steamApp, ["DYLD_INSERT_LIBRARIES": enablerSource.path])
-        return .init(launched: ok, hardenedRuntime: hard, mapping: mapping)
+        return .init(launched: ok, mapping: mapping)
     }
 }
