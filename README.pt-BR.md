@@ -58,7 +58,7 @@ O Rosetta 2 também é necessário; o app de configuração verifica isso.
 3. **Siga a configuração.** Leva poucos minutos:
    - **Seu Mac:** o Gluon verifica o chip, o macOS, o Rosetta 2, o Steam e o espaço livre.
    - **DirectX 12:** muitos jogos recentes precisam dele. O app explica como baixar o Game Porting Toolkit gratuito da Apple (entre com o seu ID Apple) e depois você solta o `.dmg` na janela do Gluon. Se escolher "Fazer isso depois", os jogos com DirectX 12 não vão abrir até você adicionar o suporte pela janela do Gluon.
-   - **Conectar ao Steam:** escolha **Instalar no Steam** (recomendado) (o Gluon fica instalado, então basta apertar Jogar) ou **Testar sem alterar o Steam** (nada muda no Steam e o Gluon só funciona naquela sessão). Você também pode definir o Gluon como padrão para jogos só de Windows.
+   - **Conectar ao Steam:** clique em **Instalar no Steam**. O Gluon é adicionado ao Steam para você só apertar Jogar, e dá para desfazer quando quiser pela janela do Gluon. Você também pode marcar **Usar o Gluon em todos os jogos de Windows**. Se o Gluon já foi instalado no Steam antes, a tela também oferece **Testar sem alterar o Steam**: o Steam fica como está e o Gluon funciona sempre que você abre o Steam pela janela do Gluon.
 4. **Permita o Gerenciamento de Apps** quando o macOS pedir: **Ajustes do Sistema → Privacidade e Segurança → Gerenciamento de Apps**, ative a chave ao lado do Gluon. Isso permite que o Gluon altere o `Steam.app`; o app mostra esses passos se precisar deles.
 
 O Steam é fechado e reaberto durante a configuração, então salve o que estiver fazendo antes.
@@ -72,8 +72,8 @@ Cada release também tem um arquivo `.sha256`: `shasum -a 256 -c Gluon-<version>
 
 ## ▶️ Jogar
 
-1. Abra o Steam e aperte **Jogar** em um jogo só para Windows. Se você definiu o Gluon como padrão, é só isso.
-2. Para escolher o Gluon em um jogo específico: clique com o botão direito nele no Steam → **Propriedades → Compatibilidade** → marque **Forçar o uso de uma ferramenta de compatibilidade específica do Steam Play** → escolha **Gluon**.
+1. Abra o Steam e aperte **Jogar** em um jogo só para Windows. Se **Usar o Gluon em todos os jogos de Windows** estiver ativado (dá para mudar quando quiser na tela inicial do Gluon), é só isso: os jogos em **Padrão** em **Propriedades → Compatibilidade** usam o Gluon.
+2. Para escolher o Gluon em um jogo específico: clique com o botão direito nele no Steam → **Propriedades → Compatibilidade** → no menu da ferramenta de compatibilidade, escolha **Gluon**.
 
 Dicas:
 
@@ -131,7 +131,7 @@ O foco do Gluon são jogos single-player. Sistemas anti-cheat não são um objet
 <details>
 <summary><b>O Steam não mostra a opção "Gluon"</b></summary>
 
-Use **Instalar no Steam** na janela do Gluon (o Steam precisa estar fechado e o Gluon precisa da permissão de Gerenciamento de Apps) e reabra o Steam. Se você escolheu testar sem alterar o Steam, abra o Steam pelo Gluon toda vez.
+Use **Instalar no Steam** na janela do Gluon (o Steam precisa estar fechado e o Gluon precisa da permissão de Gerenciamento de Apps) e reabra o Steam. No modo de teste, abra o Steam pela janela do Gluon toda vez. Se o Steam se atualizou, o Gluon pede para instalar no Steam de novo.
 
 </details>
 
