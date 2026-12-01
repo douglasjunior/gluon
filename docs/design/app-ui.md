@@ -398,8 +398,12 @@ says what happened and what to do, next to a button that does it.
   not signed with the Hardened Runtime, which makes dyld ignore the injection). Otherwise the screen shows the single
   "Install into Steam" path with the line that it can be undone any time. The checkbox says it can be changed later on Home.
 - **Home.** Status line, Steam card, game tags and toggle all derive from the mode (installed / try-out), the default
-  choice and `canTryOut`. The "Use Gluon for all Windows games" checkbox edits the global Steam Play default
-  (Steam is quit and reopened when it is running; cancelling leaves it unchanged). In try-out mode a secondary
+  choice and `canTryOut`. The "Use Gluon for all Windows games" checkbox edits the global Steam Play default.
+  The choice is saved at once, with no dialog. With Steam closed it is written to config.vdf right away. With Steam open
+  (config.vdf cannot be edited then) a note under the helper text says "Takes effect the next time you open Steam from
+  Gluon." with a "Restart Steam now" link; the note is derived from config.vdf vs. the saved choice
+  (`SteamLibrary.globalDefaultIsGluon`) and disappears once applied. Every "Open Steam" applies the saved choice first, in
+  both modes; in installed mode with Steam open and the choice pending it asks to quit and reopen Steam. In try-out mode a secondary
   "Install into Steam" sits above "Open Steam". If a try-out Steam.app has become stock again (Steam updated itself),
   the Steam card says so and "Install into Steam" is the primary action.
 - **Preview.** Cards say "Gluon: not set up / ready to use" and "Steam app: untouched / updated / back to the original".

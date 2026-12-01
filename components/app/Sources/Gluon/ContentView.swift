@@ -201,9 +201,6 @@ struct ContentView: View {
             case .install:
                 ConfirmDialog(title: "Quit Steam now?", message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.", confirm: "Quit Steam",
                               onConfirm: { m.acceptQuitPrompt() }, onCancel: { m.cancelQuitPrompt() })
-            case .changeDefault:
-                ConfirmDialog(title: "Quit and reopen Steam?", message: "Steam has to restart for this change to take effect. Downloads in progress will pause.", confirm: "Quit and reopen Steam",
-                              onConfirm: { m.acceptQuitPrompt() }, onCancel: { m.cancelQuitPrompt() })
             case .openSteam:
                 ConfirmDialog(title: "Restart Steam to use Gluon?", message: "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause.", confirm: "Quit and reopen",
                               onConfirm: { m.acceptQuitPrompt() }, onCancel: { m.cancelQuitPrompt() })

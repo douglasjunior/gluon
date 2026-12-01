@@ -76,6 +76,8 @@ final class AppModel: ObservableObject {
     @Published var defaultNote: String?
     @Published var games: [GameEntry] = []
     @Published var steamRunning = false
+    /// Whether config.vdf currently makes Gluon the global default (`nil`: no config.vdf). Compared with the saved choice.
+    @Published var configDefault: Bool?
     /// True once the search for Steam has finished, so "Steam not found" is never shown while still looking.
     @Published var steamChecked = false
 
@@ -329,55 +331,83 @@ final class AppModel: ObservableObject {
     func refreshHome() {
         games = SteamLibrary(steamSupport: paths.steamSupport).games()
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
+        refreshConfigDefault()
         Task { steamRunning = await SteamControl.isRunning(); await refreshTryOut() }
     }
     func openSteam() {
         guard let app = steamPath ?? state.steamAppPath else { return }
         if state.steamMode == .compatibility, runtime != nil {
             launchCompat(setDefault: state.defaultForWindowsGames) { _ in }
-        } else if !dryRun { Task { _ = await SteamControl.launch(appPath: app) } }
-    }
-
-    /// "Use Gluon for all Windows games" on Home. `state` only changes once config.vdf has been edited, so cancelling the
-    /// quit dialog or a failure leaves the toggle where it was. config.vdf is only editable while Steam is closed: Steam is
-    /// quit (macOS quit event), edited, then reopened the way the current mode opens it, but only if it was running.
-    func requestGlobalDefault(_ on: Bool) {
-        guard on != state.defaultForWindowsGames, !defaultBusy else { return }
-        defaultNote = nil
-        confirmSteamClosed(.changeDefault) { [weak self] in
-            guard let self else { return }
-            self.defaultBusy = true
-            Task { @MainActor in
-                await self.applyGlobalDefault(on)
-                self.defaultBusy = false
+        } else if !dryRun {
+            Task {
+                steamRunning = await SteamControl.isRunning()
+                refreshConfigDefault()
+                if !steamRunning { _ = applySavedDefault(); _ = await SteamControl.launch(appPath: app) }
+                else if defaultPending { confirmSteamClosed(.openSteam) { self.restartSteamToApplyDefault() } }
+                else { _ = await SteamControl.launch(appPath: app) }   // already open: just bring it forward
             }
         }
     }
 
-    private func applyGlobalDefault(_ on: Bool) async {
+    // MARK: "Use Gluon for all Windows games"
+    /// What config.vdf has now (read from disk, never cached by hand); `nil` while there is no config.vdf.
+    func refreshConfigDefault() { configDefault = SteamLibrary(steamSupport: paths.steamSupport).globalDefaultIsGluon() }
+
+    /// The saved choice is not in config.vdf yet. Only possible while Steam runs, because Steam rewrites config.vdf on exit.
+    var defaultPending: Bool { steamRunning && configDefault.map { $0 != state.defaultForWindowsGames } == true }
+
+    /// Saves the choice at once. With Steam closed it is also written to config.vdf; with Steam open it waits for the next
+    /// time Steam is opened from Gluon (`openSteam`) or "Restart Steam now" (`restartSteamToApplyDefault`).
+    func requestGlobalDefault(_ on: Bool) {
+        guard on != state.defaultForWindowsGames, !defaultBusy else { return }
+        let before = state.defaultForWindowsGames
+        defaultNote = nil
+        state.defaultForWindowsGames = on
+        try? state.save(paths)
+        Task {
+            steamRunning = await SteamControl.isRunning()
+            if !steamRunning, !applySavedDefault() {
+                state.defaultForWindowsGames = before
+                try? state.save(paths)
+            }
+            refreshConfigDefault()
+        }
+    }
+
+    /// Writes the saved choice to config.vdf. Steam must be closed (else nothing happens and the choice stays pending).
+    /// Returns false, with `defaultNote` set, when the edit failed.
+    private func applySavedDefault() -> Bool {
         guard let rt = runtime, let app = steamPath ?? state.steamAppPath else {
-            defaultNote = L("Gluon could not change this. Nothing was changed. Try again."); return
+            defaultNote = L("Gluon could not change this. Nothing was changed. Try again."); return false
         }
-        let running = await SteamControl.isRunning()
-        let wasRunning = !dryRun && running
-        if wasRunning, !(await SteamControl.quit()) {
-            defaultNote = L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."); return
-        }
-        let setup = SteamSetup(runtime: rt, paths: paths, steamApp: app, dryRun: dryRun)
-        do {
-            if dryRun { add("[dry-run] would set the global default to \(on)") }
-            else if case .skippedSteamRunning = try setup.setGlobalDefault(on) { throw SetupError("Steam is running") }
-            state.defaultForWindowsGames = on
-            try? state.save(paths)
-        } catch {
+        if dryRun { add("[dry-run] would set the global default to \(state.defaultForWindowsGames)"); return true }
+        do { _ = try SteamSetup(runtime: rt, paths: paths, steamApp: app).setGlobalDefault(state.defaultForWindowsGames); return true }
+        catch {
             add("config.vdf: \(error)")
-            defaultNote = L("Gluon could not change this. Nothing was changed. Try again.")
+            defaultNote = L("Gluon could not change this. Nothing was changed. Try again."); return false
         }
-        if wasRunning { await reopenSteam(app: app) }
+    }
+
+    /// "Restart Steam now": quits Steam (macOS quit event), applies the saved choice, reopens it the way the current mode does.
+    func restartSteamToApplyDefault() {
+        guard !defaultBusy, let app = steamPath ?? state.steamAppPath else { return }
+        defaultBusy = true; defaultNote = nil
+        Task { @MainActor in
+            defer { defaultBusy = false }
+            if !dryRun, !(await SteamControl.quit()) {
+                defaultNote = L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."); return
+            }
+            steamRunning = false
+            _ = applySavedDefault()
+            await reopenSteam(app: app)
+            steamRunning = await SteamControl.isRunning()
+            refreshConfigDefault()
+        }
     }
 
     /// Reopens Steam the way the current mode does (try-out: Gluon's own launch with the enabler; installed: plain open).
     private func reopenSteam(app: String) async {
+        guard !dryRun else { return }
         if state.steamMode == .compatibility, let rt = runtime {
             _ = await SteamSetup(runtime: rt, paths: paths, steamApp: app).launchCompat(setDefault: state.defaultForWindowsGames)
         } else { _ = await SteamControl.launch(appPath: app) }
@@ -391,4 +421,4 @@ final class AppModel: ObservableObject {
 }
 
 /// Which "Steam is open" confirmation is showing (different wording; both end in the same quit flow).
-enum QuitPrompt { case install, openSteam, changeDefault }
+enum QuitPrompt { case install, openSteam }

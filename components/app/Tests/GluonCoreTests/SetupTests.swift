@@ -184,6 +184,21 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: cfg), before)
     }
 
+    func testGlobalDefaultIsGluonReadsConfigVdf() throws {
+        let (e, s) = try makeEnv()
+        let lib = SteamLibrary(steamSupport: e.paths.steamSupport)
+        XCTAssertNil(lib.globalDefaultIsGluon(), "no config.vdf yet")
+        _ = try config(e.paths, legacyEntry)
+        XCTAssertEqual(lib.globalDefaultIsGluon(), false, "a per-game choice is not the global default")
+        _ = try s.setGlobalDefault(true)
+        XCTAssertEqual(lib.globalDefaultIsGluon(), true)
+        _ = try s.setGlobalDefault(false)
+        XCTAssertEqual(lib.globalDefaultIsGluon(), false)
+        let other = "\t\t\t\t\t\"0\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"proton_9\"\n\t\t\t\t\t}\n"
+        _ = try config(e.paths, other)
+        XCTAssertEqual(lib.globalDefaultIsGluon(), false, "another tool's default")
+    }
+
     // MARK: compat launch mode
     func testCanTryOutFollowsTheHardenedRuntimeFlag() async throws {
         var (e, s) = try makeEnv()

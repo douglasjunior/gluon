@@ -18,9 +18,19 @@ public struct SteamLibrary {
 
     public static let toolIDs: Set<String> = ["gluon_proton", "gluon_proton_wine11"]
 
+    private var configFile: URL { steamSupport.appendingPathComponent("config/config.vdf") }
+
+    /// What config.vdf currently says about "Gluon for every Windows game" (compat tool of app "0"): `true` when it
+    /// points to Gluon, `false` when it is unset or another tool's, `nil` when there is no readable config.vdf yet.
+    public func globalDefaultIsGluon() -> Bool? {
+        guard let text = try? String(contentsOf: configFile, encoding: .utf8) else { return nil }
+        guard let map = VDF.find("CompatToolMapping", in: VDF.parse(text)),
+              case .dict(let d)? = map.first(where: { $0.0 == "0" })?.1, let n = VDF.string("name", d) else { return false }
+        return Self.toolIDs.contains(n)
+    }
+
     public func games() -> [GameEntry] {
-        let cfg = steamSupport.appendingPathComponent("config/config.vdf")
-        guard let text = try? String(contentsOf: cfg, encoding: .utf8),
+        guard let text = try? String(contentsOf: configFile, encoding: .utf8),
               let map = VDF.find("CompatToolMapping", in: VDF.parse(text)) else { return [] }
         var globalDefault = false
         var gluonIDs = Set<String>()

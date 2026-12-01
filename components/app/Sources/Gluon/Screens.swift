@@ -468,6 +468,12 @@ struct HomeView: View {
                     .toggleStyle(.checkbox).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1).disabled(m.defaultBusy || m.modalOpen)
                 Text("When on, games set to \"Default\" in their Properties → Compatibility use Gluon.")
                     .font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+                if m.defaultPending {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Takes effect the next time you open Steam from Gluon.").font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+                        Button("Restart Steam now") { m.restartSteamToApplyDefault() }.buttonStyle(TextAction()).disabled(m.defaultBusy || m.modalOpen)
+                    }.padding(.leading, 20)
+                }
                 if let n = m.defaultNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.system(size: 12)).foregroundColor(T.warn).padding(.leading, 20) }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -139,9 +139,8 @@
 "Use Gluon for all Windows games" = "Usar o Gluon em todos os jogos de Windows";
 "When on, games set to \"Default\" in their Properties → Compatibility use Gluon." = "Quando ativado, os jogos em \"Padrão\" em Propriedades → Compatibilidade usam o Gluon.";
 "Gluon could not change this. Nothing was changed. Try again." = "O Gluon não conseguiu mudar isso. Nada foi alterado. Tente de novo.";
-"Quit and reopen Steam?" = "Fechar e reabrir o Steam?";
-"Steam has to restart for this change to take effect. Downloads in progress will pause." = "O Steam precisa reiniciar para a mudança valer. Downloads em andamento serão pausados.";
-"Quit and reopen Steam" = "Fechar e reabrir o Steam";
+"Takes effect the next time you open Steam from Gluon." = "Vale na próxima vez que você abrir o Steam pelo Gluon.";
+"Restart Steam now" = "Reiniciar o Steam agora";
 "You can change this later on the Home screen." = "Você pode mudar isso depois, na tela inicial.";
 "Runs with Gluon" = "Roda com o Gluon";
 "Runs with Gluon when Steam is opened from here" = "Roda com o Gluon quando o Steam é aberto por aqui";

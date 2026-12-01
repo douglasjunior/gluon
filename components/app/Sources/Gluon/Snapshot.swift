@@ -125,7 +125,7 @@ enum SnapshotRunner {
         ("11b-settings-options-off", { games($0); $0.settings.overlayShim = false; $0.settings.msync = false; $0.settings.verboseLogging = true; $0.route = .home; $0.showSettings = true }),
         ("09d-home-try-out-steam-updated", { games($0); $0.state.steamMode = .compatibility; $0.tryOutAvailable = false; $0.route = .home }),
         ("09c-home-default-off", { games($0); $0.state.defaultForWindowsGames = false; $0.route = .home }),
-        ("12b-quit-steam-change-default", { games($0); $0.route = .home; $0.quitPrompt = .changeDefault }),
+        ("09e-home-default-pending", { games($0); $0.state.defaultForWindowsGames = true; $0.configDefault = false; $0.steamRunning = true; $0.route = .home }),
         ("12-quit-steam-confirm", { games($0); $0.previewMode = .install; $0.route = .preview; $0.quitPrompt = .install }),
         ("13-postpone-confirm", { $0.gptkImported = false; $0.route = .directx; $0.showPostpone = true }),
         ("14-cancel-confirm", { tasks($0); $0.route = .progress; $0.showCancel = true }),
