@@ -171,4 +171,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(quits, 1)
         XCTAssertEqual(urls, 1)
     }
+
+    func testCompatLauncherRegistersTool() throws {
+        let home = tmp(); let rt = tmp(); let p = Paths(home: home)
+        let dir = p.steamSupport.appendingPathComponent("compatibilitytools.d")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: dir.appendingPathComponent("gluon").path, withDestinationPath: "/old")
+        XCTAssertTrue(CompatLauncher(runtime: rt, paths: p).registerTool())
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: dir.appendingPathComponent("gluon_proton").path), rt.path)
+        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: dir.appendingPathComponent("gluon").path))
+        XCTAssertTrue(SteamLibrary(steamSupport: p.steamSupport).toolLinked())
+        XCTAssertTrue(CompatLauncher(runtime: rt, paths: p).registerTool())
+    }
 }
