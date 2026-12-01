@@ -96,6 +96,20 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(e.signed.signed.count, 3)
     }
 
+    func testSteamSelfUpdateRefreshesPlistBackup() async throws {
+        let (_, s) = try makeEnv()
+        try await s.installEnabler()
+        // Steam updates itself: a new, pristine Info.plist replaces the injected one.
+        var root = try PropertyListSerialization.propertyList(from: Data(contentsOf: s.plist), options: [], format: nil) as! [String: Any]
+        root.removeValue(forKey: "LSEnvironment"); root["CFBundleVersion"] = "updated"
+        let updated = try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0)
+        try updated.write(to: s.plist)
+        try await s.installEnabler()
+        XCTAssertEqual(try Data(contentsOf: s.plistBackup), updated)
+        try await s.uninstallEnabler()
+        XCTAssertEqual(try Data(contentsOf: s.plist), updated)
+    }
+
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {
         let (_, s) = try makeEnv()
         try await s.installEnabler()
@@ -265,7 +279,8 @@ final class SetupTests: XCTestCase {
         let home = tmp(), rt = tmp(), src = tmp()
         try write("lib", src.appendingPathComponent("Eval/redist/lib/external/D3DMetal.framework/x"))
         try write("dll", rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll"))
-        let imp = GptkImporter(runtime: rt, paths: Paths(home: home))
+        var imp = GptkImporter(runtime: rt, paths: Paths(home: home))
+        imp.verifyAppleSigned = { _ in true }
         XCTAssertEqual(imp.destination(env: [:]), rt.appendingPathComponent("lib/gptk"))
         var out: [String] = []
         try await imp.importToolkit(from: src, onLine: { out.append($0) })
@@ -273,6 +288,20 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(FS.isFile(rt.appendingPathComponent("lib/wined3d/x86_64-windows/d3d12.dll").path))
         XCTAssertFalse(FS.exists(rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll").path))
         XCTAssertTrue(out.last!.contains("GLUON_D3D11"))
+    }
+
+    func testGptkImportRefusesCodeNotSignedByApple() async throws {
+        let home = tmp(), rt = tmp(), src = tmp()
+        try write("lib", src.appendingPathComponent("redist/lib/external/D3DMetal.framework/x"))
+        try write("evil", src.appendingPathComponent("redist/lib/external/libd3dshared.dylib"))
+        var imp = GptkImporter(runtime: rt, paths: Paths(home: home))
+        imp.verifyAppleSigned = { $0.lastPathComponent != "libd3dshared.dylib" }
+        do { try await imp.importToolkit(from: src); XCTFail() } catch { XCTAssertEqual(error as? GptkError, .notSignedByApple("libd3dshared.dylib")) }
+        XCTAssertFalse(FS.exists(rt.appendingPathComponent("lib/gptk").path))
+        XCTAssertEqual(GptkImporter.nativeCode(in: src).map(\.lastPathComponent), ["D3DMetal.framework", "libd3dshared.dylib"])
+        // The real codesign check rejects an unsigned look-alike.
+        let signed = await GptkImporter(runtime: rt).verifyAppleSigned(src.appendingPathComponent("redist/lib/external/libd3dshared.dylib"))
+        XCTAssertFalse(signed)
     }
 
     func testGptkDestinationAndErrors() async throws {

@@ -142,7 +142,13 @@ public struct SteamSetup {
                 if !FS.isFile(plistBackup.path) { try fm.moveItem(at: legacyPlistBackup, to: plistBackup) }
                 else { try fm.removeItem(at: legacyPlistBackup) }
             }
-            if !FS.isFile(plistBackup.path) { try fm.copyItem(at: plist, to: plistBackup) }
+            // The backup must be the Info.plist Steam currently ships. If the live plist carries no injection (first
+            // install, or Steam updated itself and replaced it), it is pristine and replaces any older backup, so a later
+            // uninstall never rolls Steam's Info.plist back to a previous version.
+            if !Self.hasInjection(plist) || !FS.isFile(plistBackup.path) {
+                if FS.lexists(plistBackup.path) { try fm.removeItem(at: plistBackup) }
+                try fm.copyItem(at: plist, to: plistBackup)
+            }
             if FS.lexists(enablerDestination.path) { try fm.removeItem(at: enablerDestination) }
             try fm.copyItem(at: enablerSource, to: enablerDestination)
             try Self.editLSEnvironment(plist) { $0["DYLD_INSERT_LIBRARIES"] = enablerDestination.path }
@@ -157,12 +163,20 @@ public struct SteamSetup {
             if FS.isFile(plistBackup.path) {
                 if FS.lexists(plist.path) { try fm.removeItem(at: plist) }
                 try fm.moveItem(at: plistBackup, to: plist)
-            } else if let d = try? Data(contentsOf: plist), String(decoding: d, as: UTF8.self).contains("libgluon_enabler.dylib") {
+            } else if Self.hasInjection(plist) {
                 try? Self.editLSEnvironment(plist) { $0.removeValue(forKey: "DYLD_INSERT_LIBRARIES") }
             }
             if FS.lexists(enablerDestination.path) { try fm.removeItem(at: enablerDestination) }
             try await codesign(steamApp)
         } catch { throw SetupError(wrapping: error) }
+    }
+
+    /// Whether an Info.plist already injects Gluon's enabler (i.e. it is not the plist Steam shipped).
+    static func hasInjection(_ url: URL) -> Bool {
+        guard let d = try? Data(contentsOf: url),
+              let root = try? PropertyListSerialization.propertyList(from: d, options: [], format: nil) as? [String: Any],
+              let v = (root["LSEnvironment"] as? [String: Any])?["DYLD_INSERT_LIBRARIES"] as? String else { return false }
+        return v.contains("libgluon_enabler.dylib")
     }
 
     /// Edits `LSEnvironment` of an Info.plist in place (same on-disk format; no PlistBuddy).

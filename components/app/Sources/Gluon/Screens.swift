@@ -195,7 +195,7 @@ struct ConnectView: View {
             ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 16) {
                 choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: true)
-                choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon just this once. Nothing is changed.", "No changes", "checkmark.shield", rec: false)
+                choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon from here. Steam.app itself is not modified.", "Steam.app untouched", "checkmark.shield", rec: false)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)

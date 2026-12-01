@@ -15,6 +15,7 @@ with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-d
 - Steam: enabler, lsteamclient, `gluon_bridge.exe`, overlay shim and OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md), [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
 - The launcher is native Swift, no Python ([0019](adr/0019-swift-only-launcher.md)).
 - The setup steps the app runs on the user's Mac (register Gluon in Steam, enabler, config.vdf, GPTK import) are native Swift in `GluonCore` (`SteamSetup`), shared by the install flow, "Open Steam" and the `gluon-setup` CLI; `scripts/install-steam.sh` and `scripts/import-gptk.sh` are shims over it ([0022](adr/0022-setup-steps-native-in-swift.md)). "Open Steam" (try-out mode) registers the tool and, if chosen, sets the default; when Steam is open it asks to quit and reopen it first.
+- GPTK import only accepts Apple-signed native code (`codesign -R="anchor apple"`), so a look-alike DMG is refused. The Steam Info.plist backup is refreshed whenever the live plist is pristine (e.g. after a Steam self-update), so uninstall never restores an outdated Info.plist.
 - Optional dev-only variant "Gluon (Wine 11)" (`dist/gluon-wine11`, not shipped in the app): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares (D3D11),

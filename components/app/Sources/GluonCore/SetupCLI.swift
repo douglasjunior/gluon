@@ -108,6 +108,7 @@ public struct SetupCLI {
             return 0
         } catch GptkError.notFound(let p) { err("ERROR: \(p) not found"); return 1 }
         catch GptkError.noRuntimeFolder { err("ERROR: no redist/lib or lib/external folder found in the toolkit"); return 1 }
+        catch GptkError.notSignedByApple(let n) { err("ERROR: \(n) is not signed by Apple; refusing to import it (download the toolkit again from Apple)"); return 1 }
         catch { err("ERROR: \(error)"); return 1 }
     }
 }

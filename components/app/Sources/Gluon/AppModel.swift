@@ -139,6 +139,9 @@ final class AppModel: ObservableObject {
                 state.gptkPostponed = false; try? state.save(paths)
             } catch GptkError.notDiskImage {
                 gptkError = L("That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here.")
+            } catch GptkError.notSignedByApple(let name) {
+                add("GPTK: \(name) is not signed by Apple")
+                gptkError = L("That file does not contain Apple's original toolkit, so Gluon did not import it. Download it again from Apple's page.")
             } catch {
                 add("\(error)")
                 gptkError = L("Gluon could not open that file. Download it again from Apple and try once more.")

@@ -1,7 +1,7 @@
 import Foundation
 import GluonKit
 
-public enum GptkError: Error, Equatable { case notDiskImage, notFound(String), noRuntimeFolder, failed(String) }
+public enum GptkError: Error, Equatable { case notDiskImage, notFound(String), noRuntimeFolder, notSignedByApple(String), failed(String) }
 
 /// Port of `scripts/import-gptk.sh` (ADR 0022): imports the user's own Game Porting Toolkit runtime into
 /// `<runtime>/lib/gptk` (repo layout) or, for a staged runtime (`share/gluon/staged`), into
@@ -9,7 +9,28 @@ public enum GptkError: Error, Equatable { case notDiskImage, notFound(String), n
 public struct GptkImporter {
     public var runtime: URL
     public var paths: Paths
+    /// Checks that native code really comes from Apple: `codesign --verify --strict -R="anchor apple"`. Apple signs
+    /// D3DMetal.framework and libd3dshared.dylib with its own platform certificate, so a look-alike toolkit (renamed DMG,
+    /// tampered download) is refused before anything is copied. Injectable so tests need no Apple-signed files.
+    public var verifyAppleSigned: (URL) async -> Bool = { u in
+        let r = try? await ProcessRunner.run("/usr/bin/codesign", ["--verify", "--strict", "-R=anchor apple", u.path], timeout: 120)
+        return r?.ok ?? false
+    }
     public init(runtime: URL, paths: Paths = Paths()) { self.runtime = runtime; self.paths = paths }
+
+    /// Native code shipped in the toolkit folder: `*.framework` bundles (not descended into) and `*.dylib` / `*.so` files.
+    static func nativeCode(in root: URL) -> [URL] {
+        var out: [URL] = []
+        func walk(_ u: URL) {
+            for k in ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).sorted() {
+                let c = u.appendingPathComponent(k)
+                if k.hasSuffix(".framework") || ((k.hasSuffix(".dylib") || k.hasSuffix(".so")) && !FS.isDir(c.path)) { out.append(c) }
+                else if FS.isDir(c.path), !FS.isLink(c.path) { walk(c) }
+            }
+        }
+        walk(root)
+        return out
+    }
 
     public func isImported() -> Bool {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: paths.gptkDir.path)) ?? []
@@ -112,8 +133,14 @@ public struct GptkImporter {
         let ext = Self.findDir(in: src, suffix: "/lib/external", maxDepth: 4)
         guard redist != nil || ext != nil else { throw GptkError.noRuntimeFolder }
 
-        if FS.lexists(dest.path) { try fm.removeItem(at: dest) }
+        // Only Apple's own D3DMetal is accepted: verify every native binary before copying (the source is a read-only mount
+        // or the user's folder, verified in place).
         let from = redist ?? ext!
+        let native = Self.nativeCode(in: from)
+        guard native.contains(where: { $0.lastPathComponent == "D3DMetal.framework" }) else { throw GptkError.noRuntimeFolder }
+        for n in native where !(await verifyAppleSigned(n)) { throw GptkError.notSignedByApple(n.lastPathComponent) }
+
+        if FS.lexists(dest.path) { try fm.removeItem(at: dest) }
         let to = redist != nil ? dest : dest.appendingPathComponent("external")
         try fm.createDirectory(at: to, withIntermediateDirectories: true)
         let r = try await ProcessRunner.run("/usr/bin/ditto", [from.path, to.path], timeout: 900)

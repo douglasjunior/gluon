@@ -96,8 +96,8 @@
 "Your Windows games in Steam will run with Gluon. You can undo it any time." = "Seus jogos de Windows no Steam vão rodar com o Gluon. Você pode desfazer quando quiser.";
 "Changes Steam" = "Altera o Steam";
 "Try it without changing Steam" = "Testar sem alterar o Steam";
-"Opens Steam with Gluon just this once. Nothing is changed." = "Abre o Steam com o Gluon só desta vez. Nada é alterado.";
-"No changes" = "Sem alterações";
+"Opens Steam with Gluon from here. Steam.app itself is not modified." = "Abre o Steam com o Gluon a partir daqui. O Steam.app em si não é modificado.";
+"Steam.app untouched" = "Steam.app intacto";
 "Steam was not found on this Mac. Go back, install Steam, then check again." = "O Steam não foi encontrado neste Mac. Volte, instale o Steam e verifique de novo.";
 "Make Gluon the default for Windows-only games" = "Usar o Gluon como padrão para jogos só de Windows";
 "Native Mac games stay native. You can still pick another tool per game." = "Jogos nativos de Mac continuam nativos. Você ainda pode escolher outra ferramenta para cada jogo.";
@@ -200,3 +200,4 @@
 "Restart Steam to use Gluon?" = "Reiniciar o Steam para usar o Gluon?";
 "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause." = "O Steam já está aberto. Ele precisa ser reiniciado para o Gluon ser registrado e definido como padrão. O Gluon vai fechá-lo e abri-lo de novo. Downloads em andamento serão pausados.";
 "Quit and reopen" = "Fechar e abrir de novo";
+"That file does not contain Apple's original toolkit, so Gluon did not import it. Download it again from Apple's page." = "Esse arquivo não contém o toolkit original da Apple, então o Gluon não o importou. Baixe de novo na página da Apple.";

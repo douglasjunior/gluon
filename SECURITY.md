@@ -18,4 +18,6 @@ see. We will acknowledge the report, work on a fix, and credit you in the releas
 - To work, the app modifies `/Applications/Steam.app` (installs an enabler dylib and re-signs Steam ad hoc) after backing up what it changes. It is
   reversible with **Restore Steam**.
 - Gluon never redistributes proprietary components (D3DMetal comes from the user's own Apple download).
+  Before importing it, Gluon checks that every native binary in the toolkit (D3DMetal.framework, libd3dshared.dylib) is
+  signed by Apple (`codesign --verify --strict -R="anchor apple"`) and refuses anything else.
 - Run Windows games you trust: Wine is not a security sandbox.
