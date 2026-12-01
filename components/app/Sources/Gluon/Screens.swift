@@ -515,10 +515,36 @@ struct SettingsView: View {
                 SectionLabel(text: "Remove")
                 row("Restore Steam", "Take Gluon out of Steam and put Steam back the way it was.", button: "Restore Steam", icon: nil, tint: T.danger) { open(.restore) }
                 row("Uninstall Gluon", "Removes Gluon's files and its Steam changes. Your games are not deleted.", button: "Uninstall Gluon", icon: nil, tint: T.danger) { open(.uninstall) }
-                HStack { Spacer(); Button("Close") { m.showSettings = false }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction) }
+                SectionLabel(text: "About")
+                HStack(alignment: .bottom) {
+                    about
+                    Spacer()
+                    Button("Close") { m.showSettings = false }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                }
             }
         }
         .onChange(of: m.settings) { _ in m.saveSettings() }
+    }
+    /// Compact, secondary block: version and license, author, project links.
+    var about: some View {
+        let dot = Text(verbatim: "·").foregroundColor(T.text3)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(verbatim: "Gluon v" + m.version).foregroundColor(T.text1)
+                dot
+                LinkText(url: URL(string: "https://github.com/douglasjunior/gluon/blob/main/LICENSE")!, title: "Open source, GPL-3.0-or-later")
+            }
+            HStack(spacing: 6) {
+                Text("Made by Douglas Nassif Roma Junior")
+                dot
+                LinkText(url: URL(string: "https://douglasjunior.work")!, title: nil, verbatim: "douglasjunior.work")
+            }
+            HStack(spacing: 6) {
+                LinkText(url: CreditFooter.repo, icon: "chevron.left.forwardslash.chevron.right", title: "Source code on GitHub")
+                dot
+                LinkText(url: CreditFooter.repo, icon: "star", title: "Star Gluon on GitHub")
+            }
+        }.font(.system(size: 12)).foregroundColor(T.text2)
     }
     func open(_ mode: PreviewMode) { m.previewMode = mode; m.showSettings = false; m.go(.preview) }
     func toggle(_ t: LocalizedStringKey, _ h: LocalizedStringKey, _ b: Binding<Bool>) -> some View {

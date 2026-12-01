@@ -194,3 +194,6 @@
 "macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again." = "O macOS %@ é antigo demais. Atualize para o macOS 13 ou mais novo nos Ajustes do Sistema e verifique de novo.";
 "Made by Douglas Nassif Roma Junior" = "Feito por Douglas Nassif Roma Junior";
 "Star Gluon on GitHub" = "Dê uma estrela ao Gluon no GitHub";
+"About" = "Sobre";
+"Source code on GitHub" = "Código-fonte no GitHub";
+"Open source, GPL-3.0-or-later" = "Código aberto, GPL-3.0 ou posterior";

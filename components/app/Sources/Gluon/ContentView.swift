@@ -114,6 +114,27 @@ struct CreditFooter: View {
     }
 }
 
+/// Small text link that opens a URL in the browser; brightens and underlines on hover (same style as the credit footer).
+struct LinkText: View {
+    let url: URL
+    var icon: String? = nil
+    let title: LocalizedStringKey?
+    var verbatim: String? = nil
+    @State private var hover = false
+    var body: some View {
+        Button { NSWorkspace.shared.open(url) } label: {
+            HStack(spacing: 4) {
+                if let icon { Image(systemName: icon).font(.system(size: 10)) }
+                if let verbatim { Text(verbatim: verbatim).underline(hover) } else if let title { Text(title).underline(hover) }
+            }.foregroundColor(hover ? T.text1 : T.text2)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(Text(verbatim: url.absoluteString))
+        .accessibilityHint(Text(verbatim: url.absoluteString))
+    }
+}
+
 struct Stepper: View {
     var current: Int   // 0...3
     let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]

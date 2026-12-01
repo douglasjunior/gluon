@@ -343,7 +343,12 @@ underlines. It is hidden on setup, progress and Move screens and is never drawn 
     restore mode (TO shows "Steam as before"); destructive button `status.danger`; Cancel is default.
   - **Uninstall Gluon** — "Removes Gluon's files and its Steam changes. Your games are not deleted."
     Same preview pattern; final line "Move Gluon to the Trash to finish."
-- **Footer:** right = Close (secondary).
+- **About (last section, secondary, 12 pt):** three compact lines: "Gluon v<version> · Open source,
+  GPL-3.0-or-later" (links to LICENSE on GitHub), "Made by Douglas Nassif Roma Junior ·
+  douglasjunior.work" (links to https://douglasjunior.work), "Source code on GitHub · ★ Star Gluon on
+  GitHub" (both open the repo). Links use `LinkText` (browser via NSWorkspace; brighten and underline on
+  hover, like the credit footer). Must fit the 960x600 window without scrolling.
+- **Footer:** Close (secondary) sits at the right, on the same row as the About block.
 
 ## 4. Copy and error rules
 
