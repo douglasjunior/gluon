@@ -332,7 +332,14 @@ final class AppModel: ObservableObject {
         games = SteamLibrary(steamSupport: paths.steamSupport).games()
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
         refreshConfigDefault()
-        Task { steamRunning = await SteamControl.isRunning(); await refreshTryOut() }
+        Task {
+            steamRunning = await SteamControl.isRunning()
+            // A choice saved while Steam was open is written as soon as Steam is seen closed.
+            if !steamRunning, !defaultBusy, let c = configDefault, c != state.defaultForWindowsGames, applySavedDefault() {
+                refreshConfigDefault()
+            }
+            await refreshTryOut()
+        }
     }
     func openSteam() {
         guard let app = steamPath ?? state.steamAppPath else { return }

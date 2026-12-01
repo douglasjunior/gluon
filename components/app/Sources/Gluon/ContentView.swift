@@ -182,6 +182,10 @@ struct ContentView: View {
         }
         .frame(minWidth: 900, idealWidth: 960, minHeight: 560, idealHeight: 600)
         .preferredColorScheme(.dark)
+        // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale info.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if m.route == .home { m.refreshHome() }
+        }
     }
     @ViewBuilder var screen: some View {
         switch m.route {
