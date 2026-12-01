@@ -98,7 +98,6 @@
 "Opens Steam with Gluon from here. Steam.app itself is not modified." = "Abre o Steam com o Gluon a partir daqui. O Steam.app em si não é modificado.";
 "Steam.app untouched" = "Steam.app intacto";
 "Steam was not found on this Mac. Go back, install Steam, then check again." = "O Steam não foi encontrado neste Mac. Volte, instale o Steam e verifique de novo.";
-"Make Gluon the default for Windows-only games" = "Usar o Gluon como padrão para jogos só de Windows";
 "Native Mac games stay native. You can still pick another tool per game." = "Jogos nativos de Mac continuam nativos. Você ainda pode escolher outra ferramenta para cada jogo.";
 "Steam will be closed and reopened." = "O Steam será fechado e reaberto.";
 "Open Steam" = "Abrir o Steam";
@@ -152,7 +151,7 @@
 "Steam updated itself. Install Gluon again to keep using it." = "O Steam se atualizou. Instale o Gluon de novo para continuar usando.";
 "Try-out: open Steam from here." = "Teste: abra o Steam por aqui.";
 "Then Steam always opens with Gluon." = "Assim o Steam sempre abre com o Gluon.";
-"Gluon is added to Steam. You can undo it any time." = "O Gluon será adicionado ao Steam. Você pode desfazer quando quiser.";
+"Add Gluon to Steam to play your Windows games." = "Adicione o Gluon ao Steam para jogar seus jogos de Windows.";
 "Installed in Steam" = "Instalado no Steam";
 "Not connected to Steam yet" = "Ainda não conectado ao Steam";
 "Ready" = "Pronto";

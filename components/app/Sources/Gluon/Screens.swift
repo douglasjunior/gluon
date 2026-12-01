@@ -191,14 +191,14 @@ struct ConnectView: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScreenTitle(title: "Connect to Steam", subtitle: m.tryOutAvailable == false ? "Gluon is added to Steam. You can undo it any time." : "Choose one. Both can be undone.")
+            ScreenTitle(title: "Connect to Steam", subtitle: m.tryOutAvailable == false ? "Add Gluon to Steam to play your Windows games." : "Choose one. Both can be undone.")
             ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 16) {
                 choiceCard(.install, "Install into Steam", "Your Windows games in Steam will run with Gluon. You can undo it any time.", "Changes Steam", "pencil.circle", rec: m.tryOutAvailable != false)
                 if m.tryOutAvailable != false { choiceCard(.compat, "Try it without changing Steam", "Opens Steam with Gluon from here. Steam.app itself is not modified.", "Steam.app untouched", "checkmark.shield", rec: false) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
+                Toggle("Use Gluon for all Windows games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
                 Text("Native Mac games stay native. You can still pick another tool per game.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
                 Text("You can change this later on the Home screen.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
             }
@@ -224,11 +224,11 @@ struct ConnectView: View {
         Button { m.choice = c } label: {
             Card(selected: m.choice == c) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        if m.tryOutAvailable != false { Image(systemName: m.choice == c ? "largecircle.fill.circle" : "circle").foregroundColor(m.choice == c ? T.blue : T.text3) }
+                    if m.tryOutAvailable != false { HStack {
+                        Image(systemName: m.choice == c ? "largecircle.fill.circle" : "circle").foregroundColor(m.choice == c ? T.blue : T.text3)
                         Spacer()
                         if rec { Badge(text: "Recommended", color: T.blue) }
-                    }.frame(minHeight: 22)
+                    }.frame(minHeight: 22) }
                     Text(title).font(.system(size: 17, weight: .semibold)).foregroundColor(T.text1).multilineTextAlignment(.leading)
                     Text(body).font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -258,7 +258,7 @@ struct PreviewView: View {
             } else {
                 Banner(text: "Gluon adds a small helper to Steam so Steam can use it.",
                        lines: ["You choose Gluon for a game in its Properties, under Compatibility."] + (m.setDefault ? ["Gluon is also used for every Windows-only game."] : []))
-                Toggle("Make Gluon the default for Windows-only games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
+                Toggle("Use Gluon for all Windows games", isOn: $m.setDefault).toggleStyle(.checkbox).foregroundColor(T.text1)
                 Text("You can change this later on the Home screen.").font(.system(size: 11)).foregroundColor(T.text3).padding(.leading, 20)
             }
             Label { Text("A backup of Steam's settings is saved first.") } icon: { Image(systemName: "clock.arrow.circlepath") }

@@ -202,7 +202,7 @@ setup step, not an optional extra. The screen's job is to explain clearly how to
     reversible." Tag **Changes Steam**.
   - **Just open Steam in compatibility mode** — "Steam opens with Gluon for this session only." Tag **No changes**.
   - Selected card: `border.selected` 2 pt, `bg.raised` fill.
-- **Under Install:** checkbox **Make Gluon the default for Windows-only games** (off by default); caption
+- **Under Install:** checkbox **Use Gluon for all Windows games** (off by default); caption
   "Native Mac games stay native. You can still pick another tool per game."
 - **Footer:** left = hint "Steam will be closed and reopened." (only for Install); right = Back, primary
   (**Install into Steam** or **Open Steam**; label follows the selected card) → goes to §3.5 for Install.
@@ -242,7 +242,7 @@ setup step, not an optional extra. The screen's job is to explain clearly how to
 | (!) Enabler added to Steam.app and re-signed.                |
 |     Gluon registered as a compatibility tool.                |
 |     Optional: Gluon default for Windows-only games.          |
-| [x] Make Gluon the default for Windows-only games            |
+| [x] Use Gluon for all Windows games            |
 | [folder] Backup first, to ~/Library/Application Support/...  |
 | Steam will be closed and reopened.      [ Back ] [ Install ] |
 +--------------------------------------------------------------+
