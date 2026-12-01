@@ -90,6 +90,30 @@ struct TopBar: View {
     }
 }
 
+/// Discreet author credit with a link that invites people to star the project on GitHub.
+struct CreditFooter: View {
+    static let repo = URL(string: "https://github.com/douglasjunior/gluon")!
+    @State private var hover = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Made by Douglas Nassif Roma Junior")
+            Text(verbatim: "·")
+            Button { NSWorkspace.shared.open(Self.repo) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "star").font(.system(size: 10))
+                    Text("Star Gluon on GitHub").underline(hover)
+                }.foregroundColor(hover ? T.text1 : T.text2)
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help(Text(verbatim: Self.repo.absoluteString))
+            .accessibilityHint(Text(verbatim: Self.repo.absoluteString))
+        }
+        .font(.system(size: 11)).foregroundColor(T.text3)
+        .frame(maxWidth: .infinity).padding(.bottom, 12).padding(.top, 2)
+    }
+}
+
 struct Stepper: View {
     var current: Int   // 0...3
     let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]
@@ -118,6 +142,8 @@ struct ContentView: View {
     var stepIndex: Int? {
         switch m.route { case .check: return 0; case .directx: return 1; case .connect, .preview, .progress: return m.previewMode == .install ? 2 : nil; default: return nil }
     }
+    /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.
+    var showsCredit: Bool { m.route == .welcome || m.route == .home }
     var body: some View {
         ZStack {
             T.bgWindow.ignoresSafeArea()
@@ -127,6 +153,7 @@ struct ContentView: View {
                 Group {
                     if m.moveNeeded { MoveView() } else { screen }
                 }.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if showsCredit && !m.moveNeeded { CreditFooter() }
             }
             .disabled(m.modalOpen)   // keeps Return / Esc from reaching the screen behind an open dialog
             overlays

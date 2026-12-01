@@ -325,6 +325,11 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
 +--------------------------------------------------------------+
 ```
 
+**Credit footer (Welcome and Home only).** One centered line at the bottom of the window, 11 pt, tertiary
+text: "Made by Douglas Nassif Roma Junior · ★ Star Gluon on GitHub". The second part is a plain button that
+opens https://github.com/douglasjunior/gluon in the browser; on hover it brightens to primary text and
+underlines. It is hidden on setup, progress and Move screens and is never drawn over dialogs.
+
 ### 3.8 Settings (gear)
 - Opens as a dimmed sheet over Home (same dialog style as §3.4a), 600 pt wide.
 - **Logs:** row "Open log folder" → reveals `last-run.log` and the logs folder in Finder
