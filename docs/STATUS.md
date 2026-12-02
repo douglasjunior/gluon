@@ -34,8 +34,8 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 ## Known issues
 
 - **First launch needs the user to approve the app** (ad-hoc signed, not notarized, [0018](adr/0018-ad-hoc-signed-not-notarized.md)):
-  Open Anyway, then allow App Management so the app can modify `Steam.app`. The first-run flow from a browser-downloaded
-  (quarantined) release DMG on a clean user account is not yet fully validated end to end.
+  Open Anyway, then allow App Management so the app can modify `Steam.app`. The first-run flow from the browser-downloaded
+  (quarantined) release DMG published on GitHub Releases was validated by the user.
 - **Performance of heavy D3D12 titles is modest.** The Witcher 3 reaches about 45 fps on Low at 1080p with FSR Quality; Hogwarts
   Legacy about 30 to 45 fps on Low with FSR 3. Hogwarts' first launch compiles Metal pipelines for minutes with a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
@@ -49,8 +49,6 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Roadmap and backlog
 
-- Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
-  from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.
 - **Free D3D12 path** (vkd3d-proton on KosmicKrisp). Assessment, nothing built: the KosmicKrisp tree
   (`procrastinine/maclauncher-kosmickrisp` `01afe442`) is a Mesa build driven by a `.mjs` recipe that needs `node`, the Python
