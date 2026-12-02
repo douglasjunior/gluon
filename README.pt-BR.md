@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/cover.svg" alt="Gluon: jogos de Windows no Apple Silicon. Aperte Play no Steam." width="800">
+</p>
+
 <h1 align="center">Gluon</h1>
 
 <p align="center">
@@ -156,3 +160,17 @@ O Gluon se apoia em [Wine](https://www.winehq.org/) e [CodeWeavers](https://www.
 O Gluon é licenciado sob a **GPL-3.0-or-later** (veja [LICENSE](LICENSE)). Os componentes incluídos mantêm suas próprias licenças: veja [docs/LICENSES.md](docs/LICENSES.md) (em inglês).
 
 O Gluon é um projeto independente. Ele não é afiliado, endossado nem patrocinado por Valve, Apple, CodeWeavers ou Microsoft. Steam, Proton, macOS, Apple Silicon, Metal, CrossOver e Windows são marcas registradas de seus respectivos donos.
+
+---
+
+## 🌐 Autor e mais projetos
+
+<p align="center">
+  <a href="https://douglasjunior.work">
+    <img src="docs/assets/portfolio-banner.svg" alt="Descubra mais projetos open source de Douglas Junior" width="800" />
+  </a>
+</p>
+
+<p align="center">
+  Descubra mais bibliotecas open source, motores de animação e ferramentas para desenvolvedores em <a href="https://douglasjunior.work"><b>douglasjunior.work</b></a>.
+</p>
