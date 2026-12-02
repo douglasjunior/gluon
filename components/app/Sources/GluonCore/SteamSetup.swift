@@ -29,6 +29,8 @@ public struct SetupError: Error, CustomStringConvertible, Equatable {
 public struct CompatLaunchResult {
     public var launched: Bool
     public var mapping: SteamSetup.MapOutcome
+    /// Why Gluon could not be put in place (registering the tool or copying the signatures failed). Steam was not opened.
+    public var failure: String?
 }
 
 /// The one native component behind every way Gluon attaches itself to Steam (ADR 0022). Each public step is a small,
@@ -236,14 +238,18 @@ public struct SteamSetup {
     /// Registers the tool, copies the enabler signatures, optionally makes Gluon the global default (config.vdf; only
     /// possible while Steam is closed, otherwise reported as `.skippedSteamRunning`) and starts Steam with the enabler
     /// injected via DYLD_INSERT_LIBRARIES. Steam.app is not modified. The caller closes Steam first (`SteamControl`).
-    /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
+    /// Does nothing (`launched == false`) when `canTryOut()` is false, or when registering the tool or copying the signatures
+    /// fails (`failure` says why), instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
         guard FS.isFile(enablerSource.path), await canTryOut() else { return .init(launched: false, mapping: mapping) }
         if !dryRun {
             // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
-            try? registerTool()
-            try? copySignatures()
+            // A Steam that starts without them ignores Gluon, so a failure here stops the launch instead of being swallowed.
+            do {
+                try registerTool()
+                try copySignatures()
+            } catch { return .init(launched: false, mapping: mapping, failure: "\(error)") }
             do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         }
         if dryRun { return .init(launched: true, mapping: mapping) }

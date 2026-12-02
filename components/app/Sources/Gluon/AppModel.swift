@@ -212,6 +212,7 @@ final class AppModel: ObservableObject {
                     self.compatNote = L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."); return
                 }
                 let r = await SteamSetup(runtime: rt, paths: self.paths, steamApp: app, dryRun: self.dryRun).launchCompat(setDefault: setDefault)
+                if let why = r.failure { self.add("register: \(why)") }
                 if case .failed(let why) = r.mapping { self.add("config.vdf: \(why)") }
                 done(r)
             }

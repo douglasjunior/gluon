@@ -247,6 +247,19 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: cfg2).contains("\"name\"\t\t\"gluon\""))
     }
 
+    func testLaunchCompatStopsWhenTheToolCannotBeRegistered() async throws {
+        let (e, s) = try makeEnv()
+        let cfg = try config(e.paths, legacyEntry)
+        let before = try String(contentsOf: cfg)
+        try write("not a directory", s.toolsDir)   // compatibilitytools.d cannot be created
+        let r = await s.launchCompat(setDefault: true)
+        XCTAssertFalse(r.launched)
+        XCTAssertNotNil(r.failure)
+        XCTAssertTrue(e.signed.opened.isEmpty, "Steam must not open without Gluon registered")
+        XCTAssertEqual(r.mapping, .unchanged)
+        XCTAssertEqual(try String(contentsOf: cfg), before)
+    }
+
     func testLaunchCompatDryRunAndMissingEnabler() async throws {
         let (e, base) = try makeEnv()
         var s = base; s.dryRun = true
