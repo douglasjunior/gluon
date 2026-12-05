@@ -19,6 +19,14 @@ func link(_ target: String, _ path: String) {
     try! FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: target)
 }
 
+/// A context rooted in `tmp` with a GPTK folder, so D3DMetal is available unless a test removes it.
+func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: String = "cx") -> Context {
+    let root = FS.join(tmp, "rt")
+    mkdir(FS.join(root, "lib", "gptk", "wine"))
+    return Context(root: root, env: env.merging(["HOME": FS.join(tmp, "home")]) { a, _ in a },
+                   variant: variant, login: "tester")
+}
+
 /// Deterministic listing of a tree: relative path, kind, link target or content. Backup timestamps are normalised.
 func snapshot(_ root: String) -> [String] {
     var out: [String] = []
