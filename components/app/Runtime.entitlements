@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime exceptions for every Mach-O file of the bundled runtime (Wine, wineserver, the launcher, DXMT and
+     the Steam glue) when Gluon.app is signed with a Developer ID. Wine maps Windows code as writable and executable
+     memory, the launcher passes DYLD_* variables to Wine, and Wine loads libraries of other teams (Valve's overlay,
+     Apple's D3DMetal imported by the user). See docs/adr/0023-developer-id-signed-and-notarized.md. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key><true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+  <key>com.apple.security.cs.disable-executable-page-protection</key><true/>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+</dict>
+</plist>

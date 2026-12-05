@@ -3,9 +3,13 @@
 # Usage: components/app/build-app.sh [--version X.Y.Z] [--no-runtime] [--sign-outer-only]
 #   --sign-outer-only  inner Mach-O files that already carry a valid signature (scripts/stage-runtime.sh signs them)
 #                      are left alone; only unsigned/invalid ones and the bundle itself are (re)signed.
+#   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application identity (name or
+#                      SHA-1) every Mach-O under Contents/Resources/runtime, then Contents/MacOS/Gluon and the bundle, are signed
+#                      with --timestamp --options runtime and the entitlements in components/app/*.entitlements; any signing
+#                      error fails the build, and --sign-outer-only is ignored (all Mach-O files are re-signed).
 #   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
 #   Embeds build/runtime-stage/runtime (from scripts/stage-runtime.sh) as Contents/Resources/runtime and
-#   ad-hoc signs inner code first, then the bundle. Does not create the DMG (see scripts/package-app.sh).
+#   signs inner code first (ad hoc unless GLUON_SIGN_IDENTITY is set), then the bundle. Does not create the DMG (see scripts/package-app.sh).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -19,6 +23,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+ID="${GLUON_SIGN_IDENTITY:--}"
 RUNTIME="${GLUON_RUNTIME_STAGE:-$ROOT/build/runtime-stage/runtime}"
 if [ "$WITH_RUNTIME" = 1 ] && [ ! -x "$RUNTIME/bin/wine" ]; then
   echo "ERROR: staged runtime not found at $RUNTIME." >&2
@@ -48,17 +53,35 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 if [ "$WITH_RUNTIME" = 1 ]; then
   echo "==> Embedding runtime from $RUNTIME"
   ditto "$RUNTIME" "$APP/Contents/Resources/runtime"
-  # Sign inner Mach-O files first (ad hoc), then the bundle. The runtime keeps its own layout.
-  find "$APP/Contents/Resources/runtime" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 |
+  if [ "$ID" = - ]; then
+    # Sign inner Mach-O files first (ad hoc), then the bundle. The runtime keeps its own layout.
+    find "$APP/Contents/Resources/runtime" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 |
+      while IFS= read -r -d '' f; do
+        if file -b "$f" | grep -q 'Mach-O'; then
+          if [ "$OUTER_ONLY" = 1 ] && codesign --verify --strict "$f" >/dev/null 2>&1; then continue; fi
+          codesign --force --sign - "$f" >/dev/null 2>&1 || echo "warn: could not sign $f" >&2; fi
+      done
+  else
+    # Developer ID: hardened runtime + timestamp on every Mach-O (any regular file, whatever its mode or extension);
+    # notarization rejects anything unsigned or without them, so a failure here fails the build.
+    echo "==> Signing the runtime with the Developer ID identity"
     while IFS= read -r -d '' f; do
       if file -b "$f" | grep -q 'Mach-O'; then
-        if [ "$OUTER_ONLY" = 1 ] && codesign --verify --strict "$f" >/dev/null 2>&1; then continue; fi
-        codesign --force --sign - "$f" >/dev/null 2>&1 || echo "warn: could not sign $f" >&2; fi
-    done
+        codesign --force --timestamp --options runtime --entitlements "$HERE/Runtime.entitlements" --sign "$ID" "$f" \
+          || { echo "ERROR: could not sign $f" >&2; exit 1; }
+      fi
+    done < <(find "$APP/Contents/Resources/runtime" -type f -print0)
+  fi
 fi
 if [ -n "${GLUON_LEGAL_DIR:-}" ]; then
   rm -rf "$APP/Contents/Resources/legal"; ditto "$GLUON_LEGAL_DIR" "$APP/Contents/Resources/legal"
 fi
-codesign --force --sign - "$APP/Contents/MacOS/Gluon"
-codesign --force --sign - "$APP"
+if [ "$ID" = - ]; then
+  codesign --force --sign - "$APP/Contents/MacOS/Gluon"
+  codesign --force --sign - "$APP"
+else
+  for t in "$APP/Contents/MacOS/Gluon" "$APP"; do
+    codesign --force --timestamp --options runtime --entitlements "$HERE/Gluon.entitlements" --sign "$ID" "$t"
+  done
+fi
 echo "Built $APP (version $VERSION)"
