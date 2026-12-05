@@ -147,6 +147,10 @@ Compile a partir do código-fonte, rode os testes e empacote o app: [docs/BUILDI
 
 O Gluon é construído com o Wine (código LGPL da CodeWeavers), camadas gráficas baseadas em Metal (DXMT, D3DMetal) e ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, variantes do Wine e notas de design estão em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês). Os benchmarks estão em [docs/PERFORMANCE.md](docs/PERFORMANCE.md) (em inglês) e o status do projeto e o roadmap em [docs/STATUS.md](docs/STATUS.md) (em inglês). As razões das principais decisões de design estão nos [registros de decisões de arquitetura](docs/adr/README.md) (em inglês).
 
+## 🤖 Como o Gluon é desenvolvido
+
+O código do Gluon é escrito por agentes de programação com IA e revisado pelo mantenedor, [Douglas Junior](https://douglasjunior.work). Os agentes trabalham pelo [agent-remote-control](https://github.com/douglasjunior/agent-remote-control), ferramenta open source do próprio mantenedor, que planeja cada mudança, escreve o código e abre um pull request. Todo pull request é revisado pelo mantenedor antes do merge. As decisões de arquitetura ficam registradas em [docs/adr](docs/adr/README.md), e as regras que os agentes seguem estão no [AGENTS.md](AGENTS.md).
+
 ## 🤝 Contribuindo
 
 Relatos de bugs, relatos de compatibilidade de jogos e pull requests são bem-vindos. Veja [CONTRIBUTING.md](CONTRIBUTING.md) (em inglês).
