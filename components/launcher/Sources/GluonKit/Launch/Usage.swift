@@ -1,5 +1,5 @@
-// Usage text printed when no verb is given.
-public let launcherUsage = #"""
+/// Usage text printed when no verb is given.
+let launcherUsage = #"""
 Gluon launcher, adapted from Valve's `proton` script for macOS.
 
 Usage: gluon <verb> <program> [args...]

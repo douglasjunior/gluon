@@ -1,0 +1,75 @@
+import Foundation
+
+/// The launcher's side-effect gateway for the prefix: filesystem mutations and Wine invocations.
+/// With `dryRun` nothing is executed; each mutation is only recorded in `actions` (GLUON_DRY_RUN=1).
+public final class Ops {
+    typealias WineRunner = (_ cmd: [String], _ env: [String: String], _ quiet: Bool) -> Int32
+
+    let dryRun: Bool
+    private(set) var actions: [String] = []
+    let stderr: (String) -> Void
+    private let wineRunner: WineRunner
+
+    public convenience init(dryRun: Bool = false) {
+        self.init(dryRun: dryRun, stderr: writeStderr)
+    }
+
+    init(dryRun: Bool = false, stderr: @escaping (String) -> Void,
+         wineRunner: @escaping WineRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
+        self.dryRun = dryRun
+        self.stderr = stderr
+        self.wineRunner = wineRunner
+    }
+
+    /// Records an action that has no filesystem helper of its own (dry run only).
+    func note(_ action: String) { actions.append(action) }
+
+    // MARK: Filesystem
+
+    func makedirs(_ path: String) throws {
+        if dryRun {
+            if !FS.isDir(path) { actions.append("mkdir -p \(path)") }
+            return
+        }
+        try FS.makedirs(path)
+    }
+
+    func mkdir(_ path: String) throws { try perform("mkdir \(path)") { try FS.mkdir(path) } }
+    func move(_ src: String, _ dst: String) throws { try perform("mv \(src) \(dst)") { try FS.move(src, dst) } }
+    func unlink(_ path: String) throws { try perform("unlink \(path)") { try FS.unlink(path) } }
+    func rename(_ src: String, _ dst: String) throws { try perform("rename \(src) \(dst)") { try FS.rename(src, dst) } }
+    func rmdir(_ path: String) throws { try perform("rmdir \(path)") { try FS.rmdir(path) } }
+    func copy2(_ src: String, _ dst: String) throws { try perform("copy \(src) \(dst)") { try FS.copy2(src, dst) } }
+    func symlink(_ target: String, _ path: String) throws {
+        try perform("symlink \(path) -> \(target)") { try FS.symlink(target, path) }
+    }
+
+    private func perform(_ description: String, _ action: () throws -> Void) throws {
+        if dryRun { actions.append(description) } else { try action() }
+    }
+
+    /// Timestamp used in profile backup directory names.
+    func stamp() -> String { dryRun ? "STAMP" : Ops.currentStamp() }
+
+    /// Local time as YYYYMMDD-HHMMSS.
+    static func currentStamp() -> String {
+        var now = time(nil)
+        var local = tm()
+        localtime_r(&now, &local)
+        var buffer = [CChar](repeating: 0, count: 32)
+        strftime(&buffer, buffer.count, "%Y%m%d-%H%M%S", &local)
+        return String(cString: buffer)
+    }
+
+    // MARK: Wine
+
+    /// Runs a wine command for prefix setup (wineboot / reg add). quiet = stdout and stderr discarded.
+    @discardableResult
+    func wine(_ cmd: [String], env: [String: String], quiet: Bool = false) -> Int32 {
+        if dryRun {
+            actions.append("exec " + cmd.joined(separator: " "))
+            return 0
+        }
+        return wineRunner(cmd, env, quiet)
+    }
+}
