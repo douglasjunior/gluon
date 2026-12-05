@@ -86,7 +86,7 @@ Don't want to modify `Steam.app`? Gluon.app's "Open Steam in compatibility mode"
 For UI work only, build the app without a runtime:
 
 ```bash
-./components/app/build-app.sh --no-runtime     # -> build/app/Gluon.app (flags: --version X.Y.Z, --sign-outer-only)
+./components/app/build-app.sh --no-runtime     # -> build/app/Gluon.app (flags: --version X.Y.Z, --sign-outer-only; ad hoc unless `GLUON_SIGN_IDENTITY` is set)
 ```
 
 `build-app.sh` generates `en.lproj` from the keys of `components/app/Resources/pt-BR.lproj/Localizable.strings` and renders the icon.
@@ -104,7 +104,7 @@ For UI work only, build the app without a runtime:
 ## CI and releases
 
 - `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): repo lint (no `d3dmetal`/`crossover` paths in git, `bash -n` on scripts, `plutil -lint` of the pt-BR strings), Swift launcher tests, `Gluon.app` tests and a UI-only app build with `codesign --verify`.
-- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes. The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact.
+- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact. With the signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). Signing is optional for everything else.
 
 ### Prebuilt runtime
 
@@ -118,9 +118,9 @@ The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre
 
 ### Packaging details
 
-- Flow: `build.sh`, `stage-runtime.sh`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh --sign-outer-only` (inner Mach-O files that already verify are not re-signed; one outer ad-hoc signature), a D3DMetal/GPTK audit that fails the build, then `hdiutil create`.
+- Flow: `build.sh`, `stage-runtime.sh`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh` (ad hoc by default: with `--sign-outer-only` inner Mach-O files that already verify are not re-signed and one outer signature is added; with `GLUON_SIGN_IDENTITY` or `--sign` every Mach-O is signed with the identity, a timestamp, the hardened runtime and `components/app/Runtime.entitlements` or `Gluon.entitlements`, and `--sign-outer-only` is ignored), a D3DMetal/GPTK audit that fails the build, then `hdiutil create`. With an identity the DMG is signed too; with `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` it is notarized (`notarytool --wait`) and stapled, and the `.sha256` is computed after stapling (`--no-notarize` skips this; `GLUON_REQUIRE_SIGNING=1` makes a missing identity or credentials fatal). Only the DMG is notarized.
 - DMG contents (volume `Gluon <version>`): `Gluon.app`, an `Applications` symlink, `Licenses/` and `Read me first.txt` (English and Portuguese). Compression is ULMO (LZMA) by default, about 150 MB from a 700 MB app (ULFO and UDZO are larger); there is no Finder layout because that needs a live Finder.
-- Verification in the script: `hdiutil verify`, a read-only mount, structure, no D3DMetal, `codesign --verify --deep --strict`. A quarantined copy is rejected by `spctl`; that is expected for an ad-hoc signature ([ADR 0018](adr/0018-ad-hoc-signed-not-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and `/AppTranslocation/`.
+- Verification in the script: `hdiutil verify`, a read-only mount, structure, no D3DMetal, `codesign --verify --deep --strict`; for a signed build also the Team ID and hardened-runtime flag, `stapler validate` and `spctl`. A quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and `/AppTranslocation/`.
 
 ## Testing in Steam
 
@@ -144,4 +144,4 @@ Manual validation of a build inside the real Steam client. These steps modify fi
 
 ## Testing the app's first launch
 
-A DMG downloaded in a browser is quarantined and Gatekeeper rejects the ad-hoc signed app until the user chooses Open Anyway. For repeat tests without the dialog: `xattr -dr com.apple.quarantine /Applications/Gluon.app`.
+A DMG downloaded in a browser is quarantined. A Developer ID signed and notarized release (see [RELEASING.md](RELEASING.md)) only asks the user to confirm opening it; an ad-hoc build (the default locally, and releases up to 0.1.5) is rejected by Gatekeeper until the user chooses Open Anyway. For repeat tests without the dialog: `xattr -dr com.apple.quarantine /Applications/Gluon.app`.

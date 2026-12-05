@@ -58,7 +58,7 @@ Rosetta 2 is also needed; the setup app checks for it.
 **[⬇️ Download the latest `Gluon-x.y.z.dmg` from GitHub Releases](https://github.com/douglasjunior/gluon/releases/latest)**
 
 1. Open the downloaded `.dmg` and drag **Gluon** into **Applications**. Run it from Applications, not from the disk image.
-2. **Open it for the first time.** Gluon is open source and is not notarized by Apple, so macOS blocks it once. Double-click Gluon, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Gluon. On older macOS versions, right-click `Gluon.app` → **Open** → **Open** instead.
+2. **Open it for the first time.** Double-click Gluon. macOS asks you to confirm opening an app downloaded from the internet; click **Open**.
 3. **Follow the setup.** It takes a few minutes:
    - **Check your Mac:** Gluon checks the chip, macOS, Rosetta 2, Steam and free space.
    - **DirectX 12:** many recent games need it. The app explains how to download Apple's free Game Porting Toolkit (sign in with your Apple ID), then you drop the `.dmg` into the Gluon window. If you choose "Do this later", DirectX 12 games won't start until you add it from the Gluon window.
@@ -121,7 +121,7 @@ Open Gluon → **Settings**. **Restore Steam** puts Steam back the way it was be
 <details>
 <summary><b>Is it safe? Does it include Apple or CrossOver software?</b></summary>
 
-Gluon is open source (GPL-3.0-or-later) and all of its code is public. It does not include any Apple or CrossOver binaries: the DirectX 12 layer (D3DMetal) comes from Apple's Game Porting Toolkit, which you download yourself with your Apple ID and which stays on your Mac. To work, Gluon makes a reversible change to `Steam.app` (it backs up what it changes first) unless you use the try-out mode. Gluon is not notarized because that requires a paid Apple developer account.
+Gluon is open source (GPL-3.0-or-later) and all of its code is public. It does not include any Apple or CrossOver binaries: the DirectX 12 layer (D3DMetal) comes from Apple's Game Porting Toolkit, which you download yourself with your Apple ID and which stays on your Mac. To work, Gluon makes a reversible change to `Steam.app` (it backs up what it changes first) unless you use the try-out mode. Gluon is signed with a Developer ID and notarized by Apple.
 
 </details>
 
@@ -141,7 +141,7 @@ Use **Install into Steam** in the Gluon window (Steam must be closed and Gluon n
 
 ## 🛠️ For developers
 
-Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BUILDING.md). Launch-option variables: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BUILDING.md). Cutting a release and signing: [docs/RELEASING.md](docs/RELEASING.md). Launch-option variables: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## 🧠 How it works
 

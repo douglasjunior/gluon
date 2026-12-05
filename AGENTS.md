@@ -14,7 +14,7 @@ users import it (setup app, or `scripts/import-gptk.sh`).
 - `./scripts/build.sh` — builds everything into `dist/gluon/` (including the Swift launcher from `components/launcher`; there is no Python anywhere in Gluon's own tooling).
 - `./scripts/smoke.sh` — runs all tests, prints PASS/FAIL/SKIP per item.
 - `./scripts/import-gptk.sh <path>` — imports the user's own GPTK.
-- `./scripts/package-app.sh --version X.Y.Z` — builds the DMG.
+- `./scripts/package-app.sh --version X.Y.Z` — builds the DMG (ad hoc by default; `GLUON_SIGN_IDENTITY`/`--sign` and `APPLE_*` sign and notarize it, see [docs/RELEASING.md](docs/RELEASING.md)).
 - Logs of long builds go to `build/logs/`. See [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Conventions

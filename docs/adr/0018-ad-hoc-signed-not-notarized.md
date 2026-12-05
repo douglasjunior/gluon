@@ -1,6 +1,6 @@
 # 0018 — Ad-hoc signed, not notarized
 
-- Status: Accepted
+- Status: Superseded by [0023](0023-developer-id-signed-and-notarized.md)
 - Date: 2026-11-30
 
 ## Context and Problem Statement

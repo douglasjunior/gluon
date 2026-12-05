@@ -29,8 +29,9 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: NotProton shim plus Gluon's OpenGL fix | Accepted | 2026-11-29 |
 | [0016](0016-cli-setup-wizard.md) | Interactive CLI setup wizard (`gluon-cli`) | Superseded by 0017 | 2026-11-29 |
 | [0017](0017-swiftui-setup-app-distributed-as-dmg.md) | SwiftUI setup app distributed as a DMG with the runtime bundled | Accepted | 2026-11-30 |
-| [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Accepted | 2026-11-30 |
+| [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Superseded by 0023 | 2026-11-30 |
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
 | [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Accepted | 2026-11-30 |
 | [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Accepted | 2026-12-01 |
+| [0023](0023-developer-id-signed-and-notarized.md) | Developer ID signed and notarized | Accepted | 2026-12-05 |

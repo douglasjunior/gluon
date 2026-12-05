@@ -7,7 +7,7 @@ after every significant change and before stopping work.
 ## Current state
 
 Gluon ships as `Gluon.app` in a DMG (`scripts/package-app.sh`; the `release.yml` workflow builds it and attaches it to each
-published GitHub Release; `ci.yml` runs lint and the Swift tests). The app is a SwiftUI setup wizard (English and pt-BR)
+published GitHub Release, Developer ID signed and notarized when the signing secrets exist, [0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md); `ci.yml` runs lint and the Swift tests). The app is a SwiftUI setup wizard (English and pt-BR)
 with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)):
 
 - Wine: CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md), [0010](adr/0010-msync-on-by-default.md)).
@@ -33,9 +33,10 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Known issues
 
-- **First launch needs the user to approve the app** (ad-hoc signed, not notarized, [0018](adr/0018-ad-hoc-signed-not-notarized.md)):
-  Open Anyway, then allow App Management so the app can modify `Steam.app`. The first-run flow from a browser-downloaded
-  (quarantined) release DMG on a clean user account is not yet fully validated end to end.
+- **Releases up to 0.1.5 are ad hoc signed** and need Open Anyway on first launch. Signed and notarized releases
+  ([0023](adr/0023-developer-id-signed-and-notarized.md)) still need validation of the first launch from a
+  browser-downloaded (quarantined) DMG on a clean user account, including the App Management prompt the app needs to modify
+  `Steam.app`.
 - **Performance of heavy D3D12 titles is modest.** The Witcher 3 reaches about 45 fps on Low at 1080p with FSR Quality; Hogwarts
   Legacy about 30 to 45 fps on Low with FSR 3. Hogwarts' first launch compiles Metal pipelines for minutes with a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
@@ -67,7 +68,6 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Open decisions
 
-- Developer ID signing and notarization (needs a paid Apple developer account; user decision, [0018](adr/0018-ad-hoc-signed-not-notarized.md)).
 - Whether to ship the "Gluon (Wine 11)" variant in the app (today dev-only).
 
 ## Diagnoses worth keeping
@@ -118,6 +118,10 @@ tested and are not the cause.
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
+
+- **Signing secrets:** set the five signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`; commands in [RELEASING.md](RELEASING.md#getting-the-credentials)), then
+  publish the next release and check `spctl` on the downloaded DMG.
 
 - **Enable Steam Play in `Steam.app` from a source build:** quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
   Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with

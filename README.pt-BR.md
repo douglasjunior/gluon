@@ -58,7 +58,7 @@ O Rosetta 2 também é necessário; o app de configuração verifica isso.
 **[⬇️ Baixe o `Gluon-x.y.z.dmg` mais recente nos Releases do GitHub](https://github.com/douglasjunior/gluon/releases/latest)**
 
 1. Abra o `.dmg` baixado e arraste o **Gluon** para **Aplicativos**. Execute-o a partir de Aplicativos, não da imagem de disco.
-2. **Abra pela primeira vez.** O Gluon é de código aberto e não é notarizado pela Apple, então o macOS o bloqueia na primeira vez. Dê dois cliques no Gluon, vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o fim e clique em **Abrir Mesmo Assim** ao lado do Gluon. Em versões mais antigas do macOS, clique com o botão direito em `Gluon.app` → **Abrir** → **Abrir**.
+2. **Abra pela primeira vez.** Dê dois cliques no Gluon. O macOS pede que você confirme a abertura de um app baixado da internet; clique em **Abrir**.
 3. **Siga a configuração.** Leva poucos minutos:
    - **Seu Mac:** o Gluon verifica o chip, o macOS, o Rosetta 2, o Steam e o espaço livre.
    - **DirectX 12:** muitos jogos recentes precisam dele. O app explica como baixar o Game Porting Toolkit gratuito da Apple (entre com o seu ID Apple) e depois você solta o `.dmg` na janela do Gluon. Se escolher "Fazer isso depois", os jogos com DirectX 12 não vão abrir até você adicionar o suporte pela janela do Gluon.
@@ -121,7 +121,7 @@ Abra o Gluon → **Ajustes**. **Restaurar o Steam** deixa o Steam como era antes
 <details>
 <summary><b>É seguro? Ele inclui software da Apple ou da CrossOver?</b></summary>
 
-O Gluon é de código aberto (GPL-3.0-or-later) e todo o seu código é público. Ele não inclui nenhum binário da Apple ou da CrossOver: a camada de DirectX 12 (D3DMetal) vem do Game Porting Toolkit da Apple, que você baixa por conta própria com o seu ID Apple e que fica só no seu Mac. Para funcionar, o Gluon faz uma alteração reversível no `Steam.app` (antes, ele faz backup do que muda), a menos que você escolha testar sem alterar o Steam. O Gluon não é notarizado porque isso exige uma conta paga de desenvolvedor da Apple.
+O Gluon é de código aberto (GPL-3.0-or-later) e todo o seu código é público. Ele não inclui nenhum binário da Apple ou da CrossOver: a camada de DirectX 12 (D3DMetal) vem do Game Porting Toolkit da Apple, que você baixa por conta própria com o seu ID Apple e que fica só no seu Mac. Para funcionar, o Gluon faz uma alteração reversível no `Steam.app` (antes, ele faz backup do que muda), a menos que você escolha testar sem alterar o Steam. O Gluon é assinado com um Developer ID e notarizado pela Apple.
 
 </details>
 
@@ -141,7 +141,7 @@ Use **Instalar no Steam** na janela do Gluon (o Steam precisa estar fechado e o 
 
 ## 🛠️ Para desenvolvedores
 
-Compile a partir do código-fonte, rode os testes e empacote o app: [docs/BUILDING.md](docs/BUILDING.md) (em inglês). Variáveis das opções de inicialização: [docs/CONFIGURATION.md](docs/CONFIGURATION.md) (em inglês).
+Compile a partir do código-fonte, rode os testes e empacote o app: [docs/BUILDING.md](docs/BUILDING.md) (em inglês). Publicar uma versão e assinar: [docs/RELEASING.md](docs/RELEASING.md) (em inglês). Variáveis das opções de inicialização: [docs/CONFIGURATION.md](docs/CONFIGURATION.md) (em inglês).
 
 ## 🧠 Como funciona
 
