@@ -43,7 +43,7 @@ jobs:
             echo "::error::Proprietary binary reference found in git index"
             exit 1
           fi
-          bash -n scripts/*.sh components/app/build-app.sh
+          bash -n scripts/*.sh scripts/lib/*.sh components/app/build-app.sh
           plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings
 
       - name: Swift launcher unit tests

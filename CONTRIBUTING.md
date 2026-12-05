@@ -54,7 +54,7 @@ The app is localized in English and Brazilian Portuguese. `components/app/Resour
 
 CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 
-- [ ] Lint: `bash -n scripts/*.sh components/app/build-app.sh`, `plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings`, and the `d3dmetal|crossover` check above.
+- [ ] Lint: `bash -n scripts/*.sh scripts/lib/*.sh components/app/build-app.sh`, `plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings`, and the `d3dmetal|crossover` check above.
 - [ ] Swift launcher tests: `cd components/launcher && swift test`
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`

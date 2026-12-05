@@ -11,4 +11,13 @@
 #   --set-default       also edit Steam's config.vdf (Steam must be quit; backed up first): legacy ids -> new ids and
 #                       Gluon becomes the global Steam Play default (only for titles without a macOS build)
 #   --uninstall-wine11  remove only the Wine 11 symlinks;  --uninstall-enabler  undo everything (restore Steam.app)
-exec "$(dirname "$0")/gluon-setup.sh" install-steam "$@"
+#
+# Self-contained on purpose: this script is copied into the staged runtime (see stage-runtime.sh), where scripts/lib
+# does not exist.
+set -euo pipefail
+
+main() {
+  exec "$(dirname "${BASH_SOURCE[0]}")/gluon-setup.sh" install-steam "$@"
+}
+
+main "$@"
