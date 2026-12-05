@@ -33,8 +33,7 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Known issues
 
-- **Releases up to 0.1.5 are ad hoc signed** and need Open Anyway on first launch. Signed and notarized releases
-  ([0023](adr/0023-developer-id-signed-and-notarized.md)) still need validation of the first launch from a
+- **Releases up to 0.1.5 are ad hoc signed** and need Open Anyway on first launch. Signing and notarization work in CI ([0023](adr/0023-developer-id-signed-and-notarized.md); the `0.1.6-rc1` manual run was accepted by `spctl` as "Notarized Developer ID"), but a signed release still needs validation of the first launch from a
   browser-downloaded (quarantined) DMG on a clean user account, including the App Management prompt the app needs to modify
   `Steam.app`.
 - **Performance of heavy D3D12 titles is modest.** The Witcher 3 reaches about 45 fps on Low at 1080p with FSR Quality; Hogwarts
@@ -118,10 +117,6 @@ tested and are not the cause.
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
-
-- **Signing secrets:** set the five signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`,
-  `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`; commands in [RELEASING.md](RELEASING.md#getting-the-credentials)), then
-  publish the next release and check `spctl` on the downloaded DMG.
 
 - **Enable Steam Play in `Steam.app` from a source build:** quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
   Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with
