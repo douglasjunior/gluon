@@ -1,134 +1,177 @@
 #!/bin/bash
-# Gluon build script. Builds Wine from CodeWeavers' public LGPL source (x86_64, run under Rosetta 2), stages graphics backends,
-# Steam integration and test samples into dist/gluon/.
+# Builds Wine from CodeWeavers' public LGPL source (x86_64, run under Rosetta 2), stages the graphics backends, the
+# Steam integration and the test samples into dist/gluon/.
 #
 # Usage: ./scripts/build.sh [--wine=cx|upstream] [--clean] [--help]
-#   --wine=cx        (default) CodeWeavers LGPL Wine 26.3.0 -> dist/gluon ("Gluon")
-#   --wine=upstream  upstream WineHQ wine-11.0 (+ patches/wine-upstream) -> dist/gluon-wine11 ("Gluon (Wine 11)")
-#   --clean          remove the selected variant's build dir and dist before building
 #
 # This script never installs host packages. If a tool is missing it prints what is needed and exits.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="$ROOT/build"
-LOGS="$BUILD/logs"
-JOBS="$(sysctl -n hw.ncpu)"
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-VARIANT=cx CLEAN=0
-for arg in "$@"; do
-  case "$arg" in
-    --help|-h) sed -n '2,10p' "$0"; exit 0 ;;
-    --wine=cx) VARIANT=cx ;;
-    --wine=upstream) VARIANT=upstream ;;
-    --clean) CLEAN=1 ;;
-    *) echo "unknown argument: $arg (see --help)" >&2; exit 2 ;;
-  esac
-done
+readonly BUILD="$ROOT/build"
+readonly LOGS="$LOGS_DIR"
+readonly DEPS="$ROOT/scripts/deps.sh"
+JOBS="$(cpu_count)"
+readonly JOBS
 
-if [ "$VARIANT" = cx ]; then
-  DIST="$ROOT/dist/gluon"
-  WINE_SRC="$ROOT/third_party/wine-cx"
-  WINE_BUILD="$BUILD/wine-cx"
-  PATCH_DIR="$ROOT/patches/wine-cx"
-  WINE_DEP=wine-cx
-  WINE_TARBALL="$BUILD/dl/wine-cx-26.3.0.tar.gz"
-  TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
-else
-  DIST="$ROOT/dist/gluon-wine11"
-  WINE_SRC="$ROOT/third_party/wine"
-  WINE_BUILD="$BUILD/wine-upstream"
-  PATCH_DIR="$ROOT/patches/wine-upstream"
-  WINE_DEP=wine-upstream
-  WINE_TARBALL="$BUILD/dl/wine-11.0.tar.xz"
-  TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
-fi
-WINE_TARBALL_SHA="$("$ROOT/scripts/deps.sh" get "$WINE_DEP" sha256)"
-# Consumed by build-gnutls.sh, stage-graphics.sh, build-steam.sh
-export DIST WINE_SRC WINE_BUILD VARIANT
-[ "$CLEAN" = 0 ] || rm -rf "$WINE_BUILD" "$DIST"
+VARIANT=cx
+CLEAN=0
+# Set by select_variant.
+DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA=""
 
-mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
-log() { echo "==> $*"; }
-die() { echo "ERROR: $*" >&2; exit 1; }
+usage() {
+  comment_block <<'EOF'
+Gluon build script. Builds Wine from CodeWeavers' public LGPL source (x86_64, run under Rosetta 2), stages graphics backends,
+Steam integration and test samples into dist/gluon/.
 
-# Homebrew bison/flex are newer than the system ones.
-export PATH="/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
+Usage: ./scripts/build.sh [--wine=cx|upstream] [--clean] [--help]
+  --wine=cx        (default) CodeWeavers LGPL Wine 26.3.0 -> dist/gluon ("Gluon")
+  --wine=upstream  upstream WineHQ wine-11.0 (+ patches/wine-upstream) -> dist/gluon-wine11 ("Gluon (Wine 11)")
+  --clean          remove the selected variant's build dir and dist before building
 
-missing=""
-for t in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang; do
-  command -v "$t" >/dev/null || missing="$missing $t"
-done
-[ -z "$missing" ] || die "missing tools:$missing (ask the user to approve installing them; see docs/STATUS.md)"
-arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is not available"
-command -v patch >/dev/null || die "missing tool: patch"
+This script never installs host packages. If a tool is missing it prints what is needed and exits.
+EOF
+}
 
-# 1. Wine ---------------------------------------------------------------------------------
-if [ ! -x "$DIST/bin/wine" ]; then
-  stamp="$(cat "$PATCH_DIR"/*.patch | shasum -a 256 | cut -d' ' -f1)"
-  if [ "$VARIANT" = cx ]; then
-    # Fetch + verify the pinned CodeWeavers LGPL source (only the sources/wine tree is used; no CrossOver
-    # product binaries are ever downloaded), extract it and apply patches/wine-cx/*.patch.
-    stamp="$WINE_TARBALL_SHA+$stamp"
-    if [ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" != "$stamp" ]; then
-      "$ROOT/scripts/deps.sh" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
-      log "Extracting Wine source and applying patches/wine-cx/"
-      rm -rf "$WINE_SRC" "$WINE_BUILD"
-      mkdir -p "$WINE_SRC"
-      tar -xzf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=2 sources/wine
-      for p in "$PATCH_DIR"/*.patch; do
-        patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
-      done
-      "$ROOT/scripts/prepare-lsteamclient.sh" >"$LOGS/lsteamclient-prepare.log" 2>&1 || die "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log"
-      echo "$stamp" >"$WINE_SRC/.gluon-stamp"
-    fi
+parse_args() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --help | -h) usage; exit 0 ;;
+      --wine=cx) VARIANT=cx ;;
+      --wine=upstream) VARIANT=upstream ;;
+      --clean) CLEAN=1 ;;
+      *) unknown_argument "$arg" ;;
+    esac
+  done
+}
+
+# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-gnutls.sh, stage-graphics.sh and
+# build-steam.sh, which is why they are exported.
+select_variant() {
+  if [[ "$VARIANT" == cx ]]; then
+    DIST="$ROOT/dist/gluon"
+    WINE_SRC="$ROOT/third_party/wine-cx"
+    WINE_BUILD="$BUILD/wine-cx"
+    PATCH_DIR="$ROOT/patches/wine-cx"
+    WINE_DEP=wine-cx
+    WINE_TARBALL="$BUILD/dl/wine-cx-26.3.0.tar.gz"
+    TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
   else
-    # Upstream WineHQ release tarball wine-11.0 (pinned in sbom.cdx.json), sha256-verified, plus patches/wine-upstream/*.patch.
-    stamp="$WINE_TARBALL_SHA+$stamp"
-    if [ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" != "$stamp" ]; then
-      "$ROOT/scripts/deps.sh" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
-      log "Extracting Wine source and applying patches/wine-upstream/"
-      rm -rf "$WINE_SRC" "$WINE_BUILD"
-      mkdir -p "$WINE_SRC"
-      tar -xJf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=1
-      for p in "$PATCH_DIR"/*.patch; do
-        patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
-      done
-      "$ROOT/scripts/prepare-lsteamclient.sh" >"$LOGS/lsteamclient-prepare.log" 2>&1 || die "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log"
-      echo "$stamp" >"$WINE_SRC/.gluon-stamp"
-    fi
+    DIST="$ROOT/dist/gluon-wine11"
+    WINE_SRC="$ROOT/third_party/wine"
+    WINE_BUILD="$BUILD/wine-upstream"
+    PATCH_DIR="$ROOT/patches/wine-upstream"
+    WINE_DEP=wine-upstream
+    WINE_TARBALL="$BUILD/dl/wine-11.0.tar.xz"
+    TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
   fi
+  WINE_TARBALL_SHA="$("$DEPS" get "$WINE_DEP" sha256)"
+  export DIST WINE_SRC WINE_BUILD VARIANT
+}
+
+check_prerequisites() {
+  local missing="" tool
+  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang; do
+    command -v "$tool" >/dev/null || missing="$missing $tool"
+  done
+  [[ -z "$missing" ]] || die "missing tools:$missing (ask the user to approve installing them; see docs/STATUS.md)"
+  arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is not available"
+  require_tool patch "missing tool: patch"
+}
+
+# Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
+# The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
+# binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
+prepare_wine_source() {
+  local stamp p
+  stamp="$(cat "$PATCH_DIR"/*.patch | shasum -a 256 | cut -d' ' -f1)"
+  stamp="$WINE_TARBALL_SHA+$stamp"
+  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" == "$stamp" ]]; then
+    return 0
+  fi
+  "$DEPS" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
+  log "Extracting Wine source and applying patches/wine-$VARIANT/"
+  rm -rf "$WINE_SRC" "$WINE_BUILD"
+  mkdir -p "$WINE_SRC"
+  if [[ "$VARIANT" == cx ]]; then
+    tar -xzf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=2 sources/wine
+  else
+    tar -xJf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=1
+  fi
+  for p in "$PATCH_DIR"/*.patch; do
+    patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
+  done
+  run_logged "$LOGS/lsteamclient-prepare.log" \
+    "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
+    "$ROOT/scripts/prepare-lsteamclient.sh"
+  echo "$stamp" >"$WINE_SRC/.gluon-stamp"
+}
+
+build_gnutls() {
   log "Building x86_64 GnuTLS for schannel (log: build/logs/gnutls.log)"
   "$ROOT/scripts/build-gnutls.sh" >/dev/null || die "gnutls build failed, see build/logs/gnutls.log"
   export PKG_CONFIG_PATH="$ROOT/build/deps-x86_64/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+}
+
+configure_wine() {
+  [[ ! -f Makefile ]] || return 0
+  log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
+  run_logged "$LOGS/wine-$VARIANT-configure.log" \
+    "configure failed, see build/logs/wine-$VARIANT-configure.log" \
+    "$WINE_SRC/configure" --prefix="$DIST" --enable-archs=i386,x86_64 --with-mingw \
+    --host=x86_64-apple-darwin --without-x --without-freetype --without-dbus \
+    --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane \
+    --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests \
+    CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
+}
+
+build_wine() {
+  [[ ! -x "$DIST/bin/wine" ]] || return 0
+  prepare_wine_source
+  build_gnutls
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
-  if [ ! -f Makefile ]; then
-    log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
-    "$WINE_SRC/configure" --prefix="$DIST" --enable-archs=i386,x86_64 --with-mingw \
-      --host=x86_64-apple-darwin --without-x --without-freetype --without-dbus \
-      --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane \
-      --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests \
-      CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
-      >"$LOGS/wine-$VARIANT-configure.log" 2>&1 || die "configure failed, see build/logs/wine-$VARIANT-configure.log"
-  fi
+  configure_wine
   log "Building Wine (log: build/logs/wine-$VARIANT-build.log)"
-  make -j"$JOBS" >"$LOGS/wine-$VARIANT-build.log" 2>&1 || die "wine build failed, see build/logs/wine-$VARIANT-build.log"
-  make install >"$LOGS/wine-$VARIANT-install.log" 2>&1 || die "wine install failed"
+  run_logged "$LOGS/wine-$VARIANT-build.log" \
+    "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
+  run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
   cd "$ROOT"
-fi
+}
 
-# 2. Graphics backends, Steam integration, samples ------------------------------------------
-for s in stage-graphics.sh build-steam.sh build-samples.sh; do
-  [ -x "$ROOT/scripts/$s" ] && "$ROOT/scripts/$s"
-done
+# Graphics backends, Steam integration and the test samples.
+stage_components() {
+  local script
+  for script in stage-graphics.sh build-steam.sh build-samples.sh; do
+    if [[ -x "$ROOT/scripts/$script" ]]; then
+      "$ROOT/scripts/$script"
+    fi
+  done
+}
 
-# 3. Launcher (Swift, not part of the prebuilt-runtime hash) and manifests -------------------------------------------------------------------
-"$ROOT/scripts/install-launcher.sh" "$DIST"   # native Swift launcher: dist/gluon/gluon + scripts/steam-compat-map
-install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
-install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
+# The Swift launcher is built from source on every run: it is not part of the prebuilt-runtime hash.
+install_launcher_and_manifests() {
+  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/steam-compat-map
+  install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
+  install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
+  mkdir -p "$DIST/share/gluon"
+  echo "$VARIANT" >"$DIST/share/gluon/variant"
+}
 
-mkdir -p "$DIST/share/gluon"
-echo "$VARIANT" >"$DIST/share/gluon/variant"
+main() {
+  parse_args "$@"
+  select_variant
+  [[ "$CLEAN" == 0 ]] || rm -rf "$WINE_BUILD" "$DIST"
+  mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
+  use_homebrew_bison_flex
+  check_prerequisites
+  build_wine
+  stage_components
+  install_launcher_and_manifests
+  log "Done: $DIST (wine variant: $VARIANT)"
+}
 
-log "Done: $DIST (wine variant: $VARIANT)"
+main "$@"
