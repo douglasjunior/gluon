@@ -1,0 +1,44 @@
+import Foundation
+
+/// What the command line asks the executable to do.
+enum LaunchCommand: Equatable {
+    case help
+    /// An unusable command line: the message for stderr (the exit status is 2).
+    case invalid(String)
+    /// Hidden: render the 1024 px app icon to this file, then exit.
+    case renderIcon(path: String)
+    /// Hidden: render every screen to PNG files in this folder, then exit.
+    case renderSnapshots(directory: String)
+    case runApp
+
+    static let usage = """
+    Gluon — runs Windows games from Steam on Apple silicon Macs.
+
+    Usage: Gluon [options]
+      --dry-run          Do not change Steam or any file (testing).
+      --snapshot <dir>   Hidden: render every screen to PNG files in <dir> without opening a window, then exit.
+      --icon <png>       Hidden: render the 1024 px app icon to <png>, then exit.
+      -h, --help         Show this text and exit.
+
+    Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_APP_RUNTIME, GLUON_GPTK_DIR redirect Gluon's folders.
+    """
+
+    private static let knownOptions: Set<String> = ["--dry-run", "--snapshot", "--icon", "--help", "-h"]
+
+    /// `arguments` is the full `CommandLine.arguments` (program name first).
+    static func parse(_ arguments: [String]) -> LaunchCommand {
+        if arguments.contains("--help") || arguments.contains("-h") { return .help }
+        if let unknown = arguments.dropFirst().first(where: { $0.hasPrefix("--") && !knownOptions.contains($0) }) {
+            return .invalid("Gluon: unknown option \(unknown)\n\(usage)")
+        }
+        if let index = arguments.firstIndex(of: "--icon") {
+            guard index + 1 < arguments.count else { return .invalid("Gluon: --icon needs a file path") }
+            return .renderIcon(path: arguments[index + 1])
+        }
+        if let index = arguments.firstIndex(of: "--snapshot") {
+            guard index + 1 < arguments.count else { return .invalid("Gluon: --snapshot needs a folder") }
+            return .renderSnapshots(directory: arguments[index + 1])
+        }
+        return .runApp
+    }
+}
