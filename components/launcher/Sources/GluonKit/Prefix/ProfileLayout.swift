@@ -3,188 +3,180 @@ import Foundation
 /// Layout of the Wine profile inside a prefix: drive_c/users/<wine name> is the real directory, steamuser is a
 /// relative symlink to it (Proton convention, what Steam Cloud follows). Nothing is ever deleted: conflicting
 /// copies go to <prefix>/gluon-profile-backup/<timestamp>/.
-public struct ProfileLayout {
-    public let variant: String
-    public let login: String
-    public let ops: Ops
+struct ProfileLayout {
+    static let steamuserName = "steamuser"
+    static let backupDirName = "gluon-profile-backup"
 
-    public init(variant: String, login: String, ops: Ops) {
+    let variant: String
+    let login: String
+    let ops: Ops
+
+    init(variant: String, login: String, ops: Ops) {
         self.variant = variant
         self.login = login
         self.ops = ops
     }
 
+    // MARK: Pure: names
+
     /// Profile directory names Wine may use: the CodeWeavers base hardcodes "crossover", upstream Wine names the
     /// profile after $USER. The one the current variant really uses comes first.
-    public var profileNames: [String] {
-        let names = variant == "cx" ? ["crossover", login] : [login, "crossover"]
-        var out: [String] = []
-        for n in names where !n.isEmpty && n != "steamuser" && n != "Public" && !out.contains(n) { out.append(n) }
-        return out
+    var profileNames: [String] {
+        let preferred = variant == Context.Variant.codeWeavers ? ["crossover", login] : [login, "crossover"]
+        var names: [String] = []
+        for name in preferred where !name.isEmpty && name != Self.steamuserName && name != "Public"
+            && !names.contains(name) {
+            names.append(name)
+        }
+        return names
     }
 
     /// The real profile directory Wine uses; steamuser is only a symlink to it.
-    public func profileDir(_ prefix: String) -> String { FS.join(prefix, "drive_c", "users", profileNames[0]) }
+    func profileDir(_ prefix: String) -> String { FS.join(prefix, "drive_c", "users", profileNames[0]) }
 
-    /// Moves entries of src that dst lacks into dst; whatever conflicts goes to trash.
-    func mergeMissing(_ src: String, _ dst: String, _ trash: String) throws {
-        for name in try FS.listdir(src).sorted() {
-            let s = FS.join(src, name), d = FS.join(dst, name)
-            if !FS.lexists(d) {
-                try ops.move(s, d)
-            } else if FS.isDir(s) && !FS.isLink(s) && FS.isDir(d) && !FS.isLink(d) {
-                try mergeMissing(s, d, FS.join(trash, name))
-            } else if FS.isLink(s) && FS.isLink(d) && FS.readlink(s) == FS.readlink(d) {
-                try ops.unlink(s)
-            } else {
-                try ops.makedirs(trash)
-                try ops.move(s, FS.join(trash, name))
-            }
-        }
-        try? ops.rmdir(src)
-    }
+    private func backupRoot(_ prefix: String, stamp: String) -> String { FS.join(prefix, Self.backupDirName, stamp) }
 
-    /// Merges src into dst. Missing entries are moved; on a file conflict the newer mtime stays in dst and the
-    /// other copy goes to trash. Empty source directories are removed.
-    func mergeNewer(_ src: String, _ dst: String, _ trash: String) throws {
-        for name in try FS.listdir(src).sorted() {
-            let s = FS.join(src, name), d = FS.join(dst, name), t = FS.join(trash, name)
-            let bothFiles = FS.isFile(s) && FS.isFile(d) && !FS.isLink(s) && !FS.isLink(d)
-            if !FS.lexists(d) {
-                try ops.move(s, d)
-            } else if FS.isDir(s) && !FS.isLink(s) && FS.isDir(d) && !FS.isLink(d) {
-                try mergeNewer(s, d, t)
-            } else if bothFiles && FS.size(s) == FS.size(d) && FS.readBytes(s) == FS.readBytes(d) {
-                try ops.unlink(s)                         // identical duplicate
-            } else {
-                try ops.makedirs(trash)
-                if bothFiles, let ms = FS.mtime(s, follow: false), let md = FS.mtime(d, follow: false), ms > md {
-                    try ops.move(d, t)
-                    try ops.move(s, d)
-                } else {
-                    try ops.move(s, t)
-                }
-            }
-        }
-        try? ops.rmdir(src)
-    }
+    // MARK: steamuser
 
     /// Makes drive_c/users/steamuser a relative symlink to the profile Wine really uses, migrating old layouts
     /// (steamuser real + Wine name symlinked is swapped, two real profiles are merged). Idempotent.
-    public func ensureSteamuser(_ prefix: String) {
+    func ensureSteamuser(_ prefix: String) {
         let users = FS.join(prefix, "drive_c", "users")
         if !FS.isDir(users) { return }
         let names = profileNames
-        if names.isEmpty { return }
-        let primary = names[0]
-        let real = FS.join(users, primary)
-        let steam = FS.join(users, "steamuser")
+        guard let primary = names.first else { return }
         let stamp = ops.stamp()
+        guard linkSteamuser(users: users, prefix: prefix, primary: primary, stamp: stamp) else { return }
+        for name in names.dropFirst() {
+            aliasProfile(name, users: users, prefix: prefix, primary: primary, stamp: stamp)
+        }
+    }
+
+    /// Returns false when steamuser was left alone or could not be linked (the alias step is then skipped).
+    private func linkSteamuser(users: String, prefix: String, primary: String, stamp: String) -> Bool {
+        let real = FS.join(users, primary)
+        let steam = FS.join(users, Self.steamuserName)
         let steamIsRealDir = { FS.isDir(steam) && !FS.isLink(steam) }
         do {
             if FS.isLink(real) {
-                if steamIsRealDir() {
-                    try ops.unlink(real)                  // old layout: swap, steamuser's data becomes the real profile
-                    try ops.rename(steam, real)
-                } else {
-                    return                                // dangling or unknown: leave alone
-                }
+                guard steamIsRealDir() else { return false }   // dangling or unknown: leave alone
+                // Old layout: swap, steamuser's data becomes the real profile.
+                try ops.unlink(real)
+                try ops.rename(steam, real)
             } else if !FS.lexists(real) {
-                if steamIsRealDir() { try ops.rename(steam, real) } else { return }   // fresh prefix: Wine creates it
+                guard steamIsRealDir() else { return false }   // fresh prefix: Wine creates it
+                try ops.rename(steam, real)
             } else if steamIsRealDir() {
-                let trash = FS.join(prefix, "gluon-profile-backup", stamp, "steamuser")
+                let trash = FS.join(backupRoot(prefix, stamp: stamp), Self.steamuserName)
                 try mergeMissing(steam, real, trash)
-                if FS.isDir(steam) {                      // could not be emptied: keep the rest as backup
+                if FS.isDir(steam) {                           // could not be emptied: keep the rest as backup
                     try ops.makedirs(FS.dirname(trash))
                     try ops.move(steam, trash + ".rest")
                 }
             }
             if FS.isLink(steam) && FS.readlink(steam) != primary { try ops.unlink(steam) }
             if !FS.lexists(steam) { try ops.symlink(primary, steam) }
+            return true
         } catch {
             ops.stderr("gluon: could not link steamuser to \(primary): \(error)\n")
-            return
-        }
-        for name in names.dropFirst() {                   // other Wine profile names that exist: alias them too
-            let path = FS.join(users, name)
-            do {
-                if FS.isLink(path) {
-                    if FS.readlink(path) != primary {
-                        try ops.unlink(path)
-                        try ops.symlink(primary, path)
-                    }
-                } else if FS.isDir(path) {
-                    let trash = FS.join(prefix, "gluon-profile-backup", stamp, name)
-                    try mergeMissing(path, real, trash)
-                    if FS.isDir(path) {
-                        try ops.makedirs(FS.dirname(trash))
-                        try ops.move(path, trash + ".rest")
-                    }
-                    try ops.symlink(primary, path)
-                }
-            } catch {
-                ops.stderr("gluon: could not link profile \(name) to \(primary): \(error)\n")
-            }
+            return false
         }
     }
 
+    /// Other Wine profile names that exist are aliased to the primary one too.
+    private func aliasProfile(_ name: String, users: String, prefix: String, primary: String, stamp: String) {
+        let path = FS.join(users, name)
+        do {
+            if FS.isLink(path) {
+                if FS.readlink(path) != primary {
+                    try ops.unlink(path)
+                    try ops.symlink(primary, path)
+                }
+            } else if FS.isDir(path) {
+                let trash = FS.join(backupRoot(prefix, stamp: stamp), name)
+                try mergeMissing(path, FS.join(users, primary), trash)
+                if FS.isDir(path) {
+                    try ops.makedirs(FS.dirname(trash))
+                    try ops.move(path, trash + ".rest")
+                }
+                try ops.symlink(primary, path)
+            }
+        } catch {
+            ops.stderr("gluon: could not link profile \(name) to \(primary): \(error)\n")
+        }
+    }
+
+    // MARK: Shell folders
+
+    /// Real directories every profile gets, so games find them even before they create them.
+    private static let shellDirs = ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"]
+
     /// Replaces Wine's shell-folder symlinks that leave the prefix (Documents, Downloads, ... -> Mac home) by real,
     /// empty directories (Steam Cloud only syncs real directories). Only the link is removed, never its target.
-    public func ensureRealShellDirs(_ prefix: String) {
+    func ensureRealShellDirs(_ prefix: String) {
         let steam = profileDir(prefix)
         if !FS.isDir(steam) || FS.isLink(steam) { return }
         let root = FS.realpath(prefix)
         for parent in [steam, FS.join(steam, "AppData")] {
             guard let names = try? FS.listdir(parent) else { continue }
-            for name in names {
-                let path = FS.join(parent, name)
-                do {
-                    if !FS.isLink(path) { continue }
-                    let target = FS.realpath(path)
-                    if target == root || target.hasPrefix(root + "/") { continue }   // alias inside the prefix
-                    try ops.unlink(path)
-                    try ops.mkdir(path)
-                } catch {
-                    ops.stderr("gluon: could not make \(path) a real directory: \(error)\n")
-                }
-            }
+            for name in names { replaceEscapingLink(FS.join(parent, name), prefixRoot: root) }
         }
-        for rel in ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"] {
-            try? ops.makedirs(FS.join(steam, rel))
+        for relative in Self.shellDirs { try? ops.makedirs(FS.join(steam, relative)) }
+    }
+
+    private func replaceEscapingLink(_ path: String, prefixRoot root: String) {
+        do {
+            if !FS.isLink(path) { return }
+            let target = FS.realpath(path)
+            if target == root || target.hasPrefix(root + "/") { return }   // alias inside the prefix
+            try ops.unlink(path)
+            try ops.mkdir(path)
+        } catch {
+            ops.stderr("gluon: could not make \(path) a real directory: \(error)\n")
         }
     }
+
+    // MARK: Legacy folder names
+
+    /// Windows XP folder names and the modern folders they alias.
+    private static let legacyPaths = [("My Documents", "Documents"), ("Application Data", "AppData/Roaming"),
+                                      ("Local Settings/Application Data", "AppData/Local")]
 
     /// Maps Windows XP style folder names onto the modern ones (NotProton's migrate_user_paths): "My Documents" ->
     /// Documents, "Application Data" -> AppData/Roaming, "Local Settings/Application Data" -> AppData/Local, as
     /// relative symlinks. A real legacy directory is merged into the modern one first (newer mtime wins).
-    public func ensureLegacyUserPaths(_ prefix: String) {
+    func ensureLegacyUserPaths(_ prefix: String) {
         let steam = profileDir(prefix)
         if !FS.isDir(steam) || FS.isLink(steam) { return }
         let stamp = ops.stamp()
-        for (legacy, target) in [("My Documents", "Documents"), ("Application Data", "AppData/Roaming"),
-                                 ("Local Settings/Application Data", "AppData/Local")] {
+        for (legacy, target) in Self.legacyPaths {
             let path = FS.join(steam, legacy)
             let modern = FS.join(steam, target)
-            let link = FS.relpath(modern, start: FS.dirname(path))
+            let backup = FS.join(backupRoot(prefix, stamp: stamp), legacy)
             do {
-                if FS.isLink(path) {
-                    if FS.readlink(path) == link { continue }
-                    if FS.realpath(path) == FS.realpath(modern) { continue }
-                    try ops.unlink(path)
-                } else if FS.isDir(path) {
-                    if FS.isLink(modern) { continue }
-                    try ops.makedirs(modern)
-                    try mergeNewer(path, modern, FS.join(prefix, "gluon-profile-backup", stamp, legacy))
-                    if FS.isDir(path) { continue }        // could not be emptied: keep it, do not link over it
-                } else if FS.lexists(path) {
-                    continue
-                }
-                try ops.makedirs(modern)
-                try ops.makedirs(FS.dirname(path))
-                try ops.symlink(link, path)
+                try mapLegacyPath(path, to: modern, backup: backup)
             } catch {
                 ops.stderr("gluon: could not map \(legacy) to \(target): \(error)\n")
             }
         }
+    }
+
+    private func mapLegacyPath(_ path: String, to modern: String, backup: String) throws {
+        let link = FS.relpath(modern, start: FS.dirname(path))
+        if FS.isLink(path) {
+            if FS.readlink(path) == link { return }
+            if FS.realpath(path) == FS.realpath(modern) { return }
+            try ops.unlink(path)
+        } else if FS.isDir(path) {
+            if FS.isLink(modern) { return }
+            try ops.makedirs(modern)
+            try mergeNewer(path, modern, backup)
+            if FS.isDir(path) { return }                       // could not be emptied: keep it, do not link over it
+        } else if FS.lexists(path) {
+            return
+        }
+        try ops.makedirs(modern)
+        try ops.makedirs(FS.dirname(path))
+        try ops.symlink(link, path)
     }
 }

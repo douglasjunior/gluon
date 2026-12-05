@@ -1,52 +1,77 @@
 import Foundation
 
 /// Registry values Steam-aware Windows games read, written through `wine reg add`.
-public enum SteamRegistry {
-    /// HKCU\Software\Valve\Steam\ActiveProcess (what lsteamclient / the bridge expect), only when user.reg lacks it.
-    public static func ensureActiveProcess(wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        let userReg = FS.join(prefix, "user.reg")
-        if FS.exists(userReg), let b = FS.readBytes(userReg), contains(b, "SteamClientDll64") { return }
+enum SteamRegistry {
+    struct Value: Equatable {
+        var key: String
+        var name: String
+        var type: String
+        var data: String
+    }
+
+    // MARK: Pure: what to write
+
+    static let activeProcessValues: [Value] = {
         let key = #"HKCU\Software\Valve\Steam\ActiveProcess"#
-        for (val, typ, data) in [
-            ("SteamClientDll64", "REG_SZ", #"C:\windows\system32\lsteamclient.dll"#),
-            ("SteamClientDll", "REG_SZ", #"C:\windows\syswow64\lsteamclient.dll"#),
-            ("pid", "REG_DWORD", "1"),
-            ("ActiveUser", "REG_DWORD", "1"),
-            ("Universe", "REG_SZ", "Public"),
-        ] {
-            ops.wine(wine + ["reg", "add", key, "/v", val, "/t", typ, "/d", data, "/f"], env: env, quiet: true)
-        }
+        return [
+            Value(key: key, name: "SteamClientDll64", type: "REG_SZ", data: #"C:\windows\system32\lsteamclient.dll"#),
+            Value(key: key, name: "SteamClientDll", type: "REG_SZ", data: #"C:\windows\syswow64\lsteamclient.dll"#),
+            Value(key: key, name: "pid", type: "REG_DWORD", data: "1"),
+            Value(key: key, name: "ActiveUser", type: "REG_DWORD", data: "1"),
+            Value(key: key, name: "Universe", type: "REG_SZ", data: "Public"),
+        ]
+    }()
+
+    /// The Z:\ form of a host path, as Wine sees it.
+    static func windowsPath(of hostPath: String) -> String {
+        "Z:" + hostPath.replacingOccurrences(of: "/", with: "\\")
+    }
+
+    static func steamPathValues(windowsSteamPath win: String) -> [Value] {
+        [
+            Value(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", type: "REG_SZ", data: win),
+            Value(key: #"HKCU\Software\Valve\Steam"#, name: "SteamExe", type: "REG_SZ", data: win + #"\steam.exe"#),
+            Value(key: #"HKLM\Software\Wow6432Node\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
+            Value(key: #"HKLM\Software\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
+        ]
+    }
+
+    /// The `wine reg add` command line for one value.
+    static func regAddCommand(_ value: Value, wine: [String]) -> [String] {
+        wine + ["reg", "add", value.key, "/v", value.name, "/t", value.type, "/d", value.data, "/f"]
+    }
+
+    // MARK: Effects
+
+    /// HKCU\Software\Valve\Steam\ActiveProcess (what lsteamclient / the bridge expect), only when user.reg lacks it.
+    static func ensureActiveProcess(wine: [String], env: [String: String], prefix: String, ops: Ops) {
+        if let userReg = FS.readBytes(FS.join(prefix, "user.reg")), userReg.containsUTF8("SteamClientDll64") { return }
+        write(activeProcessValues, wine: wine, env: env, ops: ops)
     }
 
     /// Writes the Steam install location (HKCU SteamPath/SteamExe, HKLM InstallPath) as Z:\ paths of the macOS Steam
     /// folder, only when user.reg lacks the value or holds another path (Hogwarts Legacy's Denuvo layer needs it).
-    public static func ensureSteamPath(ctx: Context, wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        var steam = env["GLUON_STEAM_PATH"].flatMap { $0.isEmpty ? nil : $0 } ?? ctx.expand("Library/Application Support/Steam")
-        for cand in [env["STEAM_COMPAT_CLIENT_INSTALL_PATH"], steam] {
-            if let c = cand, !c.isEmpty, FS.isDir(c), !c.contains("Steam.AppBundle") { steam = c; break }
-        }
-        let win = "Z:" + FS.realpath(steam).replacingOccurrences(of: "/", with: "\\")
-        let have = FS.readBytes(FS.join(prefix, "user.reg")) ?? []
-        if contains(have, "\"SteamPath\"=\"\(win.replacingOccurrences(of: "\\", with: "\\\\"))\"") { return }
-        for (key, name, data) in [
-            (#"HKCU\Software\Valve\Steam"#, "SteamPath", win),
-            (#"HKCU\Software\Valve\Steam"#, "SteamExe", win + #"\steam.exe"#),
-            (#"HKLM\Software\Wow6432Node\Valve\Steam"#, "InstallPath", win),
-            (#"HKLM\Software\Valve\Steam"#, "InstallPath", win),
-        ] {
-            ops.wine(wine + ["reg", "add", key, "/v", name, "/t", "REG_SZ", "/d", data, "/f"], env: env, quiet: true)
-        }
+    static func ensureSteamPath(ctx: Context, wine: [String], env: [String: String], prefix: String, ops: Ops) {
+        let win = windowsPath(of: FS.realpath(steamInstallDir(ctx: ctx, env: env)))
+        let userReg = FS.readBytes(FS.join(prefix, "user.reg")) ?? []
+        let registryForm = win.replacingOccurrences(of: "\\", with: "\\\\")
+        if userReg.containsUTF8("\"SteamPath\"=\"\(registryForm)\"") { return }
+        write(steamPathValues(windowsSteamPath: win), wine: wine, env: env, ops: ops)
     }
 
-    static func contains(_ hay: [UInt8], _ needle: String) -> Bool {
-        let n = Array(needle.utf8)
-        if n.isEmpty { return true }
-        if hay.count < n.count { return false }
-        var i = 0
-        while i <= hay.count - n.count {
-            if hay[i] == n[0] && Array(hay[i..<(i + n.count)]) == n { return true }
-            i += 1
+    /// The macOS Steam folder: the compat client install path or $GLUON_STEAM_PATH, skipping the app bundle.
+    private static func steamInstallDir(ctx: Context, env: [String: String]) -> String {
+        var steam = env.nonEmpty(EnvKey.steamPath) ?? ctx.macSteamDir
+        for candidate in [env[EnvKey.steamCompatClientInstallPath], steam] {
+            if let dir = candidate, !dir.isEmpty, FS.isDir(dir), !dir.contains("Steam.AppBundle") {
+                steam = dir
+                break
+            }
         }
-        return false
+        return steam
+    }
+
+    private static func write(_ values: [Value], wine: [String], env: [String: String], ops: Ops) {
+        for value in values { ops.wine(regAddCommand(value, wine: wine), env: env, quiet: true) }
     }
 }
