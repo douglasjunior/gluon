@@ -35,3 +35,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Accepted | 2026-11-30 |
 | [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Accepted | 2026-12-01 |
 | [0023](0023-developer-id-signed-and-notarized.md) | Developer ID signed and notarized | Accepted | 2026-12-05 |
+| [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |

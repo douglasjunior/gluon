@@ -42,7 +42,7 @@ See [AGENTS.md](AGENTS.md) for the rules AI coding agents follow, and our [Code 
 
 Quirks are Proton-style per-app fixes keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (run another executable instead of a broken launcher).
 
-- The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Quirks.swift` (`Quirks.table`).
+- The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Environment/Quirks.swift` (`Quirks.table`).
 - Add the entry with a one-line comment explaining why, add or adjust a test in `components/launcher/Tests/GluonKitTests`, record the game in [docs/GAMES.md](docs/GAMES.md) and the diagnosis in [docs/STATUS.md](docs/STATUS.md). How quirks and automatic DirectX 12 detection work: [ADR 0012](docs/adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and "Per-game quirks" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - `GLUON_NO_QUIRKS=1` turns all of it off, which is handy to verify a quirk is needed.
 

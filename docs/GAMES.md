@@ -32,4 +32,4 @@ Open an issue or pull request with:
 2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model and macOS version, and whether GPTK was imported.
 3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
 4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with `GLUON_LOG=1 %command%` as the launch option.
-5. If you add a per-game fix, a quirk entry (`components/launcher/Sources/GluonKit/Quirks.swift`) with a one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
+5. If you add a per-game fix, a quirk entry (`components/launcher/Sources/GluonKit/Environment/Quirks.swift`) with a one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
