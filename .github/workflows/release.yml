@@ -2,6 +2,11 @@
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
 # release notes; this workflow builds the DMG and uploads both assets to that Release. The slow runtime (Wine & co.)
 # comes from a content-addressed pre-release (runtime.yml); it is only rebuilt when its inputs changed.
+#
+# Signing is optional. With the repository secrets below, the app and DMG are signed with a Developer ID and the DMG is
+# notarized and stapled (see docs/RELEASING.md); without them the build is ad hoc signed, as before:
+#   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID Application certificate (.p12, base64) and its password
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  credentials for xcrun notarytool
 
 name: Release
 
@@ -36,9 +41,10 @@ jobs:
     name: Build and upload DMG (${{ github.event.release.tag_name || inputs.version }})
     needs: runtime
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75 # notarization can take a while
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SIGN: ${{ secrets.CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,7 +81,31 @@ jobs:
           RUNTIME_HASH: ${{ needs.runtime.outputs.hash }}
         run: ./scripts/runtime-artifact.sh fetch "$RUNTIME_HASH" dist/gluon
 
+      # The signing secrets reach only this step and the next one (never the other steps).
+      - name: Import the signing certificate
+        if: env.SIGN == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CSC_KEY_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      # Signing and notarization are used only when the secrets exist; a real release with a certificate must not fall back to ad hoc.
       - name: Build and verify Gluon DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          GLUON_REQUIRE_SIGNING: ${{ github.event_name == 'release' && secrets.CSC_LINK != '' && '1' || '' }}
         run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --skip-build
 
       - name: Upload DMG to Release
@@ -85,6 +115,18 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" --clobber
 
+      - name: Note in the release that it is not signed
+        if: github.event_name == 'release' && env.SIGN != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          note="> This release is not signed with a Developer ID nor notarized. macOS asks you to choose Open Anyway on first launch."
+          body="$(gh release view "$TAG" --json body --jq .body)"
+          if ! grep -qF -- "$note" <<<"$body"; then
+            [ -z "$body" ] || body+=$'\n\n'
+            gh release edit "$TAG" --notes "$body$note"
+          fi
+
       - name: Upload DMG workflow artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
@@ -93,3 +135,7 @@ jobs:
           path: |
             dist/Gluon-${{ steps.version.outputs.version }}.dmg
             dist/Gluon-${{ steps.version.outputs.version }}.dmg.sha256
+
+      - name: Delete the temporary signing keychain
+        if: always() && env.SIGN == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
