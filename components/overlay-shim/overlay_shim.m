@@ -1,0 +1,77 @@
+#import "input_block.h"
+#import "interpose.h"
+#import "metal4_bridge.h"
+#import "opengl_present.h"
+#import "overlay_log.h"
+#import "pipeline_variants.h"
+
+#import <AppKit/AppKit.h>
+#import <Metal/Metal.h>
+#import <objc/runtime.h>
+#import <stdatomic.h>
+
+static atomic_bool g_installed = false;
+
+@interface GluonOverlayMetalHookTrigger : NSObject
+- (instancetype)steammetalhook_init;
+@end
+
+@implementation GluonOverlayMetalHookTrigger
+- (instancetype)steammetalhook_init
+{
+    return self;
+}
+@end
+
+static bool metal3_overlay_hooks_present(void)
+{
+    id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+    id<MTLCommandQueue> queue = [dev newCommandQueue];
+    id<MTLCommandBuffer> cb = [queue commandBuffer];
+    if (cb == nil) {
+        return false;
+    }
+    SEL sel = sel_registerName("steamoverlay_presentDrawable:");
+    return class_getInstanceMethod([cb class], sel) != NULL;
+}
+
+static void ensure_late_metal3_overlay_hooks(void)
+{
+    if (metal3_overlay_hooks_present()) {
+        return;
+    }
+    Class nsapp = [NSApplication class];
+    SEL sel = sel_registerName("steammetalhook_init");
+    Method m = nsapp != Nil ? class_getInstanceMethod(nsapp, sel) : NULL;
+    if (m == NULL) {
+        gluon_overlay_log("metal3: steammetalhook_init missing; late Metal hook skipped");
+        return;
+    }
+    IMP imp = method_getImplementation(m);
+    GluonOverlayMetalHookTrigger *trigger = [[GluonOverlayMetalHookTrigger alloc] init];
+    ((id (*)(id, SEL))imp)(trigger, sel);
+    gluon_overlay_log("metal3: triggered late overlay hooks (present=%d)",
+                      metal3_overlay_hooks_present() ? 1 : 0);
+}
+
+__attribute__((visibility("default")))
+void gluon_overlay_shim_install(void)
+{
+    if (atomic_exchange(&g_installed, true)) {
+        return;
+    }
+
+    ensure_late_metal3_overlay_hooks();
+    gluon_overlay_apply_interposes();
+    gluon_overlay_install_metal4_bridge();
+    gluon_overlay_install_pipeline_variants();
+    gluon_overlay_install_opengl_present();
+    gluon_overlay_install_input_block();
+    gluon_overlay_log("shim installed");
+}
+
+__attribute__((visibility("default")))
+void gluon_overlay_shim_set_active(int active)
+{
+    gluon_overlay_set_input_blocked(active);
+}
