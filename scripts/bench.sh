@@ -140,7 +140,8 @@ measure() {
   while [[ $(($(date +%s) - T0)) -lt "$DURATION" ]]; do
     ps -o rss= -p "$GAME_PID" >>"$OUT/$STAMP.rss"
     sleep 2
-    if [[ "${BENCH_SERIES:-0}" == 1 && $(($(date +%s) - ${SERIES_LAST:-$T0})) -ge 10 ]]; then # per-10 s fps (wined3d +fps)
+    # Per-10 s fps (wined3d +fps).
+    if [[ "${BENCH_SERIES:-0}" == 1 && $(($(date +%s) - ${SERIES_LAST:-$T0})) -ge 10 ]]; then
       SERIES_LAST=$(date +%s)
       print_series_sample "$SERIES_LAST"
     fi

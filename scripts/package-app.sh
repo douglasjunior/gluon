@@ -1,8 +1,9 @@
 #!/bin/bash
 # Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 #
-# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
-#                                 [--sign <identity>] [--no-notarize] [-- <extra scripts/stage-runtime.sh flags>]
+# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo]
+#                                 [--no-verify] [--sign <identity>] [--no-notarize]
+#                                 [-- <extra scripts/stage-runtime.sh flags>]
 #
 # Steps: build.sh -> stage-runtime.sh -> legal files -> components/app/build-app.sh -> D3DMetal/GPTK audit -> DMG ->
 # (Developer ID) sign, notarize and staple -> sha256 -> verification. See --help for the options, the signing
@@ -193,7 +194,8 @@ write_source_offer() {
   echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
   echo
   echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant). lsteamclient (Valve's source) is built locally, see LICENSES.md.
+  # Components that are not shipped in the app are left out: wine-upstream (optional variant). lsteamclient (Valve's
+  # source) is built locally, see LICENSES.md.
   for dep in $(jq -r '.components[].name' sbom.cdx.json); do
     case "$dep" in wine-cx | wine-upstream) continue ;; esac
     print_component_offer "$dep"

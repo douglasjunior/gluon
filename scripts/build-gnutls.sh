@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds a minimal x86_64 GnuTLS (+ nettle with mini-gmp) into build/deps-x86_64 so that Wine's schannel/bcrypt TLS works
-# (games and DRM wrappers use HTTPS). No host packages are installed. The dylibs are copied to dist/gluon/lib/ where the
-# launcher's DYLD_FALLBACK_LIBRARY_PATH finds them.
+# Builds a minimal x86_64 GnuTLS (+ nettle with mini-gmp) into build/deps-x86_64 so that Wine's schannel/bcrypt TLS
+# works (games and DRM wrappers use HTTPS). No host packages are installed. The dylibs are copied to dist/gluon/lib/
+# where the launcher's DYLD_FALLBACK_LIBRARY_PATH finds them.
 #
 # Usage: scripts/build-gnutls.sh        (environment: DIST selects the runtime tree, default dist/gluon)
 set -euo pipefail
@@ -54,8 +54,8 @@ build_x86_64_gnutls() {
   rm -rf "$SRC_DIR"
 }
 
-# Copies only the real (versioned) files; the short names are symlinks. (A plain `cp` of the prefix's symlinks used to
-# leave regular duplicates whose install names / dependencies still pointed into build/deps-x86_64.)
+# Copies only the real (versioned) files; the short names are symlinks. (A plain `cp` of the prefix's symlinks would
+# leave regular duplicates whose install names / dependencies still point into build/deps-x86_64.)
 copy_libs() {
   cp -f "$PFX"/lib/libgnutls.30.dylib "$PFX"/lib/libnettle.8.10.dylib "$PFX"/lib/libhogweed.6.10.dylib "$OUT/lib/"
   ln -sfn libnettle.8.10.dylib "$OUT/lib/libnettle.8.dylib"

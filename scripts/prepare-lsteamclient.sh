@@ -8,7 +8,8 @@
 # the `authored` list are read from fetch.sh itself, so they stay single-sourced in the submodule.
 #
 # Usage: scripts/prepare-lsteamclient.sh
-# Environment: WINE_SRC (Wine source tree), PROTON_COMMIT, BASELINE_DIGEST, WORK (download cache), TREE (assembled tree).
+# Environment: WINE_SRC (Wine source tree), PROTON_COMMIT, BASELINE_DIGEST, WORK (download cache),
+#              TREE (assembled tree).
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -18,7 +19,7 @@ readonly WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
 readonly NP="$ROOT/third_party/NotProton"
 readonly LSC_TREE="$NP/build/lsteamclient"
 
-# abort <message>: this script's historical error format ("==> message" on stderr).
+# abort <message>: prints "==> <message>" on stderr and exits 1.
 abort() {
   echo "==> $*" >&2
   exit 1

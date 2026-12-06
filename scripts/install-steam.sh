@@ -7,7 +7,8 @@
 #                                   [--with-wine11] [--uninstall-enabler] [--uninstall-wine11]
 #   --runtime <dir>     the Gluon runtime to register (default: the runtime this script lives in when run from a
 #                       staged runtime's scripts/ dir, else $GLUON_RUNTIME, else dist/gluon).
-#   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool (./scripts/build.sh --wine=upstream)
+#   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool
+#                       (./scripts/build.sh --wine=upstream)
 #   --set-default       also edit Steam's config.vdf (Steam must be quit; backed up first): legacy ids -> new ids and
 #                       Gluon becomes the global Steam Play default (only for titles without a macOS build)
 #   --uninstall-wine11  remove only the Wine 11 symlinks;  --uninstall-enabler  undo everything (restore Steam.app)

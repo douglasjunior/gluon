@@ -3,13 +3,15 @@
 # Usage: components/app/build-app.sh [--version X.Y.Z] [--no-runtime] [--sign-outer-only]
 #   --sign-outer-only  inner Mach-O files that already carry a valid signature (scripts/stage-runtime.sh signs them)
 #                      are left alone; only unsigned/invalid ones and the bundle itself are (re)signed.
-#   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application identity (name or
-#                      SHA-1) every Mach-O under Contents/Resources/runtime, then Contents/MacOS/Gluon and the bundle, are signed
-#                      with --timestamp --options runtime and the entitlements in components/app/*.entitlements; any signing
-#                      error fails the build, and --sign-outer-only is ignored (all Mach-O files are re-signed).
+#   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application
+#                      identity (name or SHA-1) every Mach-O under Contents/Resources/runtime, then
+#                      Contents/MacOS/Gluon and the bundle, are signed with --timestamp --options runtime and the
+#                      entitlements in components/app/*.entitlements; any signing error fails the build, and
+#                      --sign-outer-only is ignored (all Mach-O files are re-signed).
 #   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
 #   Embeds build/runtime-stage/runtime (from scripts/stage-runtime.sh) as Contents/Resources/runtime and
-#   signs inner code first (ad hoc unless GLUON_SIGN_IDENTITY is set), then the bundle. Does not create the DMG (see scripts/package-app.sh).
+#   signs inner code first (ad hoc unless GLUON_SIGN_IDENTITY is set), then the bundle. Does not create the DMG
+#   (see scripts/package-app.sh).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -124,8 +124,8 @@ list_macho_files() {
   log "$(wc -l <"$MACHO_LIST" | tr -d ' ') Mach-O files to normalise"
 }
 
-# Duplicate copies of a versioned dylib (libnettle.8.dylib next to libnettle.8.10.dylib; build-gnutls.sh used to copy
-# both) become symlinks, so a stale copy with build-dir paths cannot survive.
+# Duplicate copies of a versioned dylib (libnettle.8.dylib next to libnettle.8.10.dylib) become symlinks, so a stale
+# copy with build-dir paths cannot survive.
 link_duplicate_dylibs() {
   local pair short full
   for pair in libnettle.8.dylib:libnettle.8.10.dylib libhogweed.6.dylib:libhogweed.6.10.dylib; do

@@ -16,7 +16,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS_DIR="$ROOT/build/logs"
 readonly ROOT LOGS_DIR
 
-# Prefix of die() messages and stream of log(); a script overrides them to keep its historical wording.
+# Prefix of die() messages (a script may set its own name) and whether log() writes to stderr (for scripts whose
+# stdout is data).
 DIE_PREFIX="ERROR"
 LOG_TO_STDERR=0
 
