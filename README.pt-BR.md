@@ -21,10 +21,10 @@
 
 <p align="center">
   <a href="#-instalar"><b>Instalar</b></a> ·
-  <a href="#-jogar">Jogar</a> ·
+  <a href="#%EF%B8%8F-jogar">Jogar</a> ·
   <a href="#-jogos-verificados">Jogos</a> ·
   <a href="#-problemas-e-perguntas-frequentes">Perguntas frequentes</a> ·
-  <a href="#-para-desenvolvedores">Desenvolvedores</a> ·
+  <a href="#%EF%B8%8F-para-desenvolvedores">Desenvolvedores</a> ·
   <a href="#-licença">Licença</a>
 </p>
 
@@ -97,7 +97,7 @@ Guacamelee!, Captain Spirit, Little Nightmares, The Witcher 3 (next-gen) e Hogwa
 <summary><b>Um jogo não abre</b></summary>
 
 - Se ele usa DirectX 12, confirme que o Game Porting Toolkit foi adicionado (abra o Gluon; a etapa de DirectX 12 mostra "DirectX 12 pronto").
-- Confirme que o Gluon está selecionado para o jogo (veja [Jogar](#-jogar)) ou definido como padrão.
+- Confirme que o Gluon está selecionado para o jogo (veja [Jogar](#%EF%B8%8F-jogar)) ou definido como padrão.
 - Veja o registro: `~/Library/Application Support/gluon/last-run.log`. Para mais detalhes, use a opção de inicialização do Steam `GLUON_LOG=1 %command%`, abra o jogo de novo e leia o registro.
 - Problemas de configuração ficam registrados em `~/Library/Logs/Gluon/setup.log` (Gluon → Ajustes → **Mostrar registros no Finder**).
 - Para relatar o problema, abra uma issue com o jogo, o modelo do seu Mac, a versão do macOS e o registro. Veja [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games) (em inglês).
