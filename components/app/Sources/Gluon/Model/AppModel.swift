@@ -2,7 +2,7 @@ import SwiftUI
 import GluonCore
 
 /// The single view model of the app. State lives here; the behavior is split by screen into the `AppModel+*.swift`
-/// extensions. Everything that touches Steam goes through `steam` (`SteamControlling`) or `SteamSetup` in GluonCore.
+/// extensions. Everything that touches Steam goes through `SteamControl` or `SteamSetup` in GluonCore.
 @MainActor
 final class AppModel: ObservableObject {
     /// Log lines kept for "Show details": when the cap is reached the oldest block is dropped.
@@ -14,7 +14,6 @@ final class AppModel: ObservableObject {
     let runtime: URL? = Paths.runtimeDir()
     let dryRun: Bool = CommandLine.arguments.contains("--dry-run")
         || ProcessInfo.processInfo.environment["GLUON_DRY_RUN"] == "1"
-    let steam: SteamControlling
 
     // MARK: Navigation and persisted state
 
@@ -87,10 +86,6 @@ final class AppModel: ObservableObject {
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
     var afterQuitConfirm: (() -> Void)?
-
-    init(steam: SteamControlling = LiveSteamControl()) {
-        self.steam = steam
-    }
 
     // MARK: Derived state
 

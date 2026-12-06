@@ -70,7 +70,7 @@ extension AppModel {
     /// `SteamControl.quit`.
     func confirmSteamClosed(_ prompt: QuitPrompt, then action: @escaping () -> Void) {
         Task {
-            let running = await steam.isRunning()
+            let running = await SteamControl.isRunning()
             if dryRun || !running {
                 action()
                 return
@@ -98,7 +98,7 @@ extension AppModel {
         confirmSteamClosed(.openSteam) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
-                if !self.dryRun, !(await self.steam.quit()) {
+                if !self.dryRun, !(await SteamControl.quit()) {
                     self.compatNote = Self.steamStillOpenMessage
                     return
                 }

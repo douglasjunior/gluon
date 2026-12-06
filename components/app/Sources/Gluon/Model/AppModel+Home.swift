@@ -18,7 +18,7 @@ extension AppModel {
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
         refreshConfigDefault()
         Task {
-            steamRunning = await steam.isRunning()
+            steamRunning = await SteamControl.isRunning()
             // A choice saved while Steam was open is written as soon as Steam is seen closed.
             if !steamRunning, !defaultBusy, let current = configDefault, current != state.defaultForWindowsGames,
                applySavedDefault() {
@@ -34,15 +34,15 @@ extension AppModel {
             launchCompat(setDefault: state.defaultForWindowsGames) { _ in }
         } else if !dryRun {
             Task {
-                steamRunning = await steam.isRunning()
+                steamRunning = await SteamControl.isRunning()
                 refreshConfigDefault()
                 if !steamRunning {
                     _ = applySavedDefault()
-                    _ = await steam.launch(appPath: app)
+                    _ = await SteamControl.launch(appPath: app)
                 } else if defaultPending {
                     confirmSteamClosed(.openSteam) { self.restartSteamToApplyDefault() }
                 } else {
-                    _ = await steam.launch(appPath: app)   // already open: just bring it forward
+                    _ = await SteamControl.launch(appPath: app)   // already open: just bring it forward
                 }
             }
         }
@@ -59,7 +59,7 @@ extension AppModel {
         state.defaultForWindowsGames = on
         try? state.save(paths)
         Task {
-            steamRunning = await steam.isRunning()
+            steamRunning = await SteamControl.isRunning()
             if !steamRunning, !applySavedDefault() {
                 state.defaultForWindowsGames = before
                 try? state.save(paths)
@@ -76,14 +76,14 @@ extension AppModel {
         defaultNote = nil
         Task { @MainActor in
             defer { defaultBusy = false }
-            if !dryRun, !(await steam.quit()) {
+            if !dryRun, !(await SteamControl.quit()) {
                 defaultNote = Self.steamStillOpenMessage
                 return
             }
             steamRunning = false
             _ = applySavedDefault()
             await reopenSteam(app: app)
-            steamRunning = await steam.isRunning()
+            steamRunning = await SteamControl.isRunning()
             refreshConfigDefault()
         }
     }
@@ -120,7 +120,7 @@ extension AppModel {
         if state.steamMode == .compatibility, let runtime {
             _ = await makeSetup(runtime: runtime, app: app).launchCompat(setDefault: state.defaultForWindowsGames)
         } else {
-            _ = await steam.launch(appPath: app)
+            _ = await SteamControl.launch(appPath: app)
         }
     }
 }

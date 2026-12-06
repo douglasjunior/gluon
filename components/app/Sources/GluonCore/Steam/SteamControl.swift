@@ -1,23 +1,7 @@
 import AppKit
 import Foundation
 
-/// What the view model needs from a running Steam, behind a protocol so it does not shell out directly.
-public protocol SteamControlling: Sendable {
-    func isRunning() async -> Bool
-    /// Asks Steam to quit and waits for it to exit; false if it is still running afterwards.
-    func quit() async -> Bool
-    func launch(appPath: String) async -> Bool
-}
-
-/// The real Steam: `pgrep`, the macOS quit event and `open`.
-public struct LiveSteamControl: SteamControlling {
-    public init() {}
-
-    public func isRunning() async -> Bool { await SteamControl.isRunning() }
-    public func quit() async -> Bool { await SteamControl.quit() }
-    public func launch(appPath: String) async -> Bool { await SteamControl.launch(appPath: appPath) }
-}
-
+/// Detects, quits and opens Steam: `pgrep`, the macOS quit event and `open`.
 public enum SteamControl {
     private static let bundleIdentifier = "com.valvesoftware.steam"
     private static let processName = "steam_osx"

@@ -33,8 +33,7 @@ gain.
 - `components/app/Sources/GluonCore`: `Domain/` (state, models, VDF, the setup job plan), `System/` (processes, paths,
   logging, Rosetta, system checks), `Steam/`, `GPTK/`, `CLI/`.
 - `components/app/Sources/Gluon`: `App/` (entry point, launch arguments, snapshots), `Model/` (the view model as state
-  plus one extension per screen area; Steam control injected through `SteamControlling`), `Views/Screens/` (one file per
-  screen), `Views/Components/`, `Theme/`.
+  plus one extension per screen area), `Views/Screens/` (one file per screen), `Views/Components/`, `Theme/`.
 - `scripts/lib/common.sh`: repo root, `log`/`warn`/`die`, `require_tool`, `run_logged` and small utilities. Every script
   has the same shape: header, `set -euo pipefail`, constants, `usage()`, one function per step, `main "$@"`; Bash 3.2
   compatible. Scripts copied into the staged runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`) stay

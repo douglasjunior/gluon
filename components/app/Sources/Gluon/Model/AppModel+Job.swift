@@ -107,7 +107,7 @@ extension AppModel {
     /// First row: closes Steam. Returns false (row failed) when Steam would not quit.
     private func quitSteam() async -> Bool {
         tasks.begin(JobStepID.quit, L("Closing Steam…"))
-        if !dryRun, !(await steam.quit()) {
+        if !dryRun, !(await SteamControl.quit()) {
             fail(JobStepID.quit, Self.steamStillOpenMessage)
             return false
         }
@@ -164,7 +164,7 @@ extension AppModel {
 
     private func reopenSteamRow(app: String?) async {
         tasks.begin(JobStepID.reopen, L("Opening Steam…"))
-        if !dryRun, let app { _ = await steam.launch(appPath: app) }
+        if !dryRun, let app { _ = await SteamControl.launch(appPath: app) }
         finish(JobStepID.reopen)
     }
 }
