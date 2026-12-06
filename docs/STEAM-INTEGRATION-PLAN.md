@@ -1,0 +1,130 @@
+# Plan: Gluon's own Steam integration
+
+Status: proposed ([ADR 0025](adr/0025-own-steam-integration.md)). This document is the execution plan; the decision and
+its reasons are in the ADR. Update the checkboxes as phases land, and [STATUS.md](STATUS.md) when a phase changes what
+ships.
+
+## Goal
+
+Gluon builds three pieces of its Steam integration from the `third_party/NotProton` submodule. The goal is
+independence: every line Gluon ships is code Gluon owns, can change on its own schedule and maintains to the project's
+standards (layered sources, tests, no Python, [ADR 0024](adr/0024-layered-source-layout.md)). When all phases are done
+the submodule is removed. Users see no regression at any point: each piece is replaced only after its replacement passes
+the same validation as the original.
+
+| Piece | Today | Size today | After |
+|---|---|---|---|
+| Enabler (`libgluon_enabler.dylib`) | built from NotProton `dylib/` with its Makefile (and a Python code generator) | ~28,700 lines, most of it for features Gluon does not use | `components/enabler`, only the features Gluon needs |
+| Overlay shim (`libgluon_overlay_shim.dylib`) | NotProton `overlay-shim/overlay_shim.m` | ~1,000 lines | `components/overlay-shim` |
+| lsteamclient macOS changes | NotProton's three replacement files and `serialized005.patch`, assembled by parsing NotProton's `fetch.sh` | ~3,700 lines | Gluon's patch series on Proton's `lsteamclient`, pinned in `sbom.cdx.json` |
+
+Not affected: `gluon_bridge.exe`, `overlay-glfix`, `lsteamclient-compat`, the launcher, the app and Dobby
+(already Gluon's own submodule).
+
+## How the new code is written
+
+The replacements must be Gluon's own work, not ports.
+
+1. **Behavior specification first.** Phase 0 produces `docs/STEAM-INTEGRATION-SPEC.md`: what Steam and the game need,
+   in terms of observable behavior and public interfaces (Steam's files and environment variables, Steamworks and
+   Proton sources, Apple frameworks, Steam's own UI behavior, log lines), measured on a real Steam. It names functions
+   and data the integration has to reach, never how another project's source does it.
+2. **Implementation from the specification only.** Whoever implements a phase works from the specification and public
+   documentation, without reading `third_party/NotProton`. Reviews check this (no copied structure, comments or
+   identifiers beyond names imposed by Steam or Apple).
+3. **Same quality bar as the rest of Gluon.** Layered sources, unit tests for pure logic, fixture tests for anything
+   that matches Steam binaries or UI code, `--help` and log messages in the project's style, an ADR for each
+   significant choice.
+
+## Phase 0: measure what Gluon needs (no shipped code)
+
+- [ ] Find which compatibility UI the current stable Steam client serves: the older page that calls
+      `SteamClient.Apps.SpecifyCompatTool` directly, or the newer one (client 1791918634 and later) that asks the
+      client's `CompatManager.GetCompatTools` and `SpecifyCompatTool` web routes, which the macOS client does not serve.
+      This decides the largest work item of phase 3.
+- [ ] With the current enabler, disable its hooks one at a time (it supports a disable list and a verbose log level)
+      and record, for each hook, what breaks in Gluon's flows: the Steam Play settings section, the Compatibility tab,
+      the tool in the picker, installing a Windows-only game, launching through `gluon_proton`, Steam Cloud, the
+      overlay, stopping a game from Steam.
+- [ ] Record the environment Steam gives a compatibility tool (`STEAM_DYLD_INSERT_LIBRARIES`,
+      `STEAM_COMPAT_CLIENT_INSTALL_PATH` and the rest) and which Steam processes need the enabler loaded.
+- [ ] Check whether a newer Proton commit already has the `ISteamNetworkingSocketsSerialized005` binding the macOS
+      client asks for, which would remove one patch from phase 1.
+- [ ] Write `docs/STEAM-INTEGRATION-SPEC.md` from these measurements and from public sources.
+
+Exit: the specification lists the minimum feature set, each item backed by a measurement.
+
+## Phase 1: lsteamclient patches owned by Gluon
+
+- [ ] Pin Proton's `lsteamclient` as an archive component in `sbom.cdx.json` (commit and digest, read through
+      `scripts/deps.sh`), instead of reading the pins out of NotProton's `fetch.sh`.
+- [ ] Write Gluon's patch series under `patches/lsteamclient/`, one patch per behavior in the specification: loading
+      the macOS `steamclient.dylib`, the 64-bit `steamclient64.dll` lookup, interface checks the macOS client does not
+      export, macOS key codes in Steam Input, the overlay hand-off and its activation callback, the
+      `Serialized005` binding if phase 0 shows it is still needed. Each patch carries a header saying what and why.
+- [ ] Rename the overlay contract to Gluon names (`GLUON_OVERLAY_SHIM` and `gluon_overlay_shim_*`), in step with
+      phase 2 and with the launcher (`EnvKey`, `EnvBuilder`, tests, `docs/CONFIGURATION.md`).
+- [ ] Rewrite `scripts/prepare-lsteamclient.sh` to fetch, verify and patch, with no dependency on the submodule.
+- [ ] Validate: `smoke.sh`; through Steam, Steamworks initialisation, achievements, Steam Cloud download and upload
+      (The Witcher 3), overlay on a D3D11 and a D3D12 title.
+
+Licensing: Proton's `lsteamclient` is under Valve's Steamworks SDK license. It stays fetched and built on the build
+machine and is never committed; Gluon's patches only describe changes to it, as today.
+
+## Phase 2: Gluon's overlay shim
+
+- [ ] `components/overlay-shim` (Objective-C, universal arm64 and x86_64), from the specification: lets Steam's overlay
+      see frames presented through Metal 4 command queues (D3DMetal 4) and HDR drawables, routes OpenGL presents to the
+      overlay, applies the overlay's interposes when it is loaded late, and blocks game input while the overlay is open.
+- [ ] Decide in the phase's ADR whether `overlay-glfix` merges into it (one overlay component instead of two).
+- [ ] Unit tests for the pure parts (format and pipeline variant selection, event filtering).
+- [ ] Validate: overlay and FPS counter on The Witcher 3 (D3D12), Hogwarts Legacy (HDR), Little Nightmares (D3D11),
+      Guacamelee (OpenGL); Shift+Tab blocks and releases input; the ~16% overlay cost on Little Nightmares does not
+      grow.
+
+## Phase 3: Gluon's enabler
+
+- [ ] `components/enabler` (C with Dobby, arm64), only the feature set from phase 0. Expected core: keep Steam Play
+      enabled, make Windows-only games installable, show the Steam Play settings and Compatibility tab in Steam's UI,
+      serve the compatibility routes if the newer UI needs them, keep `DYLD_INSERT_LIBRARIES` and
+      `STEAM_DYLD_INSERT_LIBRARIES` correct for the processes Steam starts.
+- [ ] Design for Steam updates:
+  - Each feature degrades on its own. A Steam change that breaks one feature does not turn the others off.
+  - Failures are visible. The enabler writes its state to a file that Gluon.app reads, so the app can say "Steam
+    updated in a way Gluon does not support yet" instead of the tool silently missing from the picker.
+  - Code locations come from anchors (strings, RTTI names, call relations) before raw byte patterns. The anchor
+    database is Gluon's own, under `~/Library/Application Support/gluon/`, with fixture tests per Steam build.
+  - UI text patches are tested against fixtures from each supported Steam build.
+- [ ] No Python and no code generators outside Swift or shell.
+- [ ] Update `SteamSetup` (install, try-out and uninstall flows, the signatures destination). On upgrade, remove only
+      the signature files Gluon copied into `~/Library/Application Support/notproton/`, matched by name and content, and
+      never anything else in that folder.
+- [ ] Validate: both Steam modes (try-out injection and the installed enabler, then uninstall restoring `Info.plist`
+      byte for byte), the picker, the three reference games, a Steam client update, the App Management prompt on a
+      clean account.
+
+## Phase 4: remove the submodule
+
+- [ ] Remove `third_party/NotProton` from `.gitmodules` and `sbom.cdx.json`; update `scripts/runtime-hash.sh` and
+      `scripts/runtime-artifact.sh` inputs and bump `RUNTIME_FORMAT`.
+- [ ] Build Dobby directly from `third_party/dobby` (no symlink into another tree).
+- [ ] Update `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `docs/CONFIGURATION.md`, `docs/BUILDING.md`, `AGENTS.md` and
+      `docs/STATUS.md`; keep the README credits accurate in both languages.
+- [ ] Mark ADRs 0008 and 0015 `Superseded by` the phase ADRs.
+
+## Delivery
+
+One pull request per phase, each releasable on its own, in the order 0, 1, 2, 3, 4. Phases 1 and 2 can be developed in
+parallel once phase 0 has produced the specification; phase 1 and 2 must land together if they rename the overlay
+contract. Every phase ends with the validation listed above, recorded in its pull request.
+
+## Risks
+
+- **Steam updates.** The enabler depends on Steam's private code and minified UI code, whoever writes it. The design in
+  phase 3 limits the damage (per-feature degradation, visible failures, fixtures) but cannot remove it.
+- **Scope of phase 3.** If phase 0 shows the newer compatibility UI is required, serving its web routes is the largest
+  single item. It is estimated after phase 0, not before.
+- **Overlay and D3DMetal changes.** The overlay shim depends on how Steam's overlay hooks Metal and how D3DMetal
+  presents. Apple or Valve updates can break it; the shim must fail without crashing the game.
+- **lsteamclient license.** Gluon's patches modify Valve-licensed code, so they follow that code's terms; nothing
+  changes in how it is distributed.

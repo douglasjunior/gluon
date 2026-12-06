@@ -50,6 +50,9 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Roadmap and backlog
 
+- **Own Steam integration** ([0025](adr/0025-own-steam-integration.md), proposed): replace the enabler, overlay shim and
+  lsteamclient changes built from `third_party/NotProton` with Gluon's own code, then remove the submodule. Phases and
+  validation: [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md). Next: phase 0 (measure the needed feature set).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.
