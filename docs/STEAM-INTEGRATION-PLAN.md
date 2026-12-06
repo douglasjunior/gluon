@@ -63,15 +63,21 @@ Exit: the specification lists the minimum feature set, each item backed by a mea
 
 ## Phase 1: lsteamclient patches owned by Gluon
 
-- [ ] Pin Proton's `lsteamclient` as an archive component in `sbom.cdx.json` (commit and digest, read through
+- [x] Pin Proton's `lsteamclient` as an archive component in `sbom.cdx.json` (commit and digest, read through
       `scripts/deps.sh`), instead of reading the pins out of NotProton's `fetch.sh`.
-- [ ] Write Gluon's patch series under `patches/lsteamclient/`, one patch per behavior in the specification: loading
+- [x] Write Gluon's patch series under `patches/lsteamclient/`, one patch per behavior in the specification: loading
       the macOS `steamclient.dylib`, the 64-bit `steamclient64.dll` lookup, interface checks the macOS client does not
       export, macOS key codes in Steam Input, the overlay hand-off and its activation callback, the
       `Serialized005` binding if phase 0 shows it is still needed. Each patch carries a header saying what and why.
+- [ ] Report missing Steamworks interfaces: when a game requests an interface version `lsteamclient` does not wrap,
+      write one fixed-format line to stderr (captured in `last-run.log`) and append a record to the Steam status file
+      (see Phase 3, 'Steam compatibility status'). This replaces the no-op default for `Steam_NotifyMissingInterface`
+      on macOS.
 - [ ] Rename the overlay contract to Gluon names (`GLUON_OVERLAY_SHIM` and `gluon_overlay_shim_*`), in step with
       phase 2 and with the launcher (`EnvKey`, `EnvBuilder`, tests, `docs/CONFIGURATION.md`).
-- [ ] Rewrite `scripts/prepare-lsteamclient.sh` to fetch, verify and patch, with no dependency on the submodule.
+      *(Phase 1 `lsteamclient` accepts `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*` first with fallback to
+      `NOTPROTON_OVERLAY_SHIM` / `np_overlay_shim_*`; launcher and shim flip in phase 2.)*
+- [x] Rewrite `scripts/prepare-lsteamclient.sh` to fetch, verify and patch, with no dependency on the submodule.
 - [ ] Validate: `smoke.sh`; through Steam, Steamworks initialisation, achievements, Steam Cloud download and upload
       (The Witcher 3), overlay on a D3D11 and a D3D12 title.
 
@@ -102,6 +108,14 @@ machine and is never committed; Gluon's patches only describe changes to it, as 
   - Code locations come from anchors (strings, RTTI names, call relations) before raw byte patterns. The anchor
     database is Gluon's own, under `~/Library/Application Support/gluon/`, with fixture tests per Steam build.
   - UI text patches are tested against fixtures from each supported Steam build.
+- [ ] Steam compatibility status in Gluon.app:
+  - one status file under the app support folder (honouring `GLUON_APP_SUPPORT`), written by the enabler
+    (per-feature state and the Steam build) and by `lsteamclient` (missing interfaces with app id);
+  - `Gluon.app` Home shows one notice built from both sources: what stopped working, for which game, the installed
+    Steam build and the build Gluon was validated on, and that a Gluon update is needed;
+  - Gluon records the Steam build it was validated on (today `1794536281`) in one place in the code.
+- [ ] Optional developer script: list the Steamworks interface versions exported by the installed `steamclient.dylib`
+      and compare them with the versions `lsteamclient` wraps.
 - [ ] No Python and no code generators outside Swift or shell.
 - [ ] Update `SteamSetup` (install, try-out and uninstall flows, the signatures destination). On upgrade, remove only
       the signature files Gluon copied into `~/Library/Application Support/notproton/`, matched by name and content, and
@@ -128,7 +142,8 @@ contract. Every phase ends with the validation listed above, recorded in its pul
 ## Risks
 
 - **Steam updates.** The enabler depends on Steam's private code and minified UI code, whoever writes it. The design in
-  phase 3 limits the damage (per-feature degradation, visible failures, fixtures) but cannot remove it.
+  phase 3 limits the damage (per-feature degradation, visible failures via the status file, fixtures) but cannot remove
+  it.
 - **Scope of phase 3.** If phase 0 shows the newer compatibility UI is required, serving its web routes is the largest
   single item. It is estimated after phase 0, not before.
 - **Overlay and D3DMetal changes.** The overlay shim depends on how Steam's overlay hooks Metal and how D3DMetal
