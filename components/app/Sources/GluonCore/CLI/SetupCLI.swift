@@ -2,8 +2,8 @@ import Foundation
 import GluonKit
 
 /// Command line front end of the setup steps, the code behind `scripts/install-steam.sh` and `scripts/import-gptk.sh`
-/// (thin shims around `gluon-setup`). Same flags as the old scripts. `GLUON_ROOT` is the directory above the shim: a
-/// staged runtime (it has bin/wine) or the repo checkout.
+/// (thin shims around `gluon-setup`). `GLUON_ROOT` is the directory above the shim: a staged runtime (it has
+/// bin/wine) or the repo checkout.
 public struct SetupCLI {
     private enum ExitCode {
         static let success: Int32 = 0
@@ -28,7 +28,7 @@ public struct SetupCLI {
                     return readLine()
                 }) {
         self.env = env
-        // Like the scripts: $HOME wins.
+        // $HOME wins over the account home directory.
         self.paths = paths ?? Paths(home: env["HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser)
         self.steamApp = steamApp
@@ -81,7 +81,7 @@ public struct SetupCLI {
         return FS.isDir(url.path) ? url : nil
     }
 
-    // MARK: - install-steam
+    // MARK: install-steam
 
     private struct InstallOptions {
         var runtime: URL
@@ -152,7 +152,7 @@ public struct SetupCLI {
         }
     }
 
-    // MARK: - import-gptk
+    // MARK: import-gptk
 
     func importGptk(_ args: [String]) async -> Int32 {
         var runtime = defaultRuntime()

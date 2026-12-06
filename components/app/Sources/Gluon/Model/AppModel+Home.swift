@@ -1,8 +1,6 @@
 import Foundation
 import GluonCore
 
-// MARK: - Home
-
 extension AppModel {
     /// What config.vdf has now (read from disk, never cached by hand); `nil` while there is no config.vdf.
     func refreshConfigDefault() {

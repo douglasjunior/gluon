@@ -1,8 +1,6 @@
 import Foundation
 import GluonCore
 
-// MARK: - DirectX 12 (Game Porting Toolkit)
-
 extension AppModel {
     /// Shown when the app bundle has no runtime to operate on.
     static var missingRuntimeMessage: String {

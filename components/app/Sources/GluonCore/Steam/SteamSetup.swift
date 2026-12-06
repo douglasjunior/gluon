@@ -59,7 +59,7 @@ public struct SteamSetup {
         }
     }
 
-    // MARK: - Locations
+    // MARK: Locations
 
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
@@ -74,7 +74,7 @@ public struct SteamSetup {
     public var enablerSource: URL { runtime.appendingPathComponent("lib/libgluon_enabler.dylib") }
     public func link(_ id: String) -> URL { toolsDir.appendingPathComponent(id) }
 
-    // MARK: - Step: register the tool (compatibilitytools.d link, legacy cleanup)
+    // MARK: Step: register the tool (compatibilitytools.d link, legacy cleanup)
 
     /// `ln -sfn runtime compatibilitytools.d/<id>`, then drops the legacy link. Returns whether a legacy link was
     /// removed.
@@ -109,7 +109,7 @@ public struct SteamSetup {
         } catch { throw SetupError(wrapping: error) }
     }
 
-    // MARK: - Step: enabler signature files
+    // MARK: Step: enabler signature files
 
     public func copySignatures() throws {
         let fileManager = FileManager.default
@@ -126,7 +126,7 @@ public struct SteamSetup {
         } catch { throw SetupError(wrapping: error) }
     }
 
-    // MARK: - Compat launch mode ("Open Steam without modifying it")
+    // MARK: Compat launch mode ("Open Steam without modifying it")
 
     /// Whether "try it without changing Steam" can work: dyld ignores DYLD_INSERT_LIBRARIES for a binary signed with
     /// the Hardened Runtime, which is how Steam ships. Only a Steam.app that Gluon re-signed (ad hoc, no runtime flag)

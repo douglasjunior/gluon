@@ -1,8 +1,6 @@
 import Foundation
 import GluonCore
 
-// MARK: - Check your Mac
-
 extension AppModel {
     /// Shows the synchronous checks at once and the Rosetta and Steam rows as "Checking…" until their probes return.
     func runChecks() {

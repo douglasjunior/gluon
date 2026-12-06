@@ -1,8 +1,6 @@
 import Foundation
 import GluonCore
 
-// MARK: - Install / restore / uninstall jobs
-
 extension AppModel {
     /// How long the finished progress screen stays up before the app moves on.
     private static let finishPause: UInt64 = 700_000_000
@@ -43,8 +41,6 @@ extension AppModel {
 
     // MARK: Row bookkeeping
 
-    private func begin(_ id: String, _ detail: String) { tasks.begin(id, detail) }
-
     private func finish(_ id: String, _ detail: String = L("Done")) { tasks.finish(id, detail) }
 
     private func fail(_ id: String, _ detail: String) {
@@ -56,14 +52,14 @@ extension AppModel {
     private func advance(_ step: InstallStep) {
         switch step {
         case .register:
-            begin(JobStepID.register, L("Connecting…"))
+            tasks.begin(JobStepID.register, L("Connecting…"))
         case .enabler:
             finish(JobStepID.register)
-            begin(JobStepID.enabler, L("Preparing the Steam app. This can take a minute…"))
+            tasks.begin(JobStepID.enabler, L("Preparing the Steam app. This can take a minute…"))
         case .setDefault:
             finish(JobStepID.enabler)
             finish(JobStepID.register)
-            begin(JobStepID.setDefault, L("Updating Steam's settings…"))
+            tasks.begin(JobStepID.setDefault, L("Updating Steam's settings…"))
         }
     }
 
@@ -80,7 +76,7 @@ extension AppModel {
         let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp,
                                        dryRun: dryRun))
         let firstStep = removing ? JobStepID.remove : JobStepID.register
-        begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
+        tasks.begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
         do {
             if removing {
                 try await flow.uninstall(onLine: logSink())
@@ -110,7 +106,7 @@ extension AppModel {
 
     /// First row: closes Steam. Returns false (row failed) when Steam would not quit.
     private func quitSteam() async -> Bool {
-        begin(JobStepID.quit, L("Closing Steam…"))
+        tasks.begin(JobStepID.quit, L("Closing Steam…"))
         if !dryRun, !(await steam.quit()) {
             fail(JobStepID.quit, Self.steamStillOpenMessage)
             return false
@@ -153,7 +149,7 @@ extension AppModel {
     }
 
     private func finishUninstall() {
-        begin(JobStepID.files, L("Removing…"))
+        tasks.begin(JobStepID.files, L("Removing…"))
         if dryRun {
             let names = Paths.userDataNames
             let list = names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
@@ -167,7 +163,7 @@ extension AppModel {
     }
 
     private func reopenSteamRow(app: String?) async {
-        begin(JobStepID.reopen, L("Opening Steam…"))
+        tasks.begin(JobStepID.reopen, L("Opening Steam…"))
         if !dryRun, let app { _ = await steam.launch(appPath: app) }
         finish(JobStepID.reopen)
     }

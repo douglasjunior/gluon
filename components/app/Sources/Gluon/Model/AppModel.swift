@@ -169,5 +169,4 @@ final class AppModel: ObservableObject {
             if await AppLocation.moveToApplications() { NSApp.terminate(nil) } else { moveFailed = true }
         }
     }
-
 }

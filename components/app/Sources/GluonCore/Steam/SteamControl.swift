@@ -1,8 +1,7 @@
 import AppKit
 import Foundation
 
-/// What the setup flows need from a running Steam. A protocol so the view model does not shell out directly and
-/// tests can fake Steam.
+/// What the view model needs from a running Steam, behind a protocol so it does not shell out directly.
 public protocol SteamControlling: Sendable {
     func isRunning() async -> Bool
     /// Asks Steam to quit and waits for it to exit; false if it is still running afterwards.

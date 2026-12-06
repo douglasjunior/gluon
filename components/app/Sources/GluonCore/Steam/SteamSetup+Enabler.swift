@@ -54,7 +54,7 @@ extension SteamSetup {
         return value.contains(enablerLibraryName)
     }
 
-    /// Edits `LSEnvironment` of an Info.plist in place (same on-disk format; no PlistBuddy).
+    /// Edits `LSEnvironment` of an Info.plist in place (same on-disk format).
     static func editLSEnvironment(_ url: URL, _ change: (inout [String: Any]) -> Void) throws {
         let data = try Data(contentsOf: url)
         var format = PropertyListSerialization.PropertyListFormat.xml

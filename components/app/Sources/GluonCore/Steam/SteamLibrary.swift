@@ -38,7 +38,7 @@ public struct SteamLibrary {
             .sorted(by: Self.mostRecentlyPlayedFirst)
     }
 
-    /// Whether Gluon is registered: the tool link exists, and whether it is the global default.
+    /// Whether Gluon is registered: the tool link exists.
     public func toolLinked() -> Bool {
         let link = steamSupport.appendingPathComponent("compatibilitytools.d/gluon_proton").path
         return (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) != nil
@@ -61,7 +61,7 @@ public struct SteamLibrary {
         return folders.filter { seen.insert($0.path).inserted }
     }
 
-    // MARK: - Helpers
+    // MARK: Helpers
 
     private struct CompatMapped {
         var globalDefault = false

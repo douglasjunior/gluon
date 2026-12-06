@@ -1,8 +1,6 @@
 import Foundation
 import GluonCore
 
-// MARK: - Connect to Steam
-
 extension AppModel {
     /// Shown when Steam did not quit in time (install, restore, try-out and the "Restart Steam now" button).
     static var steamStillOpenMessage: String {

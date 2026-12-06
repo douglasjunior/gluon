@@ -1,8 +1,8 @@
 import Foundation
 import GluonKit
 
-/// The install / uninstall flows of `SteamSetup`: the same ordered steps the old install-steam.sh ran, with the
-/// questions it asked and the log lines it printed. The app keeps the `autoYes` default (its own UI is the consent);
+/// The install / uninstall flows of `SteamSetup`: the ordered steps of `scripts/install-steam.sh`, with their
+/// questions and log lines. The app keeps the `autoYes` default (its own UI is the consent);
 /// the `gluon-setup` CLI asks on the terminal. `dryRun` on the `SteamSetup` only reports.
 public struct SetupFlow {
     public var setup: SteamSetup
@@ -34,7 +34,7 @@ public struct SetupFlow {
         return autoYes || confirm(prompt)
     }
 
-    // MARK: - Uninstall Wine 11 (--uninstall-wine11)
+    // MARK: Uninstall Wine 11 (--uninstall-wine11)
 
     public func uninstallWine11(onLine: ((String) -> Void)? = nil) throws {
         let out = Output(log: { onLine?($0) })
@@ -54,7 +54,7 @@ public struct SetupFlow {
         }
     }
 
-    // MARK: - Uninstall (--uninstall-enabler)
+    // MARK: Uninstall (--uninstall-enabler)
 
     public func uninstall(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
@@ -79,11 +79,11 @@ public struct SetupFlow {
         }
         if FS.isFile(setup.configFile.path), !setup.steamRunning() {
             out.say("Clearing Gluon mappings from config.vdf")
-            if let outcome = try? setup.clearMapping() { Self.report(outcome, out.log) }   // best effort, as before
+            if let outcome = try? setup.clearMapping() { Self.report(outcome, out.log) }   // best effort
         }
     }
 
-    // MARK: - Install
+    // MARK: Install
 
     public func install(skipGptk: Bool = false, withWine11: Bool = false, setDefault: Bool = false,
                         onStep: ((InstallStep) -> Void)? = nil, onLine: ((String) -> Void)? = nil) async throws {

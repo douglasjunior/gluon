@@ -9,9 +9,9 @@ public enum GptkError: Error, Equatable {
     case failed(String)
 }
 
-/// Port of `scripts/import-gptk.sh` (ADR 0022): imports the user's own Game Porting Toolkit runtime into
-/// `<runtime>/lib/gptk` (repo layout) or, for a staged runtime (`share/gluon/staged`), into
-/// `~/Library/Application Support/gluon/gptk` so the signed bundle is never modified. `GLUON_GPTK_DIR` overrides both.
+/// Imports the user's own Game Porting Toolkit runtime into `<runtime>/lib/gptk` (repo layout) or, for a staged
+/// runtime (`share/gluon/staged`), into `~/Library/Application Support/gluon/gptk` so the signed bundle is never
+/// modified. `GLUON_GPTK_DIR` overrides both (ADR 0022).
 public struct GptkImporter {
     public static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game")!
 
@@ -33,14 +33,14 @@ public struct GptkImporter {
         self.paths = paths
     }
 
-    // MARK: - Queries
+    // MARK: Queries
 
     public func isImported() -> Bool {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: paths.gptkDir.path)) ?? []
         return items.contains { !$0.hasPrefix(".") }
     }
 
-    /// Where the toolkit goes (the script's `DEST`).
+    /// Where the toolkit goes.
     public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
         if let override = env["GLUON_GPTK_DIR"], !override.isEmpty { return URL(fileURLWithPath: override) }
         if FS.isFile(runtime.appendingPathComponent("share/gluon/staged").path) {
@@ -65,7 +65,7 @@ public struct GptkImporter {
         }.sorted().last.map { dir.appendingPathComponent($0) }
     }
 
-    // MARK: - Import
+    // MARK: Import
 
     /// App entry point: a dropped file must be a disk image.
     public func importDMG(_ url: URL, onLine: (@Sendable (String) -> Void)? = nil) async throws {
@@ -159,7 +159,7 @@ public struct GptkImporter {
         output.split(separator: "\n").last.map(String.init)
     }
 
-    // MARK: - Folder search
+    // MARK: Folder search
 
     /// Native code shipped in the toolkit folder: `*.framework` bundles (not descended into) and `*.dylib` / `*.so`
     /// files.
@@ -209,9 +209,9 @@ public struct GptkImporter {
         return walk(root, 0)
     }
 
-    // MARK: - Download page
+    // MARK: Download page
 
-    /// `import-gptk.sh --open`.
+    /// Opens Apple's download page and logs which file to download.
     public static func openDownloadPage(log: (String) -> Void, command: String = "./scripts/import-gptk.sh") async {
         _ = try? await ProcessRunner.run("/usr/bin/open", [applePage.absoluteString], timeout: 15)
         log("Opened Apple's download page. Which file to download:")
