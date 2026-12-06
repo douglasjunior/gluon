@@ -10,6 +10,7 @@ Gluon ships as `Gluon.app` in a DMG (`scripts/package-app.sh`; the `release.yml`
 published GitHub Release, Developer ID signed and notarized when the signing secrets exist, [0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md); `ci.yml` runs lint and the Swift tests). The app is a SwiftUI setup wizard (English and pt-BR)
 with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)):
 
+- The English and pt-BR README links account for GitHub's variation-selector anchors on emoji-led Play and developer headings.
 - Wine: CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md), [0010](adr/0010-msync-on-by-default.md)).
 - Graphics: DXMT (D3D10/11), D3DMetal from a user-imported GPTK (D3D12), wined3d (D3D9) ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - Steam: enabler, lsteamclient, `gluon_bridge.exe`, overlay shim and OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md), [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
