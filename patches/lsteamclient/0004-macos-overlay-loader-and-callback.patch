@@ -4,7 +4,7 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp	2026-12-06 14:20:57
 +++ b/unixlib.cpp	2026-12-06 14:20:59
-@@ -349,6 +349,22 @@
+@@ -349,6 +349,20 @@
      return 0;
  }
  
@@ -25,7 +25,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
  template< typename Params >
  static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
  {
-@@ -357,6 +373,10 @@
+@@ -357,6 +371,10 @@
  
      if (!u_msg) return 0;
  
@@ -36,7 +36,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
      convert_callback_utow( u_msg->m_iCallback, (void *)u_msg->m_pubParam,
                             u_msg->m_cubParam, (void *)w_msg->m_pubParam,
                             w_msg->m_cubParam, false );
-@@ -734,6 +754,54 @@
+@@ -734,6 +752,50 @@
      else if (val && (!s || strcmp( s, val ))) setenv( name, val, 1 );
  }
  
@@ -87,7 +87,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
  template< typename Params >
  static NTSTATUS steamclient_init( Params *params, bool wow64 )
  {
-@@ -748,6 +816,7 @@
+@@ -748,6 +810,7 @@
      if (steamclient) return 0;
  
  #ifdef __APPLE__
