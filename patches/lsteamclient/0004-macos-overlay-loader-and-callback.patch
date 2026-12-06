@@ -1,6 +1,5 @@
 What: Load overlay libraries and forward GameOverlayActivated_t (0x14b) on macOS.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR 0026
-(loads GLUON_OVERLAY_SHIM with temporary NOTPROTON_OVERLAY_SHIM fallback until phase 2).
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR 0026/0027.
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp	2026-12-06 14:20:57
@@ -18,8 +17,6 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +        return;
 +
 +    set_active = (void (*)( int ))dlsym( RTLD_DEFAULT, "gluon_overlay_shim_set_active" );
-+    if (!set_active)
-+        set_active = (void (*)( int ))dlsym( RTLD_DEFAULT, "np_overlay_shim_set_active" );
 +    if (set_active)
 +        set_active( *(const uint8_t *)u_msg->m_pubParam );
 +}
@@ -52,8 +49,6 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +    void (*install)( void );
 +    char *list, *cursor, *path;
 +
-+    if (!shim || !*shim)
-+        shim = getenv( "NOTPROTON_OVERLAY_SHIM" );
 +    if (!inserts || !*inserts)
 +        return;
 +
@@ -83,8 +78,6 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +    if (shim_handle)
 +    {
 +        install = (void (*)( void ))dlsym( shim_handle, "gluon_overlay_shim_install" );
-+        if (!install)
-+            install = (void (*)( void ))dlsym( shim_handle, "np_overlay_shim_install" );
 +        if (install)
 +            install();
 +    }

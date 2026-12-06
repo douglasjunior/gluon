@@ -8,7 +8,7 @@ Logging: WINEDEBUG defaults to "-all" (logging costs CPU); GLUON_LOG=1 keeps err
 fixme (stock Wine default). An explicit WINEDEBUG always wins. GLUON_LOG_FILE overrides the last-run.log path.
 Graphics backends are chosen with GLUON_D3D9, GLUON_D3D11, GLUON_D3D12
 (dxvk, dxmt, d3dmetal, vkd3d, wined3d). GLUON_ARCH=rosetta|fex selects x86 translation.
-GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting NOTPROTON_OVERLAY_SHIM (Steam overlay shim).
+GLUON_NO_OVERLAY_SHIM=1 stops the launcher from setting GLUON_OVERLAY_SHIM (Steam overlay shim).
 APP_QUIRKS sets it for GL/wined3d titles (Guacamelee: the shim's GL hook cost fps and caused artifacts); GLUON_NO_QUIRKS=1
 restores the shim there.
 GLUON_OVERLAY_GLFIX=0 drops the overlay GL fix (cheap glBufferSubData for the Steam overlay on OpenGL games).

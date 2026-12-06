@@ -37,16 +37,14 @@ and applies eight single-purpose patches under `patches/lsteamclient/`:
 7. `0007-macos-serialized005.patch`
 8. `0008-macos-report-missing-interface.patch`
 
-To land phase 1 cleanly before phase 2 (`components/overlay-shim`) replaces the overlay shim and flips the
-launcher variables, patch `0004` checks `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*` first and falls back to
-`NOTPROTON_OVERLAY_SHIM` / `np_overlay_shim_*`. That fallback and the launcher rename are completed in phase 2.
+Patch `0004` loads `GLUON_OVERLAY_SHIM` and forwards `GameOverlayActivated_t` callbacks to `gluon_overlay_shim_*`
+([ADR 0027](0027-own-overlay-shim.md)).
 
 ### Consequences
 
 - Good: `scripts/prepare-lsteamclient.sh` and `scripts/build-steam.sh` no longer depend on
   `third_party/NotProton` for `lsteamclient`.
 - Good: every macOS change to `lsteamclient` is an explicit, documented patch in `patches/lsteamclient/`.
-- Bad: until phase 2 lands, `lsteamclient` carries a small fallback lookup for the legacy overlay shim names.
 
 ## More Information
 

@@ -10,6 +10,7 @@ enum EnvKey {
     static let logFile = "GLUON_LOG_FILE"
     static let msync = "GLUON_MSYNC"
     static let noOverlayShim = "GLUON_NO_OVERLAY_SHIM"
+    static let overlayShim = "GLUON_OVERLAY_SHIM"
     static let overlayGlFix = "GLUON_OVERLAY_GLFIX"
     static let noQuirks = "GLUON_NO_QUIRKS"
     static let gptkDir = "GLUON_GPTK_DIR"
@@ -38,7 +39,6 @@ enum EnvKey {
     static let steamCompatDataPath = "STEAM_COMPAT_DATA_PATH"
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
-    static let notprotonOverlayShim = "NOTPROTON_OVERLAY_SHIM"
     static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
 
     // Process

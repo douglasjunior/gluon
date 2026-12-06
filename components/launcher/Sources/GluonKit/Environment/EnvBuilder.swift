@@ -129,11 +129,11 @@ enum EnvBuilder {
 
     private static func applyOverlay(lib: String, env: inout [String: String]) {
         let inserted = env[EnvKey.steamDyldInsertLibraries] ?? ""
-        // Steam overlay on D3DMetal 4 / HDR: NotProton's overlay shim. A user-set NOTPROTON_OVERLAY_SHIM wins.
+        // Steam overlay on D3DMetal 4 / HDR: Gluon's overlay shim. A user-set GLUON_OVERLAY_SHIM wins.
         let shim = FS.join(lib, "libgluon_overlay_shim.dylib")
         if !inserted.isEmpty && (env[EnvKey.noOverlayShim] ?? "").isEmpty
-            && env[EnvKey.notprotonOverlayShim] == nil && FS.isFile(shim) {
-            env[EnvKey.notprotonOverlayShim] = shim
+            && env[EnvKey.overlayShim] == nil && FS.isFile(shim) {
+            env[EnvKey.overlayShim] = shim
         }
         // Overlay GL fix: cheap glBufferSubData for Valve's overlay on OpenGL games. GLUON_OVERLAY_GLFIX=0 opts out.
         let glFix = FS.join(lib, "libgluon_overlay_glfix.dylib")

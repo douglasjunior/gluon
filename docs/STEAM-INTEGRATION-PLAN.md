@@ -73,10 +73,9 @@ Exit: the specification lists the minimum feature set, each item backed by a mea
       write one fixed-format line to stderr (captured in `last-run.log`) and append a record to the Steam status file
       (see Phase 3, 'Steam compatibility status'). This replaces the no-op default for `Steam_NotifyMissingInterface`
       on macOS.
-- [ ] Rename the overlay contract to Gluon names (`GLUON_OVERLAY_SHIM` and `gluon_overlay_shim_*`), in step with
+- [x] Rename the overlay contract to Gluon names (`GLUON_OVERLAY_SHIM` and `gluon_overlay_shim_*`), in step with
       phase 2 and with the launcher (`EnvKey`, `EnvBuilder`, tests, `docs/CONFIGURATION.md`).
-      *(Phase 1 `lsteamclient` accepts `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*` first with fallback to
-      `NOTPROTON_OVERLAY_SHIM` / `np_overlay_shim_*`; launcher and shim flip in phase 2.)*
+      *(Phase 1 `lsteamclient` accepted both; phase 2 flipped the launcher, shim, and patch `0004` to Gluon names.)*
 - [x] Rewrite `scripts/prepare-lsteamclient.sh` to fetch, verify and patch, with no dependency on the submodule.
 - [x] Validate: `smoke.sh`; through Steam, Steamworks initialisation, achievements, Steam Cloud download and upload
       (The Witcher 3), overlay on a D3D11 and a D3D12 title.

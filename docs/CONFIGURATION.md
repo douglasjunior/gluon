@@ -24,7 +24,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `~/Library/Application Support/gluon/last-run.log` | Where `waitforexitandrun` writes the game's output. |
 | `GLUON_NO_QUIRKS` | any non-empty value (use `1`) | off | Disables per-game quirks and automatic DirectX 12 detection. |
-| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops the launcher from setting `NOTPROTON_OVERLAY_SHIM` (the Steam overlay shim for D3DMetal 4 / HDR). |
+| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops the launcher from setting `GLUON_OVERLAY_SHIM` (the Steam overlay shim for D3DMetal 4 / HDR). |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
@@ -34,7 +34,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
-Other variables the launcher honors when already set: `WINEMSYNC`, `NOTPROTON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH` (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
+Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH` (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
 
 ## Examples
 

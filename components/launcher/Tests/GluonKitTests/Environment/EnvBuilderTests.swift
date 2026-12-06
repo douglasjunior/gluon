@@ -97,14 +97,14 @@ final class EnvBuilderTests: XCTestCase {
         let lib = FS.join(tmp, "rt/lib")
         write(FS.join(lib, "libgluon_overlay_shim.dylib"))
         write(FS.join(lib, "libgluon_overlay_glfix.dylib"))
-        XCTAssertNil(envFor([:])["NOTPROTON_OVERLAY_SHIM"])
+        XCTAssertNil(envFor([:])["GLUON_OVERLAY_SHIM"])
         var e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])
-        XCTAssertEqual(e["NOTPROTON_OVERLAY_SHIM"], FS.join(lib, "libgluon_overlay_shim.dylib"))
+        XCTAssertEqual(e["GLUON_OVERLAY_SHIM"], FS.join(lib, "libgluon_overlay_shim.dylib"))
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"],
                        "/steam/overlay.dylib:" + FS.join(lib, "libgluon_overlay_glfix.dylib"))
         e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "GLUON_NO_OVERLAY_SHIM": "1",
                     "GLUON_OVERLAY_GLFIX": "0"])
-        XCTAssertNil(e["NOTPROTON_OVERLAY_SHIM"])
+        XCTAssertNil(e["GLUON_OVERLAY_SHIM"])
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"], "/steam/overlay.dylib")
     }
 
