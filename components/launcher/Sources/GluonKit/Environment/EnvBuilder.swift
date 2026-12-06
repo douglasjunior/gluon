@@ -4,6 +4,8 @@ import Foundation
 /// library paths and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
 /// `DllRouting`; this type reads the filesystem to feed them and applies the results to the environment.
 enum EnvBuilder {
+    static let steamStatusFileName = "steam-status.jsonl"
+
     struct Result {
         var env: [String: String]
         var backends: Backends
@@ -21,6 +23,10 @@ enum EnvBuilder {
         if FS.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
+        if env[EnvKey.steamStatusFile] == nil {
+            env[EnvKey.steamStatusFile] = FS.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir,
+                                                  Self.steamStatusFileName)
+        }
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) { env[EnvKey.winePrefix] = FS.join(compat, "pfx") }
         return Result(env: env, backends: backends)
     }

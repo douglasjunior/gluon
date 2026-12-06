@@ -39,6 +39,7 @@ enum EnvKey {
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
     static let notprotonOverlayShim = "NOTPROTON_OVERLAY_SHIM"
+    static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
 
     // Process
     static let home = "HOME"

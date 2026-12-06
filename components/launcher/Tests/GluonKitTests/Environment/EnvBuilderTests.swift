@@ -107,4 +107,15 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertNil(e["NOTPROTON_OVERLAY_SHIM"])
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"], "/steam/overlay.dylib")
     }
+
+    func testSteamStatusFileDefaultsAndUserValueWins() {
+        let defaultHome = FS.join(tmp, "home")
+        XCTAssertEqual(envFor([:])["GLUON_STEAM_STATUS_FILE"],
+                       FS.join(defaultHome, "Library/Application Support/gluon", EnvBuilder.steamStatusFileName))
+        let sup = FS.join(tmp, "support")
+        XCTAssertEqual(envFor(["GLUON_APP_SUPPORT": sup])["GLUON_STEAM_STATUS_FILE"],
+                       FS.join(sup, EnvBuilder.steamStatusFileName))
+        let custom = FS.join(tmp, "custom-status.jsonl")
+        XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
+    }
 }
