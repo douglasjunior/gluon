@@ -69,7 +69,7 @@ Exit: the specification lists the minimum feature set, each item backed by a mea
       the macOS `steamclient.dylib`, the 64-bit `steamclient64.dll` lookup, interface checks the macOS client does not
       export, macOS key codes in Steam Input, the overlay hand-off and its activation callback, the
       `Serialized005` binding if phase 0 shows it is still needed. Each patch carries a header saying what and why.
-- [ ] Report missing Steamworks interfaces: when a game requests an interface version `lsteamclient` does not wrap,
+- [x] Report missing Steamworks interfaces: when a game requests an interface version `lsteamclient` does not wrap,
       write one fixed-format line to stderr (captured in `last-run.log`) and append a record to the Steam status file
       (see Phase 3, 'Steam compatibility status'). This replaces the no-op default for `Steam_NotifyMissingInterface`
       on macOS.

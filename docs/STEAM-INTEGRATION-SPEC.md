@@ -153,6 +153,15 @@ wraps only `SteamNetworkingSocketsSerialized002` and `003`, and `lsteamclient/st
 `SteamNetworkingSocketsSerialized001` through `SteamNetworkingSocketsSerialized005`. Therefore phase 1 still
 requires the `ISteamNetworkingSocketsSerialized005` binding patch.
 
+Measured `SteamNetworkingSocketsSerialized005` vtable on `steamclient.dylib` (build `1794536281`, `x86_64`
+slice, via `lldb` disassembly of `CAdapterSteamNetworkingSocketSerialized005` vtable at `0x18abfe8` and
+`strings` around `IClientNetworkingSocketsSerializedMap`): 11 slots total. Slots 0–7 match Proton's
+`SteamNetworkingSocketsSerialized003` (`SendP2PRendezvous`, `SendP2PConnectionFailure`, `GetCertAsync`,
+`GetNetworkConfigJSON`, `CacheRelayTicket`, `GetCachedRelayTicketCount`, `GetCachedRelayTicket`,
+`PostConnectionStateMsg`); slots 8–10 add `bool GetSTUNServer(int, char *, unsigned int)`,
+`bool AllowDirectConnectToPeer(const SteamNetworkingIdentity &)`, and
+`bool BeginAsyncRequestFakeIP(int)`.
+
 ### Pinning and required behavioral patches
 
 Proton's `lsteamclient` source (commit `164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca`) shall be pinned as an

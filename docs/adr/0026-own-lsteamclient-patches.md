@@ -24,16 +24,18 @@ Chosen option: "Pin in `sbom.cdx.json` and maintain Gluon's own patch series", f
 [ADR 0025](0025-own-steam-integration.md) and [ADR 0020](0020-pin-dependencies-with-submodules-and-sbom.md).
 
 Proton's `lsteamclient` source (commit `164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca`) is pinned as an archive
-component (`proton-lsteamclient`) in `sbom.cdx.json`, fetched and verified through `scripts/deps.sh`.
-`scripts/prepare-lsteamclient.sh` verifies the extracted tree digest and applies six single-purpose patches under
-`patches/lsteamclient/`:
+component (`proton-lsteamclient`) in `sbom.cdx.json`, fetched and SHA-256 verified through `scripts/deps.sh`.
+`scripts/prepare-lsteamclient.sh` caches the extracted tree by commit under `build/lsteamclient-src/<commit>/`
+and applies eight single-purpose patches under `patches/lsteamclient/`:
 
 1. `0001-macos-steamclient64-lookup-and-vtable.patch`
 2. `0002-macos-optional-interface-checks.patch`
 3. `0003-macos-steam-input-keycode-stub.patch`
 4. `0004-macos-overlay-loader-and-callback.patch`
-5. `0005-macos-unixlib-build-and-safety-fixes.patch`
-6. `0006-serialized005.patch`
+5. `0005-macos-nominmax-build-fix.patch`
+6. `0006-macos-path-conversion-safety.patch`
+7. `0007-macos-serialized005.patch`
+8. `0008-macos-report-missing-interface.patch`
 
 To land phase 1 cleanly before phase 2 (`components/overlay-shim`) replaces the overlay shim and flips the
 launcher variables, patch `0004` checks `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*` first and falls back to
