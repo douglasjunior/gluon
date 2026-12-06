@@ -1,11 +1,11 @@
-What: Look up steamclient64.dll before steamclient.dll and return vtables
-directly on 64-bit targets.
-Why: 64-bit Windows games load steamclient64.dll rather than steamclient.dll,
-and 64-bit vtables do not need 32-bit in-DLL vtable relocation.
+What: Check steamclient64.dll before steamclient.dll and return vtables directly on 64-bit.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 1 (64-bit Windows
+games load steamclient64.dll and do not use 32-bit in-DLL vtable relocation).
 
---- a/steamclient_main.c
-+++ b/steamclient_main.c
-@@ -150,14 +150,15 @@
+diff -ruN a/steamclient_main.c b/steamclient_main.c
+--- a/steamclient_main.c	2026-09-11 18:05:59
++++ b/steamclient_main.c	2026-12-06 14:20:55
+@@ -150,14 +150,14 @@
  
      if (!alloc_base)
      {
@@ -16,14 +16,13 @@ and 64-bit vtables do not need 32-bit in-DLL vtable relocation.
          HMODULE mod;
  
 -        if (!(mod = GetModuleHandleW(steamclientW)))
-+        /* 64-bit games load steamclient64.dll; 32-bit games load steamclient.dll. */
 +        if (!(mod = GetModuleHandleW(steamclient64W)) && !(mod = GetModuleHandleW(steamclientW)))
          {
 -            /* That is steamclient64.dll for x64 but no known use cases on x64.*/
              WARN("Module not found, err %lu.\n", GetLastError());
              alloc_base = error_ptr;
              return NULL;
-@@ -236,6 +237,9 @@
+@@ -236,6 +236,9 @@
  
  void *alloc_vtable(void *vtable, unsigned int method_count, const char *iface_version)
  {
@@ -33,7 +32,7 @@ and 64-bit vtables do not need 32-bit in-DLL vtable relocation.
      static const char *iface_names[] =
      {
          "SteamUser",
-@@ -263,6 +267,7 @@
+@@ -263,6 +266,7 @@
  
      memcpy(ret, vtable, method_count * sizeof(void *));
      return ret;

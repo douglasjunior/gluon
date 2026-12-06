@@ -1,27 +1,26 @@
-What: Make Steam_IsKnownInterface and Steam_NotifyMissingInterface optional.
-Why: macOS steamclient.dylib does not export those two symbols, so failing
-steamclient_init when dlsym returns NULL prevents Steamworks initialization.
+What: Treat Steam_IsKnownInterface and Steam_NotifyMissingInterface as optional symbols.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 2 (macOS
+steamclient.dylib does not export these two symbols).
 
---- a/unixlib.cpp
-+++ b/unixlib.cpp
-@@ -795,10 +795,14 @@
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp	2026-09-11 18:05:59
++++ b/unixlib.cpp	2026-12-06 14:20:57
+@@ -795,9 +795,12 @@
      LOAD_FUNC( Steam_GetAPICallResult );
      LOAD_FUNC( Steam_FreeLastCallback );
      LOAD_FUNC( Steam_ReleaseThreadLocalMemory );
 -    LOAD_FUNC( Steam_IsKnownInterface );
 -    LOAD_FUNC( Steam_NotifyMissingInterface );
- 
 +#define LOAD_FUNC_OPTIONAL( x ) \
 +    p_##x = (decltype(p_##x))dlsym( steamclient, #x )
-+
+ 
 +    LOAD_FUNC_OPTIONAL( Steam_IsKnownInterface );
 +    LOAD_FUNC_OPTIONAL( Steam_NotifyMissingInterface );
 +
      TRACE( "Loaded host steamclient from %s\n", debugstr_a(path) );
      return 0;
  }
- 
-@@ -851,14 +855,14 @@
+@@ -851,14 +854,14 @@
  template< typename Params >
  static NTSTATUS steamclient_Steam_IsKnownInterface( Params *params, bool wow64 )
  {

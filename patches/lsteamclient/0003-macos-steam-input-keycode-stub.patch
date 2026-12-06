@@ -1,9 +1,10 @@
-What: Stub manual_convert_nNativeKeyCode on macOS.
-Why: macOS has no X11 keysym table, so Steam Input's native keycode helper
-must compile under __APPLE__ without hitting the #error fallback.
+What: Add __APPLE__ stub for manual_convert_nNativeKeyCode returning 0.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 3 (macOS has no
+X11 keysym table).
 
---- a/unix_steam_input_manual.cpp
-+++ b/unix_steam_input_manual.cpp
+diff -ruN a/unix_steam_input_manual.cpp b/unix_steam_input_manual.cpp
+--- a/unix_steam_input_manual.cpp	2026-09-11 18:05:59
++++ b/unix_steam_input_manual.cpp	2026-12-06 14:20:58
 @@ -192,6 +192,11 @@
          return vk_to_xkeysym[win_vk];
      return 0;

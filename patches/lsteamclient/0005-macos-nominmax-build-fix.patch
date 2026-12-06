@@ -1,0 +1,12 @@
+What: Define NOMINMAX before Wine headers in unixlib.cpp.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 5 (prevents Wine
+windef.h min/max macros from breaking std::max in collapse_path).
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp	2026-12-06 14:20:59
++++ b/unixlib.cpp	2026-12-06 14:21:01
+@@ -1,3 +1,4 @@
++#define NOMINMAX
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "unix_private.h"

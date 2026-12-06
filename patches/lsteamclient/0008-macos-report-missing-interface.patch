@@ -1,20 +1,20 @@
 What: Report unwrapped Steamworks interface requests to stderr and GLUON_STEAM_STATUS_FILE.
-Why: macOS steamclient.dylib does not export Steam_NotifyMissingInterface, so unwrapped
-interfaces would otherwise fail silently instead of surfacing in last-run.log and
-steam-status.jsonl.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 7 (macOS
+steamclient.dylib does not export Steam_NotifyMissingInterface).
 
---- a/steamclient_main.c	2026-12-06 10:58:08
-+++ b/steamclient_main.c	2026-12-06 10:58:09
+diff -ruN a/steamclient_main.c b/steamclient_main.c
+--- a/steamclient_main.c	2026-12-06 14:20:55
++++ b/steamclient_main.c	2026-12-06 14:21:05
 @@ -277,6 +277,8 @@
-     struct u_iface u_iface;
      struct w_iface *w_iface;
  };
-+
-+void CDECL Steam_NotifyMissingInterface( int32_t hSteamPipe, const char *pchVersion );
  
++void CDECL Steam_NotifyMissingInterface( int32_t hSteamPipe, const char *pchVersion );
++
  static struct list steamclient_interfaces = LIST_INIT(steamclient_interfaces);
  
-@@ -289,7 +291,11 @@
+ struct w_iface *create_win_interface( const char *name, struct u_iface u_iface )
+@@ -288,7 +290,11 @@
      TRACE("trying to create %s\n", name);
  
      if (!u_iface.handle)
@@ -26,7 +26,7 @@ steam-status.jsonl.
  
      EnterCriticalSection(&steamclient_cs);
  
-@@ -325,7 +331,11 @@
+@@ -324,7 +330,11 @@
  
  done:
      LeaveCriticalSection(&steamclient_cs);
@@ -39,8 +39,9 @@ steam-status.jsonl.
      SetLastError(0);
      return ret;
  }
---- a/unixlib.cpp	2026-12-06 10:58:08
-+++ b/unixlib.cpp	2026-12-06 10:58:09
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp	2026-12-06 14:21:02
++++ b/unixlib.cpp	2026-12-06 14:21:05
 @@ -7,7 +7,13 @@
  #include <pthread.h>
  #include <stdlib.h>
@@ -55,12 +56,10 @@ steam-status.jsonl.
  #include <vector>
  
  #if 0
-@@ -928,11 +934,91 @@
- {
-     params->_ret = p_Steam_IsKnownInterface ? p_Steam_IsKnownInterface( params->version ) : true;
+@@ -928,9 +934,89 @@
      return 0;
-+}
-+
+ }
+ 
 +#ifdef __APPLE__
 +static size_t gluon_json_escape( char *dst, size_t cap, const char *src )
 +{
@@ -135,9 +134,9 @@ steam-status.jsonl.
 +        (void)ignored;
 +        close( fd );
 +    }
- }
++}
 +#endif /* __APPLE__ */
- 
++
  template< typename Params >
  static NTSTATUS steamclient_Steam_NotifyMissingInterface( Params *params, bool wow64 )
  {
