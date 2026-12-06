@@ -231,7 +231,7 @@ button) were observed directly in Steam's UI during the session.
 | `CCompatManager::GetOSListOverrideForApp.oslist_gate` | Run C | Mapped installed games still launch, but uninstalled Windows-only games fail the platform gate ("Available for Windows"). | Required |
 | `CWebUITransport::RouteLookup` | Run D | `CompatManager.GetCompatTools#1` and `SpecifyCompatTool#1` are not served; picker cannot populate. | Required |
 | `CCompatManager::InternalSpecifyCompatTool` | Run E | `CompatManager.NotifyStateChanged#1` is not emitted on mapping changes. | Required |
-| `CAppManager::TerminateProcessByPid` | Run F | `NSRunningApplication` lookup returns 0 for non-bundled Wine/launcher processes; `SIGTERM` fallback needed for Stop. | Required |
+| `CAppManager::TerminateProcessByPid` | Run F | Hook disabled in Run F (`notproton.log`); Steam's Stop action needs a `SIGTERM` fallback to terminate non-bundled Wine/launcher processes. | Required |
 | `launch` | Run G | Inconclusive for `gluon_proton`: the current hook only matches `notproton*` directories and `/run` executables. Needs a dedicated launch-option test. | Unverified |
 | `spawn` | Run H | `ps eww` on `gluon waitforexitandrun` confirmed `DYLD_INSERT_LIBRARIES=.../libgluon_enabler.dylib` leaked into the child process. | Required |
 | `webpatch` (`open`/`openat`/`fopen` interpose) | Runs A–H | Required in main `Steam Helper` so `steamui` compatibility UI gates are enabled in memory. | Required |
