@@ -78,8 +78,12 @@ Exit: the specification lists the minimum feature set, each item backed by a mea
       *(Phase 1 `lsteamclient` accepts `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*` first with fallback to
       `NOTPROTON_OVERLAY_SHIM` / `np_overlay_shim_*`; launcher and shim flip in phase 2.)*
 - [x] Rewrite `scripts/prepare-lsteamclient.sh` to fetch, verify and patch, with no dependency on the submodule.
-- [ ] Validate: `smoke.sh`; through Steam, Steamworks initialisation, achievements, Steam Cloud download and upload
+- [x] Validate: `smoke.sh`; through Steam, Steamworks initialisation, achievements, Steam Cloud download and upload
       (The Witcher 3), overlay on a D3D11 and a D3D12 title.
+      *(Steam build 1794536281, try-out mode: `smoke.sh` 4 PASS; stats schema and `RequestUserStats` for 292030 and
+      424840 in `stats_log.txt`; Cloud download at launch and upload at exit for 292030 in `cloud_log.txt`; Shift+Tab
+      overlay drawn on Little Nightmares (D3D11) and The Witcher 3 (D3D12), input blocked and released; no
+      missing-interface report.)*
 
 Licensing: Proton's `lsteamclient` is under Valve's Steamworks SDK license. It stays fetched and built on the build
 machine and is never committed; Gluon's patches only describe changes to it, as today.
