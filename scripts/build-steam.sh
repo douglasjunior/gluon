@@ -90,7 +90,8 @@ build_lsteamclient_pe() {
 
 # 2b. lsteamclient.so (x86_64 Unix side). `make install` leaves a ~4 KB stub; only a real build is large.
 build_lsteamclient_unix() {
-  local lsc_tree="$ROOT/build/lsteamclient-src/tree" lsc_obj cpps objs
+  local lsc_tree lsc_obj cpps objs
+  lsc_tree="$("$ROOT/scripts/prepare-lsteamclient.sh" --print-tree)"
   if [[ "$(stat -f%z "$OUT/wine/x86_64-unix/lsteamclient.so" 2>/dev/null || echo 0)" -ge 100000 ]]; then
     return 0
   fi
