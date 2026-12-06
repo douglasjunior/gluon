@@ -1,0 +1,44 @@
+import Foundation
+
+/// Filesystem locations. Everything derives from `home`, so tests and scratch runs can redirect it.
+public struct Paths {
+    /// Entries of `appSupport` that "Uninstall Gluon" deletes (Steam backups are kept).
+    public static let userDataNames = ["app-state.json", "settings.json", "gptk"]
+
+    public var home: URL
+
+    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
+
+    private static func override(_ variable: String) -> URL? {
+        ProcessInfo.processInfo.environment[variable].map { URL(fileURLWithPath: $0) }
+    }
+
+    public var appSupport: URL {
+        Self.override("GLUON_APP_SUPPORT") ?? home.appendingPathComponent("Library/Application Support/gluon")
+    }
+    public var stateFile: URL { appSupport.appendingPathComponent("app-state.json") }
+    public var settingsFile: URL { appSupport.appendingPathComponent("settings.json") }
+    public var gptkDir: URL { Self.override("GLUON_GPTK_DIR") ?? appSupport.appendingPathComponent("gptk") }
+    public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
+    public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
+    public var steamSupport: URL {
+        Self.override("GLUON_STEAM_SUPPORT") ?? home.appendingPathComponent("Library/Application Support/Steam")
+    }
+    public var downloads: URL { home.appendingPathComponent("Downloads") }
+
+    /// Deletes the state, settings and imported toolkit that Gluon keeps in `appSupport`.
+    public func removeUserData() {
+        for name in Self.userDataNames {
+            try? FileManager.default.removeItem(at: appSupport.appendingPathComponent(name))
+        }
+    }
+
+    /// Runtime dir: `GLUON_APP_RUNTIME` (development) or `Gluon.app/Contents/Resources/runtime`.
+    public static func runtimeDir(bundle: Bundle = .main,
+                                  env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        if let override = env["GLUON_APP_RUNTIME"] { return URL(fileURLWithPath: override) }
+        let bundled = bundle.resourceURL?.appendingPathComponent("runtime")
+        if let bundled, FileManager.default.fileExists(atPath: bundled.path) { return bundled }
+        return nil
+    }
+}

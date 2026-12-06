@@ -1,0 +1,86 @@
+import SwiftUI
+import GluonCore
+
+/// Hides the standard window chrome: the app draws its own top bar and keeps the window dark and non-resizable.
+struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.styleMask.insert(.fullSizeContentView)
+            window.styleMask.remove(.resizable)
+            [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+                .forEach { window.standardWindowButton($0)?.isHidden = true }
+            window.isMovableByWindowBackground = true
+            window.backgroundColor = NSColor(T.bgWindow)
+            window.appearance = NSAppearance(named: .darkAqua)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+struct TopBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AppIconView().frame(width: 28, height: 28)
+            Text("Gluon").font(.system(size: 15, weight: .bold)).foregroundColor(T.text1)
+            Text(verbatim: "v" + model.version).font(.system(size: 11)).foregroundColor(T.text2)
+            Spacer()
+            Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Settings")).keyboardShortcut(",")
+                .help(Text("Settings"))
+            Button { NSApp.keyWindow?.miniaturize(nil) } label: { Image(systemName: "minus") }
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Minimize")).help(Text("Minimize"))
+            Button { NSApp.keyWindow?.performClose(nil) } label: { Image(systemName: "xmark") }
+                .buttonStyle(RoundIcon()).accessibilityLabel(Text("Close")).help(Text("Close"))
+        }.padding(.horizontal, 20).frame(height: 56)
+    }
+}
+
+/// The four wizard steps shown above the check, DirectX and connect screens.
+struct Stepper: View {
+    private static let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]
+
+    var current: Int   // 0...3
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<Self.names.count, id: \.self) { index in
+                HStack(spacing: 6) {
+                    if index < current {
+                        Image(systemName: "checkmark")
+                    } else {
+                        Text(verbatim: "\(index + 1)").fontWeight(.bold)
+                    }
+                    Text(Self.names[index])
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(index < current ? T.green : (index == current ? .white : T.text3))
+                .padding(.vertical, 5).padding(.horizontal, 12)
+                .background(Capsule().fill(index == current ? T.blue : Color.clear))
+                .overlay(Capsule().strokeBorder(border(forStep: index), lineWidth: 1))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilityLabel(forStep: index))
+                if index < Self.names.count - 1 {
+                    Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.text3)
+                }
+            }
+        }
+    }
+
+    private func border(forStep index: Int) -> Color {
+        if index == current { return .clear }
+        return index < current ? T.green.opacity(0.5) : T.borderSubtle
+    }
+
+    private func accessibilityLabel(forStep index: Int) -> Text {
+        Text(verbatim: L("Step %lld of 4", index + 1)) + Text(verbatim: ", ") + Text(Self.names[index])
+            + Text(verbatim: index == current ? ", " + L("current") : "")
+    }
+}

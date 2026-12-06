@@ -1,0 +1,52 @@
+import XCTest
+@testable import GluonKit
+
+final class D3D12DetectorTests: XCTestCase {
+    var tmp = ""
+    override func setUp() { tmp = makeTemp() }
+    override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
+
+    func testScanAndCache() {
+        let home = FS.join(tmp, "home")
+        let root = FS.join(tmp, "steam/steamapps/common/G")
+        write(FS.join(root, "g.exe")); write(FS.join(root, "Engine/Binaries/d3d12core.dll"))
+        XCTAssertEqual(D3D12Detector.scan(exe: FS.join(root, "g.exe")), "Engine/Binaries/d3d12core.dll")
+        let c = Context(root: FS.join(tmp, "rt"), env: ["HOME": home], variant: "cx", login: "t")
+        let ops = Ops(stderr: { _ in })
+        let exe = FS.join(root, "g.exe")
+        XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops),
+                       "Engine/Binaries/d3d12core.dll")
+        let cache = FS.join(home, "Library/Caches/gluon/d3d12/9.json")
+        XCTAssertTrue(FS.isFile(cache))
+        // the cache is valid JSON with the detection reason and a 3-element key
+        let obj = try! JSONSerialization.jsonObject(with: Data(FS.readBytes(cache)!)) as! [String: Any]
+        XCTAssertEqual(obj["reason"] as? String, "Engine/Binaries/d3d12core.dll")
+        XCTAssertEqual((obj["key"] as! [Any]).count, 3)
+        // a poisoned cache with the right key is trusted (proves the cached path is used)
+        var poisoned = String(decoding: FS.readBytes(cache)!, as: UTF8.self)
+        poisoned = poisoned.replacingOccurrences(of: "Engine/Binaries/d3d12core.dll", with: "cached")
+        write(cache, poisoned)
+        XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops), "cached")
+    }
+
+    func testUnrealIniDetection() {
+        XCTAssertTrue(D3D12Detector.matchesUEDx12(Array("x\r\nDefaultGraphicsRHI = DefaultGraphicsRHI_DX12\r\n".utf8)))
+        XCTAssertTrue(D3D12Detector.matchesUEDx12(Array("defaultgraphicsrhi=DEFAULTGRAPHICSRHI_dx12".utf8)))
+        XCTAssertFalse(D3D12Detector.matchesUEDx12(Array("DefaultGraphicsRHI=DefaultGraphicsRHI_DX11".utf8)))
+        XCTAssertFalse(D3D12Detector.matchesUEDx12(Array("DefaultGraphicsRHI".utf8)))
+        XCTAssertFalse(D3D12Detector.matchesUEDx12([]))
+    }
+
+    func testNameHints() {
+        XCTAssertTrue(D3D12Detector.hint("bin_DX12"))
+        XCTAssertTrue(D3D12Detector.hint("D3D_12.dll"))
+        XCTAssertFalse(D3D12Detector.hint("d3d11.dll"))
+    }
+
+    func testGameRootIsTheSteamInstallDirectory() {
+        XCTAssertEqual(D3D12Detector.gameRoot("/s/steamapps/common/Game/bin/x64/g.exe"), "/s/steamapps/common/Game")
+        XCTAssertEqual(D3D12Detector.gameRoot("/elsewhere/Game/g.exe"), "/elsewhere/Game")
+        // the exe directly below common is not inside a game folder
+        XCTAssertEqual(D3D12Detector.gameRoot("/s/steamapps/common/g.exe"), "/s/steamapps/common")
+    }
+}

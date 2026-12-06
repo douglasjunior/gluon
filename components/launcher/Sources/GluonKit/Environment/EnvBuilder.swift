@@ -1,0 +1,138 @@
+import Foundation
+
+/// Builds the environment Wine is started with: tuning defaults, per-app quirks, backend selection, DLL routing,
+/// library paths and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
+/// `DllRouting`; this type reads the filesystem to feed them and applies the results to the environment.
+enum EnvBuilder {
+    struct Result {
+        var env: [String: String]
+        var backends: Backends
+    }
+
+    /// tune + quirks + backend selection + dll overrides + library paths.
+    static func build(ctx: Context, env input: [String: String], args: [String], ops: Ops) -> Result {
+        var env = input
+        tune(ctx: ctx, env: &env, ops: ops)
+        Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
+
+        let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
+        applyDllRouting(DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk), env: &env)
+        let icd = kosmicKrispICD(ctx)
+        if FS.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
+        applyLibraryPaths(ctx: ctx, env: &env)
+        applyOverlay(lib: ctx.lib, env: &env)
+        if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) { env[EnvKey.winePrefix] = FS.join(compat, "pfx") }
+        return Result(env: env, backends: backends)
+    }
+
+    // MARK: Tuning
+
+    /// Performance defaults. Every value can be overridden by exporting the variable first.
+    static func tune(ctx: Context, env: inout [String: String], ops: Ops) {
+        // Defaults saved by Gluon.app (settings.json); explicit environment variables always win.
+        LauncherSettings.load(ctx: ctx, env: env).applyDefaults(to: &env)
+        Tuning.applyLogging(to: &env)
+        ensureShaderCache(ctx: ctx, env: &env, ops: ops)
+        Tuning.applyDefaults(variant: ctx.variant, to: &env)
+    }
+
+    /// Persistent DXMT shader cache outside the prefix, one directory per app id.
+    private static func ensureShaderCache(ctx: Context, env: inout [String: String], ops: Ops) {
+        guard env[EnvKey.dxmtShaderCachePath] == nil else { return }
+        let appId = Context.appId(env)
+        let cache = FS.join(ctx.cacheDir, "dxmt", appId.isEmpty ? "default" : appId)
+        do {
+            try ops.makedirs(cache)
+            env[EnvKey.dxmtShaderCachePath] = cache
+        } catch {
+            // The cache is an optimisation: run without it.
+        }
+    }
+
+    // MARK: Backends
+
+    private static func kosmicKrispICD(_ ctx: Context) -> String { FS.join(ctx.lib, "vulkan", "kosmickrisp_icd.json") }
+
+    private static func selectBackends(ctx: Context, env: inout [String: String], ops: Ops) -> Backends {
+        let hasICD = FS.exists(kosmicKrispICD(ctx))
+        let capabilities = BackendSelection.Capabilities(
+            variant: ctx.variant,
+            hasKosmicKrispICD: hasICD,
+            hasVulkanDriver: hasICD || FS.exists(FS.join(ctx.lib, "libMoltenVK.dylib")),
+            hasGPTK: FS.isDir(ctx.gptk))
+        let outcome = BackendSelection.resolve(requested: Backends.requested(env: env), capabilities: capabilities)
+        outcome.notices.forEach(ops.stderr)
+        let b = outcome.backends
+        env[EnvKey.resolvedBackends] = "\(b.d3d9),\(b.d3d11),\(b.d3d12)"
+        return b
+    }
+
+    // MARK: DLL routing
+
+    private static func applyDllRouting(_ routing: DllRouting, env: inout [String: String]) {
+        var overrides = routing.overrides
+        if !routing.dllPath.isEmpty {
+            let search = routing.dllPath + [env.nonEmpty(EnvKey.wineDllPath)].compactMap { $0 }
+            env[EnvKey.wineDllPath] = search.joined(separator: ":")
+        }
+        overrides += ["lsteamclient=b", "steamclient=b", "steamclient64=b"]
+        // No freetype in the Wine build: winedbg would loop spawning conhost.exe on a crash.
+        if !(env[EnvKey.wineDllOverrides] ?? "").contains("winedbg") { overrides += ["winedbg.exe=d"] }
+        // No Mono/Gecko is shipped; without this prefix updates and first boot hang waiting for the installer prompt.
+        overrides += ["mscoree,mshtml="]
+        env[EnvKey.wineDllOverrides] = overrides.joined(separator: ";") + ";" + (env[EnvKey.wineDllOverrides] ?? "")
+    }
+
+    // MARK: Library paths
+
+    private static func applyLibraryPaths(ctx: Context, env: inout [String: String]) {
+        let gptkExternal = FS.join(ctx.gptk, "external")
+        let hasGptkExternal = FS.isDir(gptkExternal)
+        var steamClientDir = env[EnvKey.steamCompatClientInstallPath] ?? ""
+        if steamClientDir.isEmpty || !hasSteamClient(steamClientDir) {
+            let found = locateSteamClient(configured: steamClientDir, ctx: ctx)
+            if let found = found { env[EnvKey.steamCompatClientInstallPath] = found }
+            steamClientDir = found ?? ""
+        }
+        var libraryPaths = [ctx.lib]
+        if hasGptkExternal { libraryPaths.append(gptkExternal) }
+        if !steamClientDir.isEmpty { libraryPaths.append(steamClientDir) }
+        env[EnvKey.dyldFallbackLibraryPath] = libraryPaths.joined(separator: ":") + ":"
+            + (env[EnvKey.dyldFallbackLibraryPath] ?? "")
+        if hasGptkExternal {
+            env[EnvKey.dyldFallbackFrameworkPath] = gptkExternal + ":" + (env[EnvKey.dyldFallbackFrameworkPath] ?? "")
+        }
+    }
+
+    private static let steamClientLibrary = "steamclient.dylib"
+
+    private static func hasSteamClient(_ dir: String) -> Bool { FS.isFile(FS.join(dir, steamClientLibrary)) }
+
+    /// The native Steam client's MacOS directory (holds steamclient.dylib), looked up under the configured install
+    /// path first and the default Steam folder second.
+    private static func locateSteamClient(configured: String, ctx: Context) -> String? {
+        let bases = (configured.isEmpty ? [] : [configured]) + [ctx.macSteamDir]
+        for base in bases {
+            let candidate = FS.join(base, "Steam.AppBundle", "Steam", "Contents", "MacOS")
+            if hasSteamClient(candidate) { return candidate }
+        }
+        return nil
+    }
+
+    // MARK: Steam overlay
+
+    private static func applyOverlay(lib: String, env: inout [String: String]) {
+        let inserted = env[EnvKey.steamDyldInsertLibraries] ?? ""
+        // Steam overlay on D3DMetal 4 / HDR: NotProton's overlay shim. A user-set NOTPROTON_OVERLAY_SHIM wins.
+        let shim = FS.join(lib, "libgluon_overlay_shim.dylib")
+        if !inserted.isEmpty && (env[EnvKey.noOverlayShim] ?? "").isEmpty
+            && env[EnvKey.notprotonOverlayShim] == nil && FS.isFile(shim) {
+            env[EnvKey.notprotonOverlayShim] = shim
+        }
+        // Overlay GL fix: cheap glBufferSubData for Valve's overlay on OpenGL games. GLUON_OVERLAY_GLFIX=0 opts out.
+        let glFix = FS.join(lib, "libgluon_overlay_glfix.dylib")
+        if !inserted.isEmpty && env[EnvKey.overlayGlFix] != "0" && FS.isFile(glFix) && !inserted.contains(glFix) {
+            env[EnvKey.steamDyldInsertLibraries] = inserted + ":" + glFix
+        }
+    }
+}

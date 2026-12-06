@@ -68,11 +68,23 @@ Two Wine bases can be built side by side and selected per game in Steam's compat
 ## Where macOS Steam looks for tools
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection.
 
+## Source layout
+The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-layout.md)):
+
+| Path | Layers |
+|---|---|
+| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
+| `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
+| `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
+| `scripts/` | one entry point per task, shared helpers in `scripts/lib/common.sh` (not used by the three scripts copied into the runtime) |
+
+Pure decisions (what to set, which backend, which quirk) are separate from side effects (filesystem, Wine, Steam) so they are unit-tested.
+
 ## Build layout
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules (`scripts/deps.sh`).
 
 ## Per-game quirks
-The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Quirks.swift`, keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root. `ensure_steam_registry()` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam` `InstallPath` on every launch. Why and how: [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk: [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `GLUON_NO_QUIRKS=1 %command%`.
+The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root. `ensure_steam_registry()` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam` `InstallPath` on every launch. Why and how: [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk: [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `GLUON_NO_QUIRKS=1 %command%`.
 
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those roots, never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/` ([ADR 0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)). The overlay (Shift+Tab, FPS counter) works through the overlay shim and `libgluon_overlay_glfix.dylib` ([ADR 0015](adr/0015-steam-overlay-shim-and-gl-fix.md)); opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
