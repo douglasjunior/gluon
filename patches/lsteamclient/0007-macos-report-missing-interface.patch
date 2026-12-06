@@ -1,0 +1,149 @@
+What: Report unwrapped Steamworks interface requests to stderr and GLUON_STEAM_STATUS_FILE.
+Why: macOS steamclient.dylib does not export Steam_NotifyMissingInterface, so unwrapped
+interfaces would otherwise fail silently instead of surfacing in last-run.log and
+steam-status.jsonl.
+
+--- a/steamclient_main.c	2026-12-06 10:58:08
++++ b/steamclient_main.c	2026-12-06 10:58:09
+@@ -277,6 +277,8 @@
+     struct u_iface u_iface;
+     struct w_iface *w_iface;
+ };
++
++void CDECL Steam_NotifyMissingInterface( int32_t hSteamPipe, const char *pchVersion );
+ 
+ static struct list steamclient_interfaces = LIST_INIT(steamclient_interfaces);
+ 
+@@ -289,7 +291,11 @@
+     TRACE("trying to create %s\n", name);
+ 
+     if (!u_iface.handle)
++    {
++        if (name && !find_iface_constructor( name ))
++            Steam_NotifyMissingInterface( 0, name );
+         return NULL;
++    }
+ 
+     EnterCriticalSection(&steamclient_cs);
+ 
+@@ -325,7 +331,11 @@
+ 
+ done:
+     LeaveCriticalSection(&steamclient_cs);
+-    if (!ret) ERR("Don't recognize interface name: %s\n", name);
++    if (!ret)
++    {
++        ERR("Don't recognize interface name: %s\n", name);
++        if (name) Steam_NotifyMissingInterface( 0, name );
++    }
+     SetLastError(0);
+     return ret;
+ }
+--- a/unixlib.cpp	2026-12-06 10:58:08
++++ b/unixlib.cpp	2026-12-06 10:58:09
+@@ -7,7 +7,13 @@
+ #include <pthread.h>
+ #include <stdlib.h>
+ #include <dlfcn.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <time.h>
++#include <unistd.h>
++#include <string>
+ #include <unordered_map>
++#include <unordered_set>
+ #include <vector>
+ 
+ #if 0
+@@ -928,11 +934,91 @@
+ {
+     params->_ret = p_Steam_IsKnownInterface ? p_Steam_IsKnownInterface( params->version ) : true;
+     return 0;
++}
++
++#ifdef __APPLE__
++static size_t gluon_json_escape( char *dst, size_t cap, const char *src )
++{
++    size_t n = 0;
++    for (; *src && n + 6 < cap; ++src)
++    {
++        unsigned char c = (unsigned char)*src;
++        if (c == '"' || c == '\\')
++        {
++            dst[n++] = '\\';
++            dst[n++] = (char)c;
++        }
++        else if (c < 0x20)
++        {
++            n += (size_t)snprintf( dst + n, cap - n, "\\u%04x", c );
++        }
++        else
++        {
++            dst[n++] = (char)c;
++        }
++    }
++    dst[n] = '\0';
++    return n;
++}
++
++static void gluon_report_missing_interface( const char *version )
++{
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static std::unordered_set< std::string > reported;
++
++    if (!version || !*version)
++        return;
++
++    pthread_mutex_lock( &lock );
++    bool first = reported.insert( version ).second;
++    pthread_mutex_unlock( &lock );
++    if (!first)
++        return;
++
++    const char *appid = getenv( "SteamAppId" );
++    if (!appid || !*appid)
++        appid = "unknown";
++
++    fprintf( stderr, "gluon: steam: missing interface %s (appid %s)\n", version, appid );
++    fflush( stderr );
++
++    const char *status_path = getenv( "GLUON_STEAM_STATUS_FILE" );
++    if (!status_path || !*status_path)
++        return;
++
++    time_t now = time( NULL );
++    struct tm tm_utc;
++    char ts[32] = "1970-01-01T00:00:00Z";
++    if (gmtime_r( &now, &tm_utc ))
++        strftime( ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &tm_utc );
++
++    char esc_iface[512], esc_appid[128], line[1024];
++    gluon_json_escape( esc_iface, sizeof(esc_iface), version );
++    gluon_json_escape( esc_appid, sizeof(esc_appid), appid );
++
++    int len = snprintf( line, sizeof(line),
++                        "{\"source\":\"lsteamclient\",\"event\":\"missing_interface\","
++                        "\"interface\":\"%s\",\"appid\":\"%s\",\"time\":\"%s\"}\n",
++                        esc_iface, esc_appid, ts );
++    if (len <= 0 || (size_t)len >= sizeof(line))
++        return;
++
++    int fd = open( status_path, O_WRONLY | O_CREAT | O_APPEND, 0644 );
++    if (fd >= 0)
++    {
++        ssize_t ignored = write( fd, line, (size_t)len );
++        (void)ignored;
++        close( fd );
++    }
+ }
++#endif /* __APPLE__ */
+ 
+ template< typename Params >
+ static NTSTATUS steamclient_Steam_NotifyMissingInterface( Params *params, bool wow64 )
+ {
++#ifdef __APPLE__
++    gluon_report_missing_interface( params->version );
++#endif
+     if (p_Steam_NotifyMissingInterface) p_Steam_NotifyMissingInterface( params->pipe, params->version );
+     return 0;
+ }
