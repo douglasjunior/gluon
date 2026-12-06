@@ -84,6 +84,34 @@ vk_skip() {
   fi
 }
 
+check_missing_interface() {
+  local status_tmp stderr_tmp rc=0 stderr_count json_count
+  status_tmp="$(mktemp /tmp/gluon-smoke-status.XXXXXX)"
+  stderr_tmp="$(mktemp /tmp/gluon-smoke-stderr.XXXXXX)"
+  rm -f "$status_tmp"
+  if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
+      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
+    tail -n 5 "$stderr_tmp"
+    rc=1
+  fi
+  stderr_count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$stderr_tmp" || true)"
+  json_count="$(wc -l <"$status_tmp" 2>/dev/null | tr -d ' ' || echo 0)"
+  if [[ "$rc" == 0 && "$stderr_count" != 1 ]]; then
+    echo "expected 1 stderr missing-interface line, got $stderr_count"
+    rc=1
+  fi
+  if [[ "$rc" == 0 && "$json_count" != 1 ]]; then
+    echo "expected 1 JSONL line in status file, got $json_count"
+    rc=1
+  fi
+  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_tmp" >/dev/null 2>&1; then
+    echo "unexpected JSONL payload: $(cat "$status_tmp" 2>/dev/null || true)"
+    rc=1
+  fi
+  rm -f "$status_tmp" "$stderr_tmp"
+  return "$rc"
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -98,6 +126,7 @@ main() {
   run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
 
   exit "$required_failed"
 }
