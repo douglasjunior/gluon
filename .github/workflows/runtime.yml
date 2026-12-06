@@ -12,6 +12,7 @@ on:
       - sbom.cdx.json
       - third_party/**
       - patches/wine-cx/**
+      - patches/lsteamclient/**
       - components/overlay-glfix/**
       - components/lsteamclient-compat/**
       - components/steam-shim/**

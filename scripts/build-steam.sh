@@ -55,8 +55,8 @@ build_enabler() {
   cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
 }
 
-# 1b. Overlay shim (NotProton overlay-shim, universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
-# lsteamclient dlopens it via NOTPROTON_OVERLAY_SHIM (set by the launcher) and calls np_overlay_shim_install.
+# 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
+# lsteamclient dlopens it via GLUON_OVERLAY_SHIM (with NOTPROTON_OVERLAY_SHIM fallback until phase 2).
 build_overlay_shim() {
   log "overlay shim"
   build_universal_dylib overlay-shim libgluon_overlay_shim.dylib "$NP/overlay-shim/overlay_shim.m" \
@@ -90,7 +90,7 @@ build_lsteamclient_pe() {
 
 # 2b. lsteamclient.so (x86_64 Unix side). `make install` leaves a ~4 KB stub; only a real build is large.
 build_lsteamclient_unix() {
-  local lsc_tree="$NP/build/lsteamclient" lsc_obj cpps objs
+  local lsc_tree="$ROOT/build/lsteamclient-src/tree" lsc_obj cpps objs
   if [[ "$(stat -f%z "$OUT/wine/x86_64-unix/lsteamclient.so" 2>/dev/null || echo 0)" -ge 100000 ]]; then
     return 0
   fi

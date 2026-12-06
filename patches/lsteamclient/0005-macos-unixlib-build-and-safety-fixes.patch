@@ -1,0 +1,79 @@
+What: Fix Wine header NOMINMAX conflict and path conversion memory safety.
+Why: Wine 11's windef.h defines min/max macros that break std::max in
+collapse_path; DOS-to-Unix path, URL, and 32-bit path-array helpers also
+need safe ntdll buffer ownership, bounds checks, and delete[] pairing.
+
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -1,3 +1,4 @@
++#define NOMINMAX
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "unix_private.h"
+@@ -935,16 +936,11 @@
+ static char *get_unix_file_name( const WCHAR *path )
+ {
+     NTSTATUS status;
+-    ULONG size = 256;
+-    char *buffer;
++    char *buffer = NULL;
+ 
+     status = ntdll_get_unix_file_name( path, &buffer, FILE_OPEN_IF );
+ 
+-    if (status && status != STATUS_NO_SUCH_FILE)
+-    {
+-        free( buffer );
+-        return NULL;
+-    }
++    if (status && status != STATUS_NO_SUCH_FILE) return NULL;
+     return buffer;
+ }
+ 
+@@ -993,11 +989,7 @@
+ 
+     if (is_url)
+     {
+-        if (strncmp( src, file_prot, 7 ) != 0)
+-        {
+-            strcpy( dst, src );
+-            goto done;
+-        }
++        if (strncmp( src, file_prot, 7 ) != 0) return strdup( src );
+ 
+         src += 7;
+         memcpy( dst, file_prot, sizeof(file_prot) );
+@@ -1018,7 +1010,7 @@
+         r = ntdll_umbstowcs( src, file_part_len, srcW + 4, PATH_MAX - 4 - 1 );
+         if (r)
+         {
+-            srcW[4 + file_part_len] = 0;
++            srcW[4 + r] = 0;
+             if (is_url) url_unescape( srcW + 4 );
+             collapse_path( srcW, 4 );
+             unix_path = get_unix_file_name( srcW );
+@@ -1049,7 +1041,7 @@
+         const char *s;
+         char *d;
+ 
+-        for (s = src, d = dst; *s; ++s, ++d)
++        for (s = src, d = dst; *s && d < buffer + sizeof(buffer) - 1; ++s, ++d)
+         {
+             if (*s == '\\') *d = '/';
+             else *d = *s;
+@@ -1123,13 +1115,15 @@
+     ptr32< const char * > *ptr = src_array, *end = src_array;
+     const char **array, **ret;
+ 
++    if (!ptr) return NULL;
+     while (*end) end++;
+     array = new const char *[end - ptr + 1];
+     for (end = ptr; *end; end++) array[end - ptr] = *end;
++    array[end - ptr] = NULL;
+ 
+     ret = steamclient_dos_to_unix_path_array( array );
+ 
+-    delete array;
++    delete[] array;
+     return ret;
+ }
+ 

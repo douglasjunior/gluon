@@ -1,14 +1,11 @@
 #!/bin/bash
-# Fetches NotProton's lsteamclient tree (Proton source, built locally, never committed) and copies it into
-# the Wine source as dlls/lsteamclient/, so the patched configure (patches/wine-cx/gluon-build.patch)
-# can generate its Makefile. Called by scripts/build.sh right after the Wine source is extracted.
-#
-# The assembly mirrors third_party/NotProton/lsteamclient/fetch.sh step for step, but without python3
-# (fetch.sh only needs it to compute the baseline digest). The pins (PROTON_COMMIT, BASELINE_DIGEST) and
-# the `authored` list are read from fetch.sh itself, so they stay single-sourced in the submodule.
+# Fetches Valve's pinned Proton lsteamclient source (via sbom.cdx.json / scripts/deps.sh),
+# verifies the extracted tree digest, applies patches/lsteamclient/*.patch, and installs it
+# into Wine's dlls/lsteamclient/ so configure (patches/wine-cx/gluon-build.patch) generates
+# its Makefile. Called by scripts/build.sh right after the Wine source is extracted.
 #
 # Usage: scripts/prepare-lsteamclient.sh
-# Environment: WINE_SRC (Wine source tree), PROTON_COMMIT, BASELINE_DIGEST, WORK (download cache),
+# Environment: WINE_SRC (Wine source tree), BASELINE_DIGEST, WORK (extract cache),
 #              TREE (assembled tree).
 set -euo pipefail
 
@@ -16,17 +13,25 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
-readonly NP="$ROOT/third_party/NotProton"
-readonly LSC_TREE="$NP/build/lsteamclient"
+readonly PATCHES_DIR="$ROOT/patches/lsteamclient"
+readonly DEFAULT_BASELINE_DIGEST="b286df1df46a70d9e2cc674676afcc6e08b1a56ce472e5add0932b86940657bf"
+readonly LSC_WORK="${WORK:-$ROOT/build/lsteamclient-src}"
+readonly LSC_TREE="${TREE:-$LSC_WORK/tree}"
 
-# abort <message>: prints "==> <message>" on stderr and exits 1.
-abort() {
-  echo "==> $*" >&2
-  exit 1
+DIE_PREFIX="prepare-lsteamclient"
+
+usage() {
+  comment_block <<'EOF'
+Fetches Valve's pinned Proton lsteamclient source, verifies its digest, applies Gluon's
+patches/lsteamclient/*.patch series, and syncs it into Wine's dlls/lsteamclient/.
+
+Usage:
+  scripts/prepare-lsteamclient.sh
+EOF
 }
 
-# sha256 over, for each file in pathlib order, sha256(relpath) then sha256(bytes), as raw digests.
-# pathlib sorts by path components, so '/' must sort before every other character (map it to \001).
+# sha256 over, for each regular file in pathlib order, sha256(relpath) then sha256(bytes).
+# pathlib sorts by path components, so '/' must sort before every other character (\001).
 lsc_digest() {
   local dir="$1" p sep
   sep=$(printf '\001')
@@ -41,17 +46,9 @@ lsc_digest() {
   )
 }
 
-# Downloads (once) and extracts Valve's pinned lsteamclient tree into <work>/lsteamclient.
-download_baseline() {
-  local commit="$1" work="$2" base="$3"
-  local tarball="$work/proton-$commit.tar.gz"
+extract_baseline() {
+  local tarball="$1" base="$2"
   [[ ! -d "$base" ]] || return 0
-  mkdir -p "$work"
-  if [[ ! -f "$tarball" ]]; then
-    log "fetching Proton $commit"
-    curl -fsSL -o "$tarball.part" "https://codeload.github.com/ValveSoftware/Proton/tar.gz/$commit"
-    mv "$tarball.part" "$tarball"
-  fi
   log "extracting lsteamclient"
   rm -rf "$base.part"
   mkdir -p "$base.part"
@@ -66,58 +63,54 @@ verify_baseline() {
     echo "==> baseline digest mismatch for Proton $commit" >&2
     echo "    expected $digest" >&2
     echo "    got      $got" >&2
-    echo "    the cached tree is not the pinned commit; delete $work to refetch." >&2
+    echo "    delete $work to re-extract." >&2
     exit 1
   fi
   count=$(find "$base" -type f | wc -l | tr -d ' ')
   log "baseline verified: Proton $commit, $count files"
 }
 
-# Builds <tree>: a copy of the verified baseline with Gluon's authored files laid over it.
 assemble_tree() {
-  local base="$1" tree="$2" authored="$3"
-  local here="$NP/lsteamclient" f
+  local base="$1" tree="$2" f p applied=0
   rm -rf "$tree"
   mkdir -p "$(dirname "$tree")"
   cp -c -R "$base" "$tree" 2>/dev/null || cp -R "$base" "$tree"
 
-  while IFS= read -r f; do
-    [[ -n "$f" ]] || continue
-    [[ -f "$here/$f" ]] || abort "authored file missing: $f"
-    [[ -f "$tree/$f" ]] || abort "$f is not in Valve's tree, so it is not an overlay"
-    cp -f "$here/$f" "$tree/$f"
-  done <<<"$authored"
-
-  mkdir "$tree/steamworks_sdk_165x"
+  mkdir -p "$tree/steamworks_sdk_165x"
   for f in steamtypes.h steamclientpublic.h steamnetworkingtypes.h steamuniverse.h; do
     cp "$tree/steamworks_sdk_165/$f" "$tree/steamworks_sdk_165x/"
   done
-  cp "$here/steamworks_sdk_165x/isteamnetworkingsocketsserialized.h" "$tree/steamworks_sdk_165x/"
-  patch -p1 -d "$tree" --forward -s <"$here/serialized005.patch"
-  log "assembled $tree with $(printf '%s\n' "$authored" | grep -c .) authored files over it"
+
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    patch -p1 -d "$tree" --batch --forward -s <"$p"
+    applied=$((applied + 1))
+  done < <(find "$PATCHES_DIR" -maxdepth 1 -name '*.patch' -print | LC_ALL=C sort)
+
+  [[ "$applied" -gt 0 ]] || die "no patches found in $PATCHES_DIR"
+  log "assembled $tree with $applied Gluon patches"
 }
 
-lsc_fetch() {
-  local fetch="$NP/lsteamclient/fetch.sh"
-  local commit digest work tree authored
-  commit=$(sed -n 's/^PROTON_COMMIT=\${PROTON_COMMIT:-\([0-9a-f]*\)}$/\1/p' "$fetch")
-  digest=$(sed -n 's/^BASELINE_DIGEST=\${BASELINE_DIGEST:-\([0-9a-f]*\)}$/\1/p' "$fetch")
-  [[ -n "$commit" && -n "$digest" ]] || abort "cannot read pins from $fetch"
-  commit="${PROTON_COMMIT:-$commit}"
-  digest="${BASELINE_DIGEST:-$digest}"
-  work="${WORK:-$NP/scratch/proton-lsc}"
-  tree="${TREE:-$LSC_TREE}"
-  # authored="a\nb\nc" block: first line starts with authored=", last ends with ".
-  authored=$(awk '/^authored="/{s=1; sub(/^authored="/,"")} s{ e=/"[[:space:]]*$/; sub(/"[[:space:]]*$/,""); print; if(e) exit }' "$fetch")
-  [[ -n "$authored" ]] || abort "cannot read authored list from $fetch"
+lsc_prepare() {
+  local commit digest tarball base
+  commit="$("$ROOT/scripts/deps.sh" get proton-lsteamclient version)"
+  digest="${BASELINE_DIGEST:-$DEFAULT_BASELINE_DIGEST}"
+  tarball="$ROOT/build/dl/proton-$commit.tar.gz"
+  base="$LSC_WORK/base"
 
-  download_baseline "$commit" "$work" "$work/lsteamclient"
-  verify_baseline "$commit" "$digest" "$work" "$work/lsteamclient"
-  assemble_tree "$work/lsteamclient" "$tree" "$authored"
+  "$ROOT/scripts/deps.sh" fetch proton-lsteamclient "$tarball" >/dev/null
+  extract_baseline "$tarball" "$base"
+  verify_baseline "$commit" "$digest" "$LSC_WORK" "$base"
+  assemble_tree "$base" "$LSC_TREE"
 }
 
 main() {
-  [[ -d "$LSC_TREE" ]] || lsc_fetch
+  case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+  esac
+  lsc_prepare
   mkdir -p "$WINE_SRC/dlls/lsteamclient"
   rsync -a --delete "$LSC_TREE/" "$WINE_SRC/dlls/lsteamclient/"
   # Wine makedep compiles all SOURCES into PE DLLs; keep only .c in Wine's Makefile.in.

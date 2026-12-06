@@ -256,6 +256,39 @@
     },
     {
       "type": "library",
+      "bom-ref": "proton-lsteamclient",
+      "name": "proton-lsteamclient",
+      "version": "164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca",
+      "description": "Valve Proton lsteamclient source (fetched and built locally, never committed)",
+      "purl": "pkg:github/ValveSoftware/Proton@164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "136aa6600501e279dba0b1efaee9f81e837d043a296f4286e1d3f966ca1e007a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "LicenseRef-Valve-Steamworks-SDK"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/ValveSoftware/Proton/tar.gz/164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "notproton",
       "name": "notproton",
       "version": "2f9cad4da992abaa67641200e5098d37c9e79bb9",
