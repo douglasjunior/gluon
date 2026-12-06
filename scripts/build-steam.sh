@@ -56,13 +56,22 @@ build_enabler() {
 }
 
 # 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
-# lsteamclient dlopens it via GLUON_OVERLAY_SHIM (with NOTPROTON_OVERLAY_SHIM fallback until phase 2).
+# lsteamclient dlopens it via GLUON_OVERLAY_SHIM.
 build_overlay_shim() {
   log "overlay shim"
-  build_universal_dylib overlay-shim libgluon_overlay_shim.dylib "$NP/overlay-shim/overlay_shim.m" \
-    -mmacosx-version-min="$MIN_MACOS" -Werror=unguarded-availability-new -dynamiclib -O2 -Wall -Wextra \
-    -install_name @rpath/libgluon_overlay_shim.dylib -framework Metal -framework QuartzCore \
-    -framework CoreGraphics -framework CoreFoundation -framework Foundation
+  local tmp="$ROOT/build/overlay-shim" arch
+  mkdir -p "$tmp"
+  for arch in arm64 x86_64; do
+    clang -arch "$arch" -mmacosx-version-min="$MIN_MACOS" -Werror=unguarded-availability-new \
+      -dynamiclib -fobjc-arc -O2 -Wall -Wextra \
+      -install_name @rpath/libgluon_overlay_shim.dylib \
+      -framework Metal -framework QuartzCore -framework AppKit -framework OpenGL \
+      -framework CoreGraphics -framework CoreFoundation -framework Foundation \
+      -o "$tmp/$arch.dylib" \
+      "$ROOT/components/overlay-shim/"*.c "$ROOT/components/overlay-shim/"*.m
+  done
+  lipo -create "$tmp/arm64.dylib" "$tmp/x86_64.dylib" -output "$OUT/libgluon_overlay_shim.dylib"
+  codesign -f -s - "$OUT/libgluon_overlay_shim.dylib" >/dev/null 2>&1
 }
 
 # 1c. Overlay GL fix: Valve's overlay streams its vertex data with thousands of tiny glBufferSubData calls per
