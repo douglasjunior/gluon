@@ -41,15 +41,22 @@ static void ensure_late_metal3_overlay_hooks(void)
         return;
     }
     Class nsapp = [NSApplication class];
-    SEL sel = sel_registerName("steammetalhook_init");
-    Method m = nsapp != Nil ? class_getInstanceMethod(nsapp, sel) : NULL;
-    if (m == NULL) {
+    SEL hook_sel = sel_registerName("steammetalhook_init");
+    if (nsapp == Nil || class_getInstanceMethod(nsapp, hook_sel) == NULL) {
         gluon_overlay_log("metal3: steammetalhook_init missing; late Metal hook skipped");
         return;
     }
-    IMP imp = method_getImplementation(m);
+    /* gameoverlayrenderer swizzles -[NSApplication init] with steammetalhook_init, so
+     * -[NSApplication init]'s IMP is the overlay's setup function, which tail-calls
+     * [self steammetalhook_init]. Calling that IMP on a lightweight trigger object runs
+     * the one-time Metal 3 swizzle setup without re-initializing NSApplication. */
+    Method m_init = class_getInstanceMethod(nsapp, @selector(init));
+    if (m_init == NULL) {
+        return;
+    }
+    IMP imp = method_getImplementation(m_init);
     GluonOverlayMetalHookTrigger *trigger = [[GluonOverlayMetalHookTrigger alloc] init];
-    ((id (*)(id, SEL))imp)(trigger, sel);
+    ((id (*)(id, SEL))imp)(trigger, hook_sel);
     gluon_overlay_log("metal3: triggered late overlay hooks (present=%d)",
                       metal3_overlay_hooks_present() ? 1 : 0);
 }
