@@ -53,8 +53,7 @@ extension AppModel {
     // MARK: "Use Gluon for all Windows games"
 
     /// Saves the choice at once. With Steam closed it is also written to config.vdf; with Steam open it waits for the
-    /// next
-    /// time Steam is opened from Gluon (`openSteam`) or "Restart Steam now" (`restartSteamToApplyDefault`).
+    /// next time Steam is opened from Gluon (`openSteam`) or "Restart Steam now" (`restartSteamToApplyDefault`).
     func requestGlobalDefault(_ on: Bool) {
         guard on != state.defaultForWindowsGames, !defaultBusy else { return }
         let before = state.defaultForWindowsGames

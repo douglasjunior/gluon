@@ -17,8 +17,7 @@ extension SteamSetup {
             try migrateLegacyPlistBackup()
             // The backup must be the Info.plist Steam currently ships. If the live plist carries no injection (first
             // install, or Steam updated itself and replaced it), it is pristine and replaces any older backup, so a
-            // later
-            // uninstall never rolls Steam's Info.plist back to a previous version.
+            // later uninstall never rolls Steam's Info.plist back to a previous version.
             if !Self.hasInjection(plist) || !FS.isFile(plistBackup.path) {
                 if FS.lexists(plistBackup.path) { try fileManager.removeItem(at: plistBackup) }
                 try fileManager.copyItem(at: plist, to: plistBackup)

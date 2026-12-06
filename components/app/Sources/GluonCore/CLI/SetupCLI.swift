@@ -3,8 +3,7 @@ import GluonKit
 
 /// Command line front end of the setup steps, the code behind `scripts/install-steam.sh` and `scripts/import-gptk.sh`
 /// (thin shims around `gluon-setup`). Same flags as the old scripts. `GLUON_ROOT` is the directory above the shim: a
-/// staged
-/// runtime (it has bin/wine) or the repo checkout.
+/// staged runtime (it has bin/wine) or the repo checkout.
 public struct SetupCLI {
     private enum ExitCode {
         static let success: Int32 = 0

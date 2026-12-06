@@ -129,10 +129,8 @@ public struct SteamSetup {
     // MARK: - Compat launch mode ("Open Steam without modifying it")
 
     /// Whether "try it without changing Steam" can work: dyld ignores DYLD_INSERT_LIBRARIES for a binary signed with
-    /// the
-    /// Hardened Runtime, which is how Steam ships. Only a Steam.app that Gluon re-signed (ad hoc, no runtime flag)
-    /// accepts
-    /// the injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
+    /// the Hardened Runtime, which is how Steam ships. Only a Steam.app that Gluon re-signed (ad hoc, no runtime flag)
+    /// accepts the injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
     public func canTryOut() async -> Bool { !(await hardenedRuntime(steamApp)) }
 
     /// Registers the tool, copies the enabler signatures, optionally makes Gluon the global default (config.vdf; only

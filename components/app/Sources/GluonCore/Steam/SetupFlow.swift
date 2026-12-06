@@ -2,9 +2,8 @@ import Foundation
 import GluonKit
 
 /// The install / uninstall flows of `SteamSetup`: the same ordered steps the old install-steam.sh ran, with the
-/// questions
-/// it asked and the log lines it printed. The app keeps the `autoYes` default (its own UI is the consent); the
-/// `gluon-setup` CLI asks on the terminal. `dryRun` on the `SteamSetup` only reports.
+/// questions it asked and the log lines it printed. The app keeps the `autoYes` default (its own UI is the consent);
+/// the `gluon-setup` CLI asks on the terminal. `dryRun` on the `SteamSetup` only reports.
 public struct SetupFlow {
     public var setup: SteamSetup
     /// `--yes`: every question is answered yes.

@@ -21,8 +21,7 @@ public struct GptkImporter {
     public var paths: Paths
     /// Checks that native code really comes from Apple: `codesign --verify --strict -R="anchor apple"`. Apple signs
     /// D3DMetal.framework and libd3dshared.dylib with its own platform certificate, so a look-alike toolkit (renamed
-    /// DMG,
-    /// tampered download) is refused before anything is copied. Injectable so tests need no Apple-signed files.
+    /// DMG, tampered download) is refused before anything is copied. Injectable so tests need no Apple-signed files.
     public var verifyAppleSigned: (URL) async -> Bool = { url in
         let result = try? await ProcessRunner.run("/usr/bin/codesign",
                                                   ["--verify", "--strict", "-R=anchor apple", url.path], timeout: 120)
@@ -122,8 +121,7 @@ public struct GptkImporter {
     }
 
     /// Only Apple's own D3DMetal is accepted: verify every native binary before copying (the source is a read-only
-    /// mount
-    /// or the user's folder, verified in place).
+    /// mount or the user's folder, verified in place).
     private func verifyNativeCode(in folder: URL) async throws {
         let native = Self.nativeCode(in: folder)
         guard native.contains(where: { $0.lastPathComponent == "D3DMetal.framework" }) else {
