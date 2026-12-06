@@ -41,15 +41,22 @@ The replacements must be Gluon's own work, not ports.
 - [x] Find which compatibility UI the current stable Steam client serves: the older page that calls
       `SteamClient.Apps.SpecifyCompatTool` directly, or the newer one (client 1791918634 and later) that asks the
       client's `CompatManager.GetCompatTools` and `SpecifyCompatTool` web routes, which the macOS client does not serve.
-      This decides the largest work item of phase 3. *(Measured on build 1794536281: `steamui/sp.js` uses `CompatManager.GetCompatTools#1`, `SpecifyCompatTool#1`, and `NotifyStateChanged#1`.)*
+      This decides the largest work item of phase 3.
+      *(Measured on build 1794536281: `steamui/sp.js` uses `CompatManager.GetCompatTools#1`, `SpecifyCompatTool#1`,
+      and `NotifyStateChanged#1`.)*
 - [x] With the current enabler, disable its hooks one at a time (it supports a disable list and a verbose log level)
       and record, for each hook, what breaks in Gluon's flows: the Steam Play settings section, the Compatibility tab,
       the tool in the picker, installing a Windows-only game, launching through `gluon_proton`, Steam Cloud, the
-      overlay, stopping a game from Steam. *(Run A + Runs B–H recorded in [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md): 12 hooks excluded, 7 core features required.)*
+      overlay, stopping a game from Steam.
+      *(Run A + Runs B–H recorded in [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md): 12 hooks excluded,
+      6 core features required; `launch` was inconclusive for `gluon_proton` and needs a separate launch-option
+      test.)*
 - [x] Record the environment Steam gives a compatibility tool (`STEAM_DYLD_INSERT_LIBRARIES`,
       `STEAM_COMPAT_CLIENT_INSTALL_PATH` and the rest) and which Steam processes need the enabler loaded.
 - [x] Check whether a newer Proton commit already has the `ISteamNetworkingSocketsSerialized005` binding the macOS
-      client asks for, which would remove one patch from phase 1. *(Checked `experimental_11.0` `9b2d233cff80` and `bleeding-edge` `170de4f3b51d`: still only `002`/`003`, so the patch remains required.)*
+      client asks for, which would remove one patch from phase 1.
+      *(Checked `experimental_11.0` `9b2d233cff80` and `bleeding-edge` `170de4f3b51d`: still only `002`/`003`, so the
+      patch remains required.)*
 - [x] Write `docs/STEAM-INTEGRATION-SPEC.md` from these measurements and from public sources.
 
 Exit: the specification lists the minimum feature set, each item backed by a measurement.
