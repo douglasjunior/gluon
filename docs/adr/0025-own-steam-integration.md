@@ -1,6 +1,6 @@
 # 0025 — Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 
 ## Context and Problem Statement
