@@ -112,6 +112,21 @@ check_missing_interface() {
   return "$rc"
 }
 
+check_overlay_shim_unit_tests() {
+  local bin rc=0
+  bin="$(mktemp /tmp/gluon-overlay-test.XXXXXX)"
+  if clang -Wall -Wextra -Werror -O2 \
+      "$ROOT/components/overlay-shim/overlay_policy.c" \
+      "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" \
+      -o "$bin"; then
+    "$bin" || rc=1
+  else
+    rc=1
+  fi
+  rm -f "$bin"
+  return "$rc"
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -127,6 +142,7 @@ main() {
   run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
   run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
+  run_check "overlay-shim unit tests" 1 "" check_overlay_shim_unit_tests
 
   exit "$required_failed"
 }
