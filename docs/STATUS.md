@@ -55,7 +55,11 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   validation: [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md). Phase 0 complete
   ([STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md) written from Steam build `1794536281` measurements:
   `CompatManager` WebUI routes required, `Serialized005` still needed, 6 enabler features required / 12 hooks
-  excluded, launch options need a separate test); next: phase 1 (`patches/lsteamclient/`).
+  excluded, launch options need a separate test); phase 1 implementation landed (`proton-lsteamclient` pinned in
+  `sbom.cdx.json`, 7 patches under `patches/lsteamclient/` including missing-interface reporting to stderr and
+  `GLUON_STEAM_STATUS_FILE`, `scripts/prepare-lsteamclient.sh` rewritten, [0026](adr/0026-own-lsteamclient-patches.md)),
+  validated with `swift test`, `build.sh`, `smoke.sh`, the `steam_missing_iface_test.exe` sample, and zero false
+  positives across Guacamelee, Little Nightmares, and The Witcher 3 through Steam.
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.

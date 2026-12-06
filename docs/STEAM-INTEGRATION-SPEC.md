@@ -179,6 +179,15 @@ archive component in `sbom.cdx.json` and fetched/verified via `scripts/deps.sh`.
    `ntdll` buffer ownership without leaks, double-frees, or mismatched deallocation.
 6. `ISteamNetworkingSocketsSerialized005` binding: add the interface header and generated/manual wrapper for
    `SteamNetworkingSocketsSerialized005`.
+7. Missing-interface reporting and status file: when a game requests an interface version `lsteamclient` does
+   not wrap (the path ending in `Steam_NotifyMissingInterface`), report each interface at most once per
+   process by writing `gluon: steam: missing interface <name> (appid <id>)` to stderr (`<id>` from
+   `SteamAppId`, or `unknown` if unset) and, if `GLUON_STEAM_STATUS_FILE` is set (default
+   `<app support>/steam-status.jsonl`, set by the launcher), appending one JSON line via `O_APPEND` and a
+   single `write()` call (ignoring errors so the game is never affected):
+   `{"source":"lsteamclient","event":"missing_interface","interface":"<name>","appid":"<id>","time":"<ISO-8601 UTC>"}`.
+   Both `lsteamclient` and the phase 3 enabler write to this status file, and `lsteamclient` still forwards to
+   `Steam_NotifyMissingInterface` when exported.
 
 ## Overlay shim requirements (phase 2)
 

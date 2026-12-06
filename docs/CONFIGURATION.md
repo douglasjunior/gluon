@@ -28,6 +28,7 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
+| `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `lsteamclient` appends missing Steamworks interface records (`{"source":"lsteamclient","event":"missing_interface","interface":"<name>","appid":"<id>","time":"<ISO-8601 UTC>"}`); also writes `gluon: steam: missing interface <name> (appid <id>)` to stderr. |
 | `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json` (also used by Gluon.app for its state, backups and GPTK). Handy for tests and scratch runs. |
 | `GLUON_DRY_RUN` | `1` | off | Hidden, used by the launcher unit tests: prints the final environment, command, cwd and prefix actions without running or changing anything. |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
