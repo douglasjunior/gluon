@@ -7,12 +7,6 @@ struct LauncherSettings: Equatable {
     var msync: Bool?
     var verboseLogging: Bool?
 
-    init(overlayShim: Bool? = nil, msync: Bool? = nil, verboseLogging: Bool? = nil) {
-        self.overlayShim = overlayShim
-        self.msync = msync
-        self.verboseLogging = verboseLogging
-    }
-
     /// Translates the saved preferences into the environment variables the launcher already understands, unless
     /// the user exported them.
     func applyDefaults(to env: inout [String: String]) {

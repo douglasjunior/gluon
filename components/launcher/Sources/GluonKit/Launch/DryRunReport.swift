@@ -6,7 +6,7 @@ enum DryRunReport {
 
     static func render(env: [String: String], cmd: [String], cwd: String?, log: String?, actions: [String]) -> String {
         var lines = ["== env =="]
-        // Byte order, like Python's sorted() on str keys.
+        // Byte order, independent of the locale.
         let keys = env.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
         for key in keys where shownPrefixes.contains(where: { key.hasPrefix($0) }) {
             lines.append("\(key)=\(env[key]!)")

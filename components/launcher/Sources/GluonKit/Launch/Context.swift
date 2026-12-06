@@ -20,7 +20,7 @@ public struct Context {
 
     var lib: String { FS.join(root, "lib") }
 
-    /// os.path.expanduser("~") for the process: $HOME (trailing slashes stripped), else the passwd entry.
+    /// The home directory: $HOME (trailing slashes stripped), else the passwd entry.
     var home: String { Context.home(env: env, override: homeOverride) }
 
     /// A path below the user's home directory.
@@ -45,7 +45,7 @@ public struct Context {
         self.env = env
         self.homeOverride = homeOverride
         self.variant = variant ?? Context.wineVariant(root)
-        self.login = login ?? Context.getUser(env)
+        self.login = login ?? Context.loginName(env)
         self.gptk = gptk ?? Context.gptkDir(
             root: root, env: env, home: Context.home(env: env, override: homeOverride))
     }
@@ -59,8 +59,8 @@ public struct Context {
         return text.isEmpty ? Variant.codeWeavers : text
     }
 
-    /// getpass.getuser(): LOGNAME, USER, LNAME, USERNAME, then the passwd entry.
-    static func getUser(_ env: [String: String]) -> String {
+    /// The login name: LOGNAME, USER, LNAME, USERNAME, then the passwd entry.
+    static func loginName(_ env: [String: String]) -> String {
         for key in ["LOGNAME", "USER", "LNAME", "USERNAME"] {
             if let value = env[key], !value.isEmpty { return value }
         }

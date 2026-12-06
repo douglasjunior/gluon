@@ -7,7 +7,7 @@ enum D3D12Detector {
     // MARK: Scan
 
     /// Looks at file names only: the exe directory name, any file or directory called *dx12* / *d3d12* up to
-    /// maxDepth levels (os.walk order), and a UE Config/*.ini with DefaultGraphicsRHI=DefaultGraphicsRHI_DX12.
+    /// maxDepth levels (depth first, in directory listing order), and a UE Config/*.ini with DefaultGraphicsRHI=DefaultGraphicsRHI_DX12.
     /// Returns the reason it looks like D3D12, or "" when nothing does.
     static func scan(exe: String, maxDepth: Int = 5, maxEntries: Int = 30000) -> String {
         if hint(FS.basename(FS.dirname(exe))) { return "exe directory name" }

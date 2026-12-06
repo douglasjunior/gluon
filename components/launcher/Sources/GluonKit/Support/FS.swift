@@ -40,7 +40,7 @@ public enum FS {
         return [UInt8](data ?? Data())
     }
 
-    /// os.listdir: raw readdir order (the order matters for action logs and the D3D12 scan), without . and ..
+    /// Entries in raw readdir order (action logs and the D3D12 scan depend on it), without . and ..
     static func listdir(_ path: String) throws -> [String] {
         guard let dir = opendir(path) else { throw OSErr.errno(Foundation.errno, path) }
         defer { closedir(dir) }
@@ -85,12 +85,12 @@ public enum FS {
         if Darwin.symlink(target, path) != 0 { throw OSErr.errno(Foundation.errno, path) }
     }
 
-    /// shutil.copy2 for a single file (data + mode + times); overwrites.
+    /// Copies one file with its mode and times, overwriting the destination.
     static func copy2(_ src: String, _ dst: String) throws {
         if copyfile(src, dst, nil, copyfile_flags_t(COPYFILE_ALL)) != 0 { throw OSErr.errno(Foundation.errno, src) }
     }
 
-    /// shutil.move: a destination directory receives the source inside it; rename, else copy + delete.
+    /// Moves into the destination when it is a directory; renames, or copies and deletes across volumes.
     static func move(_ src: String, _ dst: String) throws {
         var target = dst
         if isDir(dst) {
@@ -106,7 +106,7 @@ public enum FS {
         } catch { throw OSErr("\(error)") }
     }
 
-    // MARK: os.path string functions
+    // MARK: Path strings
 
     static func join(_ first: String, _ rest: String...) -> String { joinList(first, rest) }
 
@@ -165,7 +165,7 @@ public enum FS {
 
     static func abspath(_ path: String) -> String { normpath(path.hasPrefix("/") ? path : join(cwd(), path)) }
 
-    /// os.path.realpath (non-strict): resolves symlinks as far as the path exists.
+    /// Resolves symlinks as far as the path exists (a missing tail is kept as is).
     static func realpath(_ path: String) -> String {
         let absolute = path.hasPrefix("/") ? path : join(cwd(), path)
         var pending = components(of: absolute).reversed().map { $0 }

@@ -1,7 +1,6 @@
 import Foundation
 import GluonKit
 
-// steam-compat-map [--config FILE] [--backup-dir DIR] [--rename OLD=NEW]... [--set-default ID]
 let usage = """
 usage: steam-compat-map [-h] [--config CONFIG] [--backup-dir BACKUP_DIR] [--rename OLD=NEW] [--set-default ID]
 

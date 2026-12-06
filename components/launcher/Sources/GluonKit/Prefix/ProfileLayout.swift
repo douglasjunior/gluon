@@ -11,12 +11,6 @@ struct ProfileLayout {
     let login: String
     let ops: Ops
 
-    init(variant: String, login: String, ops: Ops) {
-        self.variant = variant
-        self.login = login
-        self.ops = ops
-    }
-
     // MARK: Pure: names
 
     /// Profile directory names Wine may use: the CodeWeavers base hardcodes "crossover", upstream Wine names the

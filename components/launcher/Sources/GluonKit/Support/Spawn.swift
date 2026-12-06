@@ -1,7 +1,7 @@
 import Foundation
 
 enum Spawn {
-    /// subprocess.call: waits; returns the exit status, or -signal when the child was killed by a signal.
+    /// Runs the command and waits. Returns the exit status, or -signal when the child was killed by a signal.
     /// `stdout` captures stdout and stderr together; `quiet` discards both.
     static func run(_ cmd: [String], env: [String: String], quiet: Bool = false, stdout: FileHandle? = nil,
                     cwd: String? = nil) -> Int32 {

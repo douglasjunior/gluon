@@ -1,6 +1,6 @@
 import Foundation
 
-/// Offline edit of the "CompatToolMapping" block in Steam's config.vdf (port of scripts/steam-compat-map.py).
+/// Offline edit of the "CompatToolMapping" block in Steam's config.vdf.
 /// Only the touched lines change; the rest of the file stays byte-identical.
 public enum SteamCompatMap {
     public struct Options {

@@ -1,7 +1,7 @@
 import Foundation
 
 enum JSONText {
-    /// A JSON string literal that is pure ASCII (Python's json.dumps default), so caches stay byte-compatible.
+    /// A JSON string literal that is pure ASCII (non-ASCII scalars are \uXXXX escapes).
     static func quote(_ string: String) -> String {
         var out = "\""
         for scalar in string.unicodeScalars {

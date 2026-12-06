@@ -1,6 +1,6 @@
 import Foundation
 
-/// A failed system call, formatted like Python's OSError so action logs and messages stay familiar.
+/// A failed system call, formatted as `[Errno N] message: 'path'`.
 struct OSErr: Error, CustomStringConvertible {
     let description: String
 
