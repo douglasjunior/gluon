@@ -14,7 +14,7 @@ static IMP g_orig_nsapp_send_event = NULL;
 static IMP g_orig_wine_send_event = NULL;
 static bool g_wine_hooked = false;
 static bool g_nsapp_hooked = false;
-static bool g_dyld_registered = false;
+static atomic_bool g_dyld_registered = false;
 
 static void hooked_nsapp_send_event(id self, SEL _cmd, NSEvent *event)
 {
@@ -75,11 +75,13 @@ void gluon_overlay_install_input_block(void)
             g_nsapp_hooked = true;
         }
     }
-    if (!g_dyld_registered) {
-        g_dyld_registered = true;
+    os_unfair_lock_unlock(&g_input_lock);
+
+    /* Register outside g_input_lock: _dyld_register_func_for_add_image invokes on_image_added
+     * synchronously for already-loaded images, which acquires g_input_lock. */
+    if (!atomic_exchange(&g_dyld_registered, true)) {
         _dyld_register_func_for_add_image(on_image_added);
     }
-    os_unfair_lock_unlock(&g_input_lock);
 
     try_hook_wine_application();
     if (!g_nsapp_hooked && !g_wine_hooked) {
