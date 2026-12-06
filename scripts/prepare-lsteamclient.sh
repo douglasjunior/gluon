@@ -32,7 +32,7 @@ lsc_digest() {
   (
     cd "$dir"
     find . \( -type f -o -type l \) -print | sed 's|^\./||' | while IFS= read -r p; do
-      [[ -f "$p" ]] && printf '%s\n' "$p"
+      if [[ -f "$p" ]]; then printf '%s\n' "$p"; fi
     done | tr '/' "$sep" | LC_ALL=C sort | tr "$sep" '/' | while IFS= read -r p; do
       printf '%s' "$p" | shasum -a 256 | cut -c1-64
       shasum -a 256 <"$p" | cut -c1-64

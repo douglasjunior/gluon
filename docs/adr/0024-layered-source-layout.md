@@ -46,8 +46,10 @@ gain.
   scripts no longer duplicate boilerplate.
 - Good: no behavior change, checked by identical launcher dry-run output, identical app snapshots and CLI output, identical
   script `--help` and error output, and a passing `smoke.sh`.
-- Bad: `scripts/lib/common.sh` is a runtime-hash input, so the prebuilt runtime is republished once
-  ([0021](0021-content-addressed-prebuilt-runtime.md)).
+- Bad: `scripts/lib/common.sh` is a runtime-hash input, because the build scripts source it. The refactor republishes the
+  prebuilt runtime once, and any later change to that file rebuilds it again, even a change that only matters to the
+  packaging scripts ([0021](0021-content-addressed-prebuilt-runtime.md)). Splitting the library to avoid that was judged
+  not worth the extra file while it changes rarely.
 - Bad: file history needs `git log --follow` across the moves.
 
 ## More Information

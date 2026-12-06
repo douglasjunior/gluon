@@ -44,8 +44,6 @@ What it does (all reproducible, nothing is installed on the host):
      license files.
 Needs only macOS base tools (+ optional Homebrew mingw strip, a build-time tool, for PE debug stripping).
 EOF
-  # The help has always ended with this line (the old `sed -n 2,22p` range included it); kept so the output is unchanged.
-  echo "set -euo pipefail"
 }
 
 parse_args() {
@@ -204,7 +202,7 @@ strip_pe_files() {
   fi
   log "Stripping PE debug info (mingw strip --strip-debug) in lib/wine and lib/wined3d"
   find "$OUT/lib/wine" "$OUT/lib/wined3d" -type f ! -perm -u+x | while read -r f; do
-    [[ "$(head -c2 "$f" 2>/dev/null)" == MZ ]] && echo "$f"
+    if [[ "$(head -c2 "$f" 2>/dev/null)" == MZ ]]; then echo "$f"; fi
   done >"$PE_LIST"
   # arch from the path: i386-windows -> i686 strip, otherwise x86_64
   grep '/i386-windows/' "$PE_LIST" | xargs -n 50 -P 4 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true

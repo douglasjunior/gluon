@@ -39,8 +39,6 @@ Environment: GH_TOKEN (gh), GITHUB_REPOSITORY (default: from the git remote), RU
              RUNTIME_SHA (commit the tag points to; default HEAD).
 The pack never contains the user's GPTK / D3DMetal (lib/gptk and anything named d3dmetal are excluded).
 EOF
-  # The help has always ended with this line (the old `sed -n 2,19p` range included it); kept so the output is unchanged.
-  echo "set -euo pipefail"
 }
 
 # gh_ <gh arguments...>: gh, targeting $GITHUB_REPOSITORY when it is set.

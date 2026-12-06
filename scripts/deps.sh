@@ -94,7 +94,7 @@ check_component() {
       [[ -n "$ver" ]] || { echo "FAIL: $name: no version" >&2; bad=1; }
       ;;
     submodule)
-      path="$(get_field "$name" path)"
+      path="$(get_field "$name" path)" || { echo "FAIL: $name: no gluon:path property" >&2; return 1; }
       head="$(gitlink_in_head "$path")"
       [[ -n "$head" ]] || { echo "FAIL: $name: $path is not a submodule in HEAD" >&2; return 1; }
       [[ "$head" == "$ver" ]] || { echo "FAIL: $name: SBOM version $ver != submodule gitlink $head (run scripts/deps.sh sync)" >&2; bad=1; }

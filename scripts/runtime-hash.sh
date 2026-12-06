@@ -14,7 +14,10 @@
 #     the submodule gitlinks.
 #   - RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a pack format change,
 #     or a toolchain change on the GitHub runner image that should invalidate old runtimes).
-# NOT inputs (the Swift launcher in components/launcher, which stage-runtime.sh always rebuilds from source, the Swift app, tests, docs, workflows, stage-runtime.sh, package-app.sh) so app-only changes reuse the runtime.
+# NOT inputs, so app-only changes reuse the runtime: the Swift launcher in components/launcher (stage-runtime.sh always
+# rebuilds it from source), the Swift app, tests, docs, workflows, stage-runtime.sh and package-app.sh. The packaging
+# scripts do source scripts/lib/common.sh, so a change to that file rebuilds the runtime even when it only matters to
+# packaging; that is accepted, because the build scripts depend on it too (ADR 0024).
 # Deterministic across machines: needs only git, jq, shasum, sort.
 set -euo pipefail
 
