@@ -228,6 +228,30 @@ archive component in `sbom.cdx.json` and fetched/verified via `scripts/deps.sh`.
 6. Open phase 2 ADR decision: decide whether `components/overlay-glfix` merges into `components/overlay-shim`
    or stays a separate library.
 
+### Measured overlay interfaces (build `1794536281`)
+
+Measured on `gameoverlayrenderer.dylib` (Steam build `1794536281`, universal `x86_64` + `arm64`, via
+`dyld_info -fixups`, `otool -ov`, `strings`, and live `dlopen` probes on macOS 27 / Apple Silicon):
+
+- `__DATA,__interpose` contains 15 entries (240 bytes): `_CGLFlushDrawable`, `_glSwapAPPLE`, `_CGLChoosePixelFormat`,
+  `_CGAssociateMouseAndMouseCursorPosition`, `_CGCursorIsVisible`, `_CGDisplayHideCursor`, `_CGDisplayShowCursor`,
+  `_CGWarpMouseCursorPosition`, `_CGGetLastMouseDelta`, `_CGDisplayMoveCursorToPoint`, `_InitCursor`, `_HideCursor`,
+  `_ShowCursor`, `_CFRunLoopRun`, and `_CFRunLoopRunInMode`.
+- Objective-C hooks: `NSApplication (SteamMetalHook)` swizzles `-[NSApplication init]` (`steammetalhook_init`, which
+  installs Metal 3 swizzles on `CAMetalLayer.nextDrawable` and `MTLCommandBuffer` `presentDrawable:*`,
+  `addScheduledHandler:`, `commit`) and `nextEventMatchingMask:untilDate:inMode:dequeue:`. When
+  `gameoverlayrenderer.dylib` is `dlopen`'d after `NSApplication` is already initialized, `steammetalhook_init` has
+  not run yet, so `steamoverlay_presentDrawable:` is absent until triggered.
+- Overlay Metal shaders compiled from inline source (`newLibraryWithSource:options:error:`): `steamoverlay_vs`,
+  `steamoverlay_update_ps`, `steamoverlay_update_ps_hdr10`, `steamoverlay_update_ps_hdr10_pq`, and
+  `steamoverlay_nocolor_ps`. `CMetalDeviceCache` caches `updatePipeline`, `updatePipelineBGRA8`,
+  `updatePipelineBGR10A2`, and `updatePipelineRGBA16Float`.
+- Runtime Metal 4 class on Apple Silicon: concrete `MTL4CommandQueue` inherits from `IOGPUMetal4CommandQueue` ->
+  `_MTL4CommandQueue` and implements `signalDrawable:` and `signalEvent:value:`.
+- Wine (`winemac.drv/cocoa_app.m`) pulls events via `[NSApp nextEventMatchingMask:...]` (where
+  `gameoverlayrenderer.dylib` reads overlay input) and dispatches them via `-[WineApplication sendEvent:]`, and
+  presents OpenGL via `-[NSOpenGLContext flushBuffer]` (`cocoa_opengl.m`).
+
 ## Measurements (ablation runs)
 
 Provenance note: `notproton.log`, `compat_log.txt`, and `ps` outputs record which hooks were disabled, which
