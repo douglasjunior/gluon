@@ -468,4 +468,22 @@ final class SetupTests: XCTestCase {
         XCTAssertFalse(FS.lexists(legacyFile.path))
         XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
     }
+
+    func testCleanupLegacySignaturesMatchesRealHashAndPreservesMismatch() throws {
+        let (_, s) = try makeEnv()
+        let sample = Data("gluon-legacy-sample".utf8)
+        let realHash = AnchorSync.sha256Hex(sample)
+        let matching = s.legacySignaturesDir.appendingPathComponent("1789086785.json")
+        let modified = s.legacySignaturesDir.appendingPathComponent("1790904859.json")
+        try fm.createDirectory(at: s.legacySignaturesDir, withIntermediateDirectories: true)
+        try sample.write(to: matching)
+        try Data("different-content".utf8).write(to: modified)
+
+        s.cleanupLegacySignatures(expectedHashes: [
+            "1789086785.json": realHash,
+            "1790904859.json": realHash,
+        ])
+        XCTAssertFalse(FS.lexists(matching.path))
+        XCTAssertTrue(FS.isFile(modified.path))
+    }
 }

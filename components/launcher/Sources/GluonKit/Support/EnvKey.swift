@@ -16,6 +16,7 @@ enum EnvKey {
     static let gptkDir = "GLUON_GPTK_DIR"
     static let appSupport = "GLUON_APP_SUPPORT"
     static let steamPath = "GLUON_STEAM_PATH"
+    static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
 
     // Wine
     static let wineDebug = "WINEDEBUG"
@@ -39,7 +40,6 @@ enum EnvKey {
     static let steamCompatDataPath = "STEAM_COMPAT_DATA_PATH"
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
-    static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
 
     // Process
     static let home = "HOME"

@@ -126,10 +126,11 @@ struct HomeView: View {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20))
                     .foregroundColor(T.warn).frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: notice.title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
-                    Text(verbatim: notice.summary).font(.system(size: 12)).foregroundColor(T.warn)
+                    Text(verbatim: notice.localizedTitle).font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(T.text1)
+                    Text(verbatim: notice.localizedSummary).font(.system(size: 12)).foregroundColor(T.warn)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: notice.detail).font(.system(size: 12)).foregroundColor(T.text2)
+                    Text(verbatim: notice.localizedDetail).font(.system(size: 12)).foregroundColor(T.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
                         .buttonStyle(TextAction())

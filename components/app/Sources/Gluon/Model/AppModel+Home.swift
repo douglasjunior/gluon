@@ -14,14 +14,20 @@ extension AppModel {
     }
 
     func refreshHome() {
-        games = SteamLibrary(steamSupport: paths.steamSupport).games()
+        let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
+        games = currentGames
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
-        steamCompatibilityNotice = SteamCompatibilityNotice.make(
-            status: SteamCompatibilityStatus.load(paths.steamStatusFile),
-            games: games
-        )
         refreshConfigDefault()
+        let statusURL = paths.steamStatusFile
+        let anchorsURL = runtime?.appendingPathComponent("share/gluon/anchors") ?? paths.anchorsDir
         Task {
+            let notice = await Task.detached(priority: .utility) {
+                let status = SteamStatusReader.load(from: statusURL)
+                let validated = AnchorSync.latestValidatedBuild(in: anchorsURL)
+                    ?? SteamCompatibility.fallbackValidatedSteamBuild
+                return SteamCompatibilityNotice.make(status: status, games: currentGames, validatedBuild: validated)
+            }.value
+            steamCompatibilityNotice = notice
             steamRunning = await SteamControl.isRunning()
             // A choice saved while Steam was open is written as soon as Steam is seen closed.
             if !steamRunning, !defaultBusy, let current = configDefault, current != state.defaultForWindowsGames,

@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import GluonKit
 
@@ -65,9 +64,7 @@ public struct SteamSetup {
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
     public var anchorsDestination: URL { paths.anchorsDir }
-    public var legacySignaturesDir: URL {
-        paths.home.appendingPathComponent("Library/Application Support/notproton/signatures/macos.arm64")
-    }
+    public var legacySignaturesDir: URL { paths.legacySignaturesDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
@@ -121,54 +118,14 @@ public struct SteamSetup {
     ]
 
     public func copyAnchors() throws {
-        let fileManager = FileManager.default
         let source = runtime.appendingPathComponent("share/gluon/anchors")
-        if FS.isDir(source.path) {
-            do {
-                try fileManager.createDirectory(at: anchorsDestination, withIntermediateDirectories: true)
-                let manifestURL = anchorsDestination.appendingPathComponent(".gluon-managed.json")
-                var managed: [String: String] = [:]
-                if let data = try? Data(contentsOf: manifestURL),
-                   let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
-                    managed = decoded
-                }
-
-                let sourceFiles = Set(try fileManager.contentsOfDirectory(atPath: source.path).filter { $0.hasSuffix(".json") })
-                for (file, expectedHash) in managed where !sourceFiles.contains(file) {
-                    let staleURL = anchorsDestination.appendingPathComponent(file)
-                    if FS.isFile(staleURL.path),
-                       let data = try? Data(contentsOf: staleURL),
-                       Self.sha256Hex(data) == expectedHash {
-                        try? fileManager.removeItem(at: staleURL)
-                        managed.removeValue(forKey: file)
-                    } else if !FS.lexists(staleURL.path) {
-                        managed.removeValue(forKey: file)
-                    }
-                }
-
-                for file in sourceFiles.sorted() {
-                    let srcURL = source.appendingPathComponent(file)
-                    let destination = anchorsDestination.appendingPathComponent(file)
-                    if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
-                    try fileManager.copyItem(at: srcURL, to: destination)
-                    if let data = try? Data(contentsOf: srcURL) {
-                        managed[file] = Self.sha256Hex(data)
-                    }
-                }
-
-                if let encoded = try? JSONEncoder().encode(managed) {
-                    try encoded.write(to: manifestURL)
-                }
-            } catch { throw SetupError(wrapping: error) }
-        }
+        do {
+            try AnchorSync.sync(from: source, to: anchorsDestination)
+        } catch { throw SetupError(wrapping: error) }
         cleanupLegacySignatures()
     }
 
-    private static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// Removes only the legacy signature files Gluon itself previously copied into ~/Library/Application Support/notproton/,
+    /// Removes only the legacy signature files Gluon itself previously copied,
     /// matched by both filename and SHA-256 content, leaving directories and any user files untouched.
     public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
         let fileManager = FileManager.default
@@ -176,8 +133,7 @@ public struct SteamSetup {
         for (name, expectedHash) in expectedHashes {
             let fileURL = legacySignaturesDir.appendingPathComponent(name)
             guard FS.isFile(fileURL.path), let data = try? Data(contentsOf: fileURL) else { continue }
-            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            if digest == expectedHash {
+            if AnchorSync.sha256Hex(data) == expectedHash {
                 try? fileManager.removeItem(at: fileURL)
             }
         }

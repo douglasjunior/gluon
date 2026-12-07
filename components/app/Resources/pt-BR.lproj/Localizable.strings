@@ -215,7 +215,7 @@
 "Unknown game" = "Jogo desconhecido";
 "%@ (missing %@)" = "%@ (falta %@)";
 "Stopped working: %@." = "Parou de funcionar: %@.";
-"Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed." = "Versão instalada do Steam: %@ (o Gluon foi validado na %@). É preciso atualizar o Gluon.";
+"Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed." = "Versão instalada do Steam: %@ (o Gluon foi validado na versão %@). É preciso atualizar o Gluon.";
 "Gluon was validated on Steam build %@. A Gluon update is needed." = "O Gluon foi validado na versão %@ do Steam. É preciso atualizar o Gluon.";
 "Steam Play enablement" = "Ativação do Steam Play";
 "Windows-only game install gate" = "Instalação de jogos só para Windows";
