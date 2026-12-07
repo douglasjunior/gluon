@@ -50,6 +50,7 @@ typedef struct {
     bool seen_terminate;
     bool seen_webpatch_anchors;
     bool seen_webpatch_gate;
+    bool seen_webpatch_replacement;
     AnchorFirstErr *err;
 } ParseState;
 
@@ -386,6 +387,15 @@ static bool on_webpatch_field(const char *key, TextCursor *c, void *ctx) {
         }
         return true;
     }
+    if (strcmp(key, "replacement") == 0) {
+        ps->seen_webpatch_replacement = true;
+        if (!text_parse_quoted_string(c, ps->db->webpatch_replacement, sizeof(ps->db->webpatch_replacement)) ||
+            ps->db->webpatch_replacement[0] == '\0') {
+            anchor_first_err_set(ps->err, "invalid value for 'webpatch.replacement'");
+            return false;
+        }
+        return true;
+    }
     return skip_json_value(c);
 }
 
@@ -411,6 +421,10 @@ static bool on_root_field(const char *key, TextCursor *c, void *ctx) {
     if (strcmp(key, "arch") == 0) {
         if (!text_parse_quoted_string(c, ps->db->arch, sizeof(ps->db->arch)) || ps->db->arch[0] == '\0') {
             anchor_first_err_set(ps->err, "invalid value for 'arch'");
+            return false;
+        }
+        if (strcmp(ps->db->arch, "arm64") != 0) {
+            anchor_first_err_set(ps->err, "unsupported value for 'arch'");
             return false;
         }
         return true;
@@ -441,6 +455,10 @@ static bool verify_parse_state(const ParseState *ps) {
     if (!ps->seen_webpatch) { anchor_first_err_set(ps->err, "missing key 'webpatch'"); return false; }
     if (!ps->seen_webpatch_anchors) { anchor_first_err_set(ps->err, "missing key 'webpatch.anchors'"); return false; }
     if (!ps->seen_webpatch_gate) { anchor_first_err_set(ps->err, "missing key 'webpatch.gate_scan_back'"); return false; }
+    if (!ps->seen_webpatch_replacement) {
+        anchor_first_err_set(ps->err, "missing key 'webpatch.replacement'");
+        return false;
+    }
     return true;
 }
 

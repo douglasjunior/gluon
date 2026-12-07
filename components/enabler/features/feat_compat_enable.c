@@ -20,6 +20,7 @@ static struct {
 } g_compat_enable_hook;
 
 static bool hook_bis_compat_enabled(void *this_ptr, uint32_t appid) {
+    if (!g_compat_enable_hook.orig_bis_compat_enabled) return false;
     if (this_ptr && g_compat_enable_hook.ctx) {
         atomic_store_explicit(&g_compat_enable_hook.ctx->compat_mgr, this_ptr, memory_order_release);
         uint32_t off = g_compat_enable_hook.ctx->compat_enable.flag_offset;

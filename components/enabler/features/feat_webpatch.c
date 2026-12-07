@@ -94,18 +94,15 @@ static bool verify_should_stop(uint32_t disk_mask, void *ctx) {
 }
 
 static bool wait_for_verify_grace(WebpatchHookState *st) {
-    static const long long k_ns_per_sec = 1000000000LL;
-    struct timespec start;
-    clock_gettime(CLOCK_MONOTONIC, &start);
-    long long end_ns = (long long)start.tv_sec * k_ns_per_sec + start.tv_nsec +
-                       (long long)WEBPATCH_VERIFY_DELAY_SEC * k_ns_per_sec;
+    static const uint64_t k_ns_per_sec = 1000000000ULL;
+    uint64_t start_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t end_ns = start_ns + (uint64_t)WEBPATCH_VERIFY_DELAY_SEC * k_ns_per_sec;
 
     pthread_mutex_lock(&st->lock);
     while (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING) {
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        long long rem_ns = end_ns - ((long long)now.tv_sec * k_ns_per_sec + now.tv_nsec);
-        if (rem_ns <= 0) break;
+        uint64_t now_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        if (now_ns >= end_ns) break;
+        uint64_t rem_ns = end_ns - now_ns;
         struct timespec rel = {
             .tv_sec = (time_t)(rem_ns / k_ns_per_sec),
             .tv_nsec = (long)(rem_ns % k_ns_per_sec),
@@ -263,6 +260,10 @@ static FILE *hook_fopen(const char *path, const char *mode) {
 
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_feature_check_disabled(cfg, k_feature)) return false;
+    if (!db || !db->validated) {
+        gluon_log_error("webpatch: refusing UI patching on unvalidated Steam build '%s'", cfg->steam_build);
+        return enabler_feature_fail(cfg, k_feature, "unvalidated steam build", "unvalidated steam build");
+    }
 
     g_webpatch_hook.cfg = cfg;
     g_webpatch_hook.db = db;

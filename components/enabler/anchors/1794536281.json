@@ -80,6 +80,7 @@
       "#Settings_Page_Compatibility",
       "#Settings_SteamPlay_SteamPlay"
     ],
-    "gate_scan_back": 160
+    "gate_scan_back": 160,
+    "replacement": "(!0)"
   }
 }

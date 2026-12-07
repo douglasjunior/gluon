@@ -18,6 +18,7 @@ static struct {
 
 static bool hook_get_oslist_override(void *this_ptr, uint32_t appid, const char *target_os,
                                      const char **out_from_os, bool allow_wildcard, const char **out_arch) {
+    if (!g_oslist_hook.orig_get_oslist_override) return false;
     if (g_oslist_hook.orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, allow_wildcard, out_arch)) {
         return true;
     }

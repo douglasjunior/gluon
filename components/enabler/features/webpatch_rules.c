@@ -6,7 +6,6 @@
 #include <string.h>
 
 enum {
-    WEBPATCH_DEFAULT_GATE_SCAN_BACK = 160,
     WEBPATCH_INITIAL_SPAN_CAP = 32,
     WEBPATCH_MIN_GATE_LEN = 10,
 };
@@ -88,12 +87,6 @@ static int compare_spans(const void *a, const void *b) {
     return 0;
 }
 
-static const char *const k_default_webpatch_anchors[] = {
-    "#AppProperties_CompatibilityPage",
-    "#Settings_Page_Compatibility",
-    "#Settings_SteamPlay_SteamPlay",
-};
-
 static size_t collect_spans(const char *input, size_t input_len, const char *anchor, size_t gate_scan_back,
                             SpanList *spans, bool *out_matched, bool *out_oom) {
     size_t alen = strlen(anchor);
@@ -135,9 +128,8 @@ static size_t dedup_sorted_spans(PatchSpan *spans, size_t span_count) {
 }
 
 static char *build_patched_output(const char *input, size_t input_len, const PatchSpan *spans,
-                                  size_t unique, size_t *out_len) {
-    static const char k_rep[] = "(!0)";
-    const size_t rep_len = sizeof(k_rep) - 1;
+                                  size_t unique, const char *replacement, size_t *out_len) {
+    const size_t rep_len = strlen(replacement);
 
     size_t total = input_len;
     for (size_t i = 0; i < unique; i++) {
@@ -155,7 +147,7 @@ static char *build_patched_output(const char *input, size_t input_len, const Pat
             memcpy(out + out_pos, input + in_pos, copy_len);
             out_pos += copy_len;
         }
-        memcpy(out + out_pos, k_rep, rep_len);
+        memcpy(out + out_pos, replacement, rep_len);
         out_pos += rep_len;
         in_pos = spans[i].end;
     }
@@ -169,8 +161,11 @@ static char *build_patched_output(const char *input, size_t input_len, const Pat
 }
 
 size_t webpatch_required_anchor_count(const AnchorDB *db) {
-    if (db && db->webpatch_anchor_count > 0) return db->webpatch_anchor_count;
-    return sizeof(k_default_webpatch_anchors) / sizeof(k_default_webpatch_anchors[0]);
+    if (!db || db->webpatch_anchor_count == 0 || db->webpatch_anchor_count > WEBPATCH_ANCHOR_MAX ||
+        db->webpatch_gate_scan_back == 0 || db->webpatch_replacement[0] == '\0') {
+        return 0;
+    }
+    return db->webpatch_anchor_count;
 }
 
 static bool collect_all_anchors(const char *input, size_t input_len, const AnchorDB *db,
@@ -178,9 +173,7 @@ static bool collect_all_anchors(const char *input, size_t input_len, const Ancho
                                 WebpatchStats *acc) {
     bool oom = false;
     for (size_t a = 0; a < anchor_count && !oom; a++) {
-        const char *anchor = (db && db->webpatch_anchor_count > 0)
-            ? db->webpatch_anchors[a]
-            : k_default_webpatch_anchors[a];
+        const char *anchor = db->webpatch_anchors[a];
         bool anchor_found = false;
         size_t added = collect_spans(input, input_len, anchor, gate_scan_back, spans, &anchor_found, &oom);
         if (anchor_found) {
@@ -197,13 +190,11 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     if (out_buf) *out_buf = NULL;
     if (out_len) *out_len = 0;
     if (stats) memset(stats, 0, sizeof(*stats));
-    if (!input || input_len == 0) return false;
+    if (!input || input_len == 0 || !db) return false;
 
     size_t anchor_count = webpatch_required_anchor_count(db);
-    if (anchor_count == 0 || anchor_count > WEBPATCH_ANCHOR_MAX) return false;
-    size_t gate_scan_back = (db && db->webpatch_gate_scan_back > 0)
-        ? db->webpatch_gate_scan_back
-        : WEBPATCH_DEFAULT_GATE_SCAN_BACK;
+    if (anchor_count == 0) return false;
+    size_t gate_scan_back = db->webpatch_gate_scan_back;
 
     SpanList spans = {0};
     WebpatchStats acc = {0};
@@ -223,7 +214,7 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     size_t unique = dedup_sorted_spans(spans.items, spans.count);
     if (out_buf) {
         size_t result_len = 0;
-        char *out = build_patched_output(input, input_len, spans.items, unique, &result_len);
+        char *out = build_patched_output(input, input_len, spans.items, unique, db->webpatch_replacement, &result_len);
         free(spans.items);
         if (!out) return false;
         *out_buf = out;

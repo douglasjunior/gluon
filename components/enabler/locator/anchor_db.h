@@ -109,6 +109,7 @@ typedef struct {
     char webpatch_anchors[WEBPATCH_ANCHOR_MAX][ANCHOR_STR_MAX];
     size_t webpatch_anchor_count;
     uint32_t webpatch_gate_scan_back;
+    char webpatch_replacement[ANCHOR_STR_MAX];
 } AnchorDB;
 
 /* Parses JSON into a zeroed AnchorDB. Returns true only when schema_version == 2 and

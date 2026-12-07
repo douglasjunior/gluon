@@ -130,8 +130,9 @@ static void test_anchor_db(void) {
     assert(db.terminate_fallback.kill_timeout_ms == 2000);
     assert(db.webpatch_anchor_count == 3);
     assert(db.webpatch_gate_scan_back == 160);
+    assert(strcmp(db.webpatch_replacement, "(!0)") == 0);
 
-    /* Reject schema v1, incomplete JSON, and any missing required key (including zero-valued ones). */
+    /* Reject schema v1, incomplete JSON, unsupported arch, and any missing required key (including zero-valued ones). */
     AnchorDB bad;
     assert(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
     assert(!anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
@@ -141,6 +142,16 @@ static void test_anchor_db(void) {
     assert_missing_key_fails(json, "tools_vec_elems_offset");
     assert_missing_key_fails(json, "specify_priority");
     assert_missing_key_fails(json, "cpp_string_sso_flag_offset");
+    assert_missing_key_fails(json, "replacement");
+
+    char *bad_arch = strdup(json);
+    assert(bad_arch != NULL);
+    char *arch_hit = strstr(bad_arch, "\"arch\": \"arm64\"");
+    assert(arch_hit != NULL);
+    memcpy(arch_hit, "\"arch\": \"amd64\"", 15);
+    assert(!anchor_db_parse_json(bad_arch, &bad, err, sizeof(err)));
+    assert(strcmp(err, "unsupported value for 'arch'") == 0);
+    free(bad_arch);
 
     /* First-error-wins: multiple errors in JSON report the first error encountered. */
     assert(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"\"}", &bad, err, sizeof(err)));
@@ -452,6 +463,16 @@ static void test_webpatch(void) {
     assert(!webpatch_is_target_js_path("/Users/u/Steam/steamui/sp.css"));
     assert(!webpatch_is_target_js_path("/Users/u/other/sp.js"));
 
+    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    assert(json != NULL);
+    AnchorDB db;
+    char err[192];
+    assert(anchor_db_parse_json(json, &db, err, sizeof(err)));
+    free(json);
+
+    assert(webpatch_required_anchor_count(NULL) == 0);
+    assert(webpatch_required_anchor_count(&db) == 3);
+
     size_t len = 0;
     char *fixture = enabler_read_file_bounded("components/enabler/tests/fixtures/sp_compat_snippet.js", 1024 * 1024,
                                               &len);
@@ -459,8 +480,11 @@ static void test_webpatch(void) {
     char *out = NULL;
     size_t out_len = 0;
     WebpatchStats stats;
-    /* Works even with NULL/unvalidated DB via built-in UI anchor fallback. */
-    assert(webpatch_apply(fixture, len, NULL, &out, &out_len, &stats));
+    /* Without a validated anchor DB, webpatch_apply must refuse to patch. */
+    assert(!webpatch_apply(fixture, len, NULL, &out, &out_len, &stats));
+    assert(out == NULL && stats.patches_applied == 0);
+
+    assert(webpatch_apply(fixture, len, &db, &out, &out_len, &stats));
     assert(stats.anchors_matched == 3);
     assert(stats.patches_applied == 4);
     assert(stats.anchors_found_mask == 7U);
@@ -474,7 +498,7 @@ static void test_webpatch(void) {
 
     /* Dry-run probe (out_buf == NULL) computes stats without allocating output. */
     WebpatchStats dry_stats;
-    assert(webpatch_apply(fixture, len, NULL, NULL, NULL, &dry_stats));
+    assert(webpatch_apply(fixture, len, &db, NULL, NULL, &dry_stats));
     assert(dry_stats.anchors_matched == 3);
     assert(dry_stats.patches_applied == 4);
     assert(dry_stats.anchors_patched_mask == 7U);
@@ -488,14 +512,14 @@ static void test_webpatch(void) {
     memcpy(partial_js, p1, strlen(p1));
     memcpy(partial_js + 300, p2, strlen(p2) + 1);
     WebpatchStats pstats;
-    assert(webpatch_apply(partial_js, 300 + strlen(p2), NULL, &out, &out_len, &pstats));
+    assert(webpatch_apply(partial_js, 300 + strlen(p2), &db, &out, &out_len, &pstats));
     assert(pstats.anchors_matched == 2);
     assert(pstats.anchors_found_mask == 3U);
     assert(pstats.anchors_patched_mask == 1U);
     free(out);
 
     const char *unrelated = "console.log('hello steam');";
-    assert(!webpatch_apply(unrelated, strlen(unrelated), NULL, &out, &out_len, &stats));
+    assert(!webpatch_apply(unrelated, strlen(unrelated), &db, &out, &out_len, &stats));
     assert(stats.patches_applied == 0);
     assert(stats.anchors_patched_mask == 0U);
     assert(out == NULL);
@@ -514,7 +538,7 @@ static void test_webpatch(void) {
                       "(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
     assert(w2 > 0);
     mpos += (size_t)w2;
-    assert(webpatch_apply(many_js, mpos, NULL, &out, &out_len, &stats));
+    assert(webpatch_apply(many_js, mpos, &db, &out, &out_len, &stats));
     assert(stats.patches_applied == 42);
     assert(stats.anchors_patched_mask == 7U);
     assert(strstr(out, "(0,m.fn)()") == NULL);
@@ -773,9 +797,16 @@ static void test_webpatch_verify_walk(void) {
     snprintf(dangling_link, sizeof(dangling_link), "%s/dangling.js", root);
     assert(symlink("does_not_exist.js", dangling_link) == 0);
 
+    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    assert(json != NULL);
+    AnchorDB db;
+    char err[192];
+    assert(anchor_db_parse_json(json, &db, err, sizeof(err)));
+    free(json);
+
     WebpatchVerifyLimits limits = webpatch_verify_default_limits();
     WebpatchVerifyResult res;
-    webpatch_verify_walk(root, NULL, &limits, test_verify_open_ro, NULL, NULL, &res);
+    webpatch_verify_walk(root, &db, &limits, test_verify_open_ro, NULL, NULL, &res);
     assert(res.scan_complete);
     assert(res.disk_mask == 3U); /* anchor 0 from symlink + anchor 1 from depth 5; anchor 2 missing */
 
@@ -787,7 +818,7 @@ static void test_webpatch_verify_walk(void) {
     /* Bounded depth (max_depth = 3) stops before depth 5 and marks scan_complete = false -> stays pending. */
     WebpatchVerifyLimits shallow = limits;
     shallow.max_depth = 3;
-    webpatch_verify_walk(root, NULL, &shallow, test_verify_open_ro, NULL, NULL, &res);
+    webpatch_verify_walk(root, &db, &shallow, test_verify_open_ro, NULL, NULL, &res);
     assert(!res.scan_complete);
     assert(webpatch_tracker_init(&wt, 3));
     assert(!webpatch_tracker_on_verify_complete(&wt, res.disk_mask, res.scan_complete));
@@ -796,7 +827,7 @@ static void test_webpatch_verify_walk(void) {
     /* Bounded file count (max_files = 1) marks scan_complete = false -> stays pending. */
     WebpatchVerifyLimits one_file = limits;
     one_file.max_files = 1;
-    webpatch_verify_walk(root, NULL, &one_file, test_verify_open_ro, NULL, NULL, &res);
+    webpatch_verify_walk(root, &db, &one_file, test_verify_open_ro, NULL, NULL, &res);
     assert(!res.scan_complete);
 
     unlink(dangling_link);
