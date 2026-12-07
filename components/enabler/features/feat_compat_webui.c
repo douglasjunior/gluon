@@ -30,7 +30,9 @@ static const bool k_tool_is_legacy = false;
 static const bool k_tool_is_incompatible = false;
 static const char *k_feature = "compat_webui";
 
-static struct {
+/* C Dobby hooks carry no user-data parameter, so this single struct bridges the three
+ * hook trampolines into WebUI state; internal helpers receive const WebuiState *st explicitly. */
+typedef struct {
     SteamclientCtx *ctx;
     void (*orig_dispatch_msg)(void *dispatcher, void *net_pkt);
     void (*orig_recvpkt)(void *transport, void *net_pkt);
@@ -46,7 +48,9 @@ static struct {
     void (*fn_vec_set_count)(void *utl_vec, int count);
     void *(*fn_op_new)(size_t size);
     void *empty_msg_vtable[EMPTY_MSG_VTABLE_SLOTS];
-} g_webui;
+} WebuiState;
+
+static WebuiState g_webui;
 
 static uintptr_t empty_msg_stub_zero(void *self) {
     (void)self;
@@ -66,18 +70,18 @@ static const char *empty_msg_type_name(void *self) {
     return "CCompatManager_StateChanged_Notification";
 }
 
-static void init_empty_msg_vtable(const CompatWebuiUnverifiedLayout *ul) {
+static void init_empty_msg_vtable(WebuiState *st, const CompatWebuiUnverifiedLayout *ul) {
     for (size_t i = 0; i < EMPTY_MSG_VTABLE_SLOTS; i++) {
-        g_webui.empty_msg_vtable[i] = (void *)empty_msg_stub_zero;
+        st->empty_msg_vtable[i] = (void *)empty_msg_stub_zero;
     }
     if (ul->vtable_type_name_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        g_webui.empty_msg_vtable[ul->vtable_type_name_slot] = (void *)empty_msg_type_name;
+        st->empty_msg_vtable[ul->vtable_type_name_slot] = (void *)empty_msg_type_name;
     }
     if (ul->vtable_byte_size_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        g_webui.empty_msg_vtable[ul->vtable_byte_size_slot] = (void *)empty_msg_byte_size_long;
+        st->empty_msg_vtable[ul->vtable_byte_size_slot] = (void *)empty_msg_byte_size_long;
     }
     if (ul->vtable_serialize_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        g_webui.empty_msg_vtable[ul->vtable_serialize_slot] = (void *)empty_msg_internal_serialize;
+        st->empty_msg_vtable[ul->vtable_serialize_slot] = (void *)empty_msg_internal_serialize;
     }
 }
 
@@ -86,13 +90,13 @@ typedef struct {
     uint64_t internal_metadata;
 } EmptyMessageLite;
 
-static void emit_state_changed_notification(void) {
-    void *transport = g_webui.ctx
-        ? atomic_load_explicit(&g_webui.ctx->webui_transport, memory_order_acquire)
+static void emit_state_changed_notification(const WebuiState *st) {
+    void *transport = st->ctx
+        ? atomic_load_explicit(&st->ctx->webui_transport, memory_order_acquire)
         : NULL;
-    if (!transport || !g_webui.fn_broadcast_notification) return;
-    EmptyMessageLite msg = { .vtable = g_webui.empty_msg_vtable, .internal_metadata = 0 };
-    g_webui.fn_broadcast_notification(transport, "CompatManager.NotifyStateChanged#1", &msg);
+    if (!transport || !st->fn_broadcast_notification) return;
+    EmptyMessageLite msg = { .vtable = (void **)st->empty_msg_vtable, .internal_metadata = 0 };
+    st->fn_broadcast_notification(transport, "CompatManager.NotifyStateChanged#1", &msg);
     gluon_log_info("compat_webui: emitted CompatManager.NotifyStateChanged#1");
 }
 
@@ -173,13 +177,14 @@ static size_t collect_compat_tools(void *cm, uint32_t tools_vec_offset,
     return entry_count;
 }
 
-static int handle_get_compat_tools(const uint8_t *req_body, size_t req_len, uint8_t *resp_buf, size_t resp_cap) {
-    const CompatWebuiLoc *loc = &g_webui.ctx->compat_webui;
-    const CompatWebuiUnverifiedLayout *ul = &g_webui.ctx->db->compat_webui.unverified_layout;
+static int handle_get_compat_tools(const WebuiState *st, const uint8_t *req_body, size_t req_len,
+                                   uint8_t *resp_buf, size_t resp_cap) {
+    const CompatWebuiLoc *loc = &st->ctx->compat_webui;
+    const CompatWebuiUnverifiedLayout *ul = &st->ctx->db->compat_webui.unverified_layout;
     uint32_t appid = 0;
     (void)compat_proto_decode_get_tools_req(req_body, req_len, &appid);
 
-    void *cm = atomic_load_explicit(&g_webui.ctx->compat_mgr, memory_order_acquire);
+    void *cm = atomic_load_explicit(&st->ctx->compat_mgr, memory_order_acquire);
     char selected_tool[TOOL_NAME_MAX] = {0};
     char default_tool[TOOL_NAME_MAX] = {0};
     CompatToolEntry entries[MAX_COMPAT_TOOLS];
@@ -199,27 +204,28 @@ static int handle_get_compat_tools(const uint8_t *req_body, size_t req_len, uint
     return compat_proto_encode_get_tools_resp(resp_buf, resp_cap, entries, entry_count, selected_tool, default_tool);
 }
 
-static int handle_specify_compat_tool(const uint8_t *req_body, size_t req_len) {
-    const CompatWebuiUnverifiedLayout *ul = &g_webui.ctx->db->compat_webui.unverified_layout;
+static int handle_specify_compat_tool(const WebuiState *st, const uint8_t *req_body, size_t req_len) {
+    const CompatWebuiUnverifiedLayout *ul = &st->ctx->db->compat_webui.unverified_layout;
     uint32_t appid = 0;
     char tool_name[TOOL_NAME_MAX];
     if (!compat_proto_decode_specify_req(req_body, req_len, &appid, tool_name, sizeof(tool_name))) {
         return -1;
     }
-    void *cm = atomic_load_explicit(&g_webui.ctx->compat_mgr, memory_order_acquire);
-    if (!cm || !g_webui.orig_specify_tool) return -1;
-    g_webui.orig_specify_tool(cm, appid, tool_name, "", ul->specify_priority);
-    emit_state_changed_notification();
+    void *cm = atomic_load_explicit(&st->ctx->compat_mgr, memory_order_acquire);
+    if (!cm || !st->orig_specify_tool) return -1;
+    st->orig_specify_tool(cm, appid, tool_name, "", ul->specify_priority);
+    emit_state_changed_notification(st);
     gluon_log_info("compat_webui: SpecifyCompatTool appid=%u tool=%s", appid, tool_name);
     return 0;
 }
 
-static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int resp_len, int eresult) {
-    const CompatWebuiLoc *loc = &g_webui.ctx->compat_webui;
-    const CompatWebuiUnverifiedLayout *ul = &g_webui.ctx->db->compat_webui.unverified_layout;
-    void *resp = g_webui.fn_op_new(loc->reply_alloc_size);
+static void send_webui_response(const WebuiState *st, void *req_msg, const uint8_t *resp_bytes,
+                                int resp_len, int eresult) {
+    const CompatWebuiLoc *loc = &st->ctx->compat_webui;
+    const CompatWebuiUnverifiedLayout *ul = &st->ctx->db->compat_webui.unverified_layout;
+    void *resp = st->fn_op_new(loc->reply_alloc_size);
     if (!resp) return;
-    g_webui.fn_msg_ctor_reply(resp, (int)loc->reply_msg_type, req_msg);
+    st->fn_msg_ctor_reply(resp, (int)loc->reply_msg_type, req_msg);
 
     uint8_t *hdr = *(uint8_t **)((uint8_t *)resp + ul->msg_header_offset);
     if (hdr) {
@@ -228,7 +234,7 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
     }
     if (resp_len > 0 && resp_bytes) {
         /* m_ReplacementBody.SetCount(n) allocates n + 4 bytes and writes n as int32 prefix at body[0..3]. */
-        g_webui.fn_vec_set_count((uint8_t *)resp + loc->msg_body_vec_offset, resp_len);
+        st->fn_vec_set_count((uint8_t *)resp + loc->msg_body_vec_offset, resp_len);
         uint8_t *body = *(uint8_t **)((uint8_t *)resp + loc->msg_body_vec_offset);
         if (body && *(int32_t *)body == (int32_t)resp_len) {
             memcpy(body + REPLACEMENT_BODY_LEN_PREFIX_BYTES, resp_bytes, (size_t)resp_len);
@@ -239,7 +245,7 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
     }
 
     uint32_t msg_type = *(uint32_t *)((uint8_t *)resp + ul->msg_type_offset);
-    bool sent = g_webui.fn_async_send(resp, msg_type);
+    bool sent = st->fn_async_send(resp, msg_type);
     gluon_log_info("compat_webui: send_webui_response len=%d eresult=%d sent=%d", resp_len, eresult, (int)sent);
 
     void **vt = *(void ***)resp;
@@ -248,25 +254,25 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
     }
 }
 
-static bool dispatch_compat_target(uint8_t *req_msg, const char *target) {
+static bool dispatch_compat_target(const WebuiState *st, uint8_t *req_msg, const char *target) {
     if (strncmp(target, k_compat_mgr_prefix, sizeof(k_compat_mgr_prefix) - 1) == 0) {
         gluon_log_info("compat_webui: received %s", target);
     }
     if (strcmp(target, "CompatManager.GetCompatTools#1") == 0) {
-        const uint8_t *body = g_webui.fn_msg_body_data(req_msg);
-        size_t body_len = g_webui.fn_msg_body_size(req_msg);
+        const uint8_t *body = st->fn_msg_body_data(req_msg);
+        size_t body_len = st->fn_msg_body_size(req_msg);
         uint8_t resp_buf[WEBUI_RESP_BUF_SIZE];
-        int rlen = handle_get_compat_tools(body, body_len, resp_buf, sizeof(resp_buf));
+        int rlen = handle_get_compat_tools(st, body, body_len, resp_buf, sizeof(resp_buf));
         gluon_log_info("compat_webui: GetCompatTools#1 body_len=%zu resp_len=%d", body_len, rlen);
-        send_webui_response(req_msg, rlen >= 0 ? resp_buf : NULL, rlen >= 0 ? rlen : 0,
+        send_webui_response(st, req_msg, rlen >= 0 ? resp_buf : NULL, rlen >= 0 ? rlen : 0,
                             rlen >= 0 ? ERESULT_OK : ERESULT_FAIL);
         return true;
     }
     if (strcmp(target, "CompatManager.SpecifyCompatTool#1") == 0) {
-        const uint8_t *body = g_webui.fn_msg_body_data(req_msg);
-        size_t body_len = g_webui.fn_msg_body_size(req_msg);
-        int rc = handle_specify_compat_tool(body, body_len);
-        send_webui_response(req_msg, NULL, 0, rc == 0 ? ERESULT_OK : ERESULT_FAIL);
+        const uint8_t *body = st->fn_msg_body_data(req_msg);
+        size_t body_len = st->fn_msg_body_size(req_msg);
+        int rc = handle_specify_compat_tool(st, body, body_len);
+        send_webui_response(st, req_msg, NULL, 0, rc == 0 ? ERESULT_OK : ERESULT_FAIL);
         return true;
     }
     return false;
@@ -285,7 +291,7 @@ static void hook_dispatch_msg(void *dispatcher, void *net_pkt) {
         if (hdr) {
             uint64_t tagged_name = *(const uint64_t *)(hdr + ul->hdr_target_name_offset);
             const char *target = read_tagged_cpp_string(tagged_name, ul->cpp_string_sso_flag_offset);
-            handled = dispatch_compat_target(req_msg, target);
+            handled = dispatch_compat_target(&g_webui, req_msg, target);
         }
     }
 
@@ -306,19 +312,19 @@ static void hook_specify_tool(void *compat_mgr, uint32_t appid, const char *tool
                               int priority) {
     if (!g_webui.orig_specify_tool) return;
     g_webui.orig_specify_tool(compat_mgr, appid, tool_name, config, priority);
-    emit_state_changed_notification();
+    emit_state_changed_notification(&g_webui);
 }
 
-static void bind_webui_helpers(const MachoImage *sc, const CompatWebuiLoc *loc) {
-    g_webui.fn_msg_ctor_pkt = (void (*)(void *, void *))macho_image_ptr(sc, loc->msg_ctor_pkt_vm);
-    g_webui.fn_msg_body_data = (const uint8_t *(*)(void *))macho_image_ptr(sc, loc->msg_body_data_vm);
-    g_webui.fn_msg_body_size = (size_t (*)(void *))macho_image_ptr(sc, loc->msg_body_size_vm);
-    g_webui.fn_msg_dtor = (void (*)(void *))macho_image_ptr(sc, loc->msg_dtor_vm);
-    g_webui.fn_msg_ctor_reply = (void (*)(void *, int, void *))macho_image_ptr(sc, loc->msg_ctor_reply_vm);
-    g_webui.fn_op_new = (void *(*)(size_t))macho_image_ptr(sc, loc->op_new_vm);
-    g_webui.fn_vec_set_count = (void (*)(void *, int))macho_image_ptr(sc, loc->vec_set_count_vm);
-    g_webui.fn_broadcast_notification = (void (*)(void *, const char *, void *))macho_image_ptr(sc, loc->broadcast_vm);
-    g_webui.fn_async_send = (bool (*)(void *, uint32_t))macho_image_ptr(sc, loc->async_send_vm);
+static void bind_webui_helpers(WebuiState *st, const MachoImage *sc, const CompatWebuiLoc *loc) {
+    st->fn_msg_ctor_pkt = (void (*)(void *, void *))macho_image_ptr(sc, loc->msg_ctor_pkt_vm);
+    st->fn_msg_body_data = (const uint8_t *(*)(void *))macho_image_ptr(sc, loc->msg_body_data_vm);
+    st->fn_msg_body_size = (size_t (*)(void *))macho_image_ptr(sc, loc->msg_body_size_vm);
+    st->fn_msg_dtor = (void (*)(void *))macho_image_ptr(sc, loc->msg_dtor_vm);
+    st->fn_msg_ctor_reply = (void (*)(void *, int, void *))macho_image_ptr(sc, loc->msg_ctor_reply_vm);
+    st->fn_op_new = (void *(*)(size_t))macho_image_ptr(sc, loc->op_new_vm);
+    st->fn_vec_set_count = (void (*)(void *, int))macho_image_ptr(sc, loc->vec_set_count_vm);
+    st->fn_broadcast_notification = (void (*)(void *, const char *, void *))macho_image_ptr(sc, loc->broadcast_vm);
+    st->fn_async_send = (bool (*)(void *, uint32_t))macho_image_ptr(sc, loc->async_send_vm);
 }
 
 bool feat_compat_webui_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
@@ -340,8 +346,8 @@ bool feat_compat_webui_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
     }
 
     g_webui.ctx = ctx;
-    init_empty_msg_vtable(&ctx->db->compat_webui.unverified_layout);
-    bind_webui_helpers(&ctx->sc, loc);
+    init_empty_msg_vtable(&g_webui, &ctx->db->compat_webui.unverified_layout);
+    bind_webui_helpers(&g_webui, &ctx->sc, loc);
 
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->dispatch_vm), (void *)hook_dispatch_msg,

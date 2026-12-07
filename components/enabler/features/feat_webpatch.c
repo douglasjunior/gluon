@@ -8,6 +8,7 @@
 
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,14 +19,22 @@ enum { WEBPATCH_MAX_JS_BYTES = 64 * 1024 * 1024 };
 
 static const char *k_feature = "webpatch";
 
-static struct {
+/* C POSIX hooks (open/openat/fopen) carry no user-data parameter, so this single struct is the
+ * sole entry point from hook trampolines into webpatch state owned for the process lifetime. */
+typedef struct {
     const EnablerConfig *cfg;
     const AnchorDB *db;
-} g_webpatch;
+    pthread_mutex_t lock;
+    WebpatchState outcome;
+    int (*orig_open)(const char *path, int oflag, ...);
+    int (*orig_openat)(int fd, const char *path, int oflag, ...);
+    FILE *(*orig_fopen)(const char *path, const char *mode);
+} WebpatchHookState;
 
-static int (*orig_open)(const char *path, int oflag, ...) = NULL;
-static int (*orig_openat)(int fd, const char *path, int oflag, ...) = NULL;
-static FILE *(*orig_fopen)(const char *path, const char *mode) = NULL;
+static WebpatchHookState g_webpatch_hook = {
+    .lock = PTHREAD_MUTEX_INITIALIZER,
+    .outcome = WEBPATCH_STATE_PENDING,
+};
 
 static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len) {
     char tmpdir[512];
@@ -63,7 +72,44 @@ static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len
     return tmp_fd;
 }
 
-static int maybe_patch_fd(const char *path, int orig_fd) {
+static void report_webpatch_outcome(WebpatchHookState *st, const char *path, bool did_patch) {
+    if (did_patch) {
+        pthread_mutex_lock(&st->lock);
+        WebpatchReport rep = webpatch_state_on_result(&st->outcome, true, false, false);
+        pthread_mutex_unlock(&st->lock);
+        if (rep == WEBPATCH_REPORT_OK) {
+            enabler_feature_ok(st->cfg, k_feature, "patched steamui JS");
+        }
+        return;
+    }
+
+    const char *slash = strrchr(path, '/');
+    if (!slash || strcmp(slash + 1, "sp.js") != 0) return;
+
+    pthread_mutex_lock(&st->lock);
+    bool still_pending = (st->outcome == WEBPATCH_STATE_PENDING);
+    pthread_mutex_unlock(&st->lock);
+    if (!still_pending) return;
+
+    char dir[1024];
+    size_t dir_len = (size_t)(slash - path);
+    bool any_sibling = false;
+    if (dir_len > 0 && dir_len < sizeof(dir)) {
+        memcpy(dir, path, dir_len);
+        dir[dir_len] = '\0';
+        any_sibling = webpatch_dir_has_match(dir, "sp.js", st->db, st->orig_open);
+    }
+
+    pthread_mutex_lock(&st->lock);
+    WebpatchReport rep = webpatch_state_on_result(&st->outcome, false, true, any_sibling);
+    pthread_mutex_unlock(&st->lock);
+    if (rep == WEBPATCH_REPORT_FAILED) {
+        enabler_feature_fail(st->cfg, k_feature, "sp.js anchors not matched",
+                             "sp.js opened and no steamui/*.js chunk matched compatibility UI anchors");
+    }
+}
+
+static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) {
     if (orig_fd < 0 || !webpatch_is_target_js_path(path)) return orig_fd;
 
     lseek(orig_fd, 0, SEEK_SET);
@@ -77,14 +123,11 @@ static int maybe_patch_fd(const char *path, int orig_fd) {
     char *patched = NULL;
     size_t patched_len = 0;
     WebpatchStats stats;
-    bool did_patch = webpatch_apply(buf, total, g_webpatch.db, &patched, &patched_len, &stats);
+    bool did_patch = webpatch_apply(buf, total, st->db, &patched, &patched_len, &stats);
     free(buf);
 
     if (!did_patch || !patched) {
-        const char *base = strrchr(path, '/');
-        if (base && strcmp(base + 1, "sp.js") == 0) {
-            gluon_log_warn("webpatch: sp.js opened but 0 compatibility UI anchors matched");
-        }
+        report_webpatch_outcome(st, path, false);
         lseek(orig_fd, 0, SEEK_SET);
         return orig_fd;
     }
@@ -98,11 +141,12 @@ static int maybe_patch_fd(const char *path, int orig_fd) {
 
     close(orig_fd);
     gluon_log_info("webpatch: patched %s (%zu gates, %zu anchors)", path, stats.patches_applied, stats.anchors_matched);
+    report_webpatch_outcome(st, path, true);
     return tmp_fd;
 }
 
 static int hook_open(const char *path, int oflag, ...) {
-    if (!orig_open) return -1;
+    if (!g_webpatch_hook.orig_open) return -1;
     mode_t mode = 0;
     if (oflag & O_CREAT) {
         va_list ap;
@@ -110,15 +154,15 @@ static int hook_open(const char *path, int oflag, ...) {
         mode = (mode_t)va_arg(ap, int);
         va_end(ap);
     }
-    int fd = orig_open(path, oflag, mode);
+    int fd = g_webpatch_hook.orig_open(path, oflag, mode);
     if (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) {
-        return maybe_patch_fd(path, fd);
+        return maybe_patch_fd(&g_webpatch_hook, path, fd);
     }
     return fd;
 }
 
 static int hook_openat(int dirfd, const char *path, int oflag, ...) {
-    if (!orig_openat) return -1;
+    if (!g_webpatch_hook.orig_openat) return -1;
     mode_t mode = 0;
     if (oflag & O_CREAT) {
         va_list ap;
@@ -126,32 +170,33 @@ static int hook_openat(int dirfd, const char *path, int oflag, ...) {
         mode = (mode_t)va_arg(ap, int);
         va_end(ap);
     }
-    int fd = orig_openat(dirfd, path, oflag, mode);
+    int fd = g_webpatch_hook.orig_openat(dirfd, path, oflag, mode);
     if (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) {
-        return maybe_patch_fd(path, fd);
+        return maybe_patch_fd(&g_webpatch_hook, path, fd);
     }
     return fd;
 }
 
 static FILE *hook_fopen(const char *path, const char *mode) {
-    if (!orig_fopen) return NULL;
-    if (orig_open && mode && mode[0] == 'r' && !strchr(mode, '+') && webpatch_is_target_js_path(path)) {
-        int fd = orig_open(path, O_RDONLY | O_CLOEXEC, 0);
+    if (!g_webpatch_hook.orig_fopen) return NULL;
+    if (g_webpatch_hook.orig_open && mode && mode[0] == 'r' && !strchr(mode, '+') &&
+        webpatch_is_target_js_path(path)) {
+        int fd = g_webpatch_hook.orig_open(path, O_RDONLY | O_CLOEXEC, 0);
         if (fd >= 0) {
-            int pfd = maybe_patch_fd(path, fd);
+            int pfd = maybe_patch_fd(&g_webpatch_hook, path, fd);
             FILE *f = fdopen(pfd, mode);
             if (f) return f;
             close(pfd);
         }
     }
-    return orig_fopen(path, mode);
+    return g_webpatch_hook.orig_fopen(path, mode);
 }
 
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_feature_check_disabled(cfg, k_feature)) return false;
 
-    g_webpatch.cfg = cfg;
-    g_webpatch.db = db;
+    g_webpatch_hook.cfg = cfg;
+    g_webpatch_hook.db = db;
 
     void *p_open = dlsym(RTLD_DEFAULT, "open");
     void *p_openat = dlsym(RTLD_DEFAULT, "openat");
@@ -161,13 +206,14 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     }
 
     const EnablerHookSpec specs[] = {
-        {p_open, (void *)hook_open, (void **)&orig_open, "open"},
-        {p_openat, (void *)hook_openat, (void **)&orig_openat, "openat"},
-        {p_fopen, (void *)hook_fopen, (void **)&orig_fopen, "fopen"},
+        {p_open, (void *)hook_open, (void **)&g_webpatch_hook.orig_open, "open"},
+        {p_openat, (void *)hook_openat, (void **)&g_webpatch_hook.orig_openat, "openat"},
+        {p_fopen, (void *)hook_fopen, (void **)&g_webpatch_hook.orig_fopen, "fopen"},
     };
     if (!enabler_feature_install_hooks(cfg, k_feature, specs, 3)) {
         return false;
     }
 
-    return enabler_feature_ok(cfg, k_feature, "hooks installed");
+    gluon_log_info("webpatch: hooks installed (awaiting steamui JS)");
+    return true;
 }

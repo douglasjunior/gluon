@@ -88,6 +88,7 @@ typedef struct {
     char string[ANCHOR_STR_MAX];
     uint32_t prologue_scan_back;
     uint32_t step_scan_window;
+    /* Bounds both the kill_timeout_ms mov scan and the branch_lookahead tail-call b scan within action_fn. */
     uint32_t action_scan_window;
     uint32_t kill_timeout_ms;
     uint32_t branch_lookahead;

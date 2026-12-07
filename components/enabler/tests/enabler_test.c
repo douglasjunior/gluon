@@ -139,6 +139,27 @@ static void test_anchor_db(void) {
     assert_missing_key_fails(json, "tools_vec_elems_offset");
     assert_missing_key_fails(json, "specify_priority");
     assert_missing_key_fails(json, "cpp_string_sso_flag_offset");
+
+    /* Item 7: invalid values must preserve "invalid value for '<full_key>'" (not "malformed object"). */
+    char *bad_val = strdup(json);
+    assert(bad_val != NULL);
+    char *flag_hit = strstr(bad_val, "\"flag_offset\": 2064");
+    assert(flag_hit != NULL);
+    memcpy(flag_hit, "\"flag_offset\":    0", 19);
+    assert(!anchor_db_parse_json(bad_val, &bad, err, sizeof(err)));
+    assert(strcmp(err, "invalid value for 'anchors.compat_enable.flag_offset'") == 0);
+    free(bad_val);
+
+    char *bad_syntax = strdup(json);
+    assert(bad_syntax != NULL);
+    char *ce_hit = strstr(bad_syntax, "\"compat_enable\": {");
+    assert(ce_hit != NULL);
+    char *brace_hit = strchr(ce_hit, '{');
+    assert(brace_hit != NULL);
+    brace_hit[1] = ':';
+    assert(!anchor_db_parse_json(bad_syntax, &bad, err, sizeof(err)));
+    assert(strcmp(err, "malformed object 'anchors.compat_enable'") == 0);
+    free(bad_syntax);
     free(json);
 
     AnchorDB fb;
@@ -558,7 +579,7 @@ static void test_dependency_and_io_and_terminate_window(void) {
     assert(lseek(fd, 0, SEEK_SET) == 0); /* fd still open */
     close(fd);
 
-    /* B6: terminate locator finds mov #2000 at +188 (last slot of 192-byte window) and b at +192..+196. */
+    /* B6 / Item 8: b term_vm at +196 is outside action_scan_window=192 and must fail; inside 200 succeeds. */
     uint8_t cstr[64];
     memset(cstr, 0, sizeof(cstr));
     const char *step_str = "m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone";
@@ -600,8 +621,52 @@ static void test_dependency_and_io_and_terminate_window(void) {
     };
     snprintf(anchor.string, sizeof(anchor.string), "%s", step_str);
     TerminateLoc loc;
+    assert(!steamclient_locate_terminate(&sc, &anchor, &loc));
+    anchor.action_scan_window = 200;
     assert(steamclient_locate_terminate(&sc, &anchor, &loc));
     assert(loc.ok && loc.func_vm == term_vm);
+
+    /* Item 2: webpatch state machine + sibling chunk scan. */
+    WebpatchState wp = WEBPATCH_STATE_PENDING;
+    assert(webpatch_state_on_result(&wp, false, false, false) == WEBPATCH_REPORT_NONE);
+    assert(wp == WEBPATCH_STATE_PENDING);
+    assert(webpatch_state_on_result(&wp, false, true, true) == WEBPATCH_REPORT_NONE);
+    assert(wp == WEBPATCH_STATE_PENDING);
+    assert(webpatch_state_on_result(&wp, false, true, false) == WEBPATCH_REPORT_FAILED);
+    assert(wp == WEBPATCH_STATE_FAILED);
+    /* Must never flip failed -> ok or emit twice. */
+    assert(webpatch_state_on_result(&wp, true, false, false) == WEBPATCH_REPORT_NONE);
+    assert(wp == WEBPATCH_STATE_FAILED);
+
+    wp = WEBPATCH_STATE_PENDING;
+    assert(webpatch_state_on_result(&wp, true, false, false) == WEBPATCH_REPORT_OK);
+    assert(wp == WEBPATCH_STATE_OK);
+    assert(webpatch_state_on_result(&wp, false, true, false) == WEBPATCH_REPORT_NONE);
+
+    char wp_dir[] = "build/gluon-wp-test.XXXXXX";
+    assert(mkdtemp(wp_dir) != NULL);
+    char sp_path[256], chunk_path[256];
+    snprintf(sp_path, sizeof(sp_path), "%s/sp.js", wp_dir);
+    snprintf(chunk_path, sizeof(chunk_path), "%s/chunk.js", wp_dir);
+    FILE *fsp = fopen(sp_path, "w");
+    assert(fsp != NULL);
+    fputs("console.log('no anchors');", fsp);
+    fclose(fsp);
+    FILE *fck = fopen(chunk_path, "w");
+    assert(fck != NULL);
+    fputs("console.log('still no anchors');", fck);
+    fclose(fck);
+    assert(!webpatch_dir_has_match(wp_dir, "sp.js", NULL, open));
+
+    fck = fopen(chunk_path, "w");
+    assert(fck != NULL);
+    fputs("x=(0,a.b)()&&'#AppProperties_CompatibilityPage'", fck);
+    fclose(fck);
+    assert(webpatch_dir_has_match(wp_dir, "sp.js", NULL, open));
+
+    unlink(sp_path);
+    unlink(chunk_path);
+    rmdir(wp_dir);
 }
 
 int main(void) {

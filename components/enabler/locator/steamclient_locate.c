@@ -291,14 +291,16 @@ bool steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnch
 static uint64_t find_terminate_branch_in_action(const MachoImage *sc, uint64_t action_fn,
                                                 const TerminateAnchor *anchor, uint64_t text_end) {
     uint64_t action_limit = action_fn + anchor->action_scan_window;
-    for (uint64_t apc = action_fn; apc < action_limit && apc + ARM64_INSN_BYTES <= text_end; apc += ARM64_INSN_BYTES) {
+    if (action_limit > text_end) action_limit = text_end;
+    for (uint64_t apc = action_fn; apc + ARM64_INSN_BYTES <= action_limit; apc += ARM64_INSN_BYTES) {
         uint8_t rd = 0;
         uint32_t imm = 0;
         if (!macho_decode_mov_imm16(macho_read_u32_vm(sc, apc), &rd, &imm) || imm != anchor->kill_timeout_ms) {
             continue;
         }
-        uint64_t b_limit = apc + anchor->branch_lookahead;
-        for (uint64_t bpc = apc + ARM64_INSN_BYTES; bpc <= b_limit && bpc + ARM64_INSN_BYTES <= text_end;
+        uint64_t b_end = apc + anchor->branch_lookahead + ARM64_INSN_BYTES;
+        if (b_end > action_limit) b_end = action_limit;
+        for (uint64_t bpc = apc + ARM64_INSN_BYTES; bpc + ARM64_INSN_BYTES <= b_end;
              bpc += ARM64_INSN_BYTES) {
             uint64_t term_fn = 0;
             if (macho_decode_b(macho_read_u32_vm(sc, bpc), bpc, &term_fn) &&

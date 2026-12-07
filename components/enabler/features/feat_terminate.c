@@ -17,20 +17,24 @@ enum { TERMINATE_MAX_ANCESTOR_HOPS = 6 };
 static const char *k_feature = "terminate_fallback";
 static const char *k_gluon_compat_tool_id = "gluon_proton";
 
-static bool (*orig_terminate_by_pid)(pid_t pid) = NULL;
-static char g_gluon_runtime_dir[PATH_MAX];
+/* C Dobby hook carries no user-data parameter, so this single struct bridges the trampoline
+ * to the resolved runtime directory and original function pointer. */
+static struct {
+    bool (*orig_terminate_by_pid)(pid_t pid);
+    char gluon_runtime_dir[PATH_MAX];
+} g_terminate_hook;
 
-static void resolve_gluon_runtime_dir(const EnablerConfig *cfg) {
-    g_gluon_runtime_dir[0] = '\0';
+static void resolve_gluon_runtime_dir(const EnablerConfig *cfg, char *out_dir, size_t out_cap) {
+    out_dir[0] = '\0';
     if (cfg->compat_tools_dir[0] == '\0') return;
     char link_path[PATH_MAX];
     snprintf(link_path, sizeof(link_path), "%s/%s", cfg->compat_tools_dir, k_gluon_compat_tool_id);
-    if (!realpath(link_path, g_gluon_runtime_dir)) {
-        g_gluon_runtime_dir[0] = '\0';
+    if (out_cap < PATH_MAX || !realpath(link_path, out_dir)) {
+        out_dir[0] = '\0';
     }
 }
 
-static bool is_safe_game_target(pid_t pid) {
+static bool is_safe_game_target(pid_t pid, const char *runtime_dir) {
     pid_t self = getpid();
     if (pid <= 1 || pid == self) return false;
 
@@ -52,14 +56,14 @@ static bool is_safe_game_target(pid_t pid) {
         if ((pid_t)info.pbi_ppid == cur) break;
         cur = (pid_t)info.pbi_ppid;
     }
-    return terminate_is_safe_process_chain(ptrs, count, g_gluon_runtime_dir);
+    return terminate_is_safe_process_chain(ptrs, count, runtime_dir);
 }
 
 static bool hook_terminate_by_pid(pid_t pid) {
-    if (orig_terminate_by_pid && orig_terminate_by_pid(pid)) {
+    if (g_terminate_hook.orig_terminate_by_pid && g_terminate_hook.orig_terminate_by_pid(pid)) {
         return true;
     }
-    if (!is_safe_game_target(pid)) {
+    if (!is_safe_game_target(pid, g_terminate_hook.gluon_runtime_dir)) {
         gluon_log_warn("terminate_fallback: refused SIGTERM for non-game pid %d", (int)pid);
         return false;
     }
@@ -79,11 +83,11 @@ bool feat_terminate_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
                                     loc->fail_reason ? loc->fail_reason : "failed to locate TerminateProcessByPid");
     }
 
-    resolve_gluon_runtime_dir(cfg);
+    resolve_gluon_runtime_dir(cfg, g_terminate_hook.gluon_runtime_dir, sizeof(g_terminate_hook.gluon_runtime_dir));
 
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_terminate_by_pid,
-         (void **)&orig_terminate_by_pid, "TerminateProcessByPid"},
+         (void **)&g_terminate_hook.orig_terminate_by_pid, "TerminateProcessByPid"},
     };
     if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
         return false;

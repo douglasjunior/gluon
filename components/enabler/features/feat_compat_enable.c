@@ -12,13 +12,17 @@
 
 static const char *k_feature = "compat_enable";
 
-static bool (*orig_bis_compat_enabled)(void *this_ptr, uint32_t appid) = NULL;
-static SteamclientCtx *g_ctx = NULL;
+/* C Dobby hook carries no user-data parameter, so this single struct bridges the trampoline
+ * to SteamclientCtx owned by enabler_init.c for the process lifetime. */
+static struct {
+    SteamclientCtx *ctx;
+    bool (*orig_bis_compat_enabled)(void *this_ptr, uint32_t appid);
+} g_compat_enable_hook;
 
 static bool hook_bis_compat_enabled(void *this_ptr, uint32_t appid) {
-    if (this_ptr && g_ctx) {
-        atomic_store_explicit(&g_ctx->compat_mgr, this_ptr, memory_order_release);
-        uint32_t off = g_ctx->compat_enable.flag_offset;
+    if (this_ptr && g_compat_enable_hook.ctx) {
+        atomic_store_explicit(&g_compat_enable_hook.ctx->compat_mgr, this_ptr, memory_order_release);
+        uint32_t off = g_compat_enable_hook.ctx->compat_enable.flag_offset;
         if (off > 0) {
             uint8_t *flag = (uint8_t *)this_ptr + off;
             if (*flag == 0) {
@@ -27,7 +31,7 @@ static bool hook_bis_compat_enabled(void *this_ptr, uint32_t appid) {
             }
         }
     }
-    return orig_bis_compat_enabled(this_ptr, appid);
+    return g_compat_enable_hook.orig_bis_compat_enabled(this_ptr, appid);
 }
 
 static uint64_t patch_ctor_cset(const MachoImage *sc, const CompatEnableLoc *loc) {
@@ -63,11 +67,11 @@ bool feat_compat_enable_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
                                     loc->fail_reason ? loc->fail_reason : "failed to locate anchor");
     }
 
-    g_ctx = ctx;
+    g_compat_enable_hook.ctx = ctx;
 
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_bis_compat_enabled,
-         (void **)&orig_bis_compat_enabled, "BIsCompatibilityToolEnabled"},
+         (void **)&g_compat_enable_hook.orig_bis_compat_enabled, "BIsCompatibilityToolEnabled"},
     };
     if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
         return false;

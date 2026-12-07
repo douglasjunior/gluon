@@ -10,17 +10,19 @@ static const char *k_feature = "oslist_override";
 static const char *k_host_os = "macos";
 static const char *k_target_os = "windows";
 
-static bool (*orig_get_oslist_override)(void *this_ptr, uint32_t appid, const char *target_os,
-                                        const char **out_from_os, bool allow_wildcard,
-                                        const char **out_arch) = NULL;
+/* C Dobby hook carries no user-data parameter, so this single struct holds the original IMP. */
+static struct {
+    bool (*orig_get_oslist_override)(void *this_ptr, uint32_t appid, const char *target_os,
+                                     const char **out_from_os, bool allow_wildcard, const char **out_arch);
+} g_oslist_hook;
 
 static bool hook_get_oslist_override(void *this_ptr, uint32_t appid, const char *target_os,
                                      const char **out_from_os, bool allow_wildcard, const char **out_arch) {
-    if (orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, allow_wildcard, out_arch)) {
+    if (g_oslist_hook.orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, allow_wildcard, out_arch)) {
         return true;
     }
     if (!allow_wildcard &&
-        orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, true, out_arch)) {
+        g_oslist_hook.orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, true, out_arch)) {
         return true;
     }
     if (target_os && strstr(target_os, k_host_os) != NULL) {
@@ -42,7 +44,7 @@ bool feat_oslist_override_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
 
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_get_oslist_override,
-         (void **)&orig_get_oslist_override, "GetOSListOverrideForApp"},
+         (void **)&g_oslist_hook.orig_get_oslist_override, "GetOSListOverrideForApp"},
     };
     if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
         return false;

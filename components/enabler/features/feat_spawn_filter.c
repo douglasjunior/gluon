@@ -10,34 +10,37 @@
 static const char *k_feature = "spawn_filter";
 static const char *k_enabler_name = "libgluon_enabler.dylib";
 
-static int (*orig_execve)(const char *path, char *const argv[], char *const envp[]) = NULL;
-static int (*orig_posix_spawn)(pid_t *pid, const char *path, const posix_spawn_file_actions_t *file_actions,
-                               const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]) = NULL;
-static int (*orig_posix_spawnp)(pid_t *pid, const char *file, const posix_spawn_file_actions_t *file_actions,
-                                const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]) = NULL;
+/* C POSIX hooks carry no user-data parameter, so this single struct holds original pointers. */
+static struct {
+    int (*orig_execve)(const char *path, char *const argv[], char *const envp[]);
+    int (*orig_posix_spawn)(pid_t *pid, const char *path, const posix_spawn_file_actions_t *file_actions,
+                            const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]);
+    int (*orig_posix_spawnp)(pid_t *pid, const char *file, const posix_spawn_file_actions_t *file_actions,
+                             const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]);
+} g_spawn_filter_hook;
 
 static int hook_execve(const char *path, char *const argv[], char *const envp[]) {
-    if (!orig_execve) return -1;
+    if (!g_spawn_filter_hook.orig_execve) return -1;
     char **filtered = env_filter_build(path, envp, k_enabler_name);
-    int rc = orig_execve(path, argv, filtered ? filtered : envp);
+    int rc = g_spawn_filter_hook.orig_execve(path, argv, filtered ? filtered : envp);
     env_filter_free(filtered);
     return rc;
 }
 
 static int hook_posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *file_actions,
                             const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]) {
-    if (!orig_posix_spawn) return -1;
+    if (!g_spawn_filter_hook.orig_posix_spawn) return -1;
     char **filtered = env_filter_build(path, envp, k_enabler_name);
-    int rc = orig_posix_spawn(pid, path, file_actions, attrp, argv, filtered ? filtered : envp);
+    int rc = g_spawn_filter_hook.orig_posix_spawn(pid, path, file_actions, attrp, argv, filtered ? filtered : envp);
     env_filter_free(filtered);
     return rc;
 }
 
 static int hook_posix_spawnp(pid_t *pid, const char *file, const posix_spawn_file_actions_t *file_actions,
                              const posix_spawnattr_t *attrp, char *const argv[], char *const envp[]) {
-    if (!orig_posix_spawnp) return -1;
+    if (!g_spawn_filter_hook.orig_posix_spawnp) return -1;
     char **filtered = env_filter_build(file, envp, k_enabler_name);
-    int rc = orig_posix_spawnp(pid, file, file_actions, attrp, argv, filtered ? filtered : envp);
+    int rc = g_spawn_filter_hook.orig_posix_spawnp(pid, file, file_actions, attrp, argv, filtered ? filtered : envp);
     env_filter_free(filtered);
     return rc;
 }
@@ -54,9 +57,9 @@ bool feat_spawn_filter_init(const EnablerConfig *cfg) {
     }
 
     const EnablerHookSpec specs[] = {
-        {p_execve, (void *)hook_execve, (void **)&orig_execve, "execve"},
-        {p_spawn, (void *)hook_posix_spawn, (void **)&orig_posix_spawn, "posix_spawn"},
-        {p_spawnp, (void *)hook_posix_spawnp, (void **)&orig_posix_spawnp, "posix_spawnp"},
+        {p_execve, (void *)hook_execve, (void **)&g_spawn_filter_hook.orig_execve, "execve"},
+        {p_spawn, (void *)hook_posix_spawn, (void **)&g_spawn_filter_hook.orig_posix_spawn, "posix_spawn"},
+        {p_spawnp, (void *)hook_posix_spawnp, (void **)&g_spawn_filter_hook.orig_posix_spawnp, "posix_spawnp"},
     };
     if (!enabler_feature_install_hooks(cfg, k_feature, specs, 3)) {
         return false;

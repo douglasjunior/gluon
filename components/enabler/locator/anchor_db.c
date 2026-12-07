@@ -58,10 +58,12 @@ static void set_err(char *err_buf, size_t err_cap, const char *msg) {
 static void set_key_err(char *err_buf, size_t err_cap, const char *fmt, const char *prefix, const char *key) {
     if (!err_buf || err_cap == 0 || err_buf[0] != '\0') return;
     char full_key[192];
-    if (prefix && prefix[0] != '\0') {
+    if (prefix && prefix[0] != '\0' && key && key[0] != '\0') {
         snprintf(full_key, sizeof(full_key), "%s.%s", prefix, key);
+    } else if (prefix && prefix[0] != '\0') {
+        snprintf(full_key, sizeof(full_key), "%s", prefix);
     } else {
-        snprintf(full_key, sizeof(full_key), "%s", key);
+        snprintf(full_key, sizeof(full_key), "%s", key ? key : "");
     }
     snprintf(err_buf, err_cap, fmt, full_key);
 }
