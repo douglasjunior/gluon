@@ -132,6 +132,8 @@ static int handle_get_compat_tools(const uint8_t *req_body, size_t req_len, uint
         const uint8_t *vec = (const uint8_t *)cm + g_tools_vec_offset;
         const uint8_t *elems = *(const uint8_t *const *)(vec + 0x00);
         int32_t count = *(const int32_t *)(vec + 0x10);
+        gluon_log_info("compat_webui: cm=%p vec+0x%x elems=%p count=%d default='%s' selected='%s'",
+                       cm, g_tools_vec_offset, elems, count, default_tool, selected_tool);
         if (elems && count > 0 && count <= 128) {
             for (int32_t i = 0; i < count; i++) {
                 const uint8_t *t = elems + (size_t)i * 0x138;
@@ -180,12 +182,14 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
         fn_vec_set_count((uint8_t *)resp + 0x50, resp_len);
         uint8_t *body = *(uint8_t **)((uint8_t *)resp + 0x50);
         if (body) {
+            *(int32_t *)body = (int32_t)resp_len;
             memcpy(body + 4, resp_bytes, (size_t)resp_len);
         }
     }
 
     uint32_t msg_type = *(uint32_t *)((uint8_t *)resp + 0x20);
-    (void)fn_async_send(resp, msg_type);
+    bool sent = fn_async_send(resp, msg_type);
+    gluon_log_info("compat_webui: send_webui_response len=%d eresult=%d sent=%d", resp_len, eresult, (int)sent);
 
     /* Virtual destructor at vtable[1]. */
     void **vt = *(void ***)resp;
@@ -199,17 +203,21 @@ static void hook_dispatch_msg(void *dispatcher, void *net_pkt) {
     memset(req_msg, 0, sizeof(req_msg));
     fn_msg_ctor_pkt(req_msg, net_pkt);
 
-    /* Check invalid flag at req_msg + 0x1b (mirrors BDispatchMessage <+56>). */
-    if (req_msg[0x1b] == 0) {
+    /* Check invalid bit 0 at req_msg + 0x1b (mirrors BDispatchMessage <+56>). */
+    if ((req_msg[0x1b] & 1) == 0) {
         const uint8_t *hdr = *(const uint8_t *const *)(req_msg + 0x30);
         if (hdr) {
             uint64_t tagged_name = *(const uint64_t *)(hdr + 0x40);
             const char *target = read_tagged_cpp_string(tagged_name);
+            if (strncmp(target, "CompatManager.", 14) == 0) {
+                gluon_log_info("compat_webui: received %s", target);
+            }
             if (strcmp(target, "CompatManager.GetCompatTools#1") == 0) {
                 const uint8_t *body = fn_msg_body_data(req_msg);
                 size_t body_len = fn_msg_body_size(req_msg);
                 uint8_t resp_buf[8192];
                 int rlen = handle_get_compat_tools(body, body_len, resp_buf, sizeof(resp_buf));
+                gluon_log_info("compat_webui: GetCompatTools#1 body_len=%zu resp_len=%d", body_len, rlen);
                 send_webui_response(req_msg, rlen >= 0 ? resp_buf : NULL, rlen >= 0 ? rlen : 0, rlen >= 0 ? 1 : 2);
                 fn_msg_dtor(req_msg);
                 return;

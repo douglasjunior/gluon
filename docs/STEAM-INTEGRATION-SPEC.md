@@ -161,7 +161,9 @@ Measured on Steam client build `1794536281` (`steamclient.dylib` arm64 slice via
 - `steamclient.dylib` (arm64) structural anchors:
   - `CCompatManager::BIsCompatibilityToolEnabled`: string `"CCompatManager::BIsCompatibilityToolEnabled"`,
     enabled flag offset (`0x810`) decoded from the `ldrb w?, [x19, #imm]` instruction following the VProf
-    enter-scope call.
+    enter-scope call; `CCompatManager::CCompatManager()` initializes `+0x810` via `cset w8, eq` (`0x6bab8c`)
+    after comparing host OS to `"linux"`, so patching that `cset` to `mov w8, #1` ensures local
+    `compatibilitytools.d/` manifests load at startup.
   - `CCompatManager::GetOSListOverrideForApp`: string `"pTool != nullptr"` cross-checked with the `bl` call
     from `BIsCompatibilityToolEnabled`. Checks `V_stristr(target_oslist, pTool->to_oslist)` (`+0x80`) and
     returns `pTool->from_oslist` (`+0x78`).

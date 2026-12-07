@@ -49,6 +49,37 @@ static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t xref_pc, uint3
     return fallback;
 }
 
+static uint64_t patch_ctor_cset(const MachoImage *sc, uint64_t func_vm, uint32_t flag_offset) {
+    if (!sc || func_vm <= sc->text_vmaddr + 4) return 0;
+    uint64_t scan_start = func_vm > sc->text_vmaddr + 0x8000 ? func_vm - 0x8000 : sc->text_vmaddr + 4;
+    for (uint64_t pc = scan_start; pc < func_vm; pc += 4) {
+        const uint8_t *p = sc->text + (size_t)(pc - sc->text_vmaddr);
+        uint32_t insn = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        /* Match `strb wt, [xn, #flag_offset]` (`(insn & 0xffc00000) == 0x39000000`). */
+        if ((insn & 0xffc00000u) != 0x39000000u) continue;
+        uint32_t imm12 = (insn >> 10) & 0xfffu;
+        if (imm12 != flag_offset) continue;
+        uint8_t rt = (uint8_t)(insn & 0x1fu);
+
+        const uint8_t *pp = p - 4;
+        uint32_t prev = (uint32_t)pp[0] | ((uint32_t)pp[1] << 8) | ((uint32_t)pp[2] << 16) | ((uint32_t)pp[3] << 24);
+        /* Match `cset wt, eq` (`csinc wt, wzr, wzr, ne` = 0x1a9f17e0 | rt). */
+        if ((prev & 0xffffffe0u) == 0x1a9f17e0u && (prev & 0x1fu) == rt) {
+            uint32_t mov_w_1 = 0x52800020u | rt;
+            uint8_t patch_bytes[4] = {
+                (uint8_t)(mov_w_1 & 0xffu),
+                (uint8_t)((mov_w_1 >> 8) & 0xffu),
+                (uint8_t)((mov_w_1 >> 16) & 0xffu),
+                (uint8_t)((mov_w_1 >> 24) & 0xffu),
+            };
+            if (DobbyCodePatch(macho_image_ptr(sc, pc - 4), patch_bytes, 4) == 0) {
+                return pc - 4;
+            }
+        }
+    }
+    return 0;
+}
+
 bool feat_compat_enable_init(const EnablerConfig *cfg, const AnchorDB *db, const MachoImage *sc) {
     if (enabler_config_is_disabled(cfg, k_feature)) {
         enabler_status_write_feature(cfg->status_file, k_feature, "skipped", cfg->steam_build, "disabled by env");
@@ -67,6 +98,11 @@ bool feat_compat_enable_init(const EnablerConfig *cfg, const AnchorDB *db, const
     uint32_t hint = db->compat_flag_offset_hint > 0 ? (uint32_t)db->compat_flag_offset_hint : 0x810u;
     g_flag_offset = decode_flag_offset(sc, xref_pc, hint);
 
+    uint64_t patched_cset = patch_ctor_cset(sc, func_vm, g_flag_offset);
+    if (!patched_cset) {
+        gluon_log_warn("compat_enable: ctor cset not patched, relying on BIsCompatibilityToolEnabled hook");
+    }
+
     void *target = macho_image_ptr(sc, func_vm);
     if (DobbyHook(target, (void *)hook_bis_compat_enabled, (void **)&orig_bis_compat_enabled) != 0) {
         gluon_log_error("compat_enable: DobbyHook failed at 0x%llx", (unsigned long long)func_vm);
@@ -74,8 +110,9 @@ bool feat_compat_enable_init(const EnablerConfig *cfg, const AnchorDB *db, const
         return false;
     }
 
-    char detail[96];
-    snprintf(detail, sizeof(detail), "hooked at 0x%llx (flag +0x%x)", (unsigned long long)func_vm, g_flag_offset);
+    char detail[128];
+    snprintf(detail, sizeof(detail), "hooked at 0x%llx (flag +0x%x, cset=0x%llx)",
+             (unsigned long long)func_vm, g_flag_offset, (unsigned long long)patched_cset);
     gluon_log_info("compat_enable: %s", detail);
     enabler_status_write_feature(cfg->status_file, k_feature, "ok", cfg->steam_build, detail);
     return true;
