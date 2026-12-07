@@ -29,5 +29,4 @@ own licenses continue to apply to them. The authoritative inventory with version
 
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and
-  `scripts/lint.sh` `proprietary-binaries`, which checks `git ls-files` for `d3dmetal`, `crossover`, and
-  `\.(dylib|dll|exe|dmg|so|a)$`).
+  `scripts/lint.sh`, which rejects tracked `d3dmetal` or `crossover` paths and built binaries).

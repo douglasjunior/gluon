@@ -95,9 +95,11 @@ For UI work only, build the app without a runtime:
 
 ## Native and Swift tests
 
-- Native C/ObjC components (`components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`): each
-  has a `Makefile` with `all`, `test`, and `clean` targets using the same compiler flags for production and tests (run
-  `make -C components/<name> test`; `components/enabler` also provides `make probe` for `anchor_probe`).
+- Native components (`components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`): each has a
+  `Makefile`; `components/native.mk` holds what they share (deployment target, warnings, `clang-tidy`). `make all`
+  builds into `dist/gluon`, `make test` builds and runs the unit tests (enabler, overlay-shim) into `build/<name>`,
+  `make tidy` runs `clang-tidy` with the build flags. `make -C components/enabler probe` builds `anchor_probe`
+  ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)). `scripts/build-steam.sh` calls them; `steam-shim` needs MinGW.
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI): `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
 - The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
@@ -108,18 +110,19 @@ For UI work only, build the app without a runtime:
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): repo lint (no `d3dmetal`/`crossover` paths in git, `bash -n` on scripts, `plutil -lint` of the pt-BR strings), Swift launcher tests, `Gluon.app` tests and a UI-only app build with `codesign --verify`.
+- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): SBOM check, `scripts/lint.sh --strict`
+  with the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a UI-only app build
+  with `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes the squash commit subject.
 - `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact. With the signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). Signing is optional for everything else.
 
 ### Prebuilt runtime
 
-The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
+The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also runs on every push to `main` and publishes it when it does not exist yet, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
-- **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`, synced with
-  `.github/workflows/runtime.yml`): the SBOM components the default build uses (not `wine-upstream`), the git-tracked
+- **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the default build uses (not `wine-upstream`), the git-tracked
   build scripts (`scripts/build*.sh`, `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`,
   `scripts/runtime-hash.sh`, `scripts/lib/common.sh`), `patches/wine-cx`,
-  `patches/lsteamclient`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`,
+  `patches/lsteamclient`, `components/native.mk`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`,
   `manifests/`, the `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`,
   `components/launcher`, tests, docs, workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs.
   Run `scripts/runtime-hash.sh --list` to print the exact hashed manifest.
