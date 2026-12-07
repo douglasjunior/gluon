@@ -140,19 +140,16 @@ main() {
     report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
     required_failed=1
   fi
-  if overlay_out="$(make -C "$ROOT/components/overlay-shim" test ROOT="$ROOT" \
-      DYLIB="$DIST/lib/libgluon_overlay_shim.dylib" 2>&1)"; then
-    report PASS "overlay-shim unit tests"
-  else
-    report FAIL "overlay-shim unit tests" "$(tail -n 1 <<< "$overlay_out")"
-    required_failed=1
-  fi
-  if enabler_out="$(make -C "$ROOT/components/enabler" test ROOT="$ROOT" 2>&1)"; then
-    report PASS "enabler unit tests"
-  else
-    report FAIL "enabler unit tests" "$(tail -n 1 <<< "$enabler_out")"
-    required_failed=1
-  fi
+  local component out
+  for component in enabler overlay-shim; do
+    if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
+      report PASS "$component unit tests"
+    else
+      # The test runner prints "FAIL <test> (file:line)"; make's own error line comes after it.
+      report FAIL "$component unit tests" "$(grep -m1 '^FAIL' <<< "$out" || tail -n 1 <<< "$out")"
+      required_failed=1
+    fi
+  done
   run_check "repo lint" 1 "" "$ROOT/scripts/lint.sh" --no-commits
 
   exit "$required_failed"

@@ -12,7 +12,8 @@ readonly DIST="${DIST:-$ROOT/dist/gluon}"
 readonly OUT="$DIST/lib"
 readonly WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
 readonly WINE_BUILD="${WINE_BUILD:-$ROOT/build/wine-cx}"
-readonly MIN_MACOS=15.0
+MIN_MACOS="$(make -s -C "$ROOT/components/enabler" print-MIN_MACOS)"
+readonly MIN_MACOS
 JOBS="$(cpu_count)"
 readonly JOBS
 
@@ -43,21 +44,21 @@ build_dobby() {
 build_enabler() {
   log "enabler"
   build_dobby
-  make -C "$ROOT/components/enabler" all ROOT="$ROOT" DIST="$DIST" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
+  make -C "$ROOT/components/enabler" all DIST="$DIST" OUT="$OUT" >/dev/null
 }
 
 # 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
 # lsteamclient dlopens it via GLUON_OVERLAY_SHIM.
 build_overlay_shim() {
   log "overlay shim"
-  make -C "$ROOT/components/overlay-shim" all ROOT="$ROOT" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
+  make -C "$ROOT/components/overlay-shim" all OUT="$OUT" >/dev/null
 }
 
 # 1c. Overlay GL fix: Valve's overlay streams its vertex data with thousands of tiny glBufferSubData calls per
 # frame; on Apple's Metal-backed OpenGL each forces a command-buffer submit (fps decay on GL/wined3d titles).
 build_overlay_glfix() {
   log "overlay glfix"
-  make -C "$ROOT/components/overlay-glfix" all ROOT="$ROOT" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
+  make -C "$ROOT/components/overlay-glfix" all OUT="$OUT" >/dev/null
 }
 
 # 2a. lsteamclient PE DLLs. The tree is copied into the Wine source by scripts/prepare-lsteamclient.sh before configure.
@@ -76,10 +77,10 @@ build_lsteamclient_pe() {
 lsteamclient_unix_stamp() {
   local commit="$1" cxxflags="$2"
   {
-    printf 'commit=%s\nflags=%s\n' "$commit" "$cxxflags"
-    shasum -a 256 "$ROOT/patches/lsteamclient/"*.patch \
-      "$ROOT/components/lsteamclient-compat/"*.c \
-      "$ROOT/components/shared/gluon_status_jsonl.h"
+    printf 'commit=%s\nflags=%s\n' "$commit" "${cxxflags//$ROOT/<root>}"
+    # Relative paths: the stamp must not change when the checkout moves.
+    (cd "$ROOT" && shasum -a 256 patches/lsteamclient/*.patch components/lsteamclient-compat/*.c \
+      components/lsteamclient-compat/Makefile components/native.mk components/shared/*.h)
   } | shasum -a 256 | cut -d' ' -f1
 }
 
@@ -110,9 +111,8 @@ build_lsteamclient_unix() {
   export CXXFLAGS="$cxxflags"
   export LSC_OBJ="$lsc_obj" WINE_SRC
   echo "$cpps" | xargs -P "$JOBS" -n 1 sh -c 'clang++ $CXXFLAGS -c -o "$LSC_OBJ/$1.o" "$WINE_SRC/dlls/lsteamclient/$1"' _
-  local compat_obj_dir
-  compat_obj_dir="$ROOT/build/lsteamclient-compat-$(basename "$WINE_BUILD")"
-  make -C "$ROOT/components/lsteamclient-compat" all ROOT="$ROOT" MIN_MACOS="$MIN_MACOS" \
+  local compat_obj_dir="$lsc_obj/compat"
+  make -C "$ROOT/components/lsteamclient-compat" all \
     BUILD_DIR="$compat_obj_dir" WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" >/dev/null
   objs="$(echo "$cpps" | sed "s|^|$lsc_obj/|; s|\$|.o|" | tr '\n' ' ')$compat_obj_dir/gluon_compat.o $compat_obj_dir/gluon_status_report.o"
   # shellcheck disable=SC2086 # $objs is a space-separated file list
@@ -131,7 +131,7 @@ build_lsteamclient() {
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks).
 build_gluon_bridge() {
   log "gluon_bridge"
-  make -C "$ROOT/components/steam-shim" all ROOT="$ROOT" OUT="$OUT/wine/x86_64-windows" >/dev/null
+  make -C "$ROOT/components/steam-shim" all OUT="$OUT/wine/x86_64-windows" >/dev/null
 }
 
 main() {

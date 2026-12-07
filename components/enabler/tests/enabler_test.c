@@ -20,6 +20,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* The anchor file shipped for the Steam build Gluon is validated on; tests parse it as the reference input. */
+static char *read_shipped_anchor_file(void) {
+    return enabler_read_file_bounded(GLUON_ENABLER_DIR "/anchors/1794536281.json", 1024 * 1024, NULL);
+}
+
 static void put_u32_le(uint8_t *dst, uint32_t v) {
     dst[0] = (uint8_t)(v & 0xffu);
     dst[1] = (uint8_t)((v >> 8) & 0xffu);
@@ -144,7 +149,7 @@ static void assert_key_value_rejected(const char *base_json, const char *key,
 }
 
 static void test_anchor_db_valid_load(void) {
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
     AnchorDB db;
     char err[192];
@@ -170,7 +175,7 @@ static void test_anchor_db_valid_load(void) {
 }
 
 static void test_anchor_db_missing_keys_and_arch(void) {
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
 
     AnchorDB bad;
@@ -197,7 +202,7 @@ static void test_anchor_db_missing_keys_and_arch(void) {
 }
 
 static void test_anchor_db_error_messages_and_max_anchors(void) {
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
 
     AnchorDB bad;
@@ -242,7 +247,7 @@ static void test_anchor_db_error_messages_and_max_anchors(void) {
 }
 
 static void test_anchor_db_unverified_layout_bounds(void) {
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
 
     assert_key_value_rejected(json, "req_msg_stack_size", "513");
@@ -262,12 +267,12 @@ static void test_anchor_db_unverified_layout_bounds(void) {
 }
 
 static void test_large_anchor_json(void) {
-    char *base_json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *base_json = read_shipped_anchor_file();
     GLUON_ASSERT(base_json != NULL);
     char *brace = strchr(base_json, '{');
     GLUON_ASSERT(brace != NULL);
 
-    char tmp_dir[] = "build/gluon-anchor-test.XXXXXX";
+    char tmp_dir[] = GLUON_TEST_TMP "/anchor-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
     char anchor_path[256];
     snprintf(anchor_path, sizeof(anchor_path), "%s/1794536281.json", tmp_dir);
@@ -293,7 +298,7 @@ static void test_large_anchor_json(void) {
 }
 
 static void test_steamclient_locators(void) {
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
     AnchorDB db;
     char err[192];
@@ -522,7 +527,7 @@ static void test_webpatch(void) {
     GLUON_ASSERT(!webpatch_is_target_js_path("/Users/u/Steam/steamui/sp.css"));
     GLUON_ASSERT(!webpatch_is_target_js_path("/Users/u/other/sp.js"));
 
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
     AnchorDB db;
     char err[192];
@@ -533,7 +538,7 @@ static void test_webpatch(void) {
     GLUON_ASSERT(webpatch_required_anchor_count(&db) == 3);
 
     size_t len = 0;
-    char *fixture = enabler_read_file_bounded("components/enabler/tests/fixtures/sp_compat_snippet.js", 1024 * 1024,
+    char *fixture = enabler_read_file_bounded(GLUON_ENABLER_DIR "/tests/fixtures/sp_compat_snippet.js", 1024 * 1024,
                                               &len);
     GLUON_ASSERT(fixture != NULL);
     char *out = NULL;
@@ -728,7 +733,7 @@ static void test_dependency_status(void) {
 }
 
 static void test_read_fd_bounded(void) {
-    char tmp_path[] = "build/gluon-fd-test.XXXXXX";
+    char tmp_path[] = GLUON_TEST_TMP "/fd-test.XXXXXX";
     int fd = mkstemp(tmp_path);
     GLUON_ASSERT(fd >= 0);
     unlink(tmp_path);
@@ -834,7 +839,7 @@ static void write_text_file(const char *path, const char *text) {
 }
 
 static void test_webpatch_verify_walk(void) {
-    char root[] = "build/gluon-wp-verify.XXXXXX";
+    char root[] = GLUON_TEST_TMP "/wp-verify.XXXXXX";
     GLUON_ASSERT(mkdtemp(root) != NULL);
 
     char deep[512];
@@ -861,7 +866,7 @@ static void test_webpatch_verify_walk(void) {
     snprintf(dangling_link, sizeof(dangling_link), "%s/dangling.js", root);
     GLUON_ASSERT(symlink("does_not_exist.js", dangling_link) == 0);
 
-    char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
+    char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
     AnchorDB db;
     char err[192];

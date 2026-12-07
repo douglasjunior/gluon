@@ -19,7 +19,7 @@ readonly JOBS
 VARIANT=cx
 CLEAN=0
 # Set by select_variant.
-DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA=""
+DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA="" WINE_STAMP=""
 
 usage() {
   comment_block <<'EOF'
@@ -69,6 +69,7 @@ select_variant() {
     TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
   fi
   WINE_TARBALL_SHA="$("$DEPS" get "$WINE_DEP" sha256)"
+  WINE_STAMP="$DIST/.gluon-wine-stamp"
   export DIST WINE_SRC WINE_BUILD VARIANT
 }
 
@@ -82,9 +83,10 @@ check_prerequisites() {
   require_tool patch "missing tool: patch"
 }
 
+# Stamps hash file contents by relative path, so they do not change when the checkout moves.
 source_stamp() {
   local id="$1" sha="$2" patch_dir="$3" patches_sha
-  patches_sha="$(shasum -a 256 "$patch_dir"/*.patch | shasum -a 256 | cut -d' ' -f1)"
+  patches_sha="$(cd "$patch_dir" && shasum -a 256 ./*.patch | shasum -a 256 | cut -d' ' -f1)"
   printf '%s+%s+%s\n' "$id" "$sha" "$patches_sha"
 }
 
@@ -115,17 +117,14 @@ sync_lsteamclient_source() {
         "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
 }
 
-# Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
+# Extracts the pinned Wine source into a fresh tree and applies the patches.
 # The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
 # binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
 prepare_wine_source() {
-  local stamp="$1" p
-  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
-    return 0
-  fi
+  local p
   "$DEPS" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
   log "Extracting Wine source and applying patches/wine-$VARIANT/"
-  rm -rf "$WINE_SRC" "$WINE_BUILD" "$DIST/bin/wine" "$DIST/.gluon-wine-stamp"
+  rm -rf "$WINE_SRC" "$WINE_BUILD" "$DIST/bin/wine" "$WINE_STAMP"
   mkdir -p "$WINE_SRC"
   if [[ "$VARIANT" == cx ]]; then
     tar -xzf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=2 sources/wine
@@ -136,7 +135,6 @@ prepare_wine_source() {
     patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
   done
   sync_lsteamclient_source
-  echo "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
 build_gnutls() {
@@ -157,15 +155,15 @@ configure_wine() {
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
 }
 
+# Wine is rebuilt from a fresh source tree whenever the tarball or patches/wine-<variant> change ($WINE_STAMP is
+# written only after a successful install).
 build_wine() {
   local stamp
   stamp="$(wine_source_stamp)"
-  if [[ -x "$DIST/bin/wine" ]] &&
-     [[ "$(cat "$DIST/.gluon-wine-stamp" 2>/dev/null || true)" == "$stamp" ]] &&
-     [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+  if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$stamp" ]]; then
     return 0
   fi
-  prepare_wine_source "$stamp"
+  prepare_wine_source
   build_gnutls
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
@@ -174,7 +172,7 @@ build_wine() {
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
   run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
-  printf '%s\n' "$stamp" >"$DIST/.gluon-wine-stamp"
+  printf '%s\n' "$stamp" >"$WINE_STAMP"
   cd "$ROOT"
 }
 
@@ -201,8 +199,8 @@ main() {
   parse_args "$@"
   select_variant
   if [[ "$CLEAN" == 1 ]]; then
-    rm -rf "$WINE_BUILD" "$DIST"
-    rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp" "$DIST/.gluon-wine-stamp"
+    rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/lsteamclient-unix-*
+    rm -f "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
   fi
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex

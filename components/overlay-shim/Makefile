@@ -1,20 +1,19 @@
-ROOT ?= $(abspath ../..)
-MIN_MACOS ?= 15.0
+include ../native.mk
+
 OUT ?= $(ROOT)/dist/gluon/lib
 BUILD_DIR ?= $(ROOT)/build/overlay-shim
-HOST_ARCH := $(shell uname -m)
-DYLIB ?= $(BUILD_DIR)/$(HOST_ARCH).dylib
 
 C_SRCS := $(wildcard *.c)
 M_SRCS := $(wildcard *.m)
-HDRS := $(wildcard *.h) $(wildcard $(ROOT)/components/shared/*.h)
+HEADERS := $(wildcard *.h) $(SHARED_HEADERS)
+INPUTS := $(C_SRCS) $(M_SRCS) $(HEADERS) $(MAKE_DEPS)
 
-COMMON_FLAGS := -mmacosx-version-min=$(MIN_MACOS) -Werror=unguarded-availability-new -O2 \
-	-Wall -Wextra -Werror -I. -I$(ROOT)/components/shared
-OBJC_FLAGS := $(COMMON_FLAGS) -fobjc-arc
+CFLAGS := -mmacosx-version-min=$(MIN_MACOS) -Werror=unguarded-availability-new -O2 $(WARNINGS) \
+	-I. -I$(ROOT)/components/shared
+OBJCFLAGS := $(CFLAGS) -fobjc-arc
 FRAMEWORKS := -framework Metal -framework QuartzCore -framework AppKit -framework OpenGL \
 	-framework CoreGraphics -framework CoreFoundation -framework Foundation
-DYLIB_FLAGS := $(OBJC_FLAGS) -dynamiclib -fvisibility=hidden \
+DYLIB_FLAGS := $(OBJCFLAGS) -dynamiclib -fvisibility=hidden \
 	-Wl,-exported_symbol,_gluon_overlay_shim_install \
 	-Wl,-exported_symbol,_gluon_overlay_shim_set_active \
 	-install_name @rpath/libgluon_overlay_shim.dylib $(FRAMEWORKS)
@@ -22,12 +21,13 @@ DYLIB_FLAGS := $(OBJC_FLAGS) -dynamiclib -fvisibility=hidden \
 POLICY_TEST_SRCS := overlay_policy.c metal3_trigger_state.c interpose.c overlay_log.c tests/overlay_policy_test.c
 OBJC_TEST_SRCS := objc_hook.m metal3_trigger.m metal3_trigger_state.c metal4_bridge.m \
 	overlay_policy.c opengl_present.m overlay_log.c interpose.c tests/overlay_objc_test.m
+HOST_DYLIB := $(BUILD_DIR)/$(HOST_ARCH).dylib
 
-.PHONY: all test clean
+.PHONY: all test tidy clean
 
 all: $(OUT)/libgluon_overlay_shim.dylib
 
-$(BUILD_DIR)/%.dylib: $(C_SRCS) $(M_SRCS) $(HDRS)
+$(BUILD_DIR)/%.dylib: $(INPUTS)
 	mkdir -p $(BUILD_DIR)
 	clang -arch $* $(DYLIB_FLAGS) -o $@ $(C_SRCS) $(M_SRCS)
 
@@ -36,22 +36,27 @@ $(OUT)/libgluon_overlay_shim.dylib: $(BUILD_DIR)/arm64.dylib $(BUILD_DIR)/x86_64
 	lipo -create $^ -output $@
 	codesign -f -s - $@ >/dev/null 2>&1
 
-test: $(BUILD_DIR)/overlay_policy_test $(BUILD_DIR)/overlay_objc_test $(BUILD_DIR)/overlay_rtld_test $(DYLIB)
+# The load test opens the dylib built for this machine's architecture, never the one in dist/.
+test: $(BUILD_DIR)/overlay_policy_test $(BUILD_DIR)/overlay_objc_test $(BUILD_DIR)/overlay_rtld_test $(HOST_DYLIB)
 	$(BUILD_DIR)/overlay_policy_test
 	$(BUILD_DIR)/overlay_objc_test
-	$(BUILD_DIR)/overlay_rtld_test $(DYLIB)
+	$(BUILD_DIR)/overlay_rtld_test $(HOST_DYLIB)
 
-$(BUILD_DIR)/overlay_policy_test: $(POLICY_TEST_SRCS) $(HDRS)
+$(BUILD_DIR)/overlay_policy_test: $(POLICY_TEST_SRCS) $(INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang -arch $(HOST_ARCH) $(COMMON_FLAGS) -o $@ $(POLICY_TEST_SRCS)
+	clang -arch $(HOST_ARCH) $(CFLAGS) -o $@ $(POLICY_TEST_SRCS)
 
-$(BUILD_DIR)/overlay_objc_test: $(OBJC_TEST_SRCS) $(HDRS)
+$(BUILD_DIR)/overlay_objc_test: $(OBJC_TEST_SRCS) $(INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang -arch $(HOST_ARCH) $(OBJC_FLAGS) $(FRAMEWORKS) -o $@ $(OBJC_TEST_SRCS)
+	clang -arch $(HOST_ARCH) $(OBJCFLAGS) $(FRAMEWORKS) -o $@ $(OBJC_TEST_SRCS)
 
-$(BUILD_DIR)/overlay_rtld_test: tests/overlay_rtld_test.c $(HDRS)
+$(BUILD_DIR)/overlay_rtld_test: tests/overlay_rtld_test.c $(INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang -arch $(HOST_ARCH) $(COMMON_FLAGS) -o $@ tests/overlay_rtld_test.c
+	clang -arch $(HOST_ARCH) $(CFLAGS) -o $@ tests/overlay_rtld_test.c
+
+tidy:
+	$(call tidy,$(C_SRCS),$(CFLAGS))
+	$(call tidy,$(M_SRCS),$(OBJCFLAGS))
 
 clean:
 	rm -rf $(BUILD_DIR)

@@ -1,15 +1,17 @@
-ROOT ?= $(abspath ../..)
-MIN_MACOS ?= 15.0
+include ../native.mk
+
 DIST ?= $(ROOT)/dist/gluon
 OUT ?= $(DIST)/lib
 BUILD_DIR ?= $(ROOT)/build/enabler
 DOBBY_LIB ?= $(ROOT)/build/dobby-arm64/libdobby.a
 
-COMMON_FLAGS := -arch arm64 -mmacosx-version-min=$(MIN_MACOS) -std=c11 -O2 -Wall -Wextra -Werror \
-	-I. -I$(ROOT)/components/shared
-DYLIB_FLAGS := $(COMMON_FLAGS) -dynamiclib -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
-	-install_name @rpath/libgluon_enabler.dylib -I$(ROOT)/third_party/dobby/include
+CFLAGS := -arch arm64 -mmacosx-version-min=$(MIN_MACOS) -std=c11 -O2 $(WARNINGS) \
+	-I. -I$(ROOT)/components/shared -I$(ROOT)/third_party/dobby/include
+DYLIB_FLAGS := $(CFLAGS) -dynamiclib -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
+	-install_name @rpath/libgluon_enabler.dylib
+TEST_FLAGS := $(CFLAGS) -DGLUON_ENABLER_DIR='"$(CURDIR)"' -DGLUON_TEST_TMP='"$(BUILD_DIR)"'
 
+# Side-effect-free code: linked into the dylib, the probe tool and the unit tests.
 PURE_SRCS := \
 	core/enabler_config.c \
 	core/enabler_io.c \
@@ -24,6 +26,7 @@ PURE_SRCS := \
 	features/webpatch_rules.c \
 	features/webpatch_verify.c
 
+# Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
 	core/enabler_feature.c \
 	core/enabler_hooks.c \
@@ -36,31 +39,35 @@ RUNTIME_SRCS := \
 	features/feat_terminate.c \
 	features/feat_webpatch.c
 
-HDRS := $(wildcard core/*.h locator/*.h features/*.h) $(wildcard $(ROOT)/components/shared/*.h)
+HEADERS := $(wildcard core/*.h locator/*.h features/*.h) $(SHARED_HEADERS)
+INPUTS := $(PURE_SRCS) $(HEADERS) $(MAKE_DEPS)
 
-.PHONY: all probe test clean
+.PHONY: all probe test tidy clean
 
 all: $(OUT)/libgluon_enabler.dylib
 	mkdir -p $(DIST)/share/gluon/anchors
 	cp -f anchors/*.json $(DIST)/share/gluon/anchors/
 
-$(OUT)/libgluon_enabler.dylib: $(PURE_SRCS) $(RUNTIME_SRCS) $(HDRS) $(DOBBY_LIB)
+$(OUT)/libgluon_enabler.dylib: $(INPUTS) $(RUNTIME_SRCS) $(DOBBY_LIB)
 	mkdir -p $(OUT)
 	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
 	codesign -f -s - $@ >/dev/null 2>&1
 
 probe: $(BUILD_DIR)/anchor_probe
 
-$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_SRCS) $(HDRS)
+$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang $(COMMON_FLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
+	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
 
 test: $(BUILD_DIR)/enabler_test
-	cd $(ROOT) && $(BUILD_DIR)/enabler_test
+	$(BUILD_DIR)/enabler_test
 
-$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(PURE_SRCS) $(HDRS) tests/fixtures/arm64_snippets.h
-	mkdir -p $(BUILD_DIR) $(ROOT)/build
-	clang $(COMMON_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS)
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(INPUTS)
+	mkdir -p $(BUILD_DIR)
+	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS)
+
+tidy:
+	$(call tidy,$(PURE_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
 
 clean:
 	rm -rf $(BUILD_DIR)
