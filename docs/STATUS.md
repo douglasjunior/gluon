@@ -1,14 +1,14 @@
 # Status and roadmap
 
 The current state of Gluon: what works, known issues, the backlog, open decisions and actions that need the user.
-History lives in git; the reasons behind decisions live in [docs/adr](adr/README.md). Keep this file short and current.
+History lives in git; the reasons behind decisions live in [docs/adr](adr/README.md).
 
 ## Current state
 
 Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attached to each GitHub Release by
-`release.yml`, Developer ID signed and notarized when the signing secrets exist ([0023](adr/0023-developer-id-signed-and-notarized.md),
-[RELEASING.md](RELEASING.md)). The app is a SwiftUI setup wizard in English and pt-BR with the runtime bundled
-([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)).
+`release.yml`, Developer ID signed and notarized when the signing secrets exist
+([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup
+wizard in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)).
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)).
@@ -61,7 +61,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   renders grayscale; ideas: a D3D9 colour-readback test, shader dumps, DXVK-Sarek's `d3d9.splitSamplerSlots`.
 - **Native arm64 + FEX-Emu** (Rosetta-free): `arm64ec` Wine, FEX, native arm64 DXMT and KosmicKrisp. Not
   production-ready.
-- Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake ([PERFORMANCE.md](PERFORMANCE.md)).
+- Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake
+  ([PERFORMANCE.md](PERFORMANCE.md)).
 
 ## Open decisions
 

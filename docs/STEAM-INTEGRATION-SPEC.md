@@ -71,9 +71,10 @@ Each feature exists because disabling it in an ablation run broke something user
    "Available for Windows". Requests for `macos` are answered as `windows` when Steam has no override of its own.
 3. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
-4. **`webpatch`**: in the main `Steam Helper`, return an in-memory patched copy of a `steamui` script whose
-   compatibility gates match the anchors, never changing files on disk. Any script is checked, because Steam moves UI
-   code between files across updates.
+4. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
+   compatibility gates, never changing files on disk. The anchor file names those scripts, because Steam moves UI code
+   between files across updates. The feature is `ok` once every gate is patched and `failed` once every named script
+   was opened without that; it stays `pending` when Steam serves its UI from the cache and never opens them.
 5. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every
    child process, keeping other libraries, so games and Wine never load it.
 6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle),
@@ -86,7 +87,7 @@ and redirections, non-Steam `.exe` shortcuts, the focus-stealing workaround, and
 
 Everything that depends on the Steam build lives in `components/enabler/anchors/<build>.json`, never in C code: the
 strings that locate functions, the expected instruction values the locators verify, structure offsets and strides,
-message ids and sizes, and the `steamui` anchors. The build number comes from
+message ids and sizes, and the `steamui` anchors with the scripts that contain them. The build number comes from
 `Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest`.
 
 - A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer
@@ -123,28 +124,21 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 
 ## `lsteamclient`
 
-Gluon builds Proton's `lsteamclient` at a pinned commit (`sbom.cdx.json`, fetched by `scripts/deps.sh`) with the patch
-series in `patches/lsteamclient/`, one behavior per patch. The behaviors and the reason for each:
+Gluon builds Proton's `lsteamclient` at a pinned commit (`sbom.cdx.json`) with its own patch series, one behavior per
+patch; each patch says what it changes and why, and [patches/lsteamclient/README.md](../patches/lsteamclient/README.md)
+explains how to rebase it. The facts about the macOS client that the series relies on:
 
-1. **64-bit client lookup:** 64-bit games load `steamclient64.dll`, so the lookup must accept it and 64-bit vtables
-   must work without the 32-bit relocation path.
-2. **Optional interface-check symbols:** the macOS `steamclient.dylib` does not export `Steam_IsKnownInterface` or
-   `Steam_NotifyMissingInterface`, so both are optional (unknown means known; notify is a no-op).
-3. **Steam Input keycodes:** macOS has no X11 keysym table; native keycode conversion returns 0.
-4. **Overlay loading:** load `GLUON_OVERLAY_SHIM` and the libraries in `STEAM_DYLD_INSERT_LIBRARIES` unless already
-   loaded, then call `gluon_overlay_shim_install`.
-5. **Overlay state:** forward `GameOverlayActivated_t` (callback 331) to `gluon_overlay_shim_set_active`, so the shim
-   can block game input while the overlay is open.
-6. **Build compatibility:** compile against Wine's headers on macOS (no `min`/`max` macro clash with `std::max`).
-7. **Path conversion safety:** DOS-to-Unix path, URL and 32-bit path-array conversions handle null input, non-`file://`
-   URLs, multibyte lengths, buffer bounds and Wine buffer ownership.
-8. **`ISteamNetworkingSocketsSerialized005`:** the macOS client exports versions 001 to 005, while Proton (checked on
-   `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has
-   11 vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
-   (measured on the x86_64 slice with `lldb` and `strings`).
-9. **Missing-interface report:** when a game asks for an interface version `lsteamclient` does not wrap, report it
-   once per process on stderr (`gluon: steam: missing interface <name> (appid <id>)`) and as a status-file line,
-   ignoring write errors so the game is never affected.
+- `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
+- 64-bit games load `steamclient64.dll`; macOS has no X11 keysym table for Steam Input's keycode conversion.
+- The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
+  `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has
+  11 vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
+  (measured on the x86_64 slice with `lldb` and `strings`).
+- On macOS Steam does not inject its overlay into the game: `lsteamclient` loads the libraries listed in
+  `STEAM_DYLD_INSERT_LIBRARIES`, and `GameOverlayActivated_t` (callback 331) reports when the overlay opens.
+- A game asking for an interface version `lsteamclient` does not wrap is reported once per process on stderr
+  (`gluon: steam: missing interface <name> (appid <id>)`) and as a status-file line, ignoring write errors so the game
+  is never affected.
 
 ## Overlay shim
 

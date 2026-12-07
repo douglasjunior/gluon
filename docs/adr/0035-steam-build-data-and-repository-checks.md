@@ -5,9 +5,9 @@
 
 ## Context and Problem Statement
 
-Reviews of the Steam integration were answered one finding at a time with ADRs 0029, 0030, 0031 and 0034. Most of what
-they record is implementation detail that belongs in the code and in git history; a few points are real decisions that
-outlive any one review. This ADR keeps those decisions and supersedes the four.
+ADRs 0029, 0030, 0031 and 0034 mixed a few lasting decisions about the Steam integration and the repository checks with
+implementation details that belong in the code and in git history. This ADR keeps the decisions and supersedes the
+four.
 
 ## Considered Options
 
@@ -26,7 +26,11 @@ Chosen option: "Keep only the decisions, in one ADR".
 2. **The status file is appended, not reset on each Steam start**, and truncated only past a size limit, so that
    reports from a game still running across a Steam restart survive; readers take the state after the latest Steam
    start (amends [0028](0028-own-enabler.md)).
-3. **The `lsteamclient` series has one behavior per patch** (nine today), documented in
+   The `steamui` patching knows which scripts hold its anchors (`webpatch.files` in the anchor file): it reports
+   `ok` once every anchor is patched, `failed` once every listed script was opened without that, and `pending` until
+   then, which is also the outcome when Steam serves its UI from the cache and never opens the scripts. No timer or
+   directory scan decides a failure.
+3. **The `lsteamclient` series has one behavior per patch**, documented in
    `patches/lsteamclient/README.md` (amends [0026](0026-own-lsteamclient-patches.md)).
 4. **`scripts/runtime-hash.sh` alone lists the runtime inputs.** The runtime workflow runs on every push to `main` and
    does nothing when the runtime for the current hash exists, so no second list has to be kept in sync (amends

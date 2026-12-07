@@ -95,11 +95,13 @@ For UI work only, build the app without a runtime:
 
 ## Native and Swift tests
 
-- Native components (`components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`): each has a
-  `Makefile`; `components/native.mk` holds what they share (deployment target, warnings, `clang-tidy`). `make all`
-  builds into `dist/gluon`, `make test` builds and runs the unit tests (enabler, overlay-shim) into `build/<name>`,
-  `make tidy` runs `clang-tidy` with the build flags. `make -C components/enabler probe` builds `anchor_probe`
-  ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)). `scripts/build-steam.sh` calls them; `steam-shim` needs MinGW.
+- Native components: each has a `Makefile`, called by `scripts/build-steam.sh`. `enabler`, `overlay-shim`,
+  `overlay-glfix` and `lsteamclient-compat` include `components/native.mk` (deployment target, warnings,
+  `clang-tidy`) and have `make tidy`, which runs `clang-tidy` with the build flags. `make all` builds the dylibs into
+  `dist/gluon/lib` (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`).
+  `make test` builds and runs the unit tests of `enabler` and `overlay-shim` in `build/<name>`, and
+  `make -C components/enabler probe` builds `anchor_probe` ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
+  `steam-shim` builds `gluon_bridge.exe` with MinGW.
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI): `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
 - The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
