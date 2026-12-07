@@ -82,6 +82,30 @@ check_prerequisites() {
   require_tool patch "missing tool: patch"
 }
 
+lsteamclient_source_stamp() {
+  local ver sha patches_sha
+  ver="$("$DEPS" get proton-lsteamclient version)"
+  sha="$("$DEPS" get proton-lsteamclient sha256)"
+  patches_sha="$(shasum -a 256 "$ROOT/patches/lsteamclient/"*.patch | shasum -a 256 | cut -d' ' -f1)"
+  printf '%s+%s+%s\n' "$ver" "$sha" "$patches_sha"
+}
+
+sync_lsteamclient_source() {
+  [[ -d "$WINE_SRC" ]] || return 0
+  local stamp stamp_file
+  stamp="$(lsteamclient_source_stamp)"
+  stamp_file="$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+  if [[ "$(cat "$stamp_file" 2>/dev/null || true)" == "$stamp" ]]; then
+    return 0
+  fi
+  run_logged "$LOGS/lsteamclient-prepare.log" \
+    "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
+    "$ROOT/scripts/prepare-lsteamclient.sh"
+  printf '%s\n' "$stamp" >"$stamp_file"
+  rm -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" \
+        "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
+}
+
 # Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
 # The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
 # binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
@@ -104,9 +128,7 @@ prepare_wine_source() {
   for p in "$PATCH_DIR"/*.patch; do
     patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
   done
-  run_logged "$LOGS/lsteamclient-prepare.log" \
-    "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
-    "$ROOT/scripts/prepare-lsteamclient.sh"
+  sync_lsteamclient_source
   echo "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
@@ -164,11 +186,15 @@ install_launcher_and_manifests() {
 main() {
   parse_args "$@"
   select_variant
-  [[ "$CLEAN" == 0 ]] || rm -rf "$WINE_BUILD" "$DIST"
+  if [[ "$CLEAN" == 1 ]]; then
+    rm -rf "$WINE_BUILD" "$DIST"
+    rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+  fi
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
   build_wine
+  sync_lsteamclient_source
   stage_components
   install_launcher_and_manifests
   log "Done: $DIST (wine variant: $VARIANT)"

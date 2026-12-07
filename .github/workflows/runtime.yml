@@ -18,13 +18,14 @@ on:
       - components/overlay-glfix/**
       - components/lsteamclient-compat/**
       - components/steam-shim/**
+      - components/shared/**
       - manifests/**
       - scripts/build*.sh
       - scripts/stage-graphics.sh
       - scripts/prepare-lsteamclient.sh
       - scripts/deps.sh
       - scripts/runtime-*.sh
-      - scripts/lib/common.sh
+      - scripts/lib/*.sh
   workflow_dispatch:
   # Called by release.yml, so the build-if-missing logic lives in one place.
   workflow_call:
