@@ -65,11 +65,11 @@ public enum ProcessRunner {
             var lines: [String] = []
             while let end = state.pendingLine.firstIndex(of: newline) {
                 let slice = state.pendingLine[state.pendingLine.startIndex..<end]
-                lines.append(LossyUTF8.decode(slice))
+                lines.append(decodeToolOutput(slice))
                 state.pendingLine.removeSubrange(state.pendingLine.startIndex...end)
             }
             if final, !state.pendingLine.isEmpty {
-                lines.append(LossyUTF8.decode(state.pendingLine))
+                lines.append(decodeToolOutput(state.pendingLine))
                 state.pendingLine.removeAll()
             }
             state.lock.unlock()
@@ -86,7 +86,7 @@ public enum ProcessRunner {
                     pipe.fileHandleForReading.readabilityHandler = nil
                     emit(pipe.fileHandleForReading.readDataToEndOfFile(), final: true)
                     state.lock.lock()
-                    let output = LossyUTF8.decode(state.allOutput)
+                    let output = decodeToolOutput(state.allOutput)
                     let timedOut = state.timedOut
                     state.lock.unlock()
                     continuation.resume(returning: ProcessResult(status: finished.terminationStatus,
@@ -106,4 +106,10 @@ public enum ProcessRunner {
             if let process = state.process, process.isRunning { process.terminate() }
         }
     }
+}
+
+/// External tools can print bytes that are not valid UTF-8; they become U+FFFD instead of losing the whole output.
+private func decodeToolOutput<Bytes: Collection>(_ bytes: Bytes) -> String where Bytes.Element == UInt8 {
+    // swiftlint:disable:next optional_data_string_conversion
+    String(decoding: bytes, as: UTF8.self)
 }
