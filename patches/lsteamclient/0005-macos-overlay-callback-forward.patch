@@ -5,7 +5,7 @@ requirement 4) and ADR 0026/0027.
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp
 +++ b/unixlib.cpp
-@@ -349,6 +349,25 @@
+@@ -349,6 +349,27 @@
      return 0;
  }
  
