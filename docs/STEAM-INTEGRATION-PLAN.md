@@ -105,27 +105,27 @@ machine and is never committed; Gluon's patches only describe changes to it, as 
 
 ## Phase 3: Gluon's enabler
 
-- [ ] `components/enabler` (C with Dobby, arm64), only the feature set from phase 0. Expected core: keep Steam Play
+- [x] `components/enabler` (C with Dobby, arm64), only the feature set from phase 0. Expected core: keep Steam Play
       enabled, make Windows-only games installable, show the Steam Play settings and Compatibility tab in Steam's UI,
       serve the compatibility routes if the newer UI needs them, keep `DYLD_INSERT_LIBRARIES` and
       `STEAM_DYLD_INSERT_LIBRARIES` correct for the processes Steam starts.
-- [ ] Design for Steam updates:
+- [x] Design for Steam updates:
   - Each feature degrades on its own. A Steam change that breaks one feature does not turn the others off.
   - Failures are visible. The enabler writes its state to a file that Gluon.app reads, so the app can say "Steam
     updated in a way Gluon does not support yet" instead of the tool silently missing from the picker.
   - Code locations come from anchors (strings, RTTI names, call relations) before raw byte patterns. The anchor
     database is Gluon's own, under `~/Library/Application Support/gluon/`, with fixture tests per Steam build.
   - UI text patches are tested against fixtures from each supported Steam build.
-- [ ] Steam compatibility status in Gluon.app:
+- [x] Steam compatibility status in Gluon.app:
   - one status file under the app support folder (honouring `GLUON_APP_SUPPORT`), written by the enabler
     (per-feature state and the Steam build) and by `lsteamclient` (missing interfaces with app id);
   - `Gluon.app` Home shows one notice built from both sources: what stopped working, for which game, the installed
     Steam build and the build Gluon was validated on, and that a Gluon update is needed;
   - Gluon records the Steam build it was validated on (today `1794536281`) in one place in the code.
-- [ ] Optional developer script: list the Steamworks interface versions exported by the installed `steamclient.dylib`
+- [x] Optional developer script: list the Steamworks interface versions exported by the installed `steamclient.dylib`
       and compare them with the versions `lsteamclient` wraps.
-- [ ] No Python and no code generators outside Swift or shell.
-- [ ] Update `SteamSetup` (install, try-out and uninstall flows, the signatures destination). On upgrade, remove only
+- [x] No Python and no code generators outside Swift or shell.
+- [x] Update `SteamSetup` (install, try-out and uninstall flows, the signatures destination). On upgrade, remove only
       the signature files Gluon copied into `~/Library/Application Support/notproton/`, matched by name and content, and
       never anything else in that folder.
 - [ ] Validate: both Steam modes (try-out injection and the installed enabler, then uninstall restoring `Info.plist`

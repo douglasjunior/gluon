@@ -21,7 +21,9 @@ The build scripts never install host packages: when something is missing they st
 
 Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through `scripts/deps.sh`) and cached in `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
-NotProton and Dobby are git submodules (`third_party/NotProton`, `third_party/dobby`). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout; `scripts/build-steam.sh` links Dobby to `third_party/NotProton/vendor/dobby` where NotProton's Makefile expects it. `scripts/deps.sh check` validates the pins (needs `jq`).
+`third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static`
+for `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
+in an existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
 
 ## Test: `scripts/smoke.sh`
 
@@ -110,7 +112,7 @@ For UI work only, build the app without a runtime:
 
 The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
-- **Inputs of the hash:** the SBOM components the default build uses (not `wine-upstream`), the git-tracked build scripts, `patches/wine-cx`, `components/{overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`, `manifests/`, the submodule gitlinks and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs, workflows, `stage-runtime.sh` and `package-app.sh` are deliberately not inputs.
+- **Inputs of the hash:** the SBOM components the default build uses (not `wine-upstream`), the git-tracked build scripts, `patches/wine-cx`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`, `manifests/`, the submodule gitlinks and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs, workflows, `stage-runtime.sh` and `package-app.sh` are deliberately not inputs.
 - **Force a runtime rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run rebuilds what it needs.
 - **Check locally:** `scripts/runtime-hash.sh` (`--list` shows the hashed manifest), `scripts/runtime-artifact.sh exists`. To try the fast path offline: `scripts/runtime-artifact.sh pack <dir>`, then `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and `package-app.sh --skip-build -- --src <dir>/gluon`.
 - **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's `deps.sh check` says so). That changes the hash, so the merge to `main` builds a new runtime.
