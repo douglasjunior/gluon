@@ -1,6 +1,6 @@
 # 0008 — Steam integration with NotProton's enabler, lsteamclient and a bridge
 
-- Status: Accepted
+- Status: Superseded by [0026](0026-own-lsteamclient-patches.md) and [0028](0028-own-enabler.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement

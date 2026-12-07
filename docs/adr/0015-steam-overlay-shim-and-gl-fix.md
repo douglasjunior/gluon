@@ -1,6 +1,6 @@
 # 0015 — Steam overlay: NotProton shim plus Gluon's OpenGL fix
 
-- Status: Accepted
+- Status: Superseded by [0027](0027-own-overlay-shim.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement

@@ -19,14 +19,14 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0005](0005-rosetta-2-for-x86-translation.md) | Rosetta 2 for x86 translation, FEX as a future option | Accepted | 2026-11-29 |
 | [0006](0006-graphics-backend-per-direct3d-api.md) | One graphics backend per Direct3D version | Accepted | 2026-11-29 |
 | [0007](0007-d3dmetal-is-never-redistributed.md) | D3DMetal is never redistributed; users import it | Accepted | 2026-11-29 |
-| [0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) | Steam integration with NotProton's enabler, lsteamclient and a bridge | Accepted | 2026-11-29 |
+| [0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) | Steam integration with NotProton's enabler, lsteamclient and a bridge | Superseded by 0026, 0028 | 2026-11-29 |
 | [0009](0009-codeweavers-lgpl-wine-as-wine-base.md) | CodeWeavers' LGPL Wine source as the default Wine base | Accepted | 2026-11-29 |
 | [0010](0010-msync-on-by-default.md) | msync enabled by default | Accepted | 2026-11-29 |
 | [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Accepted | 2026-11-29 |
 | [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Accepted | 2026-11-29 |
 | [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Accepted | 2026-11-29 |
 | [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Accepted | 2026-11-29 |
-| [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: NotProton shim plus Gluon's OpenGL fix | Accepted | 2026-11-29 |
+| [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: NotProton shim plus Gluon's OpenGL fix | Superseded by 0027 | 2026-11-29 |
 | [0016](0016-cli-setup-wizard.md) | Interactive CLI setup wizard (`gluon-cli`) | Superseded by 0017 | 2026-11-29 |
 | [0017](0017-swiftui-setup-app-distributed-as-dmg.md) | SwiftUI setup app distributed as a DMG with the runtime bundled | Accepted | 2026-11-30 |
 | [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Superseded by 0023 | 2026-11-30 |
