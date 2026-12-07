@@ -84,10 +84,25 @@ Pure decisions (what to set, which backend, which quirk) are separate from side 
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules (`scripts/deps.sh`).
 
 ## Per-game quirks
-The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`scan_d3d12`/`detect_d3d12`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root. `ensure_steam_registry()` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam` `InstallPath` on every launch. Why and how: [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk: [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
+The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app
+id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by
+the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and
+the swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
+`D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
+`~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
+`SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and
+`HKLM\...\Valve\Steam` `InstallPath` only when missing or different in `user.reg`. Why and how:
+[ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
+[CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with
+`/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 
 ## Steam overlay and Steam Cloud
-The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those roots, never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/` ([ADR 0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)). The overlay (Shift+Tab, FPS counter) works through `libgluon_overlay_shim.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md)) and `libgluon_overlay_glfix.dylib` ([ADR 0015](adr/0015-steam-overlay-shim-and-gl-fix.md)); opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
+The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
+([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those
+roots, never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/`
+([ADR 0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)). The overlay (Shift+Tab, FPS counter) works
+through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md));
+opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Graphics backends
 
@@ -95,7 +110,7 @@ Why each API has its own backend: [ADR 0006](adr/0006-graphics-backend-per-direc
 
 | API | Default | Alternatives | What you need |
 |---|---|---|---|
-| Direct3D 12 | D3DMetal | vkd3d-proton + KosmicKrisp (experimental) | Import Apple's GPTK ([ADR 0007](adr/0007-d3dmetal-is-never-redistributed.md)) |
+| Direct3D 12 | D3DMetal | vkd3d-proton + KosmicKrisp (experimental) | Import Apple's GPTK ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Direct3D 10/11 | DXMT | D3DMetal, DXVK + KosmicKrisp | Nothing, included in the build |
 | Direct3D 9 | wined3d | DXVK + KosmicKrisp (opt-in) | Nothing, included in the build |
 | Vulkan | not enabled yet | KosmicKrisp | Mesa KosmicKrisp and Wine built with the Vulkan loader (see [STATUS.md](STATUS.md)) |

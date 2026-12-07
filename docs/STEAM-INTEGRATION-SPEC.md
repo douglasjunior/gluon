@@ -146,14 +146,16 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
   - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
     `terminate_fallback`.
   - `webpatch` status semantics: at main `Steam Helper` init, if disabled via `GLUON_ENABLER_DISABLE`, `webpatch`
-    writes `"skipped"`; if `open`/`openat`/`fopen` symbol resolution, hook installation, or `webpatch.anchors` count
-    validation fails, it writes `"failed"`; otherwise it writes `"pending"` (`"detail": "awaiting steamui JS"`),
-    never a provisional `"failed"`. Inside `open`/`openat`/`fopen`, `webpatch` inspects only the single
+    writes `"skipped"`; if `<build>.json` is missing or unvalidated, `webpatch` refuses to install hooks and writes
+    `"failed"` (`"unvalidated steam build"`); if `open`/`openat`/`fopen` symbol resolution or hook installation
+    fails, it writes `"failed"`; otherwise it writes `"pending"` (`"detail": "awaiting steamui JS"`), never a
+    provisional `"failed"`. Inside `open`/`openat`/`fopen`, `webpatch` inspects only the single
     `steamui/**/*.js` file being opened (no directory scans or sibling reads) and tracks which required anchors from
     `webpatch.anchors` (`WEBPATCH_ANCHOR_MAX = 8`, enforced at anchor DB load) have been patched in memory across
-    opened files. A transient I/O error (such as `create_mem_fd_with_contents` failing) is logged and leaves the file
-    unmodified without marking `webpatch` `"failed"`. It transitions `pending -> ok` (`"all steamui anchors patched"`)
-    only once **all** required anchors have been patched; a partial match leaves state `"pending"`. On the first
+    opened files, using `webpatch.gate_scan_back` and `webpatch.replacement` from the validated anchor file (zero
+    UI anchors, scan distances, or replacements are embedded in C code). A transient I/O error (such as
+    `create_mem_fd_with_contents` failing) is logged and leaves the file unmodified without marking `webpatch`
+    `"failed"`. It transitions `pending -> ok` (`"all steamui anchors patched"`) only once **all** required anchors have
     `steamui/**/*.js` open that does not immediately satisfy all required anchors, `webpatch` spawns at most one
     detached background verifier thread per `Steam Helper` process (off the `open()` path) that waits a
     `WEBPATCH_VERIFY_DELAY_SEC = 5` second grace period (exiting immediately with zero disk reads if `"ok"` is reached
@@ -175,9 +177,9 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
   Within `anchors.compat_webui`, dynamically verified anchors/offsets (`tools_vec_offset`, `mappings_map_offset`,
   `msg_body_vec_offset`, `reply_msg_type`, `reply_alloc_size`, etc.) are separated from build-pinned C++ layout
   constants in `unverified_layout` that cannot be instruction-verified at load time. Every key in the schema is
-  required and validated by name; when `<build>.json` is missing or fails validation, all `steamclient.dylib` binary
-  hooks are refused (`"failed"` / `"unvalidated steam build"`), while POSIX/UI-anchor features (`spawn_filter`,
-  `webpatch`) still run.
+  required and validated by name (including `arch == "arm64"` and `webpatch.replacement`); when `<build>.json` is
+  missing or fails validation, all `steamclient.dylib` binary hooks and `webpatch` are refused (`"failed"` /
+  `"unvalidated steam build"`), while `spawn_filter` still runs.
 - Policy choices: `oslist_override` maps `"macos"` requests to `"windows"` when Steam has no native override;
   `compat_webui` reports `is_legacy=false` and `is_incompatible=false` for listed compatibility tools.
 
@@ -226,8 +228,9 @@ authoritative source of truth.**
   64 KiB, preserving `lsteamclient` `missing_interface` events for games running across a Steam restart; the `GluonCore`
   reader resets its state at the latest `steam_osx` `start` event.
 - Unvalidated Steam build policy: when no validated `<anchors_dir>/<steam_build>.json` file is present,
-  `spawn_filter` and `webpatch` still run, while `compat_enable`, `oslist_override`, `compat_webui`, and
-  `terminate_fallback` refuse to install binary hooks and write `"state":"failed"`, `"detail":"unvalidated steam build"`.
+  `spawn_filter` still runs, while `compat_enable`, `oslist_override`, `compat_webui`, `terminate_fallback`, and
+  `webpatch` refuse to install hooks and write `"state":"failed"`, `"detail":"unvalidated steam build"` (no
+  defaults are embedded in C code).
 - `steamui` JS compatibility UI gates (measured in `steamui/sp.js`; module `6739` in `library.js` exports `CI`
   which returns `PLATFORM=="linux"`):
   - `#AppProperties_CompatibilityPage` (2 sites: shortcut and normal app properties), guarded by
@@ -318,8 +321,9 @@ archive component in `sbom.cdx.json` and fetched/verified via `scripts/deps.sh`.
    while `gluon_overlay_shim_set_active(1)` is active, restoring input on `gluon_overlay_shim_set_active(0)`.
 5. Graceful degradation: missing Metal 4 classes, missing overlay symbols, or unsupported formats must log and
    degrade without crashing the game.
-6. Open phase 2 ADR decision: decide whether `components/overlay-glfix` merges into `components/overlay-shim`
-   or stays a separate library.
+6. `components/overlay-glfix` packaging (decided): [ADR 0027](adr/0027-own-overlay-shim.md) keeps
+   `components/overlay-glfix` as a separate library (`libgluon_overlay_glfix.dylib`) so `GLUON_OVERLAY_GLFIX=0`
+   remains an independent opt-out.
 
 ### Measured overlay interfaces (build `1794536281`)
 

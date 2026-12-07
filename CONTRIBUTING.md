@@ -21,11 +21,29 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 ## Conventions
 
 - **English everywhere:** docs, code comments, commit messages and script output.
-- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable. GitHub allows only **squash merge**, with the landed squash commit title = `<PR title> (#N)` and message = PR body: PR CI (`pr-title.yml`) validates the PR title with room for `" (#N)"` so the landed squash commit stays <= 72 characters, push-to-`main` CI (`ci.yml`) validates that single landed squash commit (`HEAD~1..HEAD`), and local `./scripts/lint.sh` checks unpushed commits (`@{u}..HEAD`).
-- **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256, license); read pins only through `scripts/deps.sh`.
-- **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json` (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
-- **Never commit proprietary binaries** (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must print nothing; CI checks it.
-- **Naming:** do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. The one documented exception is the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`); see [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). The names users see stay "Gluon" and "Gluon (Wine 11)".
+- **Docs line wrap:** wrap Markdown prose lines at 120 columns (excluding fenced code blocks, Markdown tables, and lines
+  containing URLs or Markdown links; checked on added/changed lines by `scripts/lint.sh`).
+- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`,
+  `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at
+  most 72 characters, starting with a lowercase letter or digit, no trailing period. Use one focused commit per
+  milestone or sub-deliverable on branches; GitHub allows only **squash merge**, with the landed squash commit title =
+  `<PR title> (#N)` and message = PR body: PR CI (`pr-title.yml`) validates the PR title with room for `" (#N)"` so the
+  landed squash commit stays <= 72 characters, push-to-`main` CI (`ci.yml`) validates that single landed squash commit
+  (`HEAD~1..HEAD`), and local `./scripts/lint.sh` checks unpushed commits (`@{u}..HEAD`).
+- **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256,
+  license); read pins only through `scripts/deps.sh`.
+- **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json`
+  (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt
+  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
+- **Never commit proprietary software or tracked binaries** (`git ls-files` must contain no `d3dmetal` or `crossover`
+  paths and no `.dylib`, `.dll`, `.exe`, `.dmg`, `.so`, or `.a` files; CI checks it).
+- **Naming:** do not use "Proton", "Steam", "Mac" or "Apple" in shipped artifact names — specifically bundle/app/runtime
+  file names (`Gluon.app`, `libgluon_*.dylib`, etc.), release DMG/tarball assets, and `manifests/*.vdf` filenames and
+  `display_name` values. The one documented exception is the hidden internal compat-tool ids `gluon_proton` and
+  `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`); see
+  [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). Internal source files, helper scripts, and status
+  filenames (`components/steam-shim`, `scripts/install-steam.sh`, `SteamSetup.swift`, `steam-status.jsonl`) are not
+  shipped artifact names. Visible display names stay "Gluon" and "Gluon (Wine 11)".
 - **Host safety (agents and scripts):** ask the user before installing or uninstalling anything on the host (Homebrew and so on) or touching anything outside the repository, including `Steam.app`. Record pending requests in `docs/STATUS.md` under "User actions". Build scripts must never install host packages.
 
 See [AGENTS.md](AGENTS.md) for the rules AI coding agents follow, and our [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
@@ -69,15 +87,24 @@ CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 - **Locator isolation & fixtures:** Mach-O / ARM64 decoding lives in `components/enabler/locator/` and is unit-tested against byte fixtures in `components/enabler/tests/`.
 - **One helper per pattern:** share one helper for feature status/logging, all-or-nothing hook installation with rollback, ObjC method hooking, pointer rings, bounded file reads, C unit-test runners, enabler source lists (`scripts/lib/enabler-sources.sh`), and runtime component lists (`GLUON_RUNTIME_COMPONENTS`).
 - **Build staleness stamps:** cached builds (`lsteamclient.so`, `libdobby.a`, Wine sources) must stamp their inputs and rebuild when patches, commits, or flags change; never use file-size heuristics.
-- **Swift Domain purity:** `GluonCore/Domain/` holds pure value types and logic only (no file IO, no `L()` localization, `Codable` models instead of `JSONSerialization`, one type per file). File IO lives in `Steam/` or `System/`; localized text is resolved in presentation.
+- **Swift Domain purity & layer boundaries:** `GluonCore/Domain/` holds pure value types and logic only (no `L()`,
+  `FileManager`, `Data(contentsOf:)`, `.write(to:)`, `ProcessInfo`, or `import GluonKit`, `Codable` models instead of
+  `JSONSerialization`, at most one top-level type per file). `GluonCore/System/` must not call `Steam/`; `Gluon/Model/`
+  and `Gluon/Views/` must not call `FileManager` or `ProcessInfo`. Env var string literals (`"GLUON_*"`) live only in
+  `EnvKey.swift`, `AppEnvKey.swift`, and `Usage.swift`. Localized text is resolved in presentation.
+- **Single source of truth for runtime inputs:** `scripts/runtime-hash.sh` `INPUT_PATHS` and
+  `.github/workflows/runtime.yml` `on.push.paths` must stay in sync (enforced by `scripts/lint.sh`).
 
 ## Review checklist
 
 Agents must check their own diff before committing:
 
-1. `./scripts/lint.sh` passes with zero failures.
+1. `./scripts/lint.sh` passes with zero failures (including `clang-tidy` with `--header-filter` across all C/ObjC
+   components, `swiftlint`, `domain-purity`, `layer-boundaries`, `no-scattered-env-keys`, `no-hex-offsets`,
+   `runtime-inputs-sync`, and `docs-wrap`).
 2. `./scripts/smoke.sh` (when runtime/C code changed) and `swift test` (launcher and app) pass.
-3. Every design rule above holds on the diff (no duplicated helpers, no hex struct offsets in `features/`, no `L()` or file IO in `Domain/`).
+3. Every design rule above holds on the diff (no duplicated helpers, no hex struct offsets in `features/`,
+   `anchor_db.c`, `steamclient_locate.c`, `overlay-shim`, or `patches/lsteamclient/`, no `L()` or IO in `Domain/`).
 
 ## License
 

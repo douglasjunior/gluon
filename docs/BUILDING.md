@@ -112,7 +112,14 @@ For UI work only, build the app without a runtime:
 
 The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
-- **Inputs of the hash:** the SBOM components the default build uses (not `wine-upstream`), the git-tracked build scripts, `patches/wine-cx`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`, `manifests/`, the submodule gitlinks and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs, workflows, `stage-runtime.sh` and `package-app.sh` are deliberately not inputs.
+- **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`, synced with
+  `.github/workflows/runtime.yml`): the SBOM components the default build uses (not `wine-upstream`), the git-tracked
+  build scripts (`scripts/build*.sh`, `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`,
+  `scripts/runtime-hash.sh`, `scripts/lib/common.sh`, `scripts/lib/enabler-sources.sh`), `patches/wine-cx`,
+  `patches/lsteamclient`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`,
+  `manifests/`, the `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`,
+  `components/launcher`, tests, docs, workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs.
+  Run `scripts/runtime-hash.sh --list` to print the exact hashed manifest.
 - **Force a runtime rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run rebuilds what it needs.
 - **Check locally:** `scripts/runtime-hash.sh` (`--list` shows the hashed manifest), `scripts/runtime-artifact.sh exists`. To try the fast path offline: `scripts/runtime-artifact.sh pack <dir>`, then `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and `package-app.sh --skip-build -- --src <dir>/gluon`.
 - **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's `deps.sh check` says so). That changes the hash, so the merge to `main` builds a new runtime.

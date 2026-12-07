@@ -1,6 +1,6 @@
 What: Report unwrapped Steamworks interface requests via gluon_report_missing_interface on macOS.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 7 (macOS
-steamclient.dylib does not export Steam_NotifyMissingInterface).
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
+requirement 7: macOS steamclient.dylib does not export Steam_NotifyMissingInterface).
 
 diff -ruN a/steamclient_main.c b/steamclient_main.c
 --- a/steamclient_main.c

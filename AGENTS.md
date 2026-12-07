@@ -19,11 +19,23 @@ redistributed; users import it (setup app, or `scripts/import-gptk.sh`).
 
 ## Conventions
 - Everything (docs, code comments, commit messages, script output) is in English. Exception: README.pt-BR.md (user-facing Portuguese translation of README.md) and the app's pt-BR localization. Keep README.pt-BR.md in sync when README.md changes.
-- Pin every dependency: git dependencies as submodules under `third_party/`, archives in `sbom.cdx.json` (read only through `scripts/deps.sh`).
-- One commit per milestone or significant sub-deliverable.
-- Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line ≤ 72 chars, lowercase, no trailing period.
-- Never commit proprietary binaries (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must be empty.
-- Do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. **One documented exception:** the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`); see [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). Visible display names stay "Gluon" / "Gluon (Wine 11)".
+- Pin every dependency: git dependencies as submodules under `third_party/`, archives in `sbom.cdx.json` (read only
+  through `scripts/deps.sh`).
+- On feature branches, make one focused commit per milestone or significant sub-deliverable; `main` accepts squash
+  merges only (one landed squash commit per PR).
+- Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`,
+  `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`,
+  `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line <= 72 chars, starting with a lowercase letter or
+  digit, no trailing period.
+- Never commit proprietary software or tracked binary artifacts (`git ls-files` must contain no `d3dmetal` or
+  `crossover` paths and no `.dylib`, `.dll`, `.exe`, `.dmg`, `.so`, or `.a` files; enforced by `scripts/lint.sh`).
+- Artifact naming: do not use "Proton", "Steam", "Mac" or "Apple" in shipped artifact names — specifically bundle/app/
+  runtime file names (`Gluon.app`, `libgluon_*.dylib`, etc.), release DMG/tarball assets, and `manifests/*.vdf`
+  filenames and `display_name` values (enforced by `scripts/lint.sh`). **One documented exception:** the hidden
+  internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys
+  in `manifests/*.vdf`); see [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). Internal source files, helper
+  scripts, and status filenames (e.g. `components/steam-shim`, `scripts/install-steam.sh`, `SteamSetup.swift`,
+  `steam-status.jsonl`) are not shipped artifact names. Visible display names stay "Gluon" / "Gluon (Wine 11)".
 - **ASK THE USER before installing/uninstalling anything on the host (Homebrew, etc.) or touching anything outside this repo (including Steam.app).** Never use sudo without asking. Record pending requests in `docs/STATUS.md` under "User actions" and continue with the rest. If an experimental backend does not work, document the diagnosis instead of retrying indefinitely.
 - Update `docs/STATUS.md` after every significant change and before stopping, then commit.
 

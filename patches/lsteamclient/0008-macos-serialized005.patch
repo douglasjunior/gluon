@@ -1,7 +1,7 @@
 What: Extend Proton's SteamNetworkingSocketsSerialized003 binding to 005.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 6; adds the 3 new
-methods measured on macOS steamclient.dylib (GetSTUNServer, AllowDirectConnectToPeer,
-BeginAsyncRequestFakeIP) on top of Proton's 003 wrapper.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
+requirement 6); adds the 3 new methods measured on macOS steamclient.dylib (GetSTUNServer,
+AllowDirectConnectToPeer, BeginAsyncRequestFakeIP) on top of Proton's 003 wrapper.
 
 diff -ruN a/Makefile.in b/Makefile.in
 --- a/Makefile.in

@@ -16,24 +16,24 @@ When testing from a shell, export them before running the launcher or `scripts/b
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
-| `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime; if none is present it falls back to `wined3d`. |
-| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported, otherwise it falls back to `dxmt`. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
+| `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime; if none is present it falls back to `wined3d` with a message on stderr. |
+| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported, otherwise it falls back to `dxmt` with a message on stderr. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
 | `GLUON_D3D12` | `d3dmetal`, `vkd3d` | `d3dmetal` | Direct3D 12 backend. Without GPTK it falls back to `vkd3d` (experimental, needs KosmicKrisp) with a message on stderr. |
 | `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `~/Library/Application Support/gluon/last-run.log` | Where `waitforexitandrun` writes the game's output. |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the game's output (defaults to `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_NO_QUIRKS` | any non-empty value (use `1`) | off | Disables per-game quirks and automatic DirectX 12 detection. |
-| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops the launcher from setting `GLUON_OVERLAY_SHIM` (the Steam overlay shim for D3DMetal 4 / HDR; renamed from the legacy `NOTPROTON_OVERLAY_SHIM` variable). |
+| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops `EnvBuilder` from setting `GLUON_OVERLAY_SHIM` (which is otherwise set when `STEAM_DYLD_INSERT_LIBRARIES` is non-empty, `GLUON_NO_OVERLAY_SHIM` is unset or empty, `GLUON_OVERLAY_SHIM` is unset, and `lib/libgluon_overlay_shim.dylib` exists). |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
-| `GLUON_STEAM_SUPPORT` | path | `~/Library/Application Support/Steam` | Overrides the Steam Application Support folder used by `libgluon_enabler.dylib` for `compatibilitytools.d` and manifest lookup. |
+| `GLUON_STEAM_SUPPORT` | path | `~/Library/Application Support/Steam` | Overrides the Steam Application Support folder used by `libgluon_enabler.dylib` and `Gluon.app` / `gluon-setup` (`Paths.steamSupport`) for `compatibilitytools.d` and manifest lookup. |
 | `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `libgluon_enabler.dylib` (per-feature state and Steam build id) and `lsteamclient` (missing Steamworks interfaces) append status records read by `Gluon.app`. |
 | `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder containing per-build `<build>.json` structural anchor files for `libgluon_enabler.dylib`. |
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
-| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json` (also used by Gluon.app for its state, backups and GPTK). Handy for tests and scratch runs. |
+| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, and GPTK). Handy for tests and scratch runs. |
 | `GLUON_DRY_RUN` | `1` | off | Hidden, used by the launcher unit tests: prints the final environment, command, cwd and prefix actions without running or changing anything. |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
@@ -58,7 +58,7 @@ over the file.
 
 | Toggle in the app | `settings.json` key | When off / on it behaves like | Overridden by |
 |---|---|---|---|
-| Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` (any value, even empty) |
+| Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` (non-empty disables; empty overrides `overlayShim: false`) |
 | Faster multithreading (recommended) | `msync` (default `true`) | `false` = `GLUON_MSYNC=0` | `GLUON_MSYNC`, `WINEMSYNC` |
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 

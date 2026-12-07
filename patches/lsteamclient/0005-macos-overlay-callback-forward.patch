@@ -1,5 +1,6 @@
 What: Forward GameOverlayActivated_t (331) callbacks to gluon_overlay_shim_set_active on macOS.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR 0026/0027.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
+requirement 4) and ADR 0026/0027.
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp
