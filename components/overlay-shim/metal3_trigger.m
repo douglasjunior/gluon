@@ -14,7 +14,8 @@ static os_unfair_lock g_metal3_lock = OS_UNFAIR_LOCK_INIT;
 static GluonMetal3State g_metal3_state = GLUON_METAL3_IDLE;
 static _Atomic(int) g_metal3_done_fast = 0;
 static _Atomic(uintptr_t) g_orig_pre_present_drawable = 0;
-static _Atomic(uintptr_t) g_exchanged_present_imp = 0;
+static _Atomic(uintptr_t) g_steam_present_imp = 0;
+static _Atomic(int) g_hook_mode = GLUON_METAL3_HOOK_NONE;
 
 @interface GluonOverlayMetalHookTrigger : NSObject
 - (instancetype)steammetalhook_init;
@@ -48,20 +49,26 @@ static bool metal3_hooks_present_on_class(Class cb_cls)
 
 static void hooked_pre_present_drawable(id self, SEL _cmd, id drawable);
 
-static bool run_trigger_and_capture(Class cb_cls, Class app_cls, IMP init_imp, SEL hook_sel)
+bool gluon_metal3_run_trigger(Class cb_cls, IMP init_imp, SEL hook_sel, IMP hook_imp,
+                              IMP *out_steam_imp, GluonMetal3HookMode *out_mode)
 {
+    if (out_steam_imp) *out_steam_imp = NULL;
+    if (out_mode) *out_mode = GLUON_METAL3_HOOK_NONE;
+    if (cb_cls == Nil || init_imp == NULL || hook_sel == NULL) return false;
+
     GluonOverlayMetalHookTrigger *trigger = [[GluonOverlayMetalHookTrigger alloc] init];
     ((id (*)(id, SEL))init_imp)(trigger, hook_sel);
-    bool hooks_now_present = metal3_hooks_present_on_class(cb_cls);
-    if (hooks_now_present) {
-        Method m = class_getInstanceMethod(cb_cls, @selector(presentDrawable:));
-        IMP cur = m != NULL ? method_getImplementation(m) : NULL;
-        if (cur != NULL && cur != (IMP)hooked_pre_present_drawable) {
-            atomic_store_explicit(&g_exchanged_present_imp, (uintptr_t)cur, memory_order_release);
-        }
-    }
-    (void)app_cls;
-    return hooks_now_present;
+
+    Method m_present = class_getInstanceMethod(cb_cls, @selector(presentDrawable:));
+    IMP cur = m_present != NULL ? method_getImplementation(m_present) : NULL;
+    Method m_overlay = class_getInstanceMethod(cb_cls, sel_registerName("steamoverlay_presentDrawable:"));
+    IMP ov_imp = m_overlay != NULL ? method_getImplementation(m_overlay) : NULL;
+
+    bool changed = (cur != NULL && cur != hook_imp);
+    GluonMetal3HookMode mode = gluon_metal3_classify_hook(changed, ov_imp == hook_imp);
+    if (out_mode) *out_mode = mode;
+    if (changed && out_steam_imp) *out_steam_imp = cur;
+    return mode != GLUON_METAL3_HOOK_NONE || m_overlay != NULL;
 }
 
 static void log_skipped_idle(GluonMetal3State after)
@@ -73,10 +80,10 @@ static void log_skipped_idle(GluonMetal3State after)
     }
 }
 
-void gluon_overlay_ensure_metal3_hooks_if_needed(void)
+static bool ensure_metal3_hooks_returning_triggered(void)
 {
     if (atomic_load_explicit(&g_metal3_done_fast, memory_order_acquire) != 0) {
-        return;
+        return false;
     }
 
     Class cb_cls = probe_command_buffer_class();
@@ -103,28 +110,44 @@ void gluon_overlay_ensure_metal3_hooks_if_needed(void)
 
     if (action == GLUON_METAL3_ACTION_NOOP) {
         if (before == GLUON_METAL3_IDLE) log_skipped_idle(after);
-        return;
+        return false;
     }
 
     /* Call foreign -[NSApplication init] IMP outside g_metal3_lock. */
-    bool hooks_now_present = run_trigger_and_capture(cb_cls, nsapp, init_imp, hook_sel);
+    IMP steam_imp = NULL;
+    GluonMetal3HookMode mode = GLUON_METAL3_HOOK_NONE;
+    bool hooks_now_present = gluon_metal3_run_trigger(
+        cb_cls, init_imp, hook_sel, (IMP)hooked_pre_present_drawable, &steam_imp, &mode);
+    if (steam_imp != NULL) {
+        atomic_store_explicit(&g_steam_present_imp, (uintptr_t)steam_imp, memory_order_release);
+    }
+    atomic_store_explicit(&g_hook_mode, (int)mode, memory_order_release);
 
     os_unfair_lock_lock(&g_metal3_lock);
     gluon_metal3_state_finish(&g_metal3_state, hooks_now_present);
     atomic_store_explicit(&g_metal3_done_fast, 1, memory_order_release);
     os_unfair_lock_unlock(&g_metal3_lock);
 
-    gluon_overlay_log("metal3: triggered late overlay hooks (present=%d)", hooks_now_present ? 1 : 0);
+    gluon_overlay_log("metal3: triggered late overlay hooks (present=%d, mode=%d)",
+                      hooks_now_present ? 1 : 0, (int)mode);
+    return true;
+}
+
+void gluon_overlay_ensure_metal3_hooks_if_needed(void)
+{
+    (void)ensure_metal3_hooks_returning_triggered();
 }
 
 static void hooked_pre_present_drawable(id self, SEL _cmd, id drawable)
 {
-    gluon_overlay_ensure_metal3_hooks_if_needed();
+    bool just_triggered = ensure_metal3_hooks_returning_triggered();
 
-    IMP exchanged = (IMP)atomic_load_explicit(&g_exchanged_present_imp, memory_order_acquire);
-    if (gluon_metal3_resolve_dispatch(_cmd == @selector(presentDrawable:), exchanged != NULL) ==
-        GLUON_METAL3_CALL_EXCHANGED) {
-        ((void (*)(id, SEL, id))exchanged)(self, _cmd, drawable);
+    IMP steam_imp = (IMP)atomic_load_explicit(&g_steam_present_imp, memory_order_acquire);
+    GluonMetal3HookMode mode = (GluonMetal3HookMode)atomic_load_explicit(&g_hook_mode, memory_order_acquire);
+    if (steam_imp != NULL &&
+        gluon_metal3_resolve_dispatch(mode, just_triggered, _cmd == @selector(presentDrawable:)) ==
+            GLUON_METAL3_CALL_EXCHANGED) {
+        ((void (*)(id, SEL, id))steam_imp)(self, _cmd, drawable);
         return;
     }
 
@@ -142,22 +165,4 @@ void gluon_overlay_install_metal3_trigger(void)
     }
     gluon_objc_hook_atomic(cb_cls, @selector(presentDrawable:), (IMP)hooked_pre_present_drawable,
                            &g_orig_pre_present_drawable);
-}
-
-bool gluon_overlay_metal3_trigger_for_test(Class cb_cls, Class app_cls)
-{
-    SEL hook_sel = sel_registerName("steammetalhook_init");
-    Method m_init = (app_cls != Nil) ? class_getInstanceMethod(app_cls, @selector(init)) : NULL;
-    if (cb_cls == Nil || m_init == NULL || class_getInstanceMethod(app_cls, hook_sel) == NULL) {
-        return false;
-    }
-    atomic_store_explicit(&g_exchanged_present_imp, 0, memory_order_release);
-    atomic_store_explicit(&g_orig_pre_present_drawable, 0, memory_order_release);
-    if (!gluon_objc_hook_atomic(cb_cls, @selector(presentDrawable:), (IMP)hooked_pre_present_drawable,
-                                &g_orig_pre_present_drawable)) {
-        return false;
-    }
-    bool ok = run_trigger_and_capture(cb_cls, app_cls, method_getImplementation(m_init), hook_sel);
-    atomic_store_explicit(&g_metal3_done_fast, 1, memory_order_release);
-    return ok;
 }

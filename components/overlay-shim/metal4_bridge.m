@@ -124,14 +124,13 @@ static void ensure_drawable_hooked(id drawable)
         }
         return;
     }
+    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(present), (IMP)hooked_present,
+                               slot, DRAWABLE_SLOT_PRESENT);
+    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(presentAtTime:), (IMP)hooked_present_at_time,
+                               slot, DRAWABLE_SLOT_PRESENT_AT_TIME);
+    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(presentAfterMinimumDuration:),
+                               (IMP)hooked_present_after_min, slot, DRAWABLE_SLOT_PRESENT_AFTER_MIN);
     atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
-
-    gluon_objc_hook_store(cls, @selector(present), (IMP)hooked_present,
-                          (IMP *)&slot->orig_imps[DRAWABLE_SLOT_PRESENT]);
-    gluon_objc_hook_store(cls, @selector(presentAtTime:), (IMP)hooked_present_at_time,
-                          (IMP *)&slot->orig_imps[DRAWABLE_SLOT_PRESENT_AT_TIME]);
-    gluon_objc_hook_store(cls, @selector(presentAfterMinimumDuration:), (IMP)hooked_present_after_min,
-                          (IMP *)&slot->orig_imps[DRAWABLE_SLOT_PRESENT_AFTER_MIN]);
     os_unfair_lock_unlock(&g_bridge_lock);
 }
 

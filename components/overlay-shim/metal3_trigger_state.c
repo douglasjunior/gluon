@@ -33,8 +33,18 @@ void gluon_metal3_state_finish(GluonMetal3State *state, bool triggered_ok) {
     *state = triggered_ok ? GLUON_METAL3_TRIGGERED : GLUON_METAL3_SKIPPED_UNAVAILABLE;
 }
 
-GluonMetal3Dispatch gluon_metal3_resolve_dispatch(bool entered_via_present_sel, bool has_exchanged_imp) {
-    return (entered_via_present_sel && has_exchanged_imp)
-        ? GLUON_METAL3_CALL_EXCHANGED
-        : GLUON_METAL3_CALL_ORIG;
+GluonMetal3HookMode gluon_metal3_classify_hook(bool present_imp_changed, bool overlay_sel_is_our_hook) {
+    if (!present_imp_changed) return GLUON_METAL3_HOOK_NONE;
+    return overlay_sel_is_our_hook ? GLUON_METAL3_HOOK_EXCHANGED : GLUON_METAL3_HOOK_REPLACED;
+}
+
+GluonMetal3Dispatch gluon_metal3_resolve_dispatch(GluonMetal3HookMode mode, bool just_triggered,
+                                                  bool entered_via_present_sel) {
+    if (mode == GLUON_METAL3_HOOK_EXCHANGED) {
+        return entered_via_present_sel ? GLUON_METAL3_CALL_EXCHANGED : GLUON_METAL3_CALL_ORIG;
+    }
+    if (mode == GLUON_METAL3_HOOK_REPLACED) {
+        return just_triggered ? GLUON_METAL3_CALL_EXCHANGED : GLUON_METAL3_CALL_ORIG;
+    }
+    return GLUON_METAL3_CALL_ORIG;
 }

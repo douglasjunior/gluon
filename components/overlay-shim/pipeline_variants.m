@@ -327,11 +327,11 @@ static void ensure_encoder_hooked(id encoder)
         }
         return;
     }
+    gluon_objc_hook_table_slot(&g_encoder_hook_table, cls, @selector(setRenderPipelineState:), (IMP)hooked_set_pso,
+                               slot, ENCODER_SLOT_SET_PSO);
+    gluon_objc_hook_table_slot(&g_encoder_hook_table, cls, @selector(endEncoding), (IMP)hooked_end_encoding,
+                               slot, ENCODER_SLOT_END_ENCODING);
     atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
-    gluon_objc_hook_store(cls, @selector(setRenderPipelineState:), (IMP)hooked_set_pso,
-                          (IMP *)&slot->orig_imps[ENCODER_SLOT_SET_PSO]);
-    gluon_objc_hook_store(cls, @selector(endEncoding), (IMP)hooked_end_encoding,
-                          (IMP *)&slot->orig_imps[ENCODER_SLOT_END_ENCODING]);
     os_unfair_lock_unlock(&g_pipe_lock);
 }
 
@@ -341,7 +341,7 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     if (orig == NULL) return nil;
     id<MTLRenderCommandEncoder> encoder = ((id<MTLRenderCommandEncoder>(*)(
         id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
-    if (encoder != nil && desc != nil && atomic_load_explicit(&g_pso_count, memory_order_acquire) > 0) {
+    if (encoder != nil && desc != nil) {
         id<MTLTexture> tex = desc.colorAttachments[0].texture;
         if (tex != nil) record_encoder_format((__bridge const void *)encoder, (uint32_t)tex.pixelFormat);
         ensure_encoder_hooked(encoder);

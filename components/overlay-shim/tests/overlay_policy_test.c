@@ -130,6 +130,17 @@ static void test_ptr_ring(void)
         assert(gluon_ptr_ring_consume(&enc_ring, &enc_tokens[i], 0, 0, NULL));
     }
     assert(enc_ring.count == 0);
+
+    /* Item 3: long-lived entry at slot 0 + repeated short-lived upsert/consume cycles -> 0 evictions. */
+    int long_lived = 999;
+    assert(!gluon_ptr_ring_upsert(&enc_ring, &long_lived, 115, 0));
+    for (int i = 0; i < 150; i++) {
+        int tmp = i;
+        assert(!gluon_ptr_ring_upsert(&enc_ring, &tmp, 80, 0));
+        assert(gluon_ptr_ring_consume(&enc_ring, &tmp, 0, 0, &val) && val == 80);
+    }
+    assert(gluon_ptr_ring_lookup(&enc_ring, &long_lived, &val) && val == 115);
+    assert(enc_ring.count == 1);
 }
 
 static void test_class_hook_table(void)
@@ -189,10 +200,25 @@ static void test_metal3_trigger_state(void)
     assert(s == GLUON_METAL3_TRIGGERED);
     assert(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_NOOP);
 
-    assert(gluon_metal3_resolve_dispatch(true, true) == GLUON_METAL3_CALL_EXCHANGED);
-    assert(gluon_metal3_resolve_dispatch(false, true) == GLUON_METAL3_CALL_ORIG);
-    assert(gluon_metal3_resolve_dispatch(true, false) == GLUON_METAL3_CALL_ORIG);
-    assert(gluon_metal3_resolve_dispatch(false, false) == GLUON_METAL3_CALL_ORIG);
+    assert(gluon_metal3_classify_hook(false, false) == GLUON_METAL3_HOOK_NONE);
+    assert(gluon_metal3_classify_hook(false, true) == GLUON_METAL3_HOOK_NONE);
+    assert(gluon_metal3_classify_hook(true, true) == GLUON_METAL3_HOOK_EXCHANGED);
+    assert(gluon_metal3_classify_hook(true, false) == GLUON_METAL3_HOOK_REPLACED);
+
+    /* EXCHANGED: triggering/normal call via presentDrawable: -> CALL_EXCHANGED; chained call via overlay sel -> CALL_ORIG. */
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, true) == GLUON_METAL3_CALL_EXCHANGED);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, true) == GLUON_METAL3_CALL_EXCHANGED);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, false) == GLUON_METAL3_CALL_ORIG);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, false) == GLUON_METAL3_CALL_ORIG);
+
+    /* REPLACED: only the single just_triggered call forwards to Steam's IMP; chained/subsequent calls -> CALL_ORIG. */
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, true, true) == GLUON_METAL3_CALL_EXCHANGED);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, true) == GLUON_METAL3_CALL_ORIG);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, false) == GLUON_METAL3_CALL_ORIG);
+
+    /* NONE: always CALL_ORIG. */
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, true, true) == GLUON_METAL3_CALL_ORIG);
+    assert(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, false, true) == GLUON_METAL3_CALL_ORIG);
 }
 
 static bool test_write_slot(void **slot, const void *value, void *ctx)

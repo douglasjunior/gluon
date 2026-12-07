@@ -18,6 +18,12 @@ typedef enum {
 } GluonMetal3Action;
 
 typedef enum {
+    GLUON_METAL3_HOOK_NONE = 0,
+    GLUON_METAL3_HOOK_EXCHANGED,
+    GLUON_METAL3_HOOK_REPLACED,
+} GluonMetal3HookMode;
+
+typedef enum {
     GLUON_METAL3_CALL_ORIG = 0,
     GLUON_METAL3_CALL_EXCHANGED,
 } GluonMetal3Dispatch;
@@ -30,9 +36,12 @@ GluonMetal3Action gluon_metal3_state_begin(GluonMetal3State *state, bool metal_a
 /* Completes an IN_PROGRESS transition -> TRIGGERED or SKIPPED_UNAVAILABLE. */
 void gluon_metal3_state_finish(GluonMetal3State *state, bool triggered_ok);
 
-/* Resolves whether hooked_pre_present_drawable forwards to the exchanged IMP (when entered via
- * presentDrawable: and an exchanged IMP was captured) or calls the original pre-trigger IMP
- * (when entered via steamoverlay_presentDrawable: after method_exchangeImplementations). */
-GluonMetal3Dispatch gluon_metal3_resolve_dispatch(bool entered_via_present_sel, bool has_exchanged_imp);
+/* Classifies how Steam installed its Metal 3 hook relative to our pre-trigger hook. */
+GluonMetal3HookMode gluon_metal3_classify_hook(bool present_imp_changed, bool overlay_sel_is_our_hook);
+
+/* Resolves whether hooked_pre_present_drawable forwards to Steam's IMP or calls the original
+ * pre-trigger IMP, handling both method_exchangeImplementations and replace-and-chain. */
+GluonMetal3Dispatch gluon_metal3_resolve_dispatch(GluonMetal3HookMode mode, bool just_triggered,
+                                                  bool entered_via_present_sel);
 
 #endif

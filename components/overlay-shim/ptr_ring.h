@@ -40,13 +40,23 @@ static inline bool gluon_ptr_ring_upsert(GluonPtrRing *ring, const void *key, ui
             return false;
         }
     }
-    size_t slot = ring->head % ring->capacity;
-    bool evicted = (ring->entries[slot].key != NULL);
+    size_t start = ring->head % ring->capacity;
+    size_t slot = start;
+    bool found_free = false;
+    for (size_t i = 0; i < ring->capacity; i++) {
+        size_t idx = (start + i) % ring->capacity;
+        if (ring->entries[idx].key == NULL) {
+            slot = idx;
+            found_free = true;
+            break;
+        }
+    }
+    bool evicted = !found_free;
     if (!evicted) ring->count++;
     ring->entries[slot].key = key;
     ring->entries[slot].value = value;
     ring->entries[slot].timestamp_ns = now_ns;
-    ring->head++;
+    ring->head = (slot + 1) % ring->capacity;
     return evicted;
 }
 
