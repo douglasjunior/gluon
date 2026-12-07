@@ -82,6 +82,8 @@ public struct SteamCompatibilityStatus: Equatable {
 
                 if event == "start", let proc = obj["process"] as? String, proc == "steam_osx" {
                     features.removeAll()
+                    missingInterfaces.removeAll()
+                    seenInterfaces.removeAll()
                 } else if event == "feature",
                           let feature = obj["feature"] as? String,
                           let stateRaw = obj["state"] as? String,

@@ -3,7 +3,7 @@ import Foundation
 /// Filesystem locations. Everything derives from `home`, so tests and scratch runs can redirect it.
 public struct Paths {
     /// Entries of `appSupport` that "Uninstall Gluon" deletes (Steam backups are kept).
-    public static let userDataNames = ["app-state.json", "settings.json", "gptk"]
+    public static let userDataNames = ["app-state.json", "settings.json", "gptk", "anchors", "steam-status.jsonl"]
 
     public var home: URL
 

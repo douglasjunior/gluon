@@ -12,7 +12,10 @@ final class PathsTests: XCTestCase {
         let fileManager = FileManager.default
         let paths = Paths(home: try makeHome())
         try fileManager.createDirectory(at: paths.gptkDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: paths.anchorsDir, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.backupsDir, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: paths.anchorsDir.appendingPathComponent("1794536281.json"))
+        try Data("{}".utf8).write(to: paths.steamStatusFile)
         try SetupState().save(paths)
         try AppSettings().save(paths)
 
@@ -21,6 +24,8 @@ final class PathsTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: paths.stateFile.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.settingsFile.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.appSupport.appendingPathComponent("gptk").path))
+        XCTAssertFalse(fileManager.fileExists(atPath: paths.anchorsDir.path))
+        XCTAssertFalse(fileManager.fileExists(atPath: paths.steamStatusFile.path))
         XCTAssertTrue(fileManager.fileExists(atPath: paths.backupsDir.path))
     }
 

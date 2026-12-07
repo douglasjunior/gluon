@@ -7,6 +7,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         let jsonl = """
         {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281","time":"2026-12-06T00:00:00Z"}
         {"source":"enabler","event":"feature","feature":"compat_enable","state":"failed","steam_build":"1794536281","detail":"old failure","time":"2026-12-06T00:00:00Z"}
+        {"source":"lsteamclient","event":"missing_interface","interface":"SteamOld001","appid":"292030","time":"2026-12-06T00:05:00Z"}
         {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281","time":"2026-12-06T01:00:00Z"}
         {"source":"enabler","event":"feature","feature":"compat_enable","state":"ok","steam_build":"1794536281","detail":"hooked","time":"2026-12-06T01:00:00Z"}
         {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281","time":"2026-12-06T01:00:01Z"}

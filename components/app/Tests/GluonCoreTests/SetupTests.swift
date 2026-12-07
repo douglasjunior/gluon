@@ -128,12 +128,13 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(FS.exists(modifiedFile.path))
         XCTAssertTrue(FS.exists(unrelatedFile.path))
 
-        // When only matching files remain, empty directories are pruned.
+        // Even when all matched files are removed, directories are left untouched.
         try fm.removeItem(at: modifiedFile)
         try fm.removeItem(at: unrelatedFile)
         try exactData.write(to: exactFile)
         s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash])
-        XCTAssertFalse(FS.exists(e.paths.home.appendingPathComponent("Library/Application Support/notproton").path))
+        XCTAssertFalse(FS.exists(exactFile.path))
+        XCTAssertTrue(FS.exists(e.paths.home.appendingPathComponent("Library/Application Support/notproton").path))
     }
 
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {
@@ -429,5 +430,28 @@ final class SetupTests: XCTestCase {
         let bad = await cli.run(["install-steam", "--bogus"]); XCTAssertEqual(bad, 2)
         let missing = await cli.run(["install-steam", "--runtime", "/nonexistent"]); XCTAssertEqual(missing, 1)
         let unknown = await cli.run(["nope"]); XCTAssertEqual(unknown, 2)
+    }
+
+    func testCopyAnchorsReplacesStaleAndLeavesNotProtonDirs() throws {
+        let (e, s) = try makeEnv()
+        try write("{\"schema_version\":1}", e.runtime.appendingPathComponent("share/gluon/anchors/1794536281.json"))
+        try write("stale", s.anchorsDestination.appendingPathComponent("1700000000.json"))
+        let legacyFile = s.legacySignaturesDir.appendingPathComponent("1788400362.json")
+        try write("match-me", legacyFile)
+        let customHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        let untouched = s.legacySignaturesDir.appendingPathComponent("user-file.json")
+        try write("keep", untouched)
+
+        try s.copyAnchors()
+        XCTAssertTrue(FS.isFile(s.anchorsDestination.appendingPathComponent("1794536281.json").path))
+        XCTAssertFalse(FS.lexists(s.anchorsDestination.appendingPathComponent("1700000000.json").path))
+        XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
+        XCTAssertTrue(FS.isFile(untouched.path))
+
+        // Removing matched legacy file still leaves the directory intact.
+        try write("", legacyFile)
+        s.cleanupLegacySignatures(expectedHashes: ["1788400362.json": customHash])
+        XCTAssertFalse(FS.lexists(legacyFile.path))
+        XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
     }
 }

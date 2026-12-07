@@ -126,8 +126,13 @@ public struct SteamSetup {
         if FS.isDir(source.path) {
             do {
                 try fileManager.createDirectory(at: anchorsDestination, withIntermediateDirectories: true)
-                let files = try fileManager.contentsOfDirectory(atPath: source.path).sorted()
-                for file in files where file.hasSuffix(".json") {
+                let sourceFiles = Set(try fileManager.contentsOfDirectory(atPath: source.path).filter { $0.hasSuffix(".json") })
+                if let existing = try? fileManager.contentsOfDirectory(atPath: anchorsDestination.path) {
+                    for file in existing where file.hasSuffix(".json") && !sourceFiles.contains(file) {
+                        try? fileManager.removeItem(at: anchorsDestination.appendingPathComponent(file))
+                    }
+                }
+                for file in sourceFiles.sorted() {
                     let destination = anchorsDestination.appendingPathComponent(file)
                     if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
                     try fileManager.copyItem(at: source.appendingPathComponent(file), to: destination)
@@ -138,7 +143,7 @@ public struct SteamSetup {
     }
 
     /// Removes only the legacy signature files Gluon itself previously copied into ~/Library/Application Support/notproton/,
-    /// matched by both filename and SHA-256 content, and prunes those directories only if completely empty.
+    /// matched by both filename and SHA-256 content, leaving directories and any user files untouched.
     public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
         let fileManager = FileManager.default
         guard FS.isDir(legacySignaturesDir.path) else { return }
@@ -148,13 +153,6 @@ public struct SteamSetup {
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             if digest == expectedHash {
                 try? fileManager.removeItem(at: fileURL)
-            }
-        }
-        let signaturesDir = legacySignaturesDir.deletingLastPathComponent()
-        let notprotonDir = signaturesDir.deletingLastPathComponent()
-        for dir in [legacySignaturesDir, signaturesDir, notprotonDir] {
-            if let contents = try? fileManager.contentsOfDirectory(atPath: dir.path), contents.isEmpty {
-                try? fileManager.removeItem(at: dir)
             }
         }
     }
