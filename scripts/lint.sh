@@ -32,6 +32,10 @@ for arg in "$@"; do
   esac
 done
 
+if [[ -d "$ROOT/build/lint-tools/bin" ]]; then
+  PATH="$ROOT/build/lint-tools/bin:$PATH"
+fi
+
 if ! command -v clang-tidy >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
   llvm_prefix="$(brew --prefix llvm 2>/dev/null || true)"
   if [[ -n "$llvm_prefix" && -d "$llvm_prefix/bin" ]]; then
@@ -53,11 +57,31 @@ check_commits() {
   [[ "$CHECK_COMMITS" == 1 ]] || return 0
   local range="${GLUON_LINT_COMMIT_RANGE:-}"
   if [[ -z "$range" ]]; then
-    if git -C "$ROOT" rev-parse --verify '@{u}' >/dev/null 2>&1; then
+    if git -C "$ROOT" rev-parse --verify '@{u}' >/dev/null 2>&1 &&
+       [[ "$(git -C "$ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)" -gt 0 ]]; then
       range='@{u}..HEAD'
     else
-      range='HEAD~1..HEAD'
+      local base="" candidate mb=""
+      for candidate in origin/main main; do
+        if git -C "$ROOT" rev-parse --verify "$candidate" >/dev/null 2>&1; then
+          base="$candidate"
+          break
+        fi
+      done
+      if [[ -n "$base" ]]; then
+        mb="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null || true)"
+      fi
+      if [[ -n "$mb" && "$mb" != "$(git -C "$ROOT" rev-parse HEAD)" ]]; then
+        range="${mb}..HEAD"
+      else
+        range='HEAD~1..HEAD'
+      fi
     fi
+  fi
+  local log_out
+  if ! log_out="$(git -C "$ROOT" log --no-merges --format=%s "$range" 2>&1)"; then
+    fail "commit-subjects" "invalid git range '$range': $log_out"
+    return 0
   fi
   local bad=0 msg
   while IFS= read -r msg; do
@@ -70,7 +94,7 @@ check_commits() {
       fail "commit-format" "not Conventional Commit: $msg"
       bad=1
     fi
-  done < <(git -C "$ROOT" log --no-merges --format=%s "$range" 2>/dev/null || true)
+  done <<< "$log_out"
   [[ "$bad" == 1 ]] || pass "commit-subjects ($range)"
 }
 
@@ -98,7 +122,8 @@ check_shell() {
   fi
 
   if command -v shellcheck >/dev/null 2>&1; then
-    if shellcheck -x -P SCRIPTDIR "$ROOT"/scripts/*.sh "$ROOT"/components/app/build-app.sh; then
+    if shellcheck -x -P SCRIPTDIR "$ROOT"/scripts/*.sh "$ROOT"/components/app/build-app.sh &&
+       shellcheck -x -P SCRIPTDIR -e SC2034 "$ROOT"/scripts/lib/*.sh; then
       pass "shellcheck"
     else
       fail "shellcheck" "shellcheck reported issues"
@@ -191,9 +216,12 @@ check_repo_rules() {
     fi
   fi
 
-  # 2. No hex offsets/immediates in enabler features, locator, overlay-shim, or lsteamclient patches.
+  # 2. No hex offsets/immediates in enabler features, anchor_db, steamclient_locate, overlay-shim,
+  # or lsteamclient patches. macho_scan.c is excluded because its hex literals are architectural ARM64
+  # instruction bitmasks/opcodes, never per-build Steam struct offsets.
   hits="$(grep -rnE '0x[0-9a-fA-F]{2,}' \
     "$ROOT"/components/enabler/features/*.c \
+    "$ROOT/components/enabler/locator/anchor_db.c" \
     "$ROOT/components/enabler/locator/steamclient_locate.c" \
     "$ROOT"/components/overlay-shim/*.c \
     "$ROOT"/components/overlay-shim/*.m \
