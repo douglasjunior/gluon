@@ -12,16 +12,9 @@ typedef struct {
 } WebpatchStats;
 
 typedef enum {
-    WEBPATCH_STATE_PENDING = 0,
-    WEBPATCH_STATE_OK,
-    WEBPATCH_STATE_FAILED,
+    WEBPATCH_STATE_UNPATCHED = 0,
+    WEBPATCH_STATE_PATCHED = 1,
 } WebpatchState;
-
-typedef enum {
-    WEBPATCH_REPORT_NONE = 0,
-    WEBPATCH_REPORT_OK,
-    WEBPATCH_REPORT_FAILED,
-} WebpatchReport;
 
 bool webpatch_is_target_js_path(const char *path);
 
@@ -29,11 +22,7 @@ bool webpatch_is_target_js_path(const char *path);
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats);
 
-/* Transitions webpatch outcome once per Steam start (PENDING -> OK | FAILED, never flips). */
-WebpatchReport webpatch_state_on_result(WebpatchState *state, bool patched, bool is_sp_js, bool any_sibling_matches);
-
-/* Scans steamui_dir (excluding skip_basename) using open_fn to check if any sibling .js chunk matches. */
-bool webpatch_dir_has_match(const char *steamui_dir, const char *skip_basename, const AnchorDB *db,
-                            int (*open_fn)(const char *, int, ...));
+/* Transitions UNPATCHED -> PATCHED once per Steam Helper start. Returns true on the transition. */
+bool webpatch_state_mark_patched(WebpatchState *state);
 
 #endif

@@ -145,6 +145,15 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
     `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
   - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
     `terminate_fallback`.
+  - `webpatch` status semantics: at main `Steam Helper` init, if disabled via `GLUON_ENABLER_DISABLE`, `webpatch`
+    writes `"skipped"`; if `open`/`openat`/`fopen` hook installation fails, it writes `"failed"`; otherwise, it
+    immediately writes an initial `"failed"` record (`"detail": "no steamui JS patched yet"`) so "no status" is never
+    possible. Inside `open`/`openat`/`fopen`, `webpatch` inspects only the single `steamui/**/*.js` file being opened
+    (no directory scans or sibling reads). On the first successful in-memory patch of any `steamui/**/*.js` chunk,
+    `webpatch` transitions once per `Steam Helper` start and writes `"ok"` (`"patched steamui JS"`), which supersedes
+    the initial `"failed"` record in `GluonCore`'s status reader; subsequent patches continue in memory without
+    duplicating status lines. Thus, per Steam start, `webpatch` is `"ok"` iff at least one `steamui/**/*.js` chunk was
+    patched, `"failed"` if hooks failed or no chunk matched/was opened, and `"skipped"` if disabled.
 - Anchor database and fixtures: `components/enabler/anchors/<build>.json` (schema v2, installed to
   `~/Library/Application Support/gluon/anchors/<build>.json`) is the **authoritative source of truth** for all
   per-build Steam offsets, strides, message IDs, scan windows, instruction immediates, and timeouts (cleaning up

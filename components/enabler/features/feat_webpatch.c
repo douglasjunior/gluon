@@ -4,6 +4,7 @@
 #include "core/enabler_hooks.h"
 #include "core/enabler_io.h"
 #include "core/enabler_log.h"
+#include "core/enabler_status.h"
 #include "features/webpatch_rules.h"
 
 #include <dlfcn.h>
@@ -33,7 +34,7 @@ typedef struct {
 
 static WebpatchHookState g_webpatch_hook = {
     .lock = PTHREAD_MUTEX_INITIALIZER,
-    .outcome = WEBPATCH_STATE_PENDING,
+    .outcome = WEBPATCH_STATE_UNPATCHED,
 };
 
 static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len) {
@@ -72,40 +73,12 @@ static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len
     return tmp_fd;
 }
 
-static void report_webpatch_outcome(WebpatchHookState *st, const char *path, bool did_patch) {
-    if (did_patch) {
-        pthread_mutex_lock(&st->lock);
-        WebpatchReport rep = webpatch_state_on_result(&st->outcome, true, false, false);
-        pthread_mutex_unlock(&st->lock);
-        if (rep == WEBPATCH_REPORT_OK) {
-            enabler_feature_ok(st->cfg, k_feature, "patched steamui JS");
-        }
-        return;
-    }
-
-    const char *slash = strrchr(path, '/');
-    if (!slash || strcmp(slash + 1, "sp.js") != 0) return;
-
+static void report_webpatch_patched(WebpatchHookState *st) {
     pthread_mutex_lock(&st->lock);
-    bool still_pending = (st->outcome == WEBPATCH_STATE_PENDING);
+    bool first = webpatch_state_mark_patched(&st->outcome);
     pthread_mutex_unlock(&st->lock);
-    if (!still_pending) return;
-
-    char dir[1024];
-    size_t dir_len = (size_t)(slash - path);
-    bool any_sibling = false;
-    if (dir_len > 0 && dir_len < sizeof(dir)) {
-        memcpy(dir, path, dir_len);
-        dir[dir_len] = '\0';
-        any_sibling = webpatch_dir_has_match(dir, "sp.js", st->db, st->orig_open);
-    }
-
-    pthread_mutex_lock(&st->lock);
-    WebpatchReport rep = webpatch_state_on_result(&st->outcome, false, true, any_sibling);
-    pthread_mutex_unlock(&st->lock);
-    if (rep == WEBPATCH_REPORT_FAILED) {
-        enabler_feature_fail(st->cfg, k_feature, "sp.js anchors not matched",
-                             "sp.js opened and no steamui/*.js chunk matched compatibility UI anchors");
+    if (first) {
+        enabler_feature_ok(st->cfg, k_feature, "patched steamui JS");
     }
 }
 
@@ -127,7 +100,6 @@ static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) 
     free(buf);
 
     if (!did_patch || !patched) {
-        report_webpatch_outcome(st, path, false);
         lseek(orig_fd, 0, SEEK_SET);
         return orig_fd;
     }
@@ -141,7 +113,7 @@ static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) 
 
     close(orig_fd);
     gluon_log_info("webpatch: patched %s (%zu gates, %zu anchors)", path, stats.patches_applied, stats.anchors_matched);
-    report_webpatch_outcome(st, path, true);
+    report_webpatch_patched(st);
     return tmp_fd;
 }
 
@@ -214,6 +186,10 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
         return false;
     }
 
+    /* Initial status is "failed" until at least one steamui JS chunk is patched in memory,
+     * guaranteeing a deterministic status even if Steam Helper never opens steamui JS files. */
+    enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build,
+                                 "no steamui JS patched yet");
     gluon_log_info("webpatch: hooks installed (awaiting steamui JS)");
     return true;
 }

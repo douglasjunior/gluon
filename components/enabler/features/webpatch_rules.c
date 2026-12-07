@@ -1,22 +1,14 @@
 #include "features/webpatch_rules.h"
 
-#include "core/enabler_io.h"
-
 #include <ctype.h>
-#include <dirent.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 enum {
     WEBPATCH_DEFAULT_GATE_SCAN_BACK = 160,
     WEBPATCH_MAX_SPANS = 32,
     WEBPATCH_MIN_GATE_LEN = 10,
-    WEBPATCH_MAX_SCAN_BYTES = 64 * 1024 * 1024,
-    WEBPATCH_DIR_MAX_DEPTH = 4,
 };
 
 bool webpatch_is_target_js_path(const char *path) {
@@ -190,65 +182,10 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     return true;
 }
 
-WebpatchReport webpatch_state_on_result(WebpatchState *state, bool patched, bool is_sp_js, bool any_sibling_matches) {
-    if (!state || *state != WEBPATCH_STATE_PENDING) {
-        return WEBPATCH_REPORT_NONE;
+bool webpatch_state_mark_patched(WebpatchState *state) {
+    if (!state || *state != WEBPATCH_STATE_UNPATCHED) {
+        return false;
     }
-    if (patched) {
-        *state = WEBPATCH_STATE_OK;
-        return WEBPATCH_REPORT_OK;
-    }
-    if (is_sp_js && !any_sibling_matches) {
-        *state = WEBPATCH_STATE_FAILED;
-        return WEBPATCH_REPORT_FAILED;
-    }
-    return WEBPATCH_REPORT_NONE;
-}
-
-static bool has_js_extension(const char *name) {
-    size_t len = strlen(name);
-    return len >= 3 && strcmp(name + len - 3, ".js") == 0;
-}
-
-static bool scan_dir_for_match(const char *dir_path, const char *skip_basename, const AnchorDB *db,
-                               int (*open_fn)(const char *, int, ...), int depth) {
-    if (!dir_path || !open_fn || depth > WEBPATCH_DIR_MAX_DEPTH) return false;
-    DIR *dir = opendir(dir_path);
-    if (!dir) return false;
-
-    bool found = false;
-    struct dirent *ent = NULL;
-    while (!found && (ent = readdir(dir)) != NULL) {
-        const char *name = ent->d_name;
-        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) continue;
-
-        char child[1024];
-        int n = snprintf(child, sizeof(child), "%s/%s", dir_path, name);
-        if (n <= 0 || (size_t)n >= sizeof(child)) continue;
-
-        struct stat st;
-        if (stat(child, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) {
-            found = scan_dir_for_match(child, NULL, db, open_fn, depth + 1);
-            continue;
-        }
-        if (!S_ISREG(st.st_mode) || !has_js_extension(name)) continue;
-        if (skip_basename && strcmp(name, skip_basename) == 0) continue;
-
-        int fd = open_fn(child, O_RDONLY | O_CLOEXEC, 0);
-        if (fd < 0) continue;
-        size_t total = 0;
-        char *buf = enabler_read_fd_bounded(fd, WEBPATCH_MAX_SCAN_BYTES, &total);
-        close(fd);
-        if (!buf) continue;
-        found = webpatch_apply(buf, total, db, NULL, NULL, NULL);
-        free(buf);
-    }
-    closedir(dir);
-    return found;
-}
-
-bool webpatch_dir_has_match(const char *steamui_dir, const char *skip_basename, const AnchorDB *db,
-                            int (*open_fn)(const char *, int, ...)) {
-    return scan_dir_for_match(steamui_dir, skip_basename, db, open_fn, 0);
+    *state = WEBPATCH_STATE_PATCHED;
+    return true;
 }
