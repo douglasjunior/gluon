@@ -70,21 +70,65 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         )
         let notice = SteamCompatibilityNotice.make(status: status, games: games, validatedBuild: "1794536281")
         XCTAssertEqual(notice?.failedFeatures, [.compatEnable, .terminateFallback])
-        XCTAssertEqual(notice?.installedBuild, "1800000000")
-        XCTAssertEqual(notice?.validatedBuild, "1794536281")
+        XCTAssertEqual(notice?.cause, .unvalidatedSteamBuild(installed: "1800000000", validated: "1794536281"))
         XCTAssertEqual(notice?.missingInterfaces, [
             .init(game: .named("Little Nightmares"), interfaceName: "SteamUtils099"),
             .init(game: .appID("999999"), interfaceName: "SteamInput010"),
             .init(game: .unknown, interfaceName: "SteamUser023"),
         ])
 
+        let unvalidatedNoRef = SteamCompatibilityNotice.make(status: status, games: [], validatedBuild: nil)
+        XCTAssertEqual(unvalidatedNoRef?.cause, .unvalidatedSteamBuild(installed: "1800000000", validated: nil))
+
+        let sameBuildStatus = SteamCompatibilityStatus(
+            steamBuild: "1794536281",
+            features: [.webpatch: EnablerFeatureStatus(
+                feature: .webpatch, state: .failed, steamBuild: "1794536281", detail: "no steamui JS patched yet")]
+        )
+        let sameBuildNotice = SteamCompatibilityNotice.make(status: sameBuildStatus, games: [],
+                                                            validatedBuild: "1794536281")
+        XCTAssertEqual(sameBuildNotice?.cause, .failureOnValidatedBuild(build: "1794536281"))
+
         let unknownBuildStatus = SteamCompatibilityStatus(
             steamBuild: "unknown",
             features: [.webpatch: EnablerFeatureStatus(
                 feature: .webpatch, state: .failed, steamBuild: "unknown", detail: "miss")]
         )
-        let noInstalledNotice = SteamCompatibilityNotice.make(status: unknownBuildStatus, games: [],
-                                                              validatedBuild: "1794536281")
-        XCTAssertNil(noInstalledNotice?.installedBuild)
+        let unknownWithValidated = SteamCompatibilityNotice.make(status: unknownBuildStatus, games: [],
+                                                                 validatedBuild: "1794536281")
+        XCTAssertEqual(unknownWithValidated?.cause, .unknownSteamBuild(validated: "1794536281"))
+
+        let unknownNoValidated = SteamCompatibilityNotice.make(status: unknownBuildStatus, games: [],
+                                                               validatedBuild: nil)
+        XCTAssertEqual(unknownNoValidated?.cause, .unknownSteamBuild(validated: nil))
+    }
+
+    func testCompatibilityNoticePtBRLocalizationsPresentAndAccurate() throws {
+        let stringsURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Resources/pt-BR.lproj/Localizable.strings")
+        let data = try Data(contentsOf: stringsURL)
+        let dict = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String]
+        XCTAssertNotNil(dict)
+
+        let keys = [
+            "Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed.",
+            "Installed Steam build: %@ (not validated with this version of Gluon). A Gluon update is needed.",
+            "Steam build %@ is supported by this version of Gluon, but a compatibility check failed. Restart Steam or check the logs for details.",
+            "Installed Steam build could not be identified (Gluon was validated on %@). Restart Steam or check the logs for details.",
+            "Installed Steam build could not be identified. Restart Steam or check the logs for details.",
+        ]
+        for key in keys {
+            let value = dict?[key]
+            XCTAssertNotNil(value, "Missing pt-BR translation for: \(key)")
+            XCTAssertFalse(value?.isEmpty ?? true)
+        }
+        let sameBuildPt = dict?[keys[2]] ?? ""
+        XCTAssertFalse(sameBuildPt.contains("atualizar o Gluon"))
+        let unknownPt = dict?[keys[3]] ?? ""
+        XCTAssertFalse(unknownPt.contains("atualizar o Gluon"))
     }
 }

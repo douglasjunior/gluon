@@ -15,17 +15,20 @@ public struct SteamCompatibilityNotice: Equatable {
         }
     }
 
+    public enum Cause: Equatable {
+        case unvalidatedSteamBuild(installed: String, validated: String?)
+        case failureOnValidatedBuild(build: String)
+        case unknownSteamBuild(validated: String?)
+    }
+
     public var failedFeatures: [EnablerFeature]
     public var missingInterfaces: [MissingInterfaceItem]
-    public var installedBuild: String?
-    public var validatedBuild: String?
+    public var cause: Cause
 
-    public init(failedFeatures: [EnablerFeature], missingInterfaces: [MissingInterfaceItem],
-                installedBuild: String?, validatedBuild: String?) {
+    public init(failedFeatures: [EnablerFeature], missingInterfaces: [MissingInterfaceItem], cause: Cause) {
         self.failedFeatures = failedFeatures
         self.missingInterfaces = missingInterfaces
-        self.installedBuild = installedBuild
-        self.validatedBuild = validatedBuild
+        self.cause = cause
     }
 
     public static func make(
@@ -50,11 +53,19 @@ public struct SteamCompatibilityNotice: Equatable {
         }
 
         let installed = status.steamBuild.flatMap { $0.isEmpty || $0 == "unknown" ? nil : $0 }
+        let validated = validatedBuild.flatMap { $0.isEmpty || $0 == "unknown" ? nil : $0 }
+        let cause: Cause
+        if let installed, let validated, installed == validated {
+            cause = .failureOnValidatedBuild(build: installed)
+        } else if let installed {
+            cause = .unvalidatedSteamBuild(installed: installed, validated: validated)
+        } else {
+            cause = .unknownSteamBuild(validated: validated)
+        }
         return SteamCompatibilityNotice(
             failedFeatures: failed,
             missingInterfaces: missing,
-            installedBuild: installed,
-            validatedBuild: validatedBuild
+            cause: cause
         )
     }
 }
