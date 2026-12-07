@@ -153,11 +153,12 @@ static void test_class_hook_table(void)
     bool overflow = false;
     GluonClassHookEntry *e1 = gluon_class_hook_insert(&table, &cls1, &overflow);
     assert(e1 != NULL && !overflow);
-    e1->orig_imps[0] = (void *)0x1234;
+    atomic_store_explicit(&e1->orig_imps[0], (uintptr_t)0x1234, memory_order_release);
     assert(gluon_class_hook_insert(&table, &cls1, &overflow) == e1 && !overflow);
     assert(gluon_class_hook_insert(&table, &cls2, &overflow) != NULL && !overflow);
     assert(gluon_class_hook_insert(&table, &cls3, &overflow) == NULL && overflow);
-    assert(gluon_class_hook_find_exact(&table, &cls1)->orig_imps[0] == (void *)0x1234);
+    assert(atomic_load_explicit(&gluon_class_hook_find_exact(&table, &cls1)->orig_imps[0],
+                                memory_order_acquire) == (uintptr_t)0x1234);
 }
 
 static void test_metal3_trigger_state(void)
