@@ -82,6 +82,14 @@ static void test_should_block_event(void)
     }
 }
 
+static void test_should_trigger_metal3(void)
+{
+    assert(gluon_overlay_should_trigger_metal3(false, false));
+    assert(!gluon_overlay_should_trigger_metal3(true, false));
+    assert(!gluon_overlay_should_trigger_metal3(false, true));
+    assert(!gluon_overlay_should_trigger_metal3(true, true));
+}
+
 int main(void)
 {
     test_format_supported();
@@ -89,6 +97,7 @@ int main(void)
     test_select_pipeline_variant();
     test_shader_for_format();
     test_should_block_event();
+    test_should_trigger_metal3();
     puts("overlay_policy_test: all assertions passed");
     return 0;
 }
