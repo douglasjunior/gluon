@@ -101,11 +101,16 @@ static void hooked_pre_present_drawable(id self, SEL _cmd, id drawable)
 {
     gluon_overlay_ensure_metal3_hooks_if_needed();
 
-    /* If steammetalhook_init swizzled presentDrawable:, forward to the current IMP rather than our old one. */
-    IMP cur = class_getMethodImplementation(object_getClass(self), @selector(presentDrawable:));
-    if (cur != NULL && cur != (IMP)hooked_pre_present_drawable) {
-        ((void (*)(id, SEL, id))cur)(self, _cmd, drawable);
-        return;
+    /* steammetalhook_init uses method_exchangeImplementations(presentDrawable:, steamoverlay_presentDrawable:).
+     * When entered via presentDrawable:, forward once to the newly exchanged IMP; when entered via the
+     * exchanged selector (steamoverlay_presentDrawable:), call the original Metal IMP to avoid recursing. */
+    SEL present_sel = @selector(presentDrawable:);
+    if (_cmd == present_sel) {
+        IMP cur = class_getMethodImplementation(object_getClass(self), present_sel);
+        if (cur != NULL && cur != (IMP)hooked_pre_present_drawable) {
+            ((void (*)(id, SEL, id))cur)(self, _cmd, drawable);
+            return;
+        }
     }
 
     IMP orig = (IMP)atomic_load_explicit(&g_orig_pre_present_drawable, memory_order_acquire);
