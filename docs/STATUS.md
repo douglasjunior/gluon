@@ -12,12 +12,14 @@ with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-d
 
 - Wine: CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md), [0010](adr/0010-msync-on-by-default.md)).
 - Graphics: DXMT (D3D10/11), D3DMetal from a user-imported GPTK (D3D12), wined3d (D3D9) ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
-- Steam: enabler, lsteamclient, `gluon_bridge.exe`, Gluon's own overlay shim (`components/overlay-shim`,
-  [0027](adr/0027-own-overlay-shim.md)), and OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md), [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
+- Steam: Gluon's own arm64 enabler (`components/enabler`, [0028](adr/0028-own-enabler.md)), lsteamclient,
+  `gluon_bridge.exe`, Gluon's own overlay shim (`components/overlay-shim`, [0027](adr/0027-own-overlay-shim.md)), and
+  OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md),
+  [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
 - The launcher is native Swift, no Python ([0019](adr/0019-swift-only-launcher.md)).
 - The setup steps the app runs on the user's Mac (register Gluon in Steam, enabler, config.vdf, GPTK import) are native Swift in `GluonCore` (`SteamSetup`), shared by the install flow, "Open Steam" and the `gluon-setup` CLI; `scripts/install-steam.sh` and `scripts/import-gptk.sh` are shims over it ([0022](adr/0022-setup-steps-native-in-swift.md)). "Open Steam" (try-out mode) registers the tool and, if chosen, sets the default; when Steam is open it asks to quit and reopen it first. Home has a "Use Gluon for all Windows games" toggle (`SteamSetup.setGlobalDefault`; off removes only Gluon's own global default entry via `SteamCompatMap.unsetDefault`; the choice is saved at once and written to config.vdf when Steam is closed; while Steam runs Home shows "Takes effect the next time you open Steam from Gluon" with a "Restart Steam now" link, and every Open Steam applies it first). Try-out mode is offered only when `SteamSetup.canTryOut` (Steam.app not Hardened Runtime); a try-out Home whose Steam.app turned stock again asks to install.
 - GPTK import only accepts Apple-signed native code (`codesign -R="anchor apple"`), so a look-alike DMG is refused. The Steam Info.plist backup is refreshed whenever the live plist is pristine (e.g. after a Steam self-update), so uninstall never restores an outdated Info.plist.
-- Sources are layered ([0024](adr/0024-layered-source-layout.md)): GluonKit in `Launch/`, `Environment/`, `Prefix/`, `Steam/`, `Detection/`, `Support/`; GluonCore in `Domain/`, `System/`, `Steam/`, `GPTK/`, `CLI/`; the app UI in `App/`, `Model/`, `Views/`, `Theme/`. The Bash scripts share `scripts/lib/common.sh` and one layout (header, `set -euo pipefail`, constants, `usage()`, one function per step, `main "$@"`; `smoke.sh` and `bench.sh` omit `-e` on purpose); `gluon-setup.sh`, `install-steam.sh` and `import-gptk.sh` stay self-contained because they ship in the runtime. `lib/common.sh` is a runtime-hash input. Tests: launcher 57, app 52. Validated after the change through Steam (Guacamelee, Little Nightmares, The Witcher 3 with its `exe_replace` quirk on D3DMetal), in both Steam modes (try-out injection and the installed enabler, then uninstalled), plus `package-app.sh` (ad hoc DMG) and `smoke.sh` on the staged runtime.
+- Sources are layered ([0024](adr/0024-layered-source-layout.md)): GluonKit in `Launch/`, `Environment/`, `Prefix/`, `Steam/`, `Detection/`, `Support/`; GluonCore in `Domain/`, `System/`, `Steam/`, `GPTK/`, `CLI/`; the app UI in `App/`, `Model/`, `Views/`, `Theme/`. The Bash scripts share `scripts/lib/common.sh` and one layout (header, `set -euo pipefail`, constants, `usage()`, one function per step, `main "$@"`; `smoke.sh` and `bench.sh` omit `-e` on purpose); `gluon-setup.sh`, `install-steam.sh` and `import-gptk.sh` stay self-contained because they ship in the runtime. `lib/common.sh` is a runtime-hash input. Tests: launcher 58, app 56. Validated after the change through Steam (Guacamelee, Little Nightmares, The Witcher 3 with its `exe_replace` quirk on D3DMetal), in both Steam modes (try-out injection and the installed enabler, then uninstalled), plus `package-app.sh` (ad hoc DMG) and `smoke.sh` on the staged runtime.
 - Optional dev-only variant "Gluon (Wine 11)" (`dist/gluon-wine11`, not shipped in the app): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares (D3D11),
@@ -33,6 +35,7 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 | D3D12 via D3DMetal | PASS when GPTK is imported, SKIP otherwise |
 | `lsteamclient` missing-interface report | PASS |
 | `overlay-shim` unit tests | PASS |
+| `enabler` unit tests | PASS |
 | D3D9 / D3D11 via DXVK + KosmicKrisp, D3D12 via vkd3d-proton | SKIP (KosmicKrisp is not staged) |
 
 ## Known issues
@@ -66,7 +69,12 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   universal arm64/x86_64, `components/overlay-glfix` kept separate per [0027](adr/0027-own-overlay-shim.md), contract
   flipped to `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, unit tests in `smoke.sh`) and validated in try-out mode
   on The Witcher 3 (D3D12), Hogwarts Legacy (D3D12/HDR), Little Nightmares (D3D11, 6.6% FPS cost), and Guacamelee
-  (OpenGL).
+  (OpenGL); phase 3 is implemented (`components/enabler` arm64 C with Dobby, JSON anchor DB under app support,
+  `steam-status.jsonl` reporting, `Gluon.app` Home "Steam compatibility" notice, `SteamSetup` anchor DB & legacy
+  `notproton` signature cleanup, `scripts/steam-interfaces.sh`, [0028](adr/0028-own-enabler.md)) and validated on
+  Steam build `1794536281` (try-out + installed modes, byte-identical `Info.plist` uninstall, Settings/Game Properties
+  picker, Little Nightmares `424840` / Guacamelee `275390` / The Witcher 3 `292030` + overlay + AutoCloud, broken
+  anchor degradation + `Gluon.app` Home notice, `smoke.sh` 6 PASS, `swift test` 58 + 56).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.
@@ -143,5 +151,8 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` in your own Terminal (undo with `--uninstall-wine11`).
 - **DirectX 12 games:** import Apple's GPTK, with `Gluon.app` or `./scripts/import-gptk.sh --open` and
   `./scripts/import-gptk.sh ~/Downloads/Game_Porting_Toolkit_*.dmg`.
+- **Phase 3 Steam validation items that cannot be automated here:** verify behavior across a real Steam client
+  update, confirm the macOS App Management prompt on a clean user account, and test clicking Steam's Stop button
+  directly in the UI (`SIGTERM` fallback).
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.

@@ -131,6 +131,14 @@ machine and is never committed; Gluon's patches only describe changes to it, as 
 - [ ] Validate: both Steam modes (try-out injection and the installed enabler, then uninstall restoring `Info.plist`
       byte for byte), the picker, the three reference games, a Steam client update, the App Management prompt on a
       clean account.
+      *(Steam build `1794536281`: `swift test` 58 launcher / 56 app passed, `smoke.sh` 6 PASS including `enabler unit
+      tests`, `deps.sh check` OK; try-out mode and installed mode both logged all 6 features `"ok"`, `gluon_proton`
+      appeared in Settings > Compatibility and Game Properties > Compatibility, uninstall restored `Info.plist`
+      byte-identical SHA-256 `32c53f9d...` with no enabler left in `Steam.app`; Little Nightmares `424840`, Guacamelee
+      `275390`, and The Witcher 3 `292030` launched through Steam with overlay shim + AutoCloud sync and no
+      `DYLD_INSERT_LIBRARIES` leak; broken anchor test logged `terminate_fallback` `"failed"` and showed the Home
+      notice in `Gluon.app`. Pending user actions in `STATUS.md`: real Steam client update, App Management prompt on a
+      clean macOS account, interactive Stop button in Steam UI.)*
 
 ## Phase 4: remove the submodule
 
