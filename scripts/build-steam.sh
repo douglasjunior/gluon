@@ -7,6 +7,8 @@ set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/enabler-sources.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/enabler-sources.sh"
 
 readonly DIST="${DIST:-$ROOT/dist/gluon}"
 readonly OUT="$DIST/lib"
@@ -51,15 +53,18 @@ build_enabler() {
   log "enabler"
   build_dobby
   local dobby_build="$ROOT/build/dobby-arm64"
+  local srcs=() f
+  for f in "${ENABLER_PURE_SOURCES[@]}" "${ENABLER_RUNTIME_SOURCES[@]}"; do
+    srcs+=("$ROOT/$f")
+  done
   clang -arch arm64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra -Werror \
     -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
     -install_name @rpath/libgluon_enabler.dylib \
     -I"$ROOT/third_party/dobby/include" \
     -I"$ROOT/components/enabler" \
+    -I"$ROOT/components/shared" \
     -o "$OUT/libgluon_enabler.dylib" \
-    "$ROOT/components/enabler/core/"*.c \
-    "$ROOT/components/enabler/locator/"*.c \
-    "$ROOT/components/enabler/features/"*.c \
+    "${srcs[@]}" \
     "$dobby_build/libdobby.a" -lc++
   codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
   mkdir -p "$DIST/share/gluon/anchors"

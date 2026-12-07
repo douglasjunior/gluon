@@ -22,10 +22,6 @@ void gluon_log_init(const char *log_setting) {
     pthread_mutex_unlock(&g_log_lock);
 }
 
-bool gluon_log_verbose(void) {
-    return g_verbose;
-}
-
 static void log_write(bool always, const char *level, const char *fmt, va_list ap) {
     if (!always && !g_verbose) return;
 

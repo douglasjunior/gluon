@@ -1,8 +1,7 @@
 #include "features/enabler_features.h"
 
-#include "core/enabler_log.h"
-#include "core/enabler_status.h"
-#include "dobby.h"
+#include "core/enabler_feature.h"
+#include "core/enabler_hooks.h"
 #include "features/env_filter.h"
 
 #include <dlfcn.h>
@@ -44,46 +43,25 @@ static int hook_posix_spawnp(pid_t *pid, const char *file, const posix_spawn_fil
 }
 
 bool feat_spawn_filter_init(const EnablerConfig *cfg) {
-    if (enabler_config_is_disabled(cfg, k_feature)) {
-        enabler_status_write_feature(cfg->status_file, k_feature, "skipped", cfg->steam_build, "disabled by env");
-        return false;
-    }
+    if (enabler_feature_check_disabled(cfg, k_feature)) return false;
 
     void *p_execve = dlsym(RTLD_DEFAULT, "execve");
     void *p_spawn = dlsym(RTLD_DEFAULT, "posix_spawn");
     void *p_spawnp = dlsym(RTLD_DEFAULT, "posix_spawnp");
     if (!p_execve || !p_spawn || !p_spawnp) {
-        gluon_log_error("spawn_filter: failed to resolve execve/posix_spawn/posix_spawnp");
-        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "symbol not found");
-        return false;
+        return enabler_feature_fail(cfg, k_feature, "symbol not found",
+                                    "failed to resolve execve/posix_spawn/posix_spawnp");
     }
 
-    if (DobbyHook(p_execve, (void *)hook_execve, (void **)&orig_execve) != 0) {
-        orig_execve = NULL;
-        gluon_log_error("spawn_filter: DobbyHook execve failed");
-        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
-        return false;
-    }
-    if (DobbyHook(p_spawn, (void *)hook_posix_spawn, (void **)&orig_posix_spawn) != 0) {
-        DobbyDestroy(p_execve);
-        orig_execve = NULL;
-        orig_posix_spawn = NULL;
-        gluon_log_error("spawn_filter: DobbyHook posix_spawn failed");
-        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
-        return false;
-    }
-    if (DobbyHook(p_spawnp, (void *)hook_posix_spawnp, (void **)&orig_posix_spawnp) != 0) {
-        DobbyDestroy(p_spawn);
-        DobbyDestroy(p_execve);
-        orig_posix_spawnp = NULL;
-        orig_posix_spawn = NULL;
-        orig_execve = NULL;
-        gluon_log_error("spawn_filter: DobbyHook posix_spawnp failed");
-        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
-        return false;
+    const EnablerHookSpec specs[] = {
+        {p_execve, (void *)hook_execve, (void **)&orig_execve, "execve"},
+        {p_spawn, (void *)hook_posix_spawn, (void **)&orig_posix_spawn, "posix_spawn"},
+        {p_spawnp, (void *)hook_posix_spawnp, (void **)&orig_posix_spawnp, "posix_spawnp"},
+    };
+    const char *failed_name = NULL;
+    if (!enabler_hooks_install_all(specs, 3, &failed_name)) {
+        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
     }
 
-    gluon_log_info("spawn_filter: hooks installed");
-    enabler_status_write_feature(cfg->status_file, k_feature, "ok", cfg->steam_build, "hooks installed");
-    return true;
+    return enabler_feature_ok(cfg, k_feature, "hooks installed");
 }

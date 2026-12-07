@@ -3,37 +3,112 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define ANCHOR_STR_MAX 128
 #define WEBPATCH_ANCHOR_MAX 8
+#define ANCHOR_SCHEMA_VERSION 2
+
+typedef struct {
+    char string[ANCHOR_STR_MAX];
+    uint32_t flag_offset;
+    uint32_t prologue_scan_back;
+    uint32_t flag_scan_window;
+    uint32_t ctor_scan_back;
+} CompatEnableAnchor;
+
+typedef struct {
+    char string[ANCHOR_STR_MAX];
+    uint32_t prologue_scan_back;
+    uint32_t caller_scan_window;
+} OslistOverrideAnchor;
+
+typedef struct {
+    char dispatch_string[ANCHOR_STR_MAX];
+    char recvpkt_string[ANCHOR_STR_MAX];
+    char broadcast_string[ANCHOR_STR_MAX];
+    char specify_string[ANCHOR_STR_MAX];
+    char async_send_string[ANCHOR_STR_MAX];
+    char serialize_body_string[ANCHOR_STR_MAX];
+    char tools_vec_string[ANCHOR_STR_MAX];
+    char mappings_map_string[ANCHOR_STR_MAX];
+
+    uint32_t dispatch_scan_back;
+    uint32_t recvpkt_scan_back;
+    uint32_t broadcast_scan_back;
+    uint32_t specify_scan_back;
+    uint32_t async_send_scan_back;
+    uint32_t serialize_body_scan_back;
+
+    uint32_t dispatch_helper_window;
+    uint32_t dispatch_stack_offset;
+    uint32_t reply_msg_type;
+    uint32_t reply_alloc_size;
+
+    uint32_t req_msg_stack_size;
+    uint32_t req_invalid_offset;
+    uint32_t msg_header_offset;
+    uint32_t msg_type_offset;
+    uint32_t msg_body_vec_offset;
+
+    uint32_t hdr_target_name_offset;
+    uint32_t hdr_eresult_offset;
+    uint32_t hdr_flags_offset;
+    uint32_t hdr_flags_mask;
+
+    uint32_t tools_vec_offset;
+    uint32_t tools_vec_elems_offset;
+    uint32_t tools_vec_count_offset;
+    uint32_t tool_entry_stride;
+    uint32_t tool_name_offset;
+    uint32_t tool_display_name_offset;
+
+    uint32_t mappings_map_offset;
+    uint32_t map_nodes_offset;
+    uint32_t map_count_offset;
+    uint32_t map_node_stride;
+    uint32_t map_node_key_offset;
+    uint32_t map_node_val_offset;
+    uint32_t mapping_name_offset;
+
+    int32_t specify_priority;
+    uint32_t vtable_type_name_slot;
+    uint32_t vtable_byte_size_slot;
+    uint32_t vtable_serialize_slot;
+    uint32_t vtable_dtor_slot;
+    uint32_t cpp_string_sso_flag_offset;
+} CompatWebuiAnchor;
+
+typedef struct {
+    char string[ANCHOR_STR_MAX];
+    uint32_t prologue_scan_back;
+    uint32_t step_scan_window;
+    uint32_t action_scan_window;
+    uint32_t kill_timeout_ms;
+    uint32_t branch_lookahead;
+} TerminateAnchor;
 
 typedef struct {
     int schema_version;
     bool validated;
     char steam_build[64];
 
-    char compat_enable_str[ANCHOR_STR_MAX];
-    int compat_flag_offset_hint;
-
-    char oslist_override_str[ANCHOR_STR_MAX];
-
-    char webui_dispatch_str[ANCHOR_STR_MAX];
-    char webui_recvpkt_str[ANCHOR_STR_MAX];
-    char webui_broadcast_str[ANCHOR_STR_MAX];
-    char webui_specify_str[ANCHOR_STR_MAX];
-    char webui_async_send_str[ANCHOR_STR_MAX];
-    char webui_serialize_body_str[ANCHOR_STR_MAX];
-    char webui_tools_vec_str[ANCHOR_STR_MAX];
-    char webui_mappings_map_str[ANCHOR_STR_MAX];
-
-    char terminate_step_str[ANCHOR_STR_MAX];
+    CompatEnableAnchor compat_enable;
+    OslistOverrideAnchor oslist_override;
+    CompatWebuiAnchor compat_webui;
+    TerminateAnchor terminate_fallback;
 
     char webpatch_anchors[WEBPATCH_ANCHOR_MAX][ANCHOR_STR_MAX];
     size_t webpatch_anchor_count;
+    uint32_t webpatch_gate_scan_back;
 } AnchorDB;
 
-void anchor_db_init_defaults(AnchorDB *db, const char *steam_build);
+/* Parses JSON into a zeroed AnchorDB. Returns true only when schema_version == 2 and
+ * required fields are present and valid. */
 bool anchor_db_parse_json(const char *json_text, AnchorDB *out);
-void anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, bool *out_used_fallback);
+
+/* Loads <anchors_dir>/<steam_build>.json. Returns true (and sets out->validated = true)
+ * when loaded and steam_build matches; otherwise leaves out zeroed with validated = false. */
+bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out);
 
 #endif

@@ -2,6 +2,13 @@
 
 #include <string.h>
 
+static const char *const k_steam_basenames[] = {
+    "steam_osx",
+    "Steam Helper",
+    "gameoverlayui",
+    "ipcserver",
+};
+
 static bool is_steam_binary_path(const char *path) {
     if (!path || path[0] == '\0') return false;
     if (strstr(path, "/Steam.app/") != NULL || strstr(path, "/Steam.AppBundle/") != NULL) {
@@ -9,10 +16,10 @@ static bool is_steam_binary_path(const char *path) {
     }
     const char *slash = strrchr(path, '/');
     const char *base = slash ? slash + 1 : path;
-    return strcmp(base, "steam_osx") == 0 ||
-           strcmp(base, "Steam Helper") == 0 ||
-           strcmp(base, "gameoverlayui") == 0 ||
-           strcmp(base, "ipcserver") == 0;
+    for (size_t i = 0; i < sizeof(k_steam_basenames) / sizeof(k_steam_basenames[0]); i++) {
+        if (strcmp(base, k_steam_basenames[i]) == 0) return true;
+    }
+    return false;
 }
 
 static bool is_under_dir(const char *path, const char *dir) {

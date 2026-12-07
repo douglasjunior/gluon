@@ -8,6 +8,8 @@ set -uo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/enabler-sources.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/enabler-sources.sh"
 
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
@@ -129,18 +131,14 @@ check_overlay_shim_unit_tests() {
 }
 
 check_enabler_unit_tests() {
-  local bin rc=0
+  local bin rc=0 srcs=() f
   mkdir -p "$ROOT/build"
   bin="$(mktemp "$ROOT/build/smoke-enabler-test.XXXXXX")"
-  if clang -Wall -Wextra -Werror -O2 -I"$ROOT/components/enabler" \
-      "$ROOT/components/enabler/core/enabler_config.c" \
-      "$ROOT/components/enabler/core/enabler_status.c" \
-      "$ROOT/components/enabler/locator/macho_scan.c" \
-      "$ROOT/components/enabler/locator/anchor_db.c" \
-      "$ROOT/components/enabler/features/compat_proto.c" \
-      "$ROOT/components/enabler/features/webpatch_rules.c" \
-      "$ROOT/components/enabler/features/env_filter.c" \
-      "$ROOT/components/enabler/features/terminate_policy.c" \
+  for f in "${ENABLER_PURE_SOURCES[@]}"; do
+    srcs+=("$ROOT/$f")
+  done
+  if clang -Wall -Wextra -Werror -O2 -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
+      "${srcs[@]}" \
       "$ROOT/components/enabler/tests/enabler_test.c" \
       -o "$bin"; then
     (cd "$ROOT" && "$bin") || rc=1

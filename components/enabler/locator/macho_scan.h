@@ -16,6 +16,9 @@ typedef struct {
 } MachoImage;
 
 /* Pure buffer-based ARM64 / Mach-O scanning helpers (no dyld dependency, unit-testable). */
+uint32_t macho_read_u32_le(const uint8_t *p);
+uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
+
 uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr,
                             const char *needle);
 
@@ -29,6 +32,7 @@ bool macho_is_prologue_start(uint32_t insn);
 bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_ldrb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);
+bool macho_decode_strb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);
 bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm);
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
 

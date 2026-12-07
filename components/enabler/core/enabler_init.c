@@ -1,9 +1,12 @@
 #include "core/enabler_config.h"
+#include "core/enabler_feature.h"
 #include "core/enabler_log.h"
+#include "core/enabler_process.h"
 #include "core/enabler_status.h"
 #include "features/enabler_features.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
+#include "locator/steamclient_locate.h"
 
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
@@ -14,22 +17,30 @@
 
 static EnablerConfig g_cfg;
 static AnchorDB g_db;
+static SteamclientCtx g_sc_ctx;
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool g_sc_initialized = false;
 
-static void report_steamclient_feature_blocked(const char *feature, const char *detail) {
-    if (enabler_config_is_disabled(&g_cfg, feature)) {
-        enabler_status_write_feature(g_cfg.status_file, feature, "skipped", g_cfg.steam_build, "disabled by env");
-    } else {
-        enabler_status_write_feature(g_cfg.status_file, feature, "failed", g_cfg.steam_build, detail);
-    }
-}
+typedef struct {
+    const char *name;
+    bool (*init)(const EnablerConfig *cfg, SteamclientCtx *ctx);
+} SteamclientFeatureDesc;
+
+static const SteamclientFeatureDesc k_steamclient_features[] = {
+    {"compat_enable", feat_compat_enable_init},
+    {"oslist_override", feat_oslist_override_init},
+    {"compat_webui", feat_compat_webui_init},
+    {"terminate_fallback", feat_terminate_init},
+};
 
 static void report_all_steamclient_blocked(const char *detail) {
-    report_steamclient_feature_blocked("compat_enable", detail);
-    report_steamclient_feature_blocked("oslist_override", detail);
-    report_steamclient_feature_blocked("compat_webui", detail);
-    report_steamclient_feature_blocked("terminate_fallback", detail);
+    size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
+    for (size_t i = 0; i < count; i++) {
+        const char *name = k_steamclient_features[i].name;
+        if (!enabler_feature_check_disabled(&g_cfg, name)) {
+            enabler_feature_fail(&g_cfg, name, detail, detail);
+        }
+    }
 }
 
 static bool is_dyld_image_loaded(const char *substring) {
@@ -55,10 +66,11 @@ static void init_steamclient_features(void) {
             MachoImage sc;
             if (macho_image_find("steamclient.dylib", &sc)) {
                 gluon_log_info("steamclient.dylib loaded (slide=0x%llx)", (unsigned long long)sc.slide);
-                feat_compat_enable_init(&g_cfg, &g_db, &sc);
-                feat_oslist_override_init(&g_cfg, &g_db, &sc);
-                feat_compat_webui_init(&g_cfg, &g_db, &sc);
-                feat_terminate_init(&g_cfg, &g_db, &sc);
+                steamclient_locate_all(&sc, &g_db, &g_sc_ctx);
+                size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
+                for (size_t i = 0; i < count; i++) {
+                    k_steamclient_features[i].init(&g_cfg, &g_sc_ctx);
+                }
             } else {
                 gluon_log_error("steamclient.dylib loaded but __TEXT/__cstring sections missing");
                 report_all_steamclient_blocked("steamclient sections missing");
@@ -91,15 +103,10 @@ static void gluon_enabler_init(void) {
     gluon_log_init(g_cfg.log_setting);
 
     if (role == ROLE_STEAM_OSX) {
-        gluon_log_info("init: steam_osx path=%s argc=%d arg1=%s arg2=%s",
-                       exec_path, argc,
-                       argc > 1 && argv[1] ? argv[1] : "",
-                       argc > 2 && argv[2] ? argv[2] : "");
+        gluon_log_info("init: steam_osx build=%s argc=%d", g_cfg.steam_build, argc);
     }
 
-    bool used_fallback = false;
-    anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db, &used_fallback);
-    if (used_fallback) {
+    if (!anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db)) {
         gluon_log_warn("no validated anchor file for Steam build '%s' (binary hooks disabled)", g_cfg.steam_build);
     } else {
         gluon_log_info("loaded anchor file for Steam build %s", g_cfg.steam_build);

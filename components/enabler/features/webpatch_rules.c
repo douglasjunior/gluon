@@ -49,6 +49,42 @@ static int compare_spans(const void *a, const void *b) {
     return 0;
 }
 
+static const char *const k_default_webpatch_anchors[] = {
+    "#AppProperties_CompatibilityPage",
+    "#Settings_Page_Compatibility",
+    "#Settings_SteamPlay_SteamPlay",
+};
+
+static size_t collect_spans(const char *input, size_t input_len, const char *anchor, size_t gate_scan_back,
+                            PatchSpan *spans, size_t max_spans, bool *out_matched) {
+    size_t alen = strlen(anchor);
+    if (alen == 0) return 0;
+
+    size_t added = 0;
+    size_t search_from = 0;
+    while (search_from + alen <= input_len) {
+        const char *hit = memmem(input + search_from, input_len - search_from, anchor, alen);
+        if (!hit) break;
+        *out_matched = true;
+        size_t hit_pos = (size_t)(hit - input);
+        size_t window_start = hit_pos > gate_scan_back ? hit_pos - gate_scan_back : 0;
+
+        for (size_t pos = hit_pos; pos >= window_start + 10; pos--) {
+            size_t gstart = match_platform_gate_before(input, pos);
+            if (gstart != SIZE_MAX) {
+                if (added < max_spans) {
+                    spans[added].start = gstart;
+                    spans[added].end = pos;
+                    added++;
+                }
+                break;
+            }
+        }
+        search_from = hit_pos + alen;
+    }
+    return added;
+}
+
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats) {
     if (out_buf) *out_buf = NULL;
@@ -57,40 +93,24 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
         stats->anchors_matched = 0;
         stats->patches_applied = 0;
     }
-    if (!input || input_len == 0 || !db || db->webpatch_anchor_count == 0) return false;
+    if (!input || input_len == 0) return false;
+
+    size_t anchor_count = (db && db->webpatch_anchor_count > 0)
+        ? db->webpatch_anchor_count
+        : sizeof(k_default_webpatch_anchors) / sizeof(k_default_webpatch_anchors[0]);
+    size_t gate_scan_back = (db && db->webpatch_gate_scan_back > 0) ? db->webpatch_gate_scan_back : 160;
 
     PatchSpan spans[32];
     size_t span_count = 0;
     size_t matched = 0;
 
-    for (size_t a = 0; a < db->webpatch_anchor_count; a++) {
-        const char *anchor = db->webpatch_anchors[a];
-        size_t alen = strlen(anchor);
-        if (alen == 0) continue;
-
+    for (size_t a = 0; a < anchor_count; a++) {
+        const char *anchor = (db && db->webpatch_anchor_count > 0)
+            ? db->webpatch_anchors[a]
+            : k_default_webpatch_anchors[a];
         bool anchor_found = false;
-        size_t search_from = 0;
-        while (search_from + alen <= input_len) {
-            const char *hit = memmem(input + search_from, input_len - search_from, anchor, alen);
-            if (!hit) break;
-            anchor_found = true;
-            size_t hit_pos = (size_t)(hit - input);
-            size_t window_start = hit_pos > 160 ? hit_pos - 160 : 0;
-
-            /* Search backwards from hit_pos for the nearest `(0,<mod>.<fn>)()` gate. */
-            for (size_t pos = hit_pos; pos >= window_start + 10; pos--) {
-                size_t gstart = match_platform_gate_before(input, pos);
-                if (gstart != SIZE_MAX) {
-                    if (span_count < 32) {
-                        spans[span_count].start = gstart;
-                        spans[span_count].end = pos;
-                        span_count++;
-                    }
-                    break;
-                }
-            }
-            search_from = hit_pos + alen;
-        }
+        span_count += collect_spans(input, input_len, anchor, gate_scan_back,
+                                    spans + span_count, 32 - span_count, &anchor_found);
         if (anchor_found) matched++;
     }
 

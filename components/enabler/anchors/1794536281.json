@@ -1,14 +1,19 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "steam_build": "1794536281",
   "arch": "arm64",
   "anchors": {
     "compat_enable": {
       "string": "CCompatManager::BIsCompatibilityToolEnabled",
-      "flag_offset_hint": 2064
+      "flag_offset": 2064,
+      "prologue_scan_back": 256,
+      "flag_scan_window": 128,
+      "ctor_scan_back": 32768
     },
     "oslist_override": {
-      "string": "pTool != nullptr"
+      "string": "pTool != nullptr",
+      "prologue_scan_back": 512,
+      "caller_scan_window": 512
     },
     "compat_webui": {
       "dispatch_string": "no handler for message: %s",
@@ -18,10 +23,53 @@
       "async_send_string": "CProtoBufMsg::BAsyncSend",
       "serialize_body_string": "pEnd == m_ReplacementBody.Base() + m_ReplacementBody.Count()",
       "tools_vec_string": "m_vecCompatTools",
-      "mappings_map_string": "m_mapAppMappings"
+      "mappings_map_string": "m_mapAppMappings",
+      "dispatch_scan_back": 768,
+      "recvpkt_scan_back": 128,
+      "broadcast_scan_back": 256,
+      "specify_scan_back": 256,
+      "async_send_scan_back": 128,
+      "serialize_body_scan_back": 256,
+      "dispatch_helper_window": 780,
+      "dispatch_stack_offset": 32,
+      "reply_msg_type": 147,
+      "reply_alloc_size": 96,
+      "req_msg_stack_size": 288,
+      "req_invalid_offset": 27,
+      "msg_header_offset": 48,
+      "msg_type_offset": 32,
+      "msg_body_vec_offset": 80,
+      "hdr_target_name_offset": 64,
+      "hdr_eresult_offset": 272,
+      "hdr_flags_offset": 20,
+      "hdr_flags_mask": 96,
+      "tools_vec_offset": 800,
+      "tools_vec_elems_offset": 0,
+      "tools_vec_count_offset": 16,
+      "tool_entry_stride": 312,
+      "tool_name_offset": 64,
+      "tool_display_name_offset": 80,
+      "mappings_map_offset": 1016,
+      "map_nodes_offset": 48,
+      "map_count_offset": 72,
+      "map_node_stride": 24,
+      "map_node_key_offset": 0,
+      "map_node_val_offset": 8,
+      "mapping_name_offset": 0,
+      "specify_priority": 250,
+      "vtable_type_name_slot": 2,
+      "vtable_byte_size_slot": 9,
+      "vtable_serialize_slot": 12,
+      "vtable_dtor_slot": 1,
+      "cpp_string_sso_flag_offset": 23
     },
     "terminate_fallback": {
-      "string": "m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone"
+      "string": "m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone",
+      "prologue_scan_back": 128,
+      "step_scan_window": 200,
+      "action_scan_window": 192,
+      "kill_timeout_ms": 2000,
+      "branch_lookahead": 16
     }
   },
   "webpatch": {
@@ -29,6 +77,7 @@
       "#AppProperties_CompatibilityPage",
       "#Settings_Page_Compatibility",
       "#Settings_SteamPlay_SteamPlay"
-    ]
+    ],
+    "gate_scan_back": 160
   }
 }
