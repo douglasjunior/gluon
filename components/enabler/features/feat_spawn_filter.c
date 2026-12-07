@@ -58,9 +58,8 @@ bool feat_spawn_filter_init(const EnablerConfig *cfg) {
         {p_spawn, (void *)hook_posix_spawn, (void **)&orig_posix_spawn, "posix_spawn"},
         {p_spawnp, (void *)hook_posix_spawnp, (void **)&orig_posix_spawnp, "posix_spawnp"},
     };
-    const char *failed_name = NULL;
-    if (!enabler_hooks_install_all(specs, 3, &failed_name)) {
-        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
+    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 3)) {
+        return false;
     }
 
     return enabler_feature_ok(cfg, k_feature, "hooks installed");

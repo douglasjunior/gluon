@@ -69,7 +69,17 @@ static void init_steamclient_features(void) {
                 steamclient_locate_all(&sc, &g_db, &g_sc_ctx);
                 size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
                 for (size_t i = 0; i < count; i++) {
-                    k_steamclient_features[i].init(&g_cfg, &g_sc_ctx);
+                    const char *fname = k_steamclient_features[i].name;
+                    bool ok = k_steamclient_features[i].init(&g_cfg, &g_sc_ctx);
+                    if (strcmp(fname, "compat_enable") == 0) {
+                        if (ok) {
+                            g_sc_ctx.compat_enable_state = FEAT_STATE_OK;
+                        } else if (enabler_config_is_disabled(&g_cfg, fname)) {
+                            g_sc_ctx.compat_enable_state = FEAT_STATE_DISABLED;
+                        } else {
+                            g_sc_ctx.compat_enable_state = FEAT_STATE_FAILED;
+                        }
+                    }
                 }
             } else {
                 gluon_log_error("steamclient.dylib loaded but __TEXT/__cstring sections missing");
@@ -106,8 +116,10 @@ static void gluon_enabler_init(void) {
         gluon_log_info("init: steam_osx build=%s argc=%d", g_cfg.steam_build, argc);
     }
 
-    if (!anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db)) {
-        gluon_log_warn("no validated anchor file for Steam build '%s' (binary hooks disabled)", g_cfg.steam_build);
+    char anchor_err[192];
+    if (!anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db, anchor_err, sizeof(anchor_err))) {
+        gluon_log_warn("no validated anchor file for Steam build '%s' (%s; binary hooks disabled)",
+                       g_cfg.steam_build, anchor_err);
     } else {
         gluon_log_info("loaded anchor file for Steam build %s", g_cfg.steam_build);
     }

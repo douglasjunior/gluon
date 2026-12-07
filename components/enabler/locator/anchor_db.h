@@ -23,6 +23,39 @@ typedef struct {
     uint32_t caller_scan_window;
 } OslistOverrideAnchor;
 
+/* Build-pinned C++ layout constants that cannot be verified by ARM64 instruction decoding. */
+typedef struct {
+    uint32_t req_msg_stack_size;
+    uint32_t req_invalid_offset;
+    uint32_t msg_header_offset;
+    uint32_t msg_type_offset;
+
+    uint32_t hdr_target_name_offset;
+    uint32_t hdr_eresult_offset;
+    uint32_t hdr_flags_offset;
+    uint32_t hdr_flags_mask;
+
+    uint32_t tools_vec_elems_offset;
+    uint32_t tools_vec_count_offset;
+    uint32_t tool_entry_stride;
+    uint32_t tool_name_offset;
+    uint32_t tool_display_name_offset;
+
+    uint32_t map_nodes_offset;
+    uint32_t map_count_offset;
+    uint32_t map_node_stride;
+    uint32_t map_node_key_offset;
+    uint32_t map_node_val_offset;
+    uint32_t mapping_name_offset;
+
+    int32_t specify_priority;
+    uint32_t vtable_type_name_slot;
+    uint32_t vtable_byte_size_slot;
+    uint32_t vtable_serialize_slot;
+    uint32_t vtable_dtor_slot;
+    uint32_t cpp_string_sso_flag_offset;
+} CompatWebuiUnverifiedLayout;
+
 typedef struct {
     char dispatch_string[ANCHOR_STR_MAX];
     char recvpkt_string[ANCHOR_STR_MAX];
@@ -44,39 +77,11 @@ typedef struct {
     uint32_t dispatch_stack_offset;
     uint32_t reply_msg_type;
     uint32_t reply_alloc_size;
-
-    uint32_t req_msg_stack_size;
-    uint32_t req_invalid_offset;
-    uint32_t msg_header_offset;
-    uint32_t msg_type_offset;
     uint32_t msg_body_vec_offset;
-
-    uint32_t hdr_target_name_offset;
-    uint32_t hdr_eresult_offset;
-    uint32_t hdr_flags_offset;
-    uint32_t hdr_flags_mask;
-
     uint32_t tools_vec_offset;
-    uint32_t tools_vec_elems_offset;
-    uint32_t tools_vec_count_offset;
-    uint32_t tool_entry_stride;
-    uint32_t tool_name_offset;
-    uint32_t tool_display_name_offset;
-
     uint32_t mappings_map_offset;
-    uint32_t map_nodes_offset;
-    uint32_t map_count_offset;
-    uint32_t map_node_stride;
-    uint32_t map_node_key_offset;
-    uint32_t map_node_val_offset;
-    uint32_t mapping_name_offset;
 
-    int32_t specify_priority;
-    uint32_t vtable_type_name_slot;
-    uint32_t vtable_byte_size_slot;
-    uint32_t vtable_serialize_slot;
-    uint32_t vtable_dtor_slot;
-    uint32_t cpp_string_sso_flag_offset;
+    CompatWebuiUnverifiedLayout unverified_layout;
 } CompatWebuiAnchor;
 
 typedef struct {
@@ -92,6 +97,7 @@ typedef struct {
     int schema_version;
     bool validated;
     char steam_build[64];
+    char arch[32];
 
     CompatEnableAnchor compat_enable;
     OslistOverrideAnchor oslist_override;
@@ -104,11 +110,12 @@ typedef struct {
 } AnchorDB;
 
 /* Parses JSON into a zeroed AnchorDB. Returns true only when schema_version == 2 and
- * required fields are present and valid. */
-bool anchor_db_parse_json(const char *json_text, AnchorDB *out);
+ * every required key is present and valid; otherwise writes a diagnostic to err_buf (if non-NULL). */
+bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err_buf, size_t err_cap);
 
 /* Loads <anchors_dir>/<steam_build>.json. Returns true (and sets out->validated = true)
- * when loaded and steam_build matches; otherwise leaves out zeroed with validated = false. */
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out);
+ * when loaded and steam_build matches; otherwise leaves out zeroed with validated = false
+ * and writes a diagnostic to err_buf (if non-NULL). */
+bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err_buf, size_t err_cap);
 
 #endif

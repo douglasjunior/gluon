@@ -145,18 +145,25 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
     `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
   - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
     `terminate_fallback`.
-- Anchor database and fixtures: code locations, struct offsets, strides, message IDs, scan windows, and timeouts are
-  stored in Gluon's own JSON anchor database (schema v2) under `~/Library/Application Support/gluon/anchors/<build>.json`
-  (cleaning up Gluon-copied legacy signature files on upgrade per [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)).
-  When `<build>.json` is missing or fails validation, all `steamclient.dylib` binary hooks are refused (`"failed"` /
-  `"unvalidated steam build"`), while POSIX/UI-anchor features (`spawn_filter`, `webpatch`) still run.
+- Anchor database and fixtures: `components/enabler/anchors/<build>.json` (schema v2, installed to
+  `~/Library/Application Support/gluon/anchors/<build>.json`) is the **authoritative source of truth** for all
+  per-build Steam offsets, strides, message IDs, scan windows, instruction immediates, and timeouts (cleaning up
+  Gluon-copied legacy signature files on upgrade per [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)).
+  Within `anchors.compat_webui`, dynamically verified anchors/offsets (`tools_vec_offset`, `mappings_map_offset`,
+  `msg_body_vec_offset`, `reply_msg_type`, `reply_alloc_size`, etc.) are separated from build-pinned C++ layout
+  constants in `unverified_layout` that cannot be instruction-verified at load time. Every key in the schema is
+  required and validated by name; when `<build>.json` is missing or fails validation, all `steamclient.dylib` binary
+  hooks are refused (`"failed"` / `"unvalidated steam build"`), while POSIX/UI-anchor features (`spawn_filter`,
+  `webpatch`) still run.
 - Policy choices: `oslist_override` maps `"macos"` requests to `"windows"` when Steam has no native override;
   `compat_webui` reports `is_legacy=false` and `is_incompatible=false` for listed compatibility tools.
 
-### Measured enabler interfaces (build `1794536281`)
+### Measured enabler interfaces (build `1794536281`, historical phase-0 baseline)
 
-Measured on Steam client build `1794536281` (`steamclient.dylib` arm64 slice via `strings`, `otool`, and
-`lldb --batch` offline disassembly; `steamui/sp.js` and `steamui/library.js` via text inspection):
+Historical empirical measurements recorded in phase 0 on Steam client build `1794536281` (`steamclient.dylib` arm64
+slice via `strings`, `otool`, and `lldb --batch` offline disassembly; `steamui/sp.js` and `steamui/library.js` via text
+inspection). **Runtime code does not embed these values; `components/enabler/anchors/<build>.json` is the sole
+authoritative source of truth.**
 
 - Steam build ID source: `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/package/`
   `steam_client_osx.manifest` (`"version" "1794536281"`).

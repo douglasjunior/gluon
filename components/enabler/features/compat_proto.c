@@ -2,6 +2,16 @@
 
 #include <string.h>
 
+enum {
+    PB_VARINT_PAYLOAD_MASK = 127u,
+    PB_VARINT_CONT_BIT = 128u,
+    PB_WIRE_TYPE_MASK = 7u,
+    PB_WIRE_VARINT = 0u,
+    PB_WIRE_FIXED64 = 1u,
+    PB_WIRE_LENGTH_DELIM = 2u,
+    PB_WIRE_FIXED32 = 5u,
+};
+
 typedef struct {
     uint8_t *buf;
     size_t cap;
@@ -19,9 +29,9 @@ static void pb_write_byte(PbWriter *w, uint8_t b) {
 
 static void pb_write_varint(PbWriter *w, uint64_t val) {
     do {
-        uint8_t b = (uint8_t)(val & 0x7fu);
+        uint8_t b = (uint8_t)(val & PB_VARINT_PAYLOAD_MASK);
         val >>= 7;
-        if (val != 0) b |= 0x80u;
+        if (val != 0) b |= PB_VARINT_CONT_BIT;
         pb_write_byte(w, b);
     } while (val != 0 && !w->overflow);
 }
@@ -54,8 +64,8 @@ static bool pb_read_varint(const uint8_t *data, size_t len, size_t *pos, uint64_
     int shift = 0;
     while (*pos < len && shift < 64) {
         uint8_t b = data[(*pos)++];
-        val |= (uint64_t)(b & 0x7fu) << shift;
-        if ((b & 0x80u) == 0) {
+        val |= (uint64_t)(b & PB_VARINT_PAYLOAD_MASK) << shift;
+        if ((b & PB_VARINT_CONT_BIT) == 0) {
             *out_val = val;
             return true;
         }
@@ -97,8 +107,8 @@ bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t
         uint64_t tag = 0;
         if (!pb_read_varint(data, len, &pos, &tag)) return false;
         uint32_t field = (uint32_t)(tag >> 3);
-        uint32_t wire = (uint32_t)(tag & 0x7u);
-        if (field == 1 && wire == 0) {
+        uint32_t wire = (uint32_t)(tag & PB_WIRE_TYPE_MASK);
+        if (field == 1 && wire == PB_WIRE_VARINT) {
             uint64_t v = 0;
             if (!pb_read_varint(data, len, &pos, &v)) return false;
             *out_appid = (uint32_t)v;
@@ -121,12 +131,12 @@ bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *
         uint64_t tag = 0;
         if (!pb_read_varint(data, len, &pos, &tag)) return false;
         uint32_t field = (uint32_t)(tag >> 3);
-        uint32_t wire = (uint32_t)(tag & 0x7u);
-        if (field == 1 && wire == 0) {
+        uint32_t wire = (uint32_t)(tag & PB_WIRE_TYPE_MASK);
+        if (field == 1 && wire == PB_WIRE_VARINT) {
             uint64_t v = 0;
             if (!pb_read_varint(data, len, &pos, &v)) return false;
             *out_appid = (uint32_t)v;
-        } else if (field == 2 && wire == 2) {
+        } else if (field == 2 && wire == PB_WIRE_LENGTH_DELIM) {
             uint64_t slen = 0;
             if (!pb_read_varint(data, len, &pos, &slen)) return false;
             if (slen > len - pos) return false;

@@ -12,7 +12,10 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+enum { TERMINATE_MAX_ANCESTOR_HOPS = 6 };
+
 static const char *k_feature = "terminate_fallback";
+static const char *k_gluon_compat_tool_id = "gluon_proton";
 
 static bool (*orig_terminate_by_pid)(pid_t pid) = NULL;
 static char g_gluon_runtime_dir[PATH_MAX];
@@ -21,7 +24,7 @@ static void resolve_gluon_runtime_dir(const EnablerConfig *cfg) {
     g_gluon_runtime_dir[0] = '\0';
     if (cfg->compat_tools_dir[0] == '\0') return;
     char link_path[PATH_MAX];
-    snprintf(link_path, sizeof(link_path), "%s/gluon_proton", cfg->compat_tools_dir);
+    snprintf(link_path, sizeof(link_path), "%s/%s", cfg->compat_tools_dir, k_gluon_compat_tool_id);
     if (!realpath(link_path, g_gluon_runtime_dir)) {
         g_gluon_runtime_dir[0] = '\0';
     }
@@ -31,12 +34,12 @@ static bool is_safe_game_target(pid_t pid) {
     pid_t self = getpid();
     if (pid <= 1 || pid == self) return false;
 
-    char paths[6][PROC_PIDPATHINFO_MAXSIZE];
-    const char *ptrs[6];
+    char paths[TERMINATE_MAX_ANCESTOR_HOPS][PROC_PIDPATHINFO_MAXSIZE];
+    const char *ptrs[TERMINATE_MAX_ANCESTOR_HOPS];
     size_t count = 0;
 
     pid_t cur = pid;
-    for (int hop = 0; hop < 6 && cur > 1; hop++) {
+    for (int hop = 0; hop < TERMINATE_MAX_ANCESTOR_HOPS && cur > 1; hop++) {
         paths[count][0] = '\0';
         if (proc_pidpath(cur, paths[count], sizeof(paths[count])) > 0) {
             ptrs[count] = paths[count];
@@ -82,9 +85,8 @@ bool feat_terminate_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_terminate_by_pid,
          (void **)&orig_terminate_by_pid, "TerminateProcessByPid"},
     };
-    const char *failed_name = NULL;
-    if (!enabler_hooks_install_all(specs, 1, &failed_name)) {
-        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
+    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
+        return false;
     }
 
     char detail[96];

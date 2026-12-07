@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+static const char *k_steam_app_marker = "/Steam.app/";
+static const char *k_steam_bundle_marker = "/Steam.AppBundle/";
+static const char *k_steamapps_common_marker = "/steamapps/common/";
+
 static const char *const k_steam_basenames[] = {
     "steam_osx",
     "Steam Helper",
@@ -11,7 +15,7 @@ static const char *const k_steam_basenames[] = {
 
 static bool is_steam_binary_path(const char *path) {
     if (!path || path[0] == '\0') return false;
-    if (strstr(path, "/Steam.app/") != NULL || strstr(path, "/Steam.AppBundle/") != NULL) {
+    if (strstr(path, k_steam_app_marker) != NULL || strstr(path, k_steam_bundle_marker) != NULL) {
         return true;
     }
     const char *slash = strrchr(path, '/');
@@ -44,7 +48,7 @@ bool terminate_is_safe_process_chain(const char *const *chain_paths, size_t chai
         if (is_under_dir(p, gluon_runtime_dir)) {
             return true;
         }
-        if (strstr(p, "/steamapps/common/") != NULL) {
+        if (strstr(p, k_steamapps_common_marker) != NULL) {
             return true;
         }
     }

@@ -36,6 +36,48 @@ uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_
     return 0;
 }
 
+static bool is_non_gpr_write_insn(uint32_t insn) {
+    /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ, and STR/STUR do not write a GPR. */
+    if ((insn & 0x9c000000u) == 0x14000000u ||
+        (insn & 0xfe000000u) == 0x54000000u ||
+        (insn & 0x7e000000u) == 0x34000000u ||
+        (insn & 0x7e000000u) == 0x36000000u) {
+        return true;
+    }
+    return (insn & 0x0a000000u) == 0x08000000u && (insn & (1u << 22)) == 0;
+}
+
+static void track_adrp_add_insn(uint32_t insn, uint64_t pc, uint64_t target_vmaddr, uint64_t reg_page[32],
+                                bool reg_valid[32], uint64_t *out_pcs, size_t max_results, size_t *count) {
+    if ((insn & 0x9f000000u) == 0x90000000u) {
+        uint8_t rd = (uint8_t)(insn & 0x1fu);
+        uint32_t immlo = (insn >> 29) & 0x3u;
+        uint32_t immhi = (insn >> 5) & 0x7ffffu;
+        int64_t imm = (int64_t)((immhi << 2) | immlo);
+        if (imm & 0x100000) imm -= 0x200000;
+        reg_page[rd] = (pc & ~0xfffULL) + (uint64_t)(imm << 12);
+        reg_valid[rd] = (rd != ARM64_REG_SP);
+    } else if ((insn & 0xffc00000u) == 0x91000000u) {
+        uint8_t rd = (uint8_t)(insn & 0x1fu);
+        uint8_t rn = (uint8_t)((insn >> 5) & 0x1fu);
+        uint32_t imm12 = (insn >> 10) & 0xfffu;
+        if (rn < ARM64_REG_SP && reg_valid[rn] && reg_page[rn] + imm12 == target_vmaddr && *count < max_results) {
+            out_pcs[(*count)++] = pc;
+        }
+        reg_valid[rd] = false;
+    } else if (insn == 0xd65f03c0u || (insn & 0xfc000000u) == 0x94000000u ||
+               (insn & 0xfffffc1fu) == 0xd63f0000u || (insn & 0xfffffc1fu) == 0xd61f0000u) {
+        memset(reg_valid, 0, sizeof(bool) * 32);
+    } else if ((insn & 0x3a000000u) == 0x28000000u) {
+        if (insn & (1u << 22)) {
+            reg_valid[insn & 0x1fu] = false;
+            reg_valid[(insn >> 10) & 0x1fu] = false;
+        }
+    } else if (!is_non_gpr_write_insn(insn)) {
+        reg_valid[insn & 0x1fu] = false;
+    }
+}
+
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
                                  uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results) {
     if (!text || text_size < 8 || !out_pcs || max_results == 0 || target_vmaddr == 0) return 0;
@@ -47,55 +89,9 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
 
     size_t count = 0;
     size_t aligned_size = text_size & ~(size_t)3;
-    for (size_t off = 0; off < aligned_size; off += 4) {
-        uint32_t insn = macho_read_u32_le(text + off);
-        uint64_t pc = text_vmaddr + off;
-
-        if ((insn & 0x9f000000u) == 0x90000000u) {
-            /* ADRP Xd, imm */
-            uint8_t rd = (uint8_t)(insn & 0x1fu);
-            uint32_t immlo = (insn >> 29) & 0x3u;
-            uint32_t immhi = (insn >> 5) & 0x7ffffu;
-            int64_t imm = (int64_t)((immhi << 2) | immlo);
-            if (imm & 0x100000) imm -= 0x200000;
-            reg_page[rd] = (pc & ~0xfffULL) + (uint64_t)(imm << 12);
-            reg_valid[rd] = (rd != 31);
-        } else if ((insn & 0xffc00000u) == 0x91000000u) {
-            /* ADD Xd, Xn, #imm12 (sh=0) */
-            uint8_t rd = (uint8_t)(insn & 0x1fu);
-            uint8_t rn = (uint8_t)((insn >> 5) & 0x1fu);
-            uint32_t imm12 = (insn >> 10) & 0xfffu;
-            if (rn < 31 && reg_valid[rn]) {
-                uint64_t addr = reg_page[rn] + imm12;
-                if (addr == target_vmaddr) {
-                    out_pcs[count++] = pc;
-                    if (count >= max_results) break;
-                }
-            }
-            reg_valid[rd] = false;
-        } else if (insn == 0xd65f03c0u ||
-                   (insn & 0xfc000000u) == 0x94000000u ||
-                   (insn & 0xfffffc1fu) == 0xd63f0000u ||
-                   (insn & 0xfffffc1fu) == 0xd61f0000u) {
-            /* RET, BL, BLR, or BR invalidates tracked register pages conservatively. */
-            memset(reg_valid, 0, sizeof(reg_valid));
-        } else if ((insn & 0x9c000000u) == 0x14000000u ||
-                   (insn & 0xfe000000u) == 0x54000000u ||
-                   (insn & 0x7e000000u) == 0x34000000u ||
-                   (insn & 0x7e000000u) == 0x36000000u) {
-            /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ: no GPR write. */
-        } else if ((insn & 0x3a000000u) == 0x28000000u) {
-            /* LDP / STP family: bit 22 == 1 is load (writes Rt and Rt2), bit 22 == 0 is store. */
-            if (insn & (1u << 22)) {
-                reg_valid[insn & 0x1fu] = false;
-                reg_valid[(insn >> 10) & 0x1fu] = false;
-            }
-        } else if ((insn & 0x0a000000u) == 0x08000000u && (insn & (1u << 22)) == 0) {
-            /* STR / STUR / etc. store instructions do not write Rt. */
-        } else {
-            /* Any other data-processing / load instruction writes Rd/Rt = insn & 0x1f. */
-            reg_valid[insn & 0x1fu] = false;
-        }
+    for (size_t off = 0; off < aligned_size && count < max_results; off += ARM64_INSN_BYTES) {
+        track_adrp_add_insn(macho_read_u32_le(text + off), text_vmaddr + off, target_vmaddr,
+                            reg_page, reg_valid, out_pcs, max_results, &count);
     }
     return count;
 }
@@ -198,6 +194,18 @@ bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm) {
     if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
     if (out_imm) *out_imm = (insn >> 5) & 0xffffu;
     return true;
+}
+
+bool macho_is_ret(uint32_t insn) {
+    return insn == 0xd65f03c0u;
+}
+
+bool macho_is_cmp_w0_zero(uint32_t insn) {
+    return insn == 0x7100001fu;
+}
+
+bool macho_is_cset_eq(uint32_t insn, uint8_t expected_rd) {
+    return (insn & 0xffffffe0u) == 0x1a9f17e0u && (insn & 0x1fu) == expected_rd;
 }
 
 uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16) {

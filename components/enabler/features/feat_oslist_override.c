@@ -7,6 +7,8 @@
 #include <string.h>
 
 static const char *k_feature = "oslist_override";
+static const char *k_host_os = "macos";
+static const char *k_target_os = "windows";
 
 static bool (*orig_get_oslist_override)(void *this_ptr, uint32_t appid, const char *target_os,
                                         const char **out_from_os, bool allow_wildcard,
@@ -21,8 +23,8 @@ static bool hook_get_oslist_override(void *this_ptr, uint32_t appid, const char 
         orig_get_oslist_override(this_ptr, appid, target_os, out_from_os, true, out_arch)) {
         return true;
     }
-    if (target_os && strstr(target_os, "macos") != NULL) {
-        if (out_from_os) *out_from_os = "windows";
+    if (target_os && strstr(target_os, k_host_os) != NULL) {
+        if (out_from_os) *out_from_os = k_target_os;
         if (out_arch) *out_arch = NULL;
         return true;
     }
@@ -42,9 +44,8 @@ bool feat_oslist_override_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_get_oslist_override,
          (void **)&orig_get_oslist_override, "GetOSListOverrideForApp"},
     };
-    const char *failed_name = NULL;
-    if (!enabler_hooks_install_all(specs, 1, &failed_name)) {
-        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
+    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
+        return false;
     }
 
     char detail[96];

@@ -14,12 +14,11 @@ static const char *k_feature = "compat_enable";
 
 static bool (*orig_bis_compat_enabled)(void *this_ptr, uint32_t appid) = NULL;
 static SteamclientCtx *g_ctx = NULL;
-static _Atomic uint32_t g_flag_offset = 0;
 
 static bool hook_bis_compat_enabled(void *this_ptr, uint32_t appid) {
     if (this_ptr && g_ctx) {
         atomic_store_explicit(&g_ctx->compat_mgr, this_ptr, memory_order_release);
-        uint32_t off = atomic_load_explicit(&g_flag_offset, memory_order_acquire);
+        uint32_t off = g_ctx->compat_enable.flag_offset;
         if (off > 0) {
             uint8_t *flag = (uint8_t *)this_ptr + off;
             if (*flag == 0) {
@@ -65,15 +64,13 @@ bool feat_compat_enable_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
     }
 
     g_ctx = ctx;
-    atomic_store_explicit(&g_flag_offset, loc->flag_offset, memory_order_release);
 
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_bis_compat_enabled,
          (void **)&orig_bis_compat_enabled, "BIsCompatibilityToolEnabled"},
     };
-    const char *failed_name = NULL;
-    if (!enabler_hooks_install_all(specs, 1, &failed_name)) {
-        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
+    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
+        return false;
     }
 
     uint64_t patched_cset = patch_ctor_cset(&ctx->sc, loc);

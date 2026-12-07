@@ -12,6 +12,7 @@
 #include "tests/fixtures/arm64_snippets.h"
 
 #include <assert.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -92,12 +93,29 @@ static void test_adrp_clobber_and_prologue(void) {
     assert(macho_find_prologue_back(pro_text, sizeof(pro_text), 0x2000, 0x2010, 64) == 0x2000);
 }
 
+static void assert_missing_key_fails(const char *base_json, const char *key_to_remove) {
+    char *copy = strdup(base_json);
+    assert(copy != NULL);
+    char pattern[128];
+    snprintf(pattern, sizeof(pattern), "\"%s\":", key_to_remove);
+    char *hit = strstr(copy, pattern);
+    assert(hit != NULL);
+    /* Replace the key name with an unknown key so the JSON stays syntactically valid. */
+    memcpy(hit + 1, "x", 1);
+
+    AnchorDB bad;
+    char err[192];
+    assert(!anchor_db_parse_json(copy, &bad, err, sizeof(err)));
+    assert(strstr(err, key_to_remove) != NULL);
+    free(copy);
+}
+
 static void test_anchor_db(void) {
     char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
     assert(json != NULL);
     AnchorDB db;
-    assert(anchor_db_parse_json(json, &db));
-    free(json);
+    char err[192];
+    assert(anchor_db_parse_json(json, &db, err, sizeof(err)));
 
     assert(db.schema_version == 2);
     assert(strcmp(db.steam_build, "1794536281") == 0);
@@ -106,17 +124,25 @@ static void test_anchor_db(void) {
     assert(db.compat_webui.tools_vec_offset == 800);
     assert(db.compat_webui.mappings_map_offset == 1016);
     assert(db.compat_webui.reply_msg_type == 147);
+    assert(db.compat_webui.unverified_layout.hdr_flags_mask == 96);
     assert(db.terminate_fallback.kill_timeout_ms == 2000);
     assert(db.webpatch_anchor_count == 3);
     assert(db.webpatch_gate_scan_back == 160);
 
-    /* Reject schema v1 or incomplete JSON. */
+    /* Reject schema v1, incomplete JSON, and any missing required key (including zero-valued ones). */
     AnchorDB bad;
-    assert(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad));
-    assert(!anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad));
+    assert(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+    assert(!anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+    assert_missing_key_fails(json, "msg_body_vec_offset");
+    assert_missing_key_fails(json, "hdr_flags_mask");
+    assert_missing_key_fails(json, "vtable_dtor_slot");
+    assert_missing_key_fails(json, "tools_vec_elems_offset");
+    assert_missing_key_fails(json, "specify_priority");
+    assert_missing_key_fails(json, "cpp_string_sso_flag_offset");
+    free(json);
 
     AnchorDB fb;
-    assert(!anchor_db_load("/nonexistent/anchors", "9999999999", &fb));
+    assert(!anchor_db_load("/nonexistent/anchors", "9999999999", &fb, err, sizeof(err)));
     assert(!fb.validated);
 }
 
@@ -139,11 +165,12 @@ static void test_large_anchor_json(void) {
     free(base_json);
 
     AnchorDB db;
-    assert(anchor_db_load(tmp_dir, "1794536281", &db));
+    char err[192];
+    assert(anchor_db_load(tmp_dir, "1794536281", &db, err, sizeof(err)));
     assert(db.validated);
     assert(db.compat_enable.flag_offset == 2064);
 
-    assert(!anchor_db_load(tmp_dir, "99999999", &db));
+    assert(!anchor_db_load(tmp_dir, "99999999", &db, err, sizeof(err)));
     assert(!db.validated);
 
     unlink(anchor_path);
@@ -154,7 +181,8 @@ static void test_steamclient_locators(void) {
     char *json = enabler_read_file_bounded("components/enabler/anchors/1794536281.json", 1024 * 1024, NULL);
     assert(json != NULL);
     AnchorDB db;
-    assert(anchor_db_parse_json(json, &db));
+    char err[192];
+    assert(anchor_db_parse_json(json, &db, err, sizeof(err)));
     free(json);
 
     /* Build synthetic __cstring section at 0x20000 and __text section at 0x10000. */
@@ -322,6 +350,9 @@ static void test_steamclient_locators(void) {
     assert(ctx.compat_webui.async_send_vm == async_send_vm);
     assert(ctx.compat_webui.tools_vec_offset == 800);
     assert(ctx.compat_webui.mappings_map_offset == 1016);
+    assert(ctx.compat_webui.msg_body_vec_offset == 80);
+    assert(ctx.compat_webui.reply_msg_type == 147);
+    assert(ctx.compat_webui.reply_alloc_size == 96);
 
     assert(ctx.terminate.ok);
     assert(ctx.terminate.func_vm == term_vm);
@@ -499,6 +530,80 @@ static void test_terminate_policy(void) {
     assert(!terminate_is_safe_process_chain(unrelated_chain, 2, rt_dir));
 }
 
+static void test_dependency_and_io_and_terminate_window(void) {
+    /* B3: explicit feature dependency status. */
+    bool should_skip = false;
+    char detail[96];
+    assert(enabler_dependency_status(FEAT_STATE_OK, "compat_enable", &should_skip, detail, sizeof(detail)));
+    assert(!enabler_dependency_status(FEAT_STATE_DISABLED, "compat_enable", &should_skip, detail, sizeof(detail)));
+    assert(should_skip);
+    assert(strstr(detail, "compat_enable disabled") != NULL);
+    assert(!enabler_dependency_status(FEAT_STATE_FAILED, "compat_enable", &should_skip, detail, sizeof(detail)));
+    assert(!should_skip);
+    assert(strstr(detail, "compat_enable failed") != NULL);
+
+    /* B4: enabler_read_fd_bounded reads without closing fd and enforces max_bytes. */
+    char tmp_path[] = "build/gluon-fd-test.XXXXXX";
+    int fd = mkstemp(tmp_path);
+    assert(fd >= 0);
+    unlink(tmp_path);
+    assert(write(fd, "hello-enabler", 13) == 13);
+    lseek(fd, 0, SEEK_SET);
+    size_t read_len = 0;
+    char *fd_buf = enabler_read_fd_bounded(fd, 64, &read_len);
+    assert(fd_buf != NULL && read_len == 13 && strcmp(fd_buf, "hello-enabler") == 0);
+    free(fd_buf);
+    lseek(fd, 0, SEEK_SET);
+    assert(enabler_read_fd_bounded(fd, 8, &read_len) == NULL);
+    assert(lseek(fd, 0, SEEK_SET) == 0); /* fd still open */
+    close(fd);
+
+    /* B6: terminate locator finds mov #2000 at +188 (last slot of 192-byte window) and b at +192..+196. */
+    uint8_t cstr[64];
+    memset(cstr, 0, sizeof(cstr));
+    const char *step_str = "m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone";
+    memcpy(cstr + 1, step_str, strlen(step_str) + 1);
+    uint64_t str_vm = 0x20001;
+
+    uint32_t code[128];
+    for (size_t i = 0; i < 128; i++) code[i] = 0xd503201fu; /* nop */
+    uint64_t base = 0x10000;
+    uint64_t action_vm = base + 10 * 4;
+    uint64_t term_vm = base + 80 * 4;
+    code[0] = 0xd10103ffu;
+    code[1] = 0xa9014ff4u;
+    code[2] = insn_adrp(0, base + 8, str_vm);
+    code[3] = insn_add_imm(0, 0, (uint32_t)(str_vm & 0xfff));
+    code[4] = insn_bl(base + 16, action_vm);
+    code[5] = 0xd65f03c0u;
+
+    /* Put mov w8, #2000 at action_vm + 188 (index 10 + 47 = 57) and b term_vm at +196 (index 10 + 49 = 59). */
+    code[10 + 47] = 0x5280fa08u;
+    code[10 + 49] = insn_b(base + (10 + 49) * 4, term_vm);
+    code[80] = 0xd10103ffu;
+    code[81] = 0xa9014ff4u;
+    code[82] = 0xd65f03c0u;
+
+    uint8_t text_buf[sizeof(code)];
+    encode_insns(code, sizeof(code) / 4, text_buf);
+    MachoImage sc = {
+        .text = text_buf, .text_size = sizeof(text_buf), .text_vmaddr = base,
+        .cstring = cstr, .cstring_size = sizeof(cstr), .cstring_vmaddr = 0x20000,
+        .slide = 0,
+    };
+    TerminateAnchor anchor = {
+        .prologue_scan_back = 128,
+        .step_scan_window = 200,
+        .action_scan_window = 192,
+        .kill_timeout_ms = 2000,
+        .branch_lookahead = 16,
+    };
+    snprintf(anchor.string, sizeof(anchor.string), "%s", step_str);
+    TerminateLoc loc;
+    assert(steamclient_locate_terminate(&sc, &anchor, &loc));
+    assert(loc.ok && loc.func_vm == term_vm);
+}
+
 int main(void) {
     test_macho_scan();
     test_adrp_clobber_and_prologue();
@@ -511,6 +616,7 @@ int main(void) {
     test_status_and_config();
     test_process_classification();
     test_terminate_policy();
+    test_dependency_and_io_and_terminate_window();
     printf("enabler unit tests: all passed\n");
     return 0;
 }

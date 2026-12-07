@@ -2,26 +2,26 @@
 
 #include "core/enabler_feature.h"
 #include "core/enabler_hooks.h"
+#include "core/enabler_io.h"
 #include "core/enabler_log.h"
-#include "core/enabler_status.h"
 #include "features/webpatch_rules.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+enum { WEBPATCH_MAX_JS_BYTES = 64 * 1024 * 1024 };
+
 static const char *k_feature = "webpatch";
 
-static const EnablerConfig *g_cfg = NULL;
-static const AnchorDB *g_db = NULL;
-static pthread_mutex_t g_webpatch_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool g_any_chunk_patched = false;
-static bool g_reported_spjs_failure = false;
+static struct {
+    const EnablerConfig *cfg;
+    const AnchorDB *db;
+} g_webpatch;
 
 static int (*orig_open)(const char *path, int oflag, ...) = NULL;
 static int (*orig_openat)(int fd, const char *path, int oflag, ...) = NULL;
@@ -63,64 +63,28 @@ static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len
     return tmp_fd;
 }
 
-static char *read_fd_all(int fd, size_t max_bytes, size_t *out_len) {
-    off_t end = lseek(fd, 0, SEEK_END);
-    if (end <= 0 || (size_t)end > max_bytes) {
-        lseek(fd, 0, SEEK_SET);
-        return NULL;
-    }
-    lseek(fd, 0, SEEK_SET);
-
-    size_t len = (size_t)end;
-    char *buf = (char *)malloc(len + 1);
-    if (!buf) return NULL;
-
-    size_t total = 0;
-    while (total < len) {
-        ssize_t n = read(fd, buf + total, len - total);
-        if (n <= 0) break;
-        total += (size_t)n;
-    }
-    buf[total] = '\0';
-    *out_len = total;
-    return buf;
-}
-
-static void record_spjs_outcome(const char *path, bool patched_ok) {
-    pthread_mutex_lock(&g_webpatch_lock);
-    if (!patched_ok) {
-        const char *base = strrchr(path, '/');
-        if (base && strcmp(base + 1, "sp.js") == 0 && !g_any_chunk_patched && !g_reported_spjs_failure) {
-            g_reported_spjs_failure = true;
-            gluon_log_error("webpatch: sp.js opened but 0 compatibility UI anchors matched");
-            enabler_status_write_feature(g_cfg->status_file, k_feature, "failed", g_cfg->steam_build,
-                                         "sp.js anchors not matched");
-        }
-    } else {
-        g_any_chunk_patched = true;
-        if (g_reported_spjs_failure) {
-            g_reported_spjs_failure = false;
-            enabler_status_write_feature(g_cfg->status_file, k_feature, "ok", g_cfg->steam_build, "chunk patched");
-        }
-    }
-    pthread_mutex_unlock(&g_webpatch_lock);
-}
-
 static int maybe_patch_fd(const char *path, int orig_fd) {
     if (orig_fd < 0 || !webpatch_is_target_js_path(path)) return orig_fd;
 
+    lseek(orig_fd, 0, SEEK_SET);
     size_t total = 0;
-    char *buf = read_fd_all(orig_fd, 64 * 1024 * 1024, &total);
-    if (!buf) return orig_fd;
+    char *buf = enabler_read_fd_bounded(orig_fd, WEBPATCH_MAX_JS_BYTES, &total);
+    if (!buf) {
+        lseek(orig_fd, 0, SEEK_SET);
+        return orig_fd;
+    }
 
     char *patched = NULL;
     size_t patched_len = 0;
     WebpatchStats stats;
-    bool did_patch = webpatch_apply(buf, total, g_db, &patched, &patched_len, &stats);
+    bool did_patch = webpatch_apply(buf, total, g_webpatch.db, &patched, &patched_len, &stats);
     free(buf);
 
     if (!did_patch || !patched) {
-        record_spjs_outcome(path, false);
+        const char *base = strrchr(path, '/');
+        if (base && strcmp(base + 1, "sp.js") == 0) {
+            gluon_log_warn("webpatch: sp.js opened but 0 compatibility UI anchors matched");
+        }
         lseek(orig_fd, 0, SEEK_SET);
         return orig_fd;
     }
@@ -133,7 +97,6 @@ static int maybe_patch_fd(const char *path, int orig_fd) {
     }
 
     close(orig_fd);
-    record_spjs_outcome(path, true);
     gluon_log_info("webpatch: patched %s (%zu gates, %zu anchors)", path, stats.patches_applied, stats.anchors_matched);
     return tmp_fd;
 }
@@ -187,8 +150,8 @@ static FILE *hook_fopen(const char *path, const char *mode) {
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_feature_check_disabled(cfg, k_feature)) return false;
 
-    g_cfg = cfg;
-    g_db = db;
+    g_webpatch.cfg = cfg;
+    g_webpatch.db = db;
 
     void *p_open = dlsym(RTLD_DEFAULT, "open");
     void *p_openat = dlsym(RTLD_DEFAULT, "openat");
@@ -202,9 +165,8 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
         {p_openat, (void *)hook_openat, (void **)&orig_openat, "openat"},
         {p_fopen, (void *)hook_fopen, (void **)&orig_fopen, "fopen"},
     };
-    const char *failed_name = NULL;
-    if (!enabler_hooks_install_all(specs, 3, &failed_name)) {
-        return enabler_feature_fail(cfg, k_feature, "DobbyHook failed", "DobbyHook failed");
+    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 3)) {
+        return false;
     }
 
     return enabler_feature_ok(cfg, k_feature, "hooks installed");

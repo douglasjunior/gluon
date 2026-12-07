@@ -1,11 +1,14 @@
 #include "core/enabler_config.h"
 
 #include "core/enabler_io.h"
+#include "core/enabler_text.h"
 
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+enum { MANIFEST_MAX_BYTES = 1024 * 1024 };
 
 static void copy_str(char *dst, size_t dst_size, const char *src) {
     if (!dst || dst_size == 0) return;
@@ -16,56 +19,50 @@ static void copy_str(char *dst, size_t dst_size, const char *src) {
     snprintf(dst, dst_size, "%s", src);
 }
 
-static bool parse_quoted_version_value(const char *q, char *out_build, size_t out_size) {
-    while (*q && isspace((unsigned char)*q)) q++;
-    if (*q != '"') return false;
-    q++;
-    size_t i = 0;
-    while (*q && *q != '"' && i + 1 < out_size) {
-        if (!isdigit((unsigned char)*q)) {
-            out_build[0] = '\0';
-            return false;
-        }
-        out_build[i++] = *q++;
+static bool is_digits_only(const char *s) {
+    if (!s || s[0] == '\0') return false;
+    for (const char *p = s; *p; p++) {
+        if (!isdigit((unsigned char)*p)) return false;
     }
-    if (*q == '"' && i > 0) {
-        out_build[i] = '\0';
-        return true;
-    }
-    out_build[0] = '\0';
-    return false;
+    return true;
 }
 
 bool enabler_parse_manifest_build(const char *text, char *out_build, size_t out_size) {
     if (!text || !out_build || out_size == 0) return false;
     out_build[0] = '\0';
 
+    TextCursor c = { .p = text };
     int depth = 0;
-    bool in_quote = false;
-    for (const char *p = text; *p; p++) {
-        char c = *p;
-        if (in_quote) {
-            if (c == '\\' && p[1] != '\0') p++;
-            else if (c == '"') in_quote = false;
-            continue;
-        }
-        if (c == '{') {
+    while (*c.p) {
+        text_skip_ws(&c);
+        char ch = *c.p;
+        if (!ch) break;
+        if (ch == '{') {
             depth++;
-        } else if (c == '}') {
+            c.p++;
+        } else if (ch == '}') {
             if (depth > 0) depth--;
-        } else if (c == '"') {
-            if (depth == 1 && strncmp(p, "\"version\"", 9) == 0 &&
-                parse_quoted_version_value(p + 9, out_build, out_size)) {
-                return true;
+            c.p++;
+        } else if (ch == '"') {
+            char tok[128];
+            if (!text_parse_quoted_string(&c, tok, sizeof(tok))) return false;
+            if (depth == 1 && strcmp(tok, "version") == 0) {
+                char val[64];
+                if (text_parse_quoted_string(&c, val, sizeof(val)) && is_digits_only(val)) {
+                    copy_str(out_build, out_size, val);
+                    return true;
+                }
+                return false;
             }
-            in_quote = true;
+        } else {
+            c.p++;
         }
     }
     return false;
 }
 
 static bool read_build_from_manifest(const char *manifest_path, char *out_build, size_t out_size) {
-    char *buf = enabler_read_file_bounded(manifest_path, 1024 * 1024, NULL);
+    char *buf = enabler_read_file_bounded(manifest_path, MANIFEST_MAX_BYTES, NULL);
     if (!buf) return false;
     bool ok = enabler_parse_manifest_build(buf, out_build, out_size);
     free(buf);
