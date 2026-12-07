@@ -34,7 +34,7 @@ scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-sa
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
 scripts/lib/common.sh
 patches/wine-cx patches/lsteamclient
-components/overlay-shim components/overlay-glfix components/lsteamclient-compat components/steam-shim
+components/enabler components/overlay-shim components/overlay-glfix components/lsteamclient-compat components/steam-shim
 manifests
 third_party/NotProton third_party/dobby
 "

@@ -12,7 +12,6 @@ readonly DIST="${DIST:-$ROOT/dist/gluon}"
 readonly OUT="$DIST/lib"
 readonly WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
 readonly WINE_BUILD="${WINE_BUILD:-$ROOT/build/wine-cx}"
-readonly NP="$ROOT/third_party/NotProton"
 readonly MIN_MACOS=15.0
 JOBS="$(cpu_count)"
 readonly JOBS
@@ -31,28 +30,39 @@ build_universal_dylib() {
   codesign -f -s - "$OUT/$dylib" >/dev/null 2>&1
 }
 
-# Dobby is its own submodule (third_party/dobby); NotProton's Makefile expects it at vendor/dobby, so link it there
-# (the NotProton submodule is configured with ignore = untracked, so the link never dirties it).
-link_dobby() {
-  [[ -f "$ROOT/third_party/dobby/CMakeLists.txt" ]] || die "third_party/dobby missing (run: git submodule update --init)"
-  [[ -f "$NP/Makefile" ]] || die "third_party/NotProton missing (run: git submodule update --init)"
-  if [[ ! -L "$NP/vendor/dobby" ]]; then
-    [[ ! -e "$NP/vendor/dobby" ]] || rmdir "$NP/vendor/dobby" 2>/dev/null || die "$NP/vendor/dobby exists and is not a link; remove it"
-    ln -s ../../dobby "$NP/vendor/dobby"
+# Dobby is its own submodule (third_party/dobby); build its static library for arm64 directly.
+build_dobby() {
+  local dobby_src="$ROOT/third_party/dobby"
+  local dobby_build="$ROOT/build/dobby-arm64"
+  [[ -f "$dobby_src/CMakeLists.txt" ]] || die "third_party/dobby missing (run: git submodule update --init)"
+  if [[ ! -f "$dobby_build/libdobby.a" ]]; then
+    cmake -S "$dobby_src" -B "$dobby_build" \
+      -DCMAKE_OSX_ARCHITECTURES=arm64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DDOBBY_GENERATE_SHARED=OFF \
+      -DDOBBY_DEBUG=OFF >/dev/null
+    cmake --build "$dobby_build" --target dobby_static -j"$JOBS" >/dev/null
   fi
 }
 
-# 1. Enabler dylib (universal arm64 + x86_64).
+# 1. Enabler dylib (arm64, C with Dobby).
 build_enabler() {
   log "enabler"
-  link_dobby
-  [[ -f "$NP/build/dobby/libdobby.a" ]] || make -C "$NP" dobby >/dev/null
-  make -C "$NP" dylib >/dev/null
-  cp -f "$NP/out/notproton.dylib" "$OUT/libgluon_enabler.dylib"
-  install_name_tool -id @rpath/libgluon_enabler.dylib "$OUT/libgluon_enabler.dylib"
+  build_dobby
+  local dobby_build="$ROOT/build/dobby-arm64"
+  clang -arch arm64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra \
+    -install_name @rpath/libgluon_enabler.dylib \
+    -I"$ROOT/third_party/dobby/include" \
+    -I"$ROOT/components/enabler" \
+    -o "$OUT/libgluon_enabler.dylib" \
+    "$ROOT/components/enabler/core/"*.c \
+    "$ROOT/components/enabler/locator/"*.c \
+    "$ROOT/components/enabler/features/"*.c \
+    "$dobby_build/libdobby.a" -lc++
   codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
-  mkdir -p "$DIST/share/signatures/macos.arm64"
-  cp -f "$NP/signatures/macos.arm64/"*.json "$DIST/share/signatures/macos.arm64/"
+  mkdir -p "$DIST/share/gluon/anchors"
+  cp -f "$ROOT/components/enabler/anchors/"*.json "$DIST/share/gluon/anchors/"
 }
 
 # 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.

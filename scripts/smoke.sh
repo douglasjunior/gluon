@@ -128,6 +128,28 @@ check_overlay_shim_unit_tests() {
   return "$rc"
 }
 
+check_enabler_unit_tests() {
+  local bin rc=0
+  mkdir -p "$ROOT/build"
+  bin="$(mktemp "$ROOT/build/smoke-enabler-test.XXXXXX")"
+  if clang -Wall -Wextra -Werror -O2 -I"$ROOT/components/enabler" \
+      "$ROOT/components/enabler/core/enabler_config.c" \
+      "$ROOT/components/enabler/core/enabler_status.c" \
+      "$ROOT/components/enabler/locator/macho_scan.c" \
+      "$ROOT/components/enabler/locator/anchor_db.c" \
+      "$ROOT/components/enabler/features/compat_proto.c" \
+      "$ROOT/components/enabler/features/webpatch_rules.c" \
+      "$ROOT/components/enabler/features/env_filter.c" \
+      "$ROOT/components/enabler/tests/enabler_test.c" \
+      -o "$bin"; then
+    (cd "$ROOT" && "$bin") || rc=1
+  else
+    rc=1
+  fi
+  rm -f "$bin"
+  return "$rc"
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -144,6 +166,7 @@ main() {
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
   run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
   run_check "overlay-shim unit tests" 1 "" check_overlay_shim_unit_tests
+  run_check "enabler unit tests" 1 "" check_enabler_unit_tests
 
   exit "$required_failed"
 }
