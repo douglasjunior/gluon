@@ -140,6 +140,7 @@ check_enabler_unit_tests() {
       "$ROOT/components/enabler/features/compat_proto.c" \
       "$ROOT/components/enabler/features/webpatch_rules.c" \
       "$ROOT/components/enabler/features/env_filter.c" \
+      "$ROOT/components/enabler/features/terminate_policy.c" \
       "$ROOT/components/enabler/tests/enabler_test.c" \
       -o "$bin"; then
     (cd "$ROOT" && "$bin") || rc=1

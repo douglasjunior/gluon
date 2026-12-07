@@ -1,0 +1,45 @@
+#include "features/terminate_policy.h"
+
+#include <string.h>
+
+static bool is_steam_binary_path(const char *path) {
+    if (!path || path[0] == '\0') return false;
+    if (strstr(path, "/Steam.app/") != NULL || strstr(path, "/Steam.AppBundle/") != NULL) {
+        return true;
+    }
+    const char *slash = strrchr(path, '/');
+    const char *base = slash ? slash + 1 : path;
+    return strcmp(base, "steam_osx") == 0 ||
+           strcmp(base, "Steam Helper") == 0 ||
+           strcmp(base, "gameoverlayui") == 0 ||
+           strcmp(base, "ipcserver") == 0;
+}
+
+static bool is_under_dir(const char *path, const char *dir) {
+    if (!path || !dir || dir[0] == '\0') return false;
+    size_t dlen = strlen(dir);
+    while (dlen > 1 && dir[dlen - 1] == '/') dlen--;
+    if (strncmp(path, dir, dlen) != 0) return false;
+    return path[dlen] == '/' || path[dlen] == '\0';
+}
+
+bool terminate_is_safe_process_chain(const char *const *chain_paths, size_t chain_len, const char *gluon_runtime_dir) {
+    if (!chain_paths || chain_len == 0) return false;
+    if (is_steam_binary_path(chain_paths[0])) return false;
+
+    for (size_t i = 0; i < chain_len; i++) {
+        const char *p = chain_paths[i];
+        if (!p || p[0] == '\0') continue;
+        if (is_steam_binary_path(p)) {
+            /* Stop at the Steam parent boundary so Steam's own ancestors never match. */
+            break;
+        }
+        if (is_under_dir(p, gluon_runtime_dir)) {
+            return true;
+        }
+        if (strstr(p, "/steamapps/common/") != NULL) {
+            return true;
+        }
+    }
+    return false;
+}

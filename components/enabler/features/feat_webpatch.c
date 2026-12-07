@@ -115,6 +115,7 @@ static int maybe_patch_fd(const char *path, int orig_fd) {
 }
 
 static int hook_open(const char *path, int oflag, ...) {
+    if (!orig_open) return -1;
     mode_t mode = 0;
     if (oflag & O_CREAT) {
         va_list ap;
@@ -130,6 +131,7 @@ static int hook_open(const char *path, int oflag, ...) {
 }
 
 static int hook_openat(int dirfd, const char *path, int oflag, ...) {
+    if (!orig_openat) return -1;
     mode_t mode = 0;
     if (oflag & O_CREAT) {
         va_list ap;
@@ -145,7 +147,8 @@ static int hook_openat(int dirfd, const char *path, int oflag, ...) {
 }
 
 static FILE *hook_fopen(const char *path, const char *mode) {
-    if (mode && mode[0] == 'r' && !strchr(mode, '+') && webpatch_is_target_js_path(path)) {
+    if (!orig_fopen) return NULL;
+    if (orig_open && mode && mode[0] == 'r' && !strchr(mode, '+') && webpatch_is_target_js_path(path)) {
         int fd = orig_open(path, O_RDONLY | O_CLOEXEC, 0);
         if (fd >= 0) {
             int pfd = maybe_patch_fd(path, fd);
@@ -176,12 +179,15 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     }
 
     if (DobbyHook(p_open, (void *)hook_open, (void **)&orig_open) != 0) {
+        orig_open = NULL;
         gluon_log_error("webpatch: DobbyHook open failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
     }
     if (DobbyHook(p_openat, (void *)hook_openat, (void **)&orig_openat) != 0) {
         DobbyDestroy(p_open);
+        orig_open = NULL;
+        orig_openat = NULL;
         gluon_log_error("webpatch: DobbyHook openat failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
@@ -189,6 +195,9 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (DobbyHook(p_fopen, (void *)hook_fopen, (void **)&orig_fopen) != 0) {
         DobbyDestroy(p_openat);
         DobbyDestroy(p_open);
+        orig_fopen = NULL;
+        orig_openat = NULL;
+        orig_open = NULL;
         gluon_log_error("webpatch: DobbyHook fopen failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;

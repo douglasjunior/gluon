@@ -3,10 +3,13 @@
 #include "core/enabler_log.h"
 #include "core/enabler_status.h"
 #include "dobby.h"
+#include "features/terminate_policy.h"
 
 #include <libproc.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -14,41 +17,52 @@
 static const char *k_feature = "terminate_fallback";
 
 static bool (*orig_terminate_by_pid)(pid_t pid) = NULL;
+static char g_gluon_runtime_dir[PATH_MAX];
 
-static bool is_game_or_gluon_path(const char *path) {
-    if (!path || path[0] == '\0') return false;
-    return strstr(path, "/gluon") != NULL ||
-           strstr(path, "wine") != NULL ||
-           strstr(path, ".exe") != NULL ||
-           strstr(path, "steamapps/common/") != NULL;
+static void resolve_gluon_runtime_dir(void) {
+    g_gluon_runtime_dir[0] = '\0';
+    char link_path[PATH_MAX];
+    const char *steam_support = getenv("GLUON_STEAM_SUPPORT");
+    if (steam_support && steam_support[0] != '\0') {
+        snprintf(link_path, sizeof(link_path), "%s/compatibilitytools.d/gluon_proton", steam_support);
+    } else {
+        const char *home = getenv("HOME");
+        if (!home || home[0] == '\0') return;
+        snprintf(link_path, sizeof(link_path), "%s/Library/Application Support/Steam/compatibilitytools.d/gluon_proton",
+                 home);
+    }
+    if (!realpath(link_path, g_gluon_runtime_dir)) {
+        g_gluon_runtime_dir[0] = '\0';
+    }
 }
 
 static bool is_safe_game_target(pid_t pid) {
     pid_t self = getpid();
     if (pid <= 1 || pid == self) return false;
 
+    char paths[6][PROC_PIDPATHINFO_MAXSIZE];
+    const char *ptrs[6];
+    size_t count = 0;
+
     pid_t cur = pid;
     for (int hop = 0; hop < 6 && cur > 1; hop++) {
-        char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
-        pathbuf[0] = '\0';
-        if (proc_pidpath(cur, pathbuf, sizeof(pathbuf)) > 0 && is_game_or_gluon_path(pathbuf)) {
-            return true;
+        paths[count][0] = '\0';
+        if (proc_pidpath(cur, paths[count], sizeof(paths[count])) > 0) {
+            ptrs[count] = paths[count];
+            count++;
         }
         struct proc_bsdinfo info;
         if (proc_pidinfo(cur, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int)sizeof(info)) {
             break;
         }
-        if ((pid_t)info.pbi_ppid == self) {
-            return true;
-        }
         if ((pid_t)info.pbi_ppid == cur) break;
         cur = (pid_t)info.pbi_ppid;
     }
-    return false;
+    return terminate_is_safe_process_chain(ptrs, count, g_gluon_runtime_dir);
 }
 
 static bool hook_terminate_by_pid(pid_t pid) {
-    if (orig_terminate_by_pid(pid)) {
+    if (orig_terminate_by_pid && orig_terminate_by_pid(pid)) {
         return true;
     }
     if (!is_safe_game_target(pid)) {
@@ -110,6 +124,8 @@ bool feat_terminate_init(const EnablerConfig *cfg, const AnchorDB *db, const Mac
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "anchor not found");
         return false;
     }
+
+    resolve_gluon_runtime_dir();
 
     void *target = macho_image_ptr(sc, func_vm);
     if (DobbyHook(target, (void *)hook_terminate_by_pid, (void **)&orig_terminate_by_pid) != 0) {

@@ -12,58 +12,10 @@
 #include <stdint.h>
 #include <string.h>
 
-typedef enum {
-    ROLE_IGNORE = 0,
-    ROLE_STEAM_LAUNCHER,
-    ROLE_STEAM_OSX,
-    ROLE_STEAM_HELPER
-} ProcessRole;
-
 static EnablerConfig g_cfg;
 static AnchorDB g_db;
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool g_sc_initialized = false;
-
-static const char *path_base(const char *path) {
-    const char *s = strrchr(path, '/');
-    return s ? s + 1 : path;
-}
-
-static bool is_control_invocation(int argc, char **argv) {
-    for (int i = 1; i < argc; i++) {
-        if (!argv[i]) continue;
-        if (strcmp(argv[i], "-shutdown") == 0 || strncmp(argv[i], "steam://", 8) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static ProcessRole classify_process(const char *exec_path) {
-    const char *base = path_base(exec_path);
-    int argc = *_NSGetArgc();
-    char **argv = *_NSGetArgv();
-    if (strcmp(base, "steam_osx") == 0) {
-        if (is_control_invocation(argc, argv)) {
-            return ROLE_IGNORE;
-        }
-        /* Outer /Applications/Steam.app/Contents/MacOS/steam_osx spawns Steam.AppBundle/.../steam_osx.
-         * Only the inner Steam.AppBundle process loads steamclient.dylib and owns the session start event. */
-        if (strstr(exec_path, "Steam.AppBundle/") != NULL) {
-            return ROLE_STEAM_OSX;
-        }
-        return ROLE_STEAM_LAUNCHER;
-    }
-    if (strcmp(base, "Steam Helper") == 0) {
-        for (int i = 1; i < argc; i++) {
-            if (argv[i] && strncmp(argv[i], "--type=", 7) == 0) {
-                return ROLE_IGNORE;
-            }
-        }
-        return ROLE_STEAM_HELPER;
-    }
-    return ROLE_IGNORE;
-}
 
 static void report_steamclient_feature_blocked(const char *feature, const char *detail) {
     if (enabler_config_is_disabled(&g_cfg, feature)) {
@@ -130,11 +82,20 @@ static void gluon_enabler_init(void) {
     uint32_t size = sizeof(exec_path);
     if (_NSGetExecutablePath(exec_path, &size) != 0) return;
 
-    ProcessRole role = classify_process(exec_path);
+    int argc = *_NSGetArgc();
+    char **argv = *_NSGetArgv();
+    EnablerProcessRole role = enabler_classify_process(exec_path, argc, argv);
     if (role == ROLE_IGNORE) return;
 
     enabler_config_load(&g_cfg, exec_path);
     gluon_log_init(g_cfg.log_setting);
+
+    if (role == ROLE_STEAM_OSX) {
+        gluon_log_info("init: steam_osx path=%s argc=%d arg1=%s arg2=%s",
+                       exec_path, argc,
+                       argc > 1 && argv[1] ? argv[1] : "",
+                       argc > 2 && argv[2] ? argv[2] : "");
+    }
 
     bool used_fallback = false;
     anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db, &used_fallback);

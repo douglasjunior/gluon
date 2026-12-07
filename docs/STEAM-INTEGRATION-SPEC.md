@@ -190,6 +190,9 @@ Measured on Steam client build `1794536281` (`steamclient.dylib` arm64 slice via
   - `CCompatManager_SpecifyCompatTool_Request`: `1=appid(uint32)`, `2=tool_name(str)`.
   - `CCompatManager_SpecifyCompatTool_Response`: empty.
   - `CompatManager.NotifyStateChanged#1`: empty notification.
+- Status file retention: `steam-status.jsonl` is appended across normal Steam starts and truncated only when it exceeds
+  64 KiB, preserving `lsteamclient` `missing_interface` events for games running across a Steam restart; the `GluonCore`
+  reader resets its state at the latest `steam_osx` `start` event.
 - Unvalidated Steam build policy: when no validated `<anchors_dir>/<steam_build>.json` file is present,
   `spawn_filter` and `webpatch` still run, while `compat_enable`, `oslist_override`, `compat_webui`, and
   `terminate_fallback` refuse to install binary hooks and write `"state":"failed"`, `"detail":"unvalidated steam build"`.

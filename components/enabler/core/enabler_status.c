@@ -111,7 +111,14 @@ void enabler_status_reset_and_write_start(const char *status_file, const char *p
     char line[512];
     current_iso_utc(iso, sizeof(iso));
     int n = enabler_format_start_line(line, sizeof(line), process, steam_build, iso);
-    write_line_flags(status_file, line, n, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC);
+    struct stat st;
+    int flags = O_WRONLY | O_CREAT | O_CLOEXEC;
+    if (status_file && stat(status_file, &st) == 0 && st.st_size >= 64 * 1024) {
+        flags |= O_TRUNC;
+    } else {
+        flags |= O_APPEND;
+    }
+    write_line_flags(status_file, line, n, flags);
 }
 
 void enabler_status_write_start(const char *status_file, const char *process, const char *steam_build) {

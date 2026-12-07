@@ -261,16 +261,17 @@ static void hook_dispatch_msg(void *dispatcher, void *net_pkt) {
     }
 
     fn_msg_dtor(req_msg);
-    orig_dispatch_msg(dispatcher, net_pkt);
+    if (orig_dispatch_msg) orig_dispatch_msg(dispatcher, net_pkt);
 }
 
 static void hook_recvpkt(void *transport, void *net_pkt) {
     g_webui_transport = transport;
-    orig_recvpkt(transport, net_pkt);
+    if (orig_recvpkt) orig_recvpkt(transport, net_pkt);
 }
 
 static void hook_specify_tool(void *compat_mgr, uint32_t appid, const char *tool_name, const char *config,
                               int priority) {
+    if (!orig_specify_tool) return;
     orig_specify_tool(compat_mgr, appid, tool_name, config, priority);
     emit_state_changed_notification();
 }
@@ -401,12 +402,15 @@ bool feat_compat_webui_init(const EnablerConfig *cfg, const AnchorDB *db, const 
     void *p_recvpkt = macho_image_ptr(sc, recvpkt_vm);
     void *p_specify = macho_image_ptr(sc, specify_vm);
     if (DobbyHook(p_dispatch, (void *)hook_dispatch_msg, (void **)&orig_dispatch_msg) != 0) {
+        orig_dispatch_msg = NULL;
         gluon_log_error("compat_webui: DobbyHook dispatch failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
     }
     if (DobbyHook(p_recvpkt, (void *)hook_recvpkt, (void **)&orig_recvpkt) != 0) {
         DobbyDestroy(p_dispatch);
+        orig_dispatch_msg = NULL;
+        orig_recvpkt = NULL;
         gluon_log_error("compat_webui: DobbyHook recvpkt failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
@@ -414,6 +418,9 @@ bool feat_compat_webui_init(const EnablerConfig *cfg, const AnchorDB *db, const 
     if (DobbyHook(p_specify, (void *)hook_specify_tool, (void **)&orig_specify_tool) != 0) {
         DobbyDestroy(p_recvpkt);
         DobbyDestroy(p_dispatch);
+        orig_specify_tool = NULL;
+        orig_recvpkt = NULL;
+        orig_dispatch_msg = NULL;
         gluon_log_error("compat_webui: DobbyHook specify failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;

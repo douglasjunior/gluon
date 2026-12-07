@@ -2,6 +2,7 @@
 #include "core/enabler_status.h"
 #include "features/compat_proto.h"
 #include "features/env_filter.h"
+#include "features/terminate_policy.h"
 #include "features/webpatch_rules.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
@@ -290,6 +291,55 @@ static void test_review_hardening(void) {
 
     unlink(anchor_path);
     rmdir(tmp_dir);
+
+    /* 4. Cold-start steam:// URL must still enable the inner Steam.AppBundle steam_osx,
+     * while outer steam_osx with steam:// or -shutdown is ignored. */
+    char *url_argv[] = {"steam_osx", "steam://rungameid/275390", NULL};
+    char *shutdown_argv[] = {"steam_osx", "-shutdown", NULL};
+    char *plain_argv[] = {"steam_osx", NULL};
+    char *helper_argv[] = {"Steam Helper", NULL};
+    char *renderer_argv[] = {"Steam Helper", "--type=renderer", NULL};
+    assert(enabler_classify_process(
+               "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx",
+               2, url_argv) == ROLE_STEAM_OSX);
+    assert(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, url_argv) == ROLE_IGNORE);
+    assert(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, shutdown_argv) == ROLE_IGNORE);
+    assert(enabler_classify_process(
+               "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx",
+               2, shutdown_argv) == ROLE_IGNORE);
+    assert(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 1, plain_argv) == ROLE_STEAM_LAUNCHER);
+    assert(enabler_classify_process("/tmp/Steam Helper", 1, helper_argv) == ROLE_STEAM_HELPER);
+    assert(enabler_classify_process("/tmp/Steam Helper", 2, renderer_argv) == ROLE_IGNORE);
+
+    /* 5. terminate_is_safe_process_chain: never Steam binaries or generic /gluon or wine substrings. */
+    const char *rt_dir = "/Users/u/projects/gluon/dist/gluon";
+    const char *steam_helper_chain[] = {
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Steam Helper",
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
+    };
+    assert(!terminate_is_safe_process_chain(steam_helper_chain, 2, rt_dir));
+
+    const char *dev_shell_chain[] = {
+        "/Users/u/projects/gluon/wine-test/bin/wine",
+        "/bin/zsh"
+    };
+    assert(!terminate_is_safe_process_chain(dev_shell_chain, 2, rt_dir));
+
+    const char *game_chain[] = {
+        "/Users/u/Library/Application Support/Steam/steamapps/common/Guacamelee/game.exe",
+        "/Users/u/projects/gluon/dist/gluon/gluon",
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
+    };
+    assert(terminate_is_safe_process_chain(game_chain, 3, rt_dir));
+
+    const char *wineserver_chain[] = {
+        "/Users/u/projects/gluon/dist/gluon/bin/wineserver",
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
+    };
+    assert(terminate_is_safe_process_chain(wineserver_chain, 2, rt_dir));
+
+    const char *unrelated_chain[] = {"/usr/bin/open", "/sbin/launchd"};
+    assert(!terminate_is_safe_process_chain(unrelated_chain, 2, rt_dir));
 }
 
 int main(void) {
