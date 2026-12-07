@@ -41,3 +41,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Accepted | 2026-12-06 |
 | [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Accepted | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Accepted | 2026-12-07 |
+| [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Accepted | 2026-12-07 |
