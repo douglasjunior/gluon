@@ -142,8 +142,10 @@ static void print_unverified_checklist(const AnchorDB *db, const SteamclientCtx 
     printf("[1] BDispatchMessage (0x%llx) & CProtoBufMsg ctor/async_send (0x%llx):\n",
            (unsigned long long)ctx->compat_webui.dispatch_vm,
            (unsigned long long)ctx->compat_webui.async_send_vm);
-    printf("    req_msg_stack_size=%u req_invalid_offset=%u msg_header_offset=%u msg_type_offset=%u\n",
-           ul->req_msg_stack_size, ul->req_invalid_offset, ul->msg_header_offset, ul->msg_type_offset);
+    printf("    req_msg_stack_size=%u req_invalid_offset=%u msg_header_offset=%u msg_type_offset=%u "
+           "msg_body_vec_bytes=%u\n",
+           ul->req_msg_stack_size, ul->req_invalid_offset, ul->msg_header_offset, ul->msg_type_offset,
+           ul->msg_body_vec_bytes);
     printf("    hdr_target_name_offset=%u hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n",
            ul->hdr_target_name_offset, ul->hdr_eresult_offset, ul->hdr_flags_offset, ul->hdr_flags_mask);
     printf("    cpp_string_sso_flag_offset=%u\n", ul->cpp_string_sso_flag_offset);

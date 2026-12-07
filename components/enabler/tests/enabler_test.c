@@ -255,6 +255,8 @@ static void test_anchor_db_unverified_layout_bounds(void) {
     assert_key_value_rejected(json, "msg_header_offset", "92");
     assert_key_value_rejected(json, "msg_type_offset", "93");
     assert_key_value_rejected(json, "msg_body_vec_offset", "92");
+    /* offset 80 + 32 bytes overruns the 96-byte reply allocation. */
+    assert_key_value_rejected(json, "msg_body_vec_bytes", "32");
     assert_key_value_rejected(json, "tool_entry_stride", "4");
     assert_key_value_rejected(json, "tool_name_offset", "308");
     assert_key_value_rejected(json, "map_node_stride", "4");

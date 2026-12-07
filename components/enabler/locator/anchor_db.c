@@ -212,6 +212,7 @@ static bool parse_unverified_layout(TextCursor *c, CompatWebuiUnverifiedLayout *
         {"req_invalid_offset", FIELD_U32_NONZERO, &u->req_invalid_offset, 0, false},
         {"msg_header_offset", FIELD_U32_NONZERO, &u->msg_header_offset, 0, false},
         {"msg_type_offset", FIELD_U32_NONZERO, &u->msg_type_offset, 0, false},
+        {"msg_body_vec_bytes", FIELD_U32_NONZERO, &u->msg_body_vec_bytes, 0, false},
         {"hdr_target_name_offset", FIELD_U32_NONZERO, &u->hdr_target_name_offset, 0, false},
         {"hdr_eresult_offset", FIELD_U32_NONZERO, &u->hdr_eresult_offset, 0, false},
         {"hdr_flags_offset", FIELD_U32_NONZERO, &u->hdr_flags_offset, 0, false},
@@ -283,8 +284,10 @@ static bool validate_vtable_slots(const CompatWebuiUnverifiedLayout *ul, AnchorF
 
 static bool validate_compat_webui_layout(const CompatWebuiAnchor *w, AnchorFirstErr *err) {
     const CompatWebuiUnverifiedLayout *ul = &w->unverified_layout;
-    if ((uint64_t)w->msg_body_vec_offset + sizeof(void *) > w->reply_alloc_size) {
-        anchor_first_err_set_key(err, "out of range value for '%s'", "anchors.compat_webui", "msg_body_vec_offset");
+    /* fn_vec_set_count writes the whole vector object inside the reply allocation. */
+    if ((uint64_t)w->msg_body_vec_offset + ul->msg_body_vec_bytes > w->reply_alloc_size) {
+        anchor_first_err_set_key(err, "out of range value for '%s'", "anchors.compat_webui",
+                                 "msg_body_vec_offset + unverified_layout.msg_body_vec_bytes");
         return false;
     }
     const struct {

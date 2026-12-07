@@ -38,6 +38,7 @@ typedef struct {
     uint32_t req_invalid_offset;
     uint32_t msg_header_offset;
     uint32_t msg_type_offset;
+    uint32_t msg_body_vec_bytes; /* size of the reply body vector object (CUtlVector) */
 
     uint32_t hdr_target_name_offset;
     uint32_t hdr_eresult_offset;

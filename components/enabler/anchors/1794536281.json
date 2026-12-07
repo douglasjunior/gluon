@@ -42,6 +42,7 @@
         "req_invalid_offset": 27,
         "msg_header_offset": 48,
         "msg_type_offset": 32,
+        "msg_body_vec_bytes": 16,
         "hdr_target_name_offset": 64,
         "hdr_eresult_offset": 272,
         "hdr_flags_offset": 20,
