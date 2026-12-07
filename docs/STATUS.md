@@ -56,32 +56,7 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 
 ## Roadmap and backlog
 
-- **Own Steam integration** ([0025](adr/0025-own-steam-integration.md), accepted): replace the enabler, overlay shim and
-  lsteamclient changes built from `third_party/NotProton` with Gluon's own code, then remove the submodule. Phases and
-  validation: [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md). Phase 0 complete
-  ([STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md) written from Steam build `1794536281` measurements:
-  `CompatManager` WebUI routes required, `Serialized005` still needed, 6 enabler features required / 12 hooks
-  excluded, launch options verified to require `/usr/bin/env VAR=val %command%` on macOS); phase 1 is implemented (`proton-lsteamclient` pinned in
-  `sbom.cdx.json`, 8 patches written from the spec under `patches/lsteamclient/` including missing-interface
-  reporting to stderr and `GLUON_STEAM_STATUS_FILE`, `scripts/prepare-lsteamclient.sh` keyed by commit,
-  [0026](adr/0026-own-lsteamclient-patches.md)) and validated through Steam (Steamworks stats, Cloud download and
-  upload, overlay on D3D11 and D3D12, no missing-interface reports); phase 2 is implemented (`components/overlay-shim`
-  universal arm64/x86_64, `components/overlay-glfix` kept separate per [0027](adr/0027-own-overlay-shim.md), contract
-  flipped to `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, unit tests in `smoke.sh`) and validated in try-out mode
-  on The Witcher 3 (D3D12), Hogwarts Legacy (D3D12/HDR), Little Nightmares (D3D11, 6.6% FPS cost), and Guacamelee
-  (OpenGL); phase 3 is implemented (`components/enabler` arm64 C with Dobby, JSON anchor DB under app support,
-  `steam-status.jsonl` reporting, `Gluon.app` Home "Steam compatibility" notice, `SteamSetup` anchor DB & legacy
-  `notproton` signature cleanup, `scripts/steam-interfaces.sh`, [0028](adr/0028-own-enabler.md)) and validated on
-  Steam build `1794536281` (try-out + installed modes, byte-identical `Info.plist` uninstall, Settings/Game Properties
-  picker, Little Nightmares `424840` / Guacamelee `275390` / The Witcher 3 `292030` + overlay + AutoCloud, broken
-  anchor degradation + `Gluon.app` Home notice, `smoke.sh` 6 PASS, `swift test` 58 + 56). Phase 4 is complete:
-  `third_party/NotProton` removed from `.gitmodules` and `sbom.cdx.json`, `RUNTIME_FORMAT` bumped to `2`, Dobby built
-  directly from `third_party/dobby`, ADRs 0008 and 0015 marked superseded, and docs/credits updated. Validated via a
-  clean clone (`deps.sh check` OK for 9 components, `build-steam.sh`, `swift test` 58 launcher / 57 app), main checkout
-  (`build.sh`, `smoke.sh` 6 PASS / 3 SKIP, runtime tarball + test DMG audit with zero `notproton` files), and Steam
-  build `1794536281` try-out mode (6/6 enabler features `"ok"`; Guacamelee `275390` and The Witcher 3 `292030` launched
-  through `gluon_proton` with overlay shim hooked, including Metal 4 -> Metal 3 bridging on `292030`; interactive
-  Shift+Tab screenshot was not captured because the host display was locked).
+- **Own Steam integration** ([0025](adr/0025-own-steam-integration.md), accepted; [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md), [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md)): replaced the enabler, overlay shim, and `lsteamclient` changes with Gluon's own code and removed `third_party/NotProton` in phases 0–4 (`proton-lsteamclient` pinned in `sbom.cdx.json` with Gluon's patch series per [0026](adr/0026-own-lsteamclient-patches.md); universal `components/overlay-shim` + `components/overlay-glfix` per [0027](adr/0027-own-overlay-shim.md); arm64 `components/enabler` + JSON anchor DB + `steam-status.jsonl` + `Gluon.app` Home notice per [0028](adr/0028-own-enabler.md); `RUNTIME_FORMAT` bumped to `2` and Dobby built from `third_party/dobby`). Validated on Steam build `1794536281` across Guacamelee (`275390`), Little Nightmares (`424840`), The Witcher 3 (`292030`), and Hogwarts Legacy (`990080`).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.

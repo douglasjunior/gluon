@@ -145,11 +145,13 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
     `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
   - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
     `terminate_fallback`.
-- Anchor database and fixtures: code locations are resolved from structural anchors stored in Gluon's own
-  JSON database under `~/Library/Application Support/gluon/anchors/<build>.json` (cleaning up Gluon-copied
-  signature files from `~/Library/Application Support/notproton/` on upgrade per
-  [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)), with a fallback to built-in structural anchors when
-  the build is unknown, and fixture tests for binary resolution and `steamui` transforms.
+- Anchor database and fixtures: code locations, struct offsets, strides, message IDs, scan windows, and timeouts are
+  stored in Gluon's own JSON anchor database (schema v2) under `~/Library/Application Support/gluon/anchors/<build>.json`
+  (cleaning up Gluon-copied legacy signature files on upgrade per [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)).
+  When `<build>.json` is missing or fails validation, all `steamclient.dylib` binary hooks are refused (`"failed"` /
+  `"unvalidated steam build"`), while POSIX/UI-anchor features (`spawn_filter`, `webpatch`) still run.
+- Policy choices: `oslist_override` maps `"macos"` requests to `"windows"` when Steam has no native override;
+  `compat_webui` reports `is_legacy=false` and `is_incompatible=false` for listed compatibility tools.
 
 ### Measured enabler interfaces (build `1794536281`)
 
