@@ -108,10 +108,6 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
             }
             return text_vmaddr + off;
         }
-        /* Stop if we hit a previous function's RET (0xd65f03c0) without finding a prologue. */
-        if (off < start_off && insn == 0xd65f03c0u) {
-            break;
-        }
         if (off == 0) break;
     }
     return 0;
