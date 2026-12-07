@@ -68,6 +68,54 @@ static int g_base_hook_calls = 0;
 - (int)methodA { return 77; }
 @end
 
+/* --- A (hooked) <- C (overrides setRenderPipelineState:/endEncoding, not hooked) <- B --- */
+
+static int g_enc_c_set_pso_calls = 0;
+static int g_enc_c_end_calls = 0;
+
+@interface FakeEncA : NSObject
+- (void)setRenderPipelineState:(id)pso;
+- (void)endEncoding;
+@end
+@implementation FakeEncA
+- (void)setRenderPipelineState:(id)pso { (void)pso; }
+- (void)endEncoding {}
+@end
+
+@interface FakeEncC : FakeEncA
+@end
+@implementation FakeEncC
+- (void)setRenderPipelineState:(id)pso
+{
+    g_enc_c_set_pso_calls++;
+    [super setRenderPipelineState:pso];
+}
+- (void)endEncoding
+{
+    g_enc_c_end_calls++;
+    [super endEncoding];
+}
+@end
+
+@interface FakeEncB : FakeEncC
+@end
+@implementation FakeEncB
+@end
+
+@interface FakeRollbackTarget : NSObject
+- (int)methodA;
+@end
+@implementation FakeRollbackTarget
+- (int)methodA { return 55; }
+@end
+
+static IMP make_null_hook(SEL sel, IMP orig)
+{
+    (void)sel;
+    (void)orig;
+    return NULL;
+}
+
 static GluonClassHookEntry g_hier_storage[GLUON_MAX_HOOKED_CLASSES];
 static GluonClassHookTable g_hier_table;
 
@@ -245,6 +293,52 @@ static void test_encoder_tracking_activation(void)
     assert(g_enc_ring.count == 0);
 }
 
+static void test_inherited_override_gap_and_rollback(void)
+{
+    /* A (hooked) <- C (overrides setRenderPipelineState:/endEncoding, not hooked) <- B.
+     * B must bind to C's override (not A's orig) so hooks run on B and consume the ring entry. */
+    GluonClassHookEntry table_storage[4];
+    GluonClassHookTable table;
+    gluon_class_hook_table_init(&table, table_storage, 4);
+    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
+    g_enc_c_set_pso_calls = 0;
+    g_enc_c_end_calls = 0;
+    g_enc_last_pso = nil;
+    g_variant_pso = [[NSObject alloc] init];
+    NSObject *orig_pso = [[NSObject alloc] init];
+
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(setRenderPipelineState:), make_enc_set_pso_hook, 0},
+        {@selector(endEncoding), make_enc_end_hook, 1},
+    };
+    bool overflow = false;
+    assert(gluon_objc_hook_class_slots_all(&table, [FakeEncA class], specs, 2, &overflow));
+    assert(!overflow);
+    assert(gluon_objc_hook_class_slots_all(&table, [FakeEncB class], specs, 2, &overflow));
+    assert(!overflow);
+
+    FakeEncB *b = [[FakeEncB alloc] init];
+    assert(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)b, 115, 0));
+    assert(g_enc_ring.count == 1);
+    [b setRenderPipelineState:orig_pso];
+    assert(g_enc_c_set_pso_calls == 1);
+    [b endEncoding];
+    assert(g_enc_c_end_calls == 1);
+    assert(g_enc_ring.count == 0);
+
+    /* Partial failure rollback: spec 0 succeeds, spec 1 fails -> class stays unhooked and absent from table. */
+    g_base_hook_calls = 0;
+    const GluonObjcClassHookSpec bad_specs[] = {
+        {@selector(methodA), make_hooked_method_a, 0},
+        {@selector(methodB), make_null_hook, 1},
+    };
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakeRollbackTarget class], bad_specs, 2, &overflow));
+    assert(gluon_class_hook_find_exact(&table, (__bridge const void *)[FakeRollbackTarget class]) == NULL);
+    FakeRollbackTarget *rt = [[FakeRollbackTarget alloc] init];
+    assert([rt methodA] == 55);
+    assert(g_base_hook_calls == 0);
+}
+
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
 
 static int g_replaced_present_calls = 0;
@@ -406,6 +500,7 @@ int main(void)
     @autoreleasepool {
         test_objc_hook_and_table();
         test_encoder_tracking_activation();
+        test_inherited_override_gap_and_rollback();
         test_metal3_exchange_and_replace();
         puts("overlay_objc_test: all assertions passed");
     }

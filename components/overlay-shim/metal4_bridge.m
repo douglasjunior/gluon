@@ -125,28 +125,21 @@ static void ensure_drawable_hooked(id drawable)
     if (g_drawable_table.entries == NULL) {
         gluon_class_hook_table_init(&g_drawable_table, g_drawable_storage, GLUON_MAX_HOOKED_CLASSES);
     }
-    if (gluon_class_hook_find_exact(&g_drawable_table, (__bridge const void *)cls) != NULL) {
-        os_unfair_lock_unlock(&g_bridge_lock);
-        return;
-    }
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(present), make_present_hook, DRAWABLE_SLOT_PRESENT},
+        {@selector(presentAtTime:), make_present_at_time_hook, DRAWABLE_SLOT_PRESENT_AT_TIME},
+        {@selector(presentAfterMinimumDuration:), make_present_after_min_hook, DRAWABLE_SLOT_PRESENT_AFTER_MIN},
+    };
     bool overflow = false;
-    GluonClassHookEntry *slot = gluon_class_hook_insert(&g_drawable_table, (__bridge const void *)cls, &overflow);
-    if (slot == NULL) {
-        os_unfair_lock_unlock(&g_bridge_lock);
-        if (overflow) {
-            gluon_overlay_log_overflow_once(&g_logged_drawable_full, "metal4: drawable class table",
-                                            GLUON_MAX_HOOKED_CLASSES);
-        }
-        return;
+    bool ok = gluon_objc_hook_class_slots_all(&g_drawable_table, cls, specs, 3, &overflow);
+    if (ok) {
+        atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
     }
-    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(present), make_present_hook,
-                               slot, DRAWABLE_SLOT_PRESENT);
-    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(presentAtTime:), make_present_at_time_hook,
-                               slot, DRAWABLE_SLOT_PRESENT_AT_TIME);
-    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(presentAfterMinimumDuration:),
-                               make_present_after_min_hook, slot, DRAWABLE_SLOT_PRESENT_AFTER_MIN);
-    atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_bridge_lock);
+    if (overflow) {
+        gluon_overlay_log_overflow_once(&g_logged_drawable_full, "metal4: drawable class table",
+                                        GLUON_MAX_HOOKED_CLASSES);
+    }
 }
 
 static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)

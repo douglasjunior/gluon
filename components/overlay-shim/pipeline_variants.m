@@ -330,26 +330,20 @@ static void ensure_encoder_hooked(id encoder)
     if (g_encoder_hook_table.entries == NULL) {
         gluon_class_hook_table_init(&g_encoder_hook_table, g_encoder_hook_storage, GLUON_MAX_HOOKED_CLASSES);
     }
-    if (gluon_class_hook_find_exact(&g_encoder_hook_table, (__bridge const void *)cls) != NULL) {
-        os_unfair_lock_unlock(&g_pipe_lock);
-        return;
-    }
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(setRenderPipelineState:), make_set_pso_hook, ENCODER_SLOT_SET_PSO},
+        {@selector(endEncoding), make_end_encoding_hook, ENCODER_SLOT_END_ENCODING},
+    };
     bool overflow = false;
-    GluonClassHookEntry *slot = gluon_class_hook_insert(&g_encoder_hook_table, (__bridge const void *)cls, &overflow);
-    if (slot == NULL) {
-        os_unfair_lock_unlock(&g_pipe_lock);
-        if (overflow) {
-            gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",
-                                            GLUON_MAX_HOOKED_CLASSES);
-        }
-        return;
+    bool ok = gluon_objc_hook_class_slots_all(&g_encoder_hook_table, cls, specs, 2, &overflow);
+    if (ok) {
+        atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
     }
-    gluon_objc_hook_class_slot(&g_encoder_hook_table, cls, @selector(setRenderPipelineState:), make_set_pso_hook,
-                               slot, ENCODER_SLOT_SET_PSO);
-    gluon_objc_hook_class_slot(&g_encoder_hook_table, cls, @selector(endEncoding), make_end_encoding_hook,
-                               slot, ENCODER_SLOT_END_ENCODING);
-    atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_pipe_lock);
+    if (overflow) {
+        gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",
+                                        GLUON_MAX_HOOKED_CLASSES);
+    }
 }
 
 static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLRenderPassDescriptor *desc)
@@ -377,17 +371,18 @@ void gluon_overlay_install_pipeline_variants(void)
     }
 
     Class dev_cls = [device class];
-    gluon_objc_hook_atomic(dev_cls, @selector(newLibraryWithSource:options:error:),
-                           (IMP)hooked_new_library_with_source, &g_orig_new_lib);
-    gluon_objc_hook_atomic(dev_cls, @selector(newRenderPipelineStateWithDescriptor:error:),
-                           (IMP)hooked_new_pso, &g_orig_new_pso);
+    bool ok = true;
+    ok &= gluon_objc_hook_atomic(dev_cls, @selector(newLibraryWithSource:options:error:),
+                                 (IMP)hooked_new_library_with_source, &g_orig_new_lib);
+    ok &= gluon_objc_hook_atomic(dev_cls, @selector(newRenderPipelineStateWithDescriptor:error:),
+                                 (IMP)hooked_new_pso, &g_orig_new_pso);
 
     id<MTLCommandQueue> queue = [device newCommandQueue];
     id<MTLCommandBuffer> cb = [queue commandBuffer];
     if (cb != nil) {
-        gluon_objc_hook_atomic([cb class], @selector(renderCommandEncoderWithDescriptor:),
-                               (IMP)hooked_render_encoder, &g_orig_render_encoder);
+        ok &= gluon_objc_hook_atomic([cb class], @selector(renderCommandEncoderWithDescriptor:),
+                                     (IMP)hooked_render_encoder, &g_orig_render_encoder);
     }
 
-    gluon_overlay_log("pipeline: hooks installed on %s", class_getName(dev_cls));
+    gluon_overlay_log("pipeline: hooks %s on %s", ok ? "installed" : "partially failed", class_getName(dev_cls));
 }
