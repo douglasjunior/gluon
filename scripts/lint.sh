@@ -207,7 +207,7 @@ check_c_tidy() {
   fi
   local ok=1
   "$tidy" --header-filter="$header_filter" "$ROOT"/components/enabler/core/*.c "$ROOT"/components/enabler/locator/*.c \
-    "$ROOT"/components/enabler/features/*.c \
+    "$ROOT"/components/enabler/features/*.c "$ROOT"/components/enabler/tools/*.c \
     -- "${common_flags[@]}" -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
     -I"$ROOT/third_party/dobby/include" || ok=0
   "$tidy" --header-filter="$header_filter" "$ROOT"/components/overlay-shim/*.c \

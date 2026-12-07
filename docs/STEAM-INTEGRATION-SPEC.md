@@ -179,7 +179,8 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
   constants in `unverified_layout` that cannot be instruction-verified at load time. Every key in the schema is
   required and validated by name (including `arch == "arm64"` and `webpatch.replacement`); when `<build>.json` is
   missing or fails validation, all `steamclient.dylib` binary hooks and `webpatch` are refused (`"failed"` /
-  `"unvalidated steam build"`), while `spawn_filter` still runs.
+  `"unvalidated steam build"`), while `spawn_filter` still runs. Procedure for new Steam builds:
+  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
 - Policy choices: `oslist_override` maps `"macos"` requests to `"windows"` when Steam has no native override;
   `compat_webui` reports `is_legacy=false` and `is_incompatible=false` for listed compatibility tools.
 
