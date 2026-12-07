@@ -14,6 +14,7 @@ _GLUON_COMMON_SH=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS_DIR="$ROOT/build/logs"
+# shellcheck disable=SC2034 # LOGS_DIR is read by the scripts that source this file.
 readonly ROOT LOGS_DIR
 
 # Prefix of die() messages (a script may set its own name) and whether log() writes to stderr (for scripts whose
@@ -78,7 +79,8 @@ absolute_path() {
   esac
 }
 
-# Shared list of SBOM components included in the prebuilt runtime (runtime-hash.sh & runtime-artifact.sh).
+# SBOM components shipped in the prebuilt runtime, read by runtime-hash.sh and runtime-artifact.sh.
+# shellcheck disable=SC2034 # read by the scripts that source this file
 readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby)
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.

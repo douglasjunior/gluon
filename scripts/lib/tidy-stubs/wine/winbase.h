@@ -1,3 +1,0 @@
-#ifndef GLUON_TIDY_WINE_WINBASE_H
-#define GLUON_TIDY_WINE_WINBASE_H
-#endif

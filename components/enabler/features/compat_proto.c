@@ -3,9 +3,9 @@
 #include <string.h>
 
 enum {
-    PB_VARINT_PAYLOAD_MASK = 127u,
-    PB_VARINT_CONT_BIT = 128u,
-    PB_WIRE_TYPE_MASK = 7u,
+    PB_VARINT_PAYLOAD_MASK = 0x7fu,
+    PB_VARINT_CONT_BIT = 0x80u,
+    PB_WIRE_TYPE_MASK = 0x7u,
     PB_WIRE_VARINT = 0u,
     PB_WIRE_FIXED64 = 1u,
     PB_WIRE_LENGTH_DELIM = 2u,

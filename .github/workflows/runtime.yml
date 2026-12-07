@@ -7,25 +7,6 @@ name: Runtime
 on:
   push:
     branches: [main]
-    # Keep in sync with the inputs listed in scripts/runtime-hash.sh. A false positive only costs a hash check.
-    paths:
-      - sbom.cdx.json
-      - third_party/**
-      - patches/wine-cx/**
-      - patches/lsteamclient/**
-      - components/enabler/**
-      - components/overlay-shim/**
-      - components/overlay-glfix/**
-      - components/lsteamclient-compat/**
-      - components/steam-shim/**
-      - components/shared/**
-      - manifests/**
-      - scripts/build*.sh
-      - scripts/stage-graphics.sh
-      - scripts/prepare-lsteamclient.sh
-      - scripts/deps.sh
-      - scripts/runtime-*.sh
-      - scripts/lib/*.sh
   workflow_dispatch:
   # Called by release.yml, so the build-if-missing logic lives in one place.
   workflow_call:
