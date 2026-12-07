@@ -1,0 +1,241 @@
+#include "locator/macho_scan.h"
+
+#include <string.h>
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+#endif
+
+static uint32_t read_u32_le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr,
+                            const char *needle) {
+    if (!cstring || !needle || needle[0] == '\0' || cstring_size == 0) return 0;
+    size_t nlen = strlen(needle) + 1; /* include NUL terminator for exact C-string match */
+    if (nlen > cstring_size) return 0;
+
+    size_t pos = 0;
+    while (pos < cstring_size) {
+        const uint8_t *nul = memchr(cstring + pos, '\0', cstring_size - pos);
+        size_t str_len = nul ? (size_t)(nul - (cstring + pos)) : (cstring_size - pos);
+        if (nul && str_len + 1 == nlen && memcmp(cstring + pos, needle, nlen) == 0) {
+            return cstring_vmaddr + pos;
+        }
+        pos += str_len + 1;
+    }
+    return 0;
+}
+
+size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
+                                 uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results) {
+    if (!text || text_size < 8 || !out_pcs || max_results == 0 || target_vmaddr == 0) return 0;
+
+    uint64_t reg_page[32];
+    bool reg_valid[32];
+    memset(reg_page, 0, sizeof(reg_page));
+    memset(reg_valid, 0, sizeof(reg_valid));
+
+    size_t count = 0;
+    size_t aligned_size = text_size & ~(size_t)3;
+    for (size_t off = 0; off < aligned_size; off += 4) {
+        uint32_t insn = read_u32_le(text + off);
+        uint64_t pc = text_vmaddr + off;
+
+        if ((insn & 0x9f000000u) == 0x90000000u) {
+            /* ADRP Xd, imm */
+            uint8_t rd = (uint8_t)(insn & 0x1fu);
+            uint32_t immlo = (insn >> 29) & 0x3u;
+            uint32_t immhi = (insn >> 5) & 0x7ffffu;
+            int64_t imm = (int64_t)((immhi << 2) | immlo);
+            if (imm & 0x100000) imm -= 0x200000;
+            reg_page[rd] = (pc & ~0xfffULL) + (uint64_t)(imm << 12);
+            reg_valid[rd] = (rd != 31);
+        } else if ((insn & 0xffc00000u) == 0x91000000u) {
+            /* ADD Xd, Xn, #imm12 (sh=0) */
+            uint8_t rd = (uint8_t)(insn & 0x1fu);
+            uint8_t rn = (uint8_t)((insn >> 5) & 0x1fu);
+            uint32_t imm12 = (insn >> 10) & 0xfffu;
+            if (rn < 31 && reg_valid[rn]) {
+                uint64_t addr = reg_page[rn] + imm12;
+                if (addr == target_vmaddr) {
+                    out_pcs[count++] = pc;
+                    if (count >= max_results) break;
+                }
+            }
+            reg_valid[rd] = false;
+        } else if (insn == 0xd65f03c0u || (insn & 0xfc000000u) == 0x94000000u) {
+            /* RET or BL invalidates caller-saved/tracked pages conservatively. */
+            memset(reg_valid, 0, sizeof(reg_valid));
+        }
+    }
+    return count;
+}
+
+static bool is_prologue_start(uint32_t insn) {
+    /* sub sp, sp, #imm12 (64-bit) */
+    if ((insn & 0xffc003ffu) == 0xd10003ffu) return true;
+    /* stp Xt1, Xt2, [sp, #-imm]! (64-bit pre-indexed with negative imm7) */
+    if ((insn & 0xffe003e0u) == 0xa9a003e0u) return true;
+    return false;
+}
+
+uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
+                                  uint64_t pc, size_t max_back_bytes) {
+    if (!text || pc < text_vmaddr || pc >= text_vmaddr + text_size) return 0;
+    size_t start_off = (size_t)(pc - text_vmaddr) & ~(size_t)3;
+    size_t min_off = start_off > max_back_bytes ? start_off - max_back_bytes : 0;
+
+    for (size_t off = start_off; off >= min_off; off -= 4) {
+        uint32_t insn = read_u32_le(text + off);
+        if (is_prologue_start(insn)) {
+            /* Check if preceded by PACIBSP (0xd503237f) or BTI C (0xd503245f). */
+            if (off >= 4) {
+                uint32_t prev = read_u32_le(text + off - 4);
+                if (prev == 0xd503237fu || prev == 0xd503245fu) {
+                    return text_vmaddr + off - 4;
+                }
+            }
+            /* If preceded immediately by another prologue insn (e.g. sub sp after stp, or stp after sub sp), keep walking?
+             * No, in clang arm64 output either `sub sp` is first followed by `stp`, OR `stp [sp, #-N]!` is first.
+             * Wait: if `stp [sp, #0x20]` (positive offset, NOT pre-indexed) follows `sub sp, sp, #N`, `is_prologue_start`
+             * is false for `stp [sp, #0x20]`, so scanning back hits `sub sp` first!
+             * What if `sub sp` follows `stp [sp, #-N]!`? Check one instruction earlier if it's also a prologue start. */
+            if (off >= 4 && is_prologue_start(read_u32_le(text + off - 4))) {
+                return text_vmaddr + off - 4;
+            }
+            return text_vmaddr + off;
+        }
+        /* Stop if we hit a previous function's RET (0xd65f03c0) without finding a prologue. */
+        if (off < start_off && insn == 0xd65f03c0u) {
+            break;
+        }
+        if (off == 0) break;
+    }
+    return 0;
+}
+
+bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target) {
+    if ((insn & 0xfc000000u) != 0x94000000u) return false;
+    int32_t imm26 = (int32_t)(insn & 0x03ffffffu);
+    if (imm26 & 0x02000000) imm26 -= 0x04000000;
+    if (out_target) *out_target = pc + (uint64_t)((int64_t)imm26 << 2);
+    return true;
+}
+
+bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target) {
+    if ((insn & 0xfc000000u) != 0x14000000u) return false;
+    int32_t imm26 = (int32_t)(insn & 0x03ffffffu);
+    if (imm26 & 0x02000000) imm26 -= 0x04000000;
+    if (out_target) *out_target = pc + (uint64_t)((int64_t)imm26 << 2);
+    return true;
+}
+
+bool macho_decode_ldrb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm) {
+    if ((insn & 0xffc00000u) != 0x39400000u) return false;
+    if (out_rt) *out_rt = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_imm) *out_imm = (insn >> 10) & 0xfffu;
+    return true;
+}
+
+bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm) {
+    if ((insn & 0xffc00000u) != 0x91000000u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_imm) *out_imm = (insn >> 10) & 0xfffu;
+    return true;
+}
+
+bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm) {
+    /* MOVZ Wd, #imm16 (hw=0) */
+    if ((insn & 0xffe00000u) != 0x52800000u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_imm) *out_imm = (insn >> 5) & 0xffffu;
+    return true;
+}
+
+size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
+                          size_t pat_len) {
+    if (!buf || !pattern || pat_len == 0 || size < pat_len) return SIZE_MAX;
+    for (size_t i = 0; i <= size - pat_len; i++) {
+        bool match = true;
+        for (size_t j = 0; j < pat_len; j++) {
+            uint8_t m = mask ? mask[j] : 0xffu;
+            if ((buf[i + j] & m) != (pattern[j] & m)) {
+                match = false;
+                break;
+            }
+        }
+        if (match) return i;
+    }
+    return SIZE_MAX;
+}
+
+#ifdef __APPLE__
+bool macho_image_find(const char *image_substring, MachoImage *out) {
+    if (!image_substring || !out) return false;
+    memset(out, 0, sizeof(*out));
+
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (!name || !strstr(name, image_substring)) continue;
+
+        const struct mach_header_64 *hdr = (const struct mach_header_64 *)_dyld_get_image_header(i);
+        if (!hdr || hdr->magic != MH_MAGIC_64) continue;
+
+        int64_t slide = _dyld_get_image_vmaddr_slide(i);
+        out->slide = slide;
+
+        const uint8_t *lc_ptr = (const uint8_t *)(hdr + 1);
+        for (uint32_t c = 0; c < hdr->ncmds; c++) {
+            const struct load_command *lc = (const struct load_command *)lc_ptr;
+            if (lc->cmd == LC_SEGMENT_64) {
+                const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+                if (strcmp(seg->segname, "__TEXT") == 0) {
+                    const struct section_64 *sects = (const struct section_64 *)(seg + 1);
+                    for (uint32_t s = 0; s < seg->nsects; s++) {
+                        if (strcmp(sects[s].sectname, "__text") == 0) {
+                            out->text_vmaddr = sects[s].addr;
+                            out->text_size = (size_t)sects[s].size;
+                            out->text = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
+                        } else if (strcmp(sects[s].sectname, "__cstring") == 0) {
+                            out->cstring_vmaddr = sects[s].addr;
+                            out->cstring_size = (size_t)sects[s].size;
+                            out->cstring = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
+                        }
+                    }
+                }
+            }
+            lc_ptr += lc->cmdsize;
+        }
+        return out->text != NULL && out->cstring != NULL;
+    }
+    return false;
+}
+
+void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr) {
+    if (!img || unslid_vmaddr == 0) return NULL;
+    return (void *)(uintptr_t)(unslid_vmaddr + (uint64_t)img->slide);
+}
+
+uint64_t macho_image_find_string(const MachoImage *img, const char *needle) {
+    if (!img) return 0;
+    return macho_find_cstring(img->cstring, img->cstring_size, img->cstring_vmaddr, needle);
+}
+
+uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
+                                         uint64_t *out_xref_pc) {
+    if (!img || !needle) return 0;
+    uint64_t str_vm = macho_image_find_string(img, needle);
+    if (!str_vm) return 0;
+    uint64_t pcs[4];
+    size_t n = macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, pcs, 4);
+    if (n == 0) return 0;
+    if (out_xref_pc) *out_xref_pc = pcs[0];
+    return macho_find_prologue_back(img->text, img->text_size, img->text_vmaddr, pcs[0], max_back_bytes);
+}
+#endif

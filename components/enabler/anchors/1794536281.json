@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "steam_build": "1794536281",
+  "arch": "arm64",
+  "anchors": {
+    "compat_enable": {
+      "string": "CCompatManager::BIsCompatibilityToolEnabled",
+      "flag_offset_hint": 2064
+    },
+    "oslist_override": {
+      "string": "pTool != nullptr"
+    },
+    "compat_webui": {
+      "dispatch_string": "no handler for message: %s",
+      "recvpkt_string": "CWebUITransport::RecvPkt",
+      "broadcast_string": "ThreadedBroadcastNotification",
+      "specify_string": "CCompatManager::InternalSpecifyCompatTool",
+      "async_send_string": "CProtoBufMsg::BAsyncSend",
+      "serialize_body_string": "pEnd == m_ReplacementBody.Base() + m_ReplacementBody.Count()",
+      "tools_vec_string": "m_vecCompatTools",
+      "mappings_map_string": "m_mapAppMappings"
+    },
+    "terminate_fallback": {
+      "string": "m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone"
+    }
+  },
+  "webpatch": {
+    "anchors": [
+      "#AppProperties_CompatibilityPage",
+      "#Settings_Page_Compatibility",
+      "#Settings_SteamPlay_SteamPlay"
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+#ifndef GLUON_MACHO_SCAN_H
+#define GLUON_MACHO_SCAN_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    const uint8_t *text;
+    size_t text_size;
+    uint64_t text_vmaddr;
+    const uint8_t *cstring;
+    size_t cstring_size;
+    uint64_t cstring_vmaddr;
+    int64_t slide;
+} MachoImage;
+
+/* Pure buffer-based ARM64 / Mach-O scanning helpers (no dyld dependency, unit-testable). */
+uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr,
+                            const char *needle);
+
+size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
+                                 uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results);
+
+uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
+                                  uint64_t pc, size_t max_back_bytes);
+
+bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
+bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target);
+bool macho_decode_ldrb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);
+bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm);
+bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
+
+/* Returns offset in buf, or SIZE_MAX if not found. */
+size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
+                          size_t pat_len);
+
+/* Live dyld image lookup (macOS runtime). */
+bool macho_image_find(const char *image_substring, MachoImage *out);
+void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
+
+/* Convenience wrappers operating on a MachoImage. */
+uint64_t macho_image_find_string(const MachoImage *img, const char *needle);
+uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
+                                         uint64_t *out_xref_pc);
+
+#endif
