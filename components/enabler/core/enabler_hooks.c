@@ -2,26 +2,20 @@
 
 #include "dobby.h"
 
-bool enabler_hooks_install_all(const EnablerHookSpec *specs, size_t count, const char **failed_name) {
-    if (failed_name) *failed_name = NULL;
-    if (!specs || count == 0) return true;
+#include <stdio.h>
 
+bool enabler_install_hooks(const EnablerHookSpec *specs, size_t count, char *detail, size_t detail_cap) {
     for (size_t i = 0; i < count; i++) {
-        if (!specs[i].target || !specs[i].replacement || !specs[i].orig_out ||
-            DobbyHook(specs[i].target, specs[i].replacement, specs[i].orig_out) != 0) {
-            if (failed_name) *failed_name = specs[i].name ? specs[i].name : "unknown";
-            if (specs[i].orig_out) *specs[i].orig_out = NULL;
-            while (i > 0) {
-                i--;
-                if (specs[i].target) {
-                    DobbyDestroy(specs[i].target);
-                }
-                if (specs[i].orig_out) {
-                    *specs[i].orig_out = NULL;
-                }
-            }
-            return false;
+        const EnablerHookSpec *s = &specs[i];
+        if (s->target && DobbyHook(s->target, s->replacement, s->original) == 0) continue;
+
+        snprintf(detail, detail_cap, s->target ? "hook failed: %s" : "symbol not found: %s", s->name);
+        *s->original = NULL;
+        while (i-- > 0) {
+            DobbyDestroy(specs[i].target);
+            *specs[i].original = NULL;
         }
+        return false;
     }
     return true;
 }

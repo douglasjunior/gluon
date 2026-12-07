@@ -7,7 +7,8 @@
 #include "features/env_filter.h"
 #include "features/terminate_policy.h"
 #include "features/webpatch_rules.h"
-#include "features/webpatch_verify.h"
+#include "features/compat_webui_layout.h"
+#include "features/steamclient_features.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -23,6 +24,15 @@
 /* The anchor file shipped for the Steam build Gluon is validated on; tests parse it as the reference input. */
 static char *read_shipped_anchor_file(void) {
     return enabler_read_file_bounded(GLUON_ENABLER_DIR "/anchors/1794536281.json", 1024 * 1024, NULL);
+}
+
+static void load_shipped_anchors(AnchorDB *db) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    char err[192];
+    GLUON_ASSERT(anchor_db_parse_json(json, db, err, sizeof(err)));
+    db->validated = true;
+    free(json);
 }
 
 static void put_u32_le(uint8_t *dst, uint32_t v) {
@@ -299,16 +309,21 @@ static void test_large_anchor_json(void) {
     rmdir(tmp_dir);
 }
 
-static void test_steamclient_locators(void) {
-    char *json = read_shipped_anchor_file();
-    GLUON_ASSERT(json != NULL);
+/* A synthetic steamclient: the strings of the shipped anchor file in __cstring and, in __text, the instruction
+ * shapes each locator looks for, at known addresses. */
+typedef struct {
     AnchorDB db;
-    char err[192];
-    GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
-    free(json);
+    MachoImage image;
+    uint64_t compat_enable_vm, constructor_flag_vm, oslist_vm;
+    uint64_t dispatch_vm, recvpkt_vm, broadcast_vm, specify_vm, async_send_vm, terminate_vm;
+} SyntheticSteamclient;
 
-    /* Build synthetic __cstring section at 0x20000 and __text section at 0x10000. */
-    uint8_t cstr[1024];
+static void build_synthetic_steamclient(SyntheticSteamclient *s) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+
+    /* __cstring at 0x20000, __text at 0x10000. */
+    static uint8_t cstr[1024];
     memset(cstr, 0, sizeof(cstr));
     size_t coff = 1;
     const char *strs[] = {
@@ -445,55 +460,78 @@ static void test_steamclient_locators(void) {
     code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
     code[idx++] = 0xd65f03c0u;
 
-    uint8_t text_buf[sizeof(code)];
+    static uint8_t text_buf[sizeof(code)];
     encode_insns(code, sizeof(code) / 4, text_buf);
-    MachoImage sc = {
-        .text = text_buf, .text_size = sizeof(text_buf), .text_vmaddr = base,
-        .cstring = cstr, .cstring_size = sizeof(cstr), .cstring_vmaddr = 0x20000,
-        .slide = 0,
+    *s = (SyntheticSteamclient){
+        .db = db,
+        .image = {.text = text_buf, .text_size = sizeof(text_buf), .text_vmaddr = base,
+                  .cstring = cstr, .cstring_size = sizeof(cstr), .cstring_vmaddr = 0x20000},
+        .compat_enable_vm = compat_enable_vm, .constructor_flag_vm = expected_cset_vm, .oslist_vm = oslist_vm,
+        .dispatch_vm = dispatch_vm, .recvpkt_vm = recvpkt_vm, .broadcast_vm = broadcast_vm,
+        .specify_vm = specify_vm, .async_send_vm = async_send_vm, .terminate_vm = term_vm,
     };
-
-    SteamclientCtx ctx;
-    steamclient_locate_all(&sc, &db, &ctx);
-    GLUON_ASSERT(ctx.compat_enable.ok);
-    GLUON_ASSERT(ctx.compat_enable.func_vm == compat_enable_vm);
-    GLUON_ASSERT(ctx.compat_enable.flag_offset == 2064);
-    GLUON_ASSERT(ctx.compat_enable.ctor_cset_vm == expected_cset_vm);
-    GLUON_ASSERT(ctx.compat_enable.ctor_cset_reg == 8);
-
-    GLUON_ASSERT(ctx.oslist_override.ok);
-    GLUON_ASSERT(ctx.oslist_override.func_vm == oslist_vm);
-
-    GLUON_ASSERT(ctx.compat_webui.ok);
-    GLUON_ASSERT(ctx.compat_webui.dispatch_vm == dispatch_vm);
-    GLUON_ASSERT(ctx.compat_webui.recvpkt_vm == recvpkt_vm);
-    GLUON_ASSERT(ctx.compat_webui.broadcast_vm == broadcast_vm);
-    GLUON_ASSERT(ctx.compat_webui.specify_vm == specify_vm);
-    GLUON_ASSERT(ctx.compat_webui.async_send_vm == async_send_vm);
-    GLUON_ASSERT(ctx.compat_webui.tools_vec_offset == 800);
-    GLUON_ASSERT(ctx.compat_webui.mappings_map_offset == 1016);
-    GLUON_ASSERT(ctx.compat_webui.msg_body_vec_offset == 80);
-    GLUON_ASSERT(ctx.compat_webui.reply_msg_type == 147);
-    GLUON_ASSERT(ctx.compat_webui.reply_alloc_size == 96);
-
-    GLUON_ASSERT(ctx.terminate.ok);
-    GLUON_ASSERT(ctx.terminate.func_vm == term_vm);
-
-    /* Negative checks: wrong flag offset, missing caller, wrong kill timeout. */
-    AnchorDB bad_db = db;
-    bad_db.compat_enable.flag_offset = 0x999;
-    CompatEnableLoc bad_ce;
-    GLUON_ASSERT(!steamclient_locate_compat_enable(&sc, &bad_db.compat_enable, &bad_ce));
-    GLUON_ASSERT(strcmp(bad_ce.fail_reason, "flag offset mismatch") == 0);
-
-    OslistOverrideLoc bad_os;
-    GLUON_ASSERT(!steamclient_locate_oslist_override(&sc, &db.oslist_override, 0, &bad_os));
-    GLUON_ASSERT(strcmp(bad_os.fail_reason, "caller check failed") == 0);
-
-    bad_db.terminate_fallback.kill_timeout_ms = 5000;
-    TerminateLoc bad_tf;
-    GLUON_ASSERT(!steamclient_locate_terminate(&sc, &bad_db.terminate_fallback, &bad_tf));
 }
+
+static void test_locate_compat_enable_finds_function_flag_and_constructor(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    CompatEnableLoc loc;
+    GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc));
+    GLUON_ASSERT(loc.func_vm == s.compat_enable_vm && loc.flag_offset == 2064);
+    GLUON_ASSERT(loc.ctor_cset_vm == s.constructor_flag_vm && loc.ctor_cset_reg == 8);
+}
+
+static void test_locate_oslist_override_requires_call_from_compat_enable(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    OslistOverrideLoc loc;
+    GLUON_ASSERT(steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, s.compat_enable_vm, &loc));
+    GLUON_ASSERT(loc.func_vm == s.oslist_vm);
+    GLUON_ASSERT(!steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, 0, &loc));
+    GLUON_ASSERT(strcmp(loc.fail_reason, "caller check failed") == 0);
+}
+
+static void test_locate_compat_webui_finds_routes_and_offsets(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    CompatWebuiLoc loc;
+    GLUON_ASSERT(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc));
+    GLUON_ASSERT(loc.dispatch_vm == s.dispatch_vm && loc.recvpkt_vm == s.recvpkt_vm);
+    GLUON_ASSERT(loc.broadcast_vm == s.broadcast_vm && loc.specify_vm == s.specify_vm);
+    GLUON_ASSERT(loc.async_send_vm == s.async_send_vm);
+    GLUON_ASSERT(loc.tools_vec_offset == 800 && loc.mappings_map_offset == 1016 && loc.msg_body_vec_offset == 80);
+    GLUON_ASSERT(loc.reply_msg_type == 147 && loc.reply_alloc_size == 96);
+}
+
+static void test_locate_terminate_finds_kill_function(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    TerminateLoc loc;
+    GLUON_ASSERT(steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &loc));
+    GLUON_ASSERT(loc.func_vm == s.terminate_vm);
+}
+
+static void test_locate_all_fills_every_feature(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    SteamclientCtx ctx;
+    steamclient_locate_all(&s.image, &s.db, &ctx);
+    GLUON_ASSERT(ctx.compat_enable.ok && ctx.oslist_override.ok && ctx.compat_webui.ok && ctx.terminate.ok);
+}
+
+/* A value the anchor file states must match the code; a mismatch means a different Steam build. */
+static void test_locate_rejects_code_that_differs_from_the_anchor_file(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    CompatEnableLoc compat_enable;
+    s.db.compat_enable.flag_offset = 0x999;
+    GLUON_ASSERT(!steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &compat_enable));
+    GLUON_ASSERT(strcmp(compat_enable.fail_reason, "flag offset mismatch") == 0);
+    TerminateLoc terminate;
+    s.db.terminate_fallback.kill_timeout_ms = 5000;
+    GLUON_ASSERT(!steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &terminate));
+}
+
 
 static void test_compat_proto(void) {
     const uint8_t get_req[] = {0x08, 0x88, 0xf7, 0x19};
@@ -519,26 +557,21 @@ static void test_compat_proto(void) {
     GLUON_ASSERT(rlen > 0);
     GLUON_ASSERT(memmem(resp, (size_t)rlen, "gluon_proton", 12) != NULL);
     GLUON_ASSERT(memmem(resp, (size_t)rlen, "Gluon", 5) != NULL);
-    GLUON_ASSERT(compat_proto_replacement_body_alloc_size(41) == 45);
-    GLUON_ASSERT(compat_proto_replacement_body_alloc_size(0) == 4);
 }
 
-static void test_webpatch(void) {
-    GLUON_ASSERT(webpatch_is_target_js_path("/Users/u/Steam/steamui/sp.js"));
-    GLUON_ASSERT(webpatch_is_target_js_path("/Users/u/Steam/steamui/chunk-123.js"));
-    GLUON_ASSERT(!webpatch_is_target_js_path("/Users/u/Steam/steamui/sp.css"));
-    GLUON_ASSERT(!webpatch_is_target_js_path("/Users/u/other/sp.js"));
-
-    char *json = read_shipped_anchor_file();
-    GLUON_ASSERT(json != NULL);
+static void test_webpatch_targets_only_listed_steamui_files(void) {
     AnchorDB db;
-    char err[192];
-    GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
-    free(json);
+    load_shipped_anchors(&db);
+    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/sp.js", &db) == 0);
+    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/chunks/sp.js", &db) == 0);
+    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/library.js", &db) == -1);
+    GLUON_ASSERT(webpatch_target_file("/Users/u/other/sp.js", &db) == -1);
+    GLUON_ASSERT(webpatch_target_file(NULL, &db) == -1);
+}
 
-    GLUON_ASSERT(webpatch_required_anchor_count(NULL) == 0);
-    GLUON_ASSERT(webpatch_required_anchor_count(&db) == 3);
-
+static void test_webpatch_replaces_every_gate_in_steam_ui_fixture(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
     size_t len = 0;
     char *fixture = enabler_read_file_bounded(GLUON_ENABLER_DIR "/tests/fixtures/sp_compat_snippet.js", 1024 * 1024,
                                               &len);
@@ -546,78 +579,160 @@ static void test_webpatch(void) {
     char *out = NULL;
     size_t out_len = 0;
     WebpatchStats stats;
-    /* Without a validated anchor DB, webpatch_apply must refuse to patch. */
-    GLUON_ASSERT(!webpatch_apply(fixture, len, NULL, &out, &out_len, &stats));
-    GLUON_ASSERT(out == NULL && stats.patches_applied == 0);
-
     GLUON_ASSERT(webpatch_apply(fixture, len, &db, &out, &out_len, &stats));
-    GLUON_ASSERT(stats.anchors_matched == 3);
-    GLUON_ASSERT(stats.patches_applied == 4);
-    GLUON_ASSERT(stats.anchors_found_mask == 7U);
-    GLUON_ASSERT(stats.anchors_patched_mask == 7U);
-    GLUON_ASSERT(strstr(out, "(0,h.CI)()") == NULL);
-    GLUON_ASSERT(strstr(out, "(0,C.CI)()") == NULL);
+    GLUON_ASSERT(stats.anchors_matched == 3 && stats.patches_applied == 4 && stats.anchors_patched_mask == 7U);
+    GLUON_ASSERT(strstr(out, "(0,h.CI)()") == NULL && strstr(out, "(0,C.CI)()") == NULL);
     GLUON_ASSERT(strstr(out, "(!0)&&Rr.push") != NULL);
     GLUON_ASSERT(strstr(out, "visible:gr&&(!0)") != NULL);
     GLUON_ASSERT(strstr(out, "return(!0)?") != NULL);
     free(out);
 
-    /* Dry-run probe (out_buf == NULL) computes stats without allocating output. */
-    WebpatchStats dry_stats;
-    GLUON_ASSERT(webpatch_apply(fixture, len, &db, NULL, NULL, &dry_stats));
-    GLUON_ASSERT(dry_stats.anchors_matched == 3);
-    GLUON_ASSERT(dry_stats.patches_applied == 4);
-    GLUON_ASSERT(dry_stats.anchors_patched_mask == 7U);
+    GLUON_ASSERT(webpatch_apply(fixture, len, &db, NULL, NULL, &stats)); /* counting only */
+    GLUON_ASSERT(stats.patches_applied == 4);
     free(fixture);
+}
 
-    /* Partial match: only 1 of 3 anchors has a gate; another anchor (>160B away) has no gate. */
-    char partial_js[512];
-    memset(partial_js, 'x', sizeof(partial_js));
-    const char *p1 = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
-    const char *p2 = "\"#Settings_Page_Compatibility\";";
-    memcpy(partial_js, p1, strlen(p1));
-    memcpy(partial_js + 300, p2, strlen(p2) + 1);
-    WebpatchStats pstats;
-    GLUON_ASSERT(webpatch_apply(partial_js, 300 + strlen(p2), &db, &out, &out_len, &pstats));
-    GLUON_ASSERT(pstats.anchors_matched == 2);
-    GLUON_ASSERT(pstats.anchors_found_mask == 3U);
-    GLUON_ASSERT(pstats.anchors_patched_mask == 1U);
+static void test_webpatch_refuses_unvalidated_anchors(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    db.validated = false;
+    const char *js = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
+    char *out = NULL;
+    WebpatchStats stats;
+    GLUON_ASSERT(!webpatch_apply(js, strlen(js), &db, &out, NULL, &stats));
+    GLUON_ASSERT(out == NULL && stats.patches_applied == 0);
+}
+
+static void test_webpatch_reports_anchors_without_a_gate(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    /* The second anchor is further from any gate than gate_scan_back, so only the first one is patched. */
+    char js[512];
+    memset(js, 'x', sizeof(js));
+    const char *gated = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
+    const char *ungated = "\"#Settings_Page_Compatibility\";";
+    memcpy(js, gated, strlen(gated));
+    memcpy(js + 300, ungated, strlen(ungated));
+    char *out = NULL;
+    WebpatchStats stats;
+    GLUON_ASSERT(webpatch_apply(js, 300 + strlen(ungated), &db, &out, NULL, &stats));
+    GLUON_ASSERT(stats.anchors_found_mask == 3U && stats.anchors_patched_mask == 1U);
     free(out);
 
     const char *unrelated = "console.log('hello steam');";
-    GLUON_ASSERT(!webpatch_apply(unrelated, strlen(unrelated), &db, &out, &out_len, &stats));
-    GLUON_ASSERT(stats.patches_applied == 0);
-    GLUON_ASSERT(stats.anchors_patched_mask == 0U);
-    GLUON_ASSERT(out == NULL);
+    GLUON_ASSERT(!webpatch_apply(unrelated, strlen(unrelated), &db, &out, NULL, &stats));
+    GLUON_ASSERT(out == NULL && stats.anchors_patched_mask == 0U);
+}
 
-    /* Non-starvation: 40 gated matches of anchor 0 must not starve anchors 1 and 2 out of spans/mask. */
-    char many_js[8192];
-    size_t mpos = 0;
+static void test_webpatch_many_matches_do_not_crowd_out_other_anchors(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    char js[8192];
+    size_t len = 0;
     for (int i = 0; i < 40; i++) {
-        int wn = snprintf(many_js + mpos, sizeof(many_js) - mpos,
-                          "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
-        GLUON_ASSERT(wn > 0);
-        mpos += (size_t)wn;
+        len += (size_t)snprintf(js + len, sizeof(js) - len, "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
     }
-    int w2 = snprintf(many_js + mpos, sizeof(many_js) - mpos,
-                      "(0,m.fn)()&&\"#Settings_Page_Compatibility\";"
-                      "(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
-    GLUON_ASSERT(w2 > 0);
-    mpos += (size_t)w2;
-    GLUON_ASSERT(webpatch_apply(many_js, mpos, &db, &out, &out_len, &stats));
-    GLUON_ASSERT(stats.patches_applied == 42);
-    GLUON_ASSERT(stats.anchors_patched_mask == 7U);
+    len += (size_t)snprintf(js + len, sizeof(js) - len,
+                            "(0,m.fn)()&&\"#Settings_Page_Compatibility\";(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
+    char *out = NULL;
+    WebpatchStats stats;
+    GLUON_ASSERT(webpatch_apply(js, len, &db, &out, NULL, &stats));
+    GLUON_ASSERT(stats.patches_applied == 42 && stats.anchors_patched_mask == 7U);
     GLUON_ASSERT(strstr(out, "(0,m.fn)()") == NULL);
     free(out);
+}
 
-    /* Invalid anchor count (> WEBPATCH_ANCHOR_MAX) must fail with zeroed stats. */
-    AnchorDB bad_wp_db;
-    memset(&bad_wp_db, 0, sizeof(bad_wp_db));
-    bad_wp_db.webpatch_anchor_count = WEBPATCH_ANCHOR_MAX + 1;
-    stats.anchors_patched_mask = 0xffU;
-    stats.patches_applied = 99;
-    GLUON_ASSERT(!webpatch_apply(many_js, mpos, &bad_wp_db, &out, &out_len, &stats));
-    GLUON_ASSERT(stats.anchors_patched_mask == 0U && stats.patches_applied == 0);
+static void test_webpatch_ok_once_every_anchor_is_patched(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    db.webpatch_file_count = 2; /* a second listed file, so the first one alone cannot decide failure */
+    webpatch_tracker_init(&t, &db);
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 1U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, 1, 6U) == WEBPATCH_OK);
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 0U) == WEBPATCH_PENDING); /* already decided */
+    GLUON_ASSERT(t.outcome == WEBPATCH_OK);
+}
+
+static void test_webpatch_failed_once_every_listed_file_lacked_anchors(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    webpatch_tracker_init(&t, &db);
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, -1, 7U) == WEBPATCH_PENDING); /* unlisted files decide nothing */
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 3U) == WEBPATCH_FAILED);
+    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 7U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(t.outcome == WEBPATCH_FAILED);
+}
+
+/* Synthetic Steam objects laid out with the shipped anchor file's offsets. */
+static void test_compat_layout_reads_tools_and_mappings(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    const CompatWebuiAnchor *w = &db.compat_webui;
+    const CompatWebuiUnverifiedLayout *l = &w->unverified_layout;
+    static uint64_t manager[1024], tools[256], nodes[64], mapping_default[8], mapping_game[8];
+
+    uint8_t *tool0 = (uint8_t *)tools;
+    uint8_t *tool1 = tool0 + l->tool_entry_stride;
+    *(const char **)(tool0 + l->tool_name_offset) = "gluon_proton";
+    *(const char **)(tool0 + l->tool_display_name_offset) = "Gluon";
+    *(const char **)(tool1 + l->tool_name_offset) = "proton_9";
+    uint8_t *vec = (uint8_t *)manager + w->tools_vec_offset;
+    *(void **)(vec + l->tools_vec_elems_offset) = tools;
+    *(int32_t *)(vec + l->tools_vec_count_offset) = 2;
+
+    *(const char **)((uint8_t *)mapping_default + l->mapping_name_offset) = "gluon_proton";
+    *(const char **)((uint8_t *)mapping_game + l->mapping_name_offset) = "proton_9";
+    uint8_t *node0 = (uint8_t *)nodes;
+    uint8_t *node1 = node0 + l->map_node_stride;
+    *(uint32_t *)(node0 + l->map_node_key_offset) = 0;
+    *(void **)(node0 + l->map_node_val_offset) = mapping_default;
+    *(uint32_t *)(node1 + l->map_node_key_offset) = 292030;
+    *(void **)(node1 + l->map_node_val_offset) = mapping_game;
+    uint8_t *map = (uint8_t *)manager + w->mappings_map_offset;
+    *(void **)(map + l->map_nodes_offset) = nodes;
+    *(int32_t *)(map + l->map_count_offset) = 2;
+
+    char name[64];
+    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 0, name, sizeof(name));
+    GLUON_ASSERT(strcmp(name, "gluon_proton") == 0);
+    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 292030, name, sizeof(name));
+    GLUON_ASSERT(strcmp(name, "proton_9") == 0);
+    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 1, name, sizeof(name));
+    GLUON_ASSERT(name[0] == '\0');
+
+    CompatToolEntry entries[4];
+    GLUON_ASSERT(compat_layout_tools(manager, w->tools_vec_offset, l, "gluon_proton", "proton_9", entries, 4) == 2);
+    GLUON_ASSERT(entries[0].is_default && !entries[0].is_active && strcmp(entries[0].display_name, "Gluon") == 0);
+    GLUON_ASSERT(!entries[1].is_default && entries[1].is_active && strcmp(entries[1].display_name, "proton_9") == 0);
+}
+
+static void test_compat_layout_survives_bad_pointers(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    const CompatWebuiAnchor *w = &db.compat_webui;
+    static uint64_t manager[1024]; /* every pointer inside is NULL */
+    char name[64];
+    compat_layout_mapped_tool(NULL, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    GLUON_ASSERT(name[0] == '\0');
+    compat_layout_mapped_tool(manager, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    GLUON_ASSERT(name[0] == '\0');
+    CompatToolEntry entries[4];
+    GLUON_ASSERT(compat_layout_tools(manager, w->tools_vec_offset, &w->unverified_layout, "", "", entries, 4) == 0);
+}
+
+static void test_compat_layout_reads_short_and_long_tagged_strings(void) {
+    enum { SSO_FLAG = 23 };
+    static char inline_string[24] = "CompatManager.Short";
+    GLUON_ASSERT(strcmp(compat_layout_tagged_string((uint64_t)(uintptr_t)inline_string | 1U, SSO_FLAG),
+                        "CompatManager.Short") == 0);
+    static const char *heap_text = "CompatManager.GetCompatTools#1";
+    static uint64_t long_string[3];
+    long_string[0] = (uint64_t)(uintptr_t)heap_text;
+    ((uint8_t *)long_string)[SSO_FLAG] = 0x80;
+    GLUON_ASSERT(strcmp(compat_layout_tagged_string((uint64_t)(uintptr_t)long_string, SSO_FLAG), heap_text) == 0);
+    GLUON_ASSERT(compat_layout_tagged_string(0, SSO_FLAG)[0] == '\0');
 }
 
 static void test_env_filter(void) {
@@ -722,16 +837,9 @@ static void test_terminate_policy(void) {
     GLUON_ASSERT(!terminate_is_safe_process_chain(unrelated_chain, 2, rt_dir));
 }
 
-static void test_dependency_status(void) {
-    bool should_skip = false;
-    char detail[96];
-    GLUON_ASSERT(enabler_dependency_status(FEAT_STATE_OK, "compat_enable", &should_skip, detail, sizeof(detail)));
-    GLUON_ASSERT(!enabler_dependency_status(FEAT_STATE_DISABLED, "compat_enable", &should_skip, detail, sizeof(detail)));
-    GLUON_ASSERT(should_skip);
-    GLUON_ASSERT(strstr(detail, "compat_enable disabled") != NULL);
-    GLUON_ASSERT(!enabler_dependency_status(FEAT_STATE_FAILED, "compat_enable", &should_skip, detail, sizeof(detail)));
-    GLUON_ASSERT(!should_skip);
-    GLUON_ASSERT(strstr(detail, "compat_enable failed") != NULL);
+static void test_feature_without_dependency_points_at_the_cause(void) {
+    GLUON_ASSERT(feature_outcome_without_dependency(FEATURE_SKIPPED) == FEATURE_SKIPPED);
+    GLUON_ASSERT(feature_outcome_without_dependency(FEATURE_FAILED) == FEATURE_FAILED);
 }
 
 static void test_read_fd_bounded(void) {
@@ -798,121 +906,6 @@ static void test_terminate_action_scan_window(void) {
     GLUON_ASSERT(loc.ok && loc.func_vm == term_vm);
 }
 
-static void test_webpatch_tracker_state_machine(void) {
-    char ui_dir[256];
-    GLUON_ASSERT(webpatch_extract_steamui_dir("/Users/u/Steam/steamui/chunks/sp.js", ui_dir, sizeof(ui_dir)));
-    GLUON_ASSERT(strcmp(ui_dir, "/Users/u/Steam/steamui") == 0);
-    GLUON_ASSERT(!webpatch_extract_steamui_dir("/Users/u/other/sp.js", ui_dir, sizeof(ui_dir)));
-    GLUON_ASSERT(webpatch_is_target_js_path("/Users/u/Steam/steamui/chunks/sp.js"));
-
-    WebpatchTracker wt;
-    GLUON_ASSERT(!webpatch_tracker_init(&wt, 0));
-    GLUON_ASSERT(!webpatch_tracker_init(&wt, WEBPATCH_ANCHOR_MAX + 1));
-    GLUON_ASSERT(webpatch_tracker_init(&wt, 3));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-    GLUON_ASSERT(!webpatch_tracker_on_file_patched(&wt, 1U));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-    GLUON_ASSERT(!webpatch_tracker_on_verify_complete(&wt, 0U, false));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-    GLUON_ASSERT(!webpatch_tracker_on_verify_complete(&wt, 6U, true));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-    GLUON_ASSERT(webpatch_tracker_on_file_patched(&wt, 6U));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_OK);
-    GLUON_ASSERT(!webpatch_tracker_on_verify_complete(&wt, 0U, true));
-
-    WebpatchTracker wt_fail;
-    GLUON_ASSERT(webpatch_tracker_init(&wt_fail, 3));
-    GLUON_ASSERT(!webpatch_tracker_on_file_patched(&wt_fail, 1U));
-    GLUON_ASSERT(webpatch_tracker_on_verify_complete(&wt_fail, 2U, true));
-    GLUON_ASSERT(wt_fail.outcome == WEBPATCH_OUTCOME_FAILED);
-    GLUON_ASSERT(!webpatch_tracker_on_file_patched(&wt_fail, 4U));
-}
-
-static int test_verify_open_ro(const char *path, void *ctx) {
-    (void)ctx;
-    return open(path, O_RDONLY | O_CLOEXEC);
-}
-
-static void write_text_file(const char *path, const char *text) {
-    FILE *f = fopen(path, "w");
-    GLUON_ASSERT(f != NULL);
-    fputs(text, f);
-    fclose(f);
-}
-
-static void test_webpatch_verify_walk(void) {
-    char root[] = GLUON_TEST_TMP "/wp-verify.XXXXXX";
-    GLUON_ASSERT(mkdtemp(root) != NULL);
-
-    char deep[512];
-    snprintf(deep, sizeof(deep), "%s/d1/d2/d3/d4/d5", root);
-    char mkdir_cmd[600];
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1", root); GLUON_ASSERT(mkdir(mkdir_cmd, 0755) == 0);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2", root); GLUON_ASSERT(mkdir(mkdir_cmd, 0755) == 0);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3", root); GLUON_ASSERT(mkdir(mkdir_cmd, 0755) == 0);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3/d4", root); GLUON_ASSERT(mkdir(mkdir_cmd, 0755) == 0);
-    GLUON_ASSERT(mkdir(deep, 0755) == 0);
-
-    /* Symlinked .js file at root + real .js file at depth 5 + symlink cycle + dangling symlink. */
-    char target_js[512], link_js[512], deep_js[512], cycle_link[512], dangling_link[512];
-    snprintf(target_js, sizeof(target_js), "%s/real_target.txt", root);
-    write_text_file(target_js, "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
-    snprintf(link_js, sizeof(link_js), "%s/sym.js", root);
-    GLUON_ASSERT(symlink("real_target.txt", link_js) == 0);
-
-    snprintf(deep_js, sizeof(deep_js), "%s/deep.js", deep);
-    write_text_file(deep_js, "(0,m.fn)()&&\"#Settings_Page_Compatibility\";");
-
-    snprintf(cycle_link, sizeof(cycle_link), "%s/d1/loop", root);
-    GLUON_ASSERT(symlink("..", cycle_link) == 0);
-    snprintf(dangling_link, sizeof(dangling_link), "%s/dangling.js", root);
-    GLUON_ASSERT(symlink("does_not_exist.js", dangling_link) == 0);
-
-    char *json = read_shipped_anchor_file();
-    GLUON_ASSERT(json != NULL);
-    AnchorDB db;
-    char err[192];
-    GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
-    free(json);
-
-    WebpatchVerifyLimits limits = webpatch_verify_default_limits();
-    WebpatchVerifyResult res;
-    webpatch_verify_walk(root, &db, &limits, test_verify_open_ro, NULL, NULL, &res);
-    GLUON_ASSERT(res.scan_complete);
-    GLUON_ASSERT(res.disk_mask == 3U); /* anchor 0 from symlink + anchor 1 from depth 5; anchor 2 missing */
-
-    WebpatchTracker wt;
-    GLUON_ASSERT(webpatch_tracker_init(&wt, 3));
-    GLUON_ASSERT(webpatch_tracker_on_verify_complete(&wt, res.disk_mask, res.scan_complete));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_FAILED);
-
-    /* Bounded depth (max_depth = 3) stops before depth 5 and marks scan_complete = false -> stays pending. */
-    WebpatchVerifyLimits shallow = limits;
-    shallow.max_depth = 3;
-    webpatch_verify_walk(root, &db, &shallow, test_verify_open_ro, NULL, NULL, &res);
-    GLUON_ASSERT(!res.scan_complete);
-    GLUON_ASSERT(webpatch_tracker_init(&wt, 3));
-    GLUON_ASSERT(!webpatch_tracker_on_verify_complete(&wt, res.disk_mask, res.scan_complete));
-    GLUON_ASSERT(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-
-    /* Bounded file count (max_files = 1) marks scan_complete = false -> stays pending. */
-    WebpatchVerifyLimits one_file = limits;
-    one_file.max_files = 1;
-    webpatch_verify_walk(root, &db, &one_file, test_verify_open_ro, NULL, NULL, &res);
-    GLUON_ASSERT(!res.scan_complete);
-
-    unlink(dangling_link);
-    unlink(cycle_link);
-    unlink(deep_js);
-    unlink(link_js);
-    unlink(target_js);
-    rmdir(deep);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3/d4", root); rmdir(mkdir_cmd);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3", root); rmdir(mkdir_cmd);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2", root); rmdir(mkdir_cmd);
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1", root); rmdir(mkdir_cmd);
-    rmdir(root);
-}
 
 int main(void) {
     GLUON_RUN_TEST(test_macho_cstring_lookup);
@@ -924,20 +917,32 @@ int main(void) {
     GLUON_RUN_TEST(test_anchor_db_error_messages_and_max_anchors);
     GLUON_RUN_TEST(test_anchor_db_unverified_layout_bounds);
     GLUON_RUN_TEST(test_large_anchor_json);
-    GLUON_RUN_TEST(test_steamclient_locators);
+    GLUON_RUN_TEST(test_locate_compat_enable_finds_function_flag_and_constructor);
+    GLUON_RUN_TEST(test_locate_oslist_override_requires_call_from_compat_enable);
+    GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);
+    GLUON_RUN_TEST(test_locate_terminate_finds_kill_function);
+    GLUON_RUN_TEST(test_locate_all_fills_every_feature);
+    GLUON_RUN_TEST(test_locate_rejects_code_that_differs_from_the_anchor_file);
     GLUON_RUN_TEST(test_compat_proto);
-    GLUON_RUN_TEST(test_webpatch);
+    GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);
+    GLUON_RUN_TEST(test_webpatch_replaces_every_gate_in_steam_ui_fixture);
+    GLUON_RUN_TEST(test_webpatch_refuses_unvalidated_anchors);
+    GLUON_RUN_TEST(test_webpatch_reports_anchors_without_a_gate);
+    GLUON_RUN_TEST(test_webpatch_many_matches_do_not_crowd_out_other_anchors);
+    GLUON_RUN_TEST(test_webpatch_ok_once_every_anchor_is_patched);
+    GLUON_RUN_TEST(test_webpatch_failed_once_every_listed_file_lacked_anchors);
+    GLUON_RUN_TEST(test_compat_layout_reads_tools_and_mappings);
+    GLUON_RUN_TEST(test_compat_layout_survives_bad_pointers);
+    GLUON_RUN_TEST(test_compat_layout_reads_short_and_long_tagged_strings);
     GLUON_RUN_TEST(test_env_filter);
     GLUON_RUN_TEST(test_status_line_format);
     GLUON_RUN_TEST(test_manifest_build_parse);
     GLUON_RUN_TEST(test_config_disable_list);
     GLUON_RUN_TEST(test_process_classification);
     GLUON_RUN_TEST(test_terminate_policy);
-    GLUON_RUN_TEST(test_dependency_status);
+    GLUON_RUN_TEST(test_feature_without_dependency_points_at_the_cause);
     GLUON_RUN_TEST(test_read_fd_bounded);
     GLUON_RUN_TEST(test_terminate_action_scan_window);
-    GLUON_RUN_TEST(test_webpatch_tracker_state_machine);
-    GLUON_RUN_TEST(test_webpatch_verify_walk);
     printf("enabler unit tests: %d passed\n", g_gluon_tests_run);
     return 0;
 }

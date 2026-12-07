@@ -7,8 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_Static_assert(WEBPATCH_ANCHOR_MAX > 0 && WEBPATCH_ANCHOR_MAX <= 32,
-               "webpatch bitmask requires 1 <= WEBPATCH_ANCHOR_MAX <= 32");
+_Static_assert(WEBPATCH_ANCHOR_MAX <= 32 && WEBPATCH_FILE_MAX <= 32, "webpatch masks are 32-bit");
 
 typedef struct {
     size_t anchors_matched;
@@ -18,32 +17,32 @@ typedef struct {
 } WebpatchStats;
 
 typedef enum {
-    WEBPATCH_OUTCOME_PENDING = 0,
-    WEBPATCH_OUTCOME_OK = 1,
-    WEBPATCH_OUTCOME_FAILED = 2,
+    WEBPATCH_PENDING = 0,
+    WEBPATCH_OK,
+    WEBPATCH_FAILED,
 } WebpatchOutcome;
 
+/* What webpatch has established in this process: OK once every anchor was patched, FAILED once every file the
+ * anchor file names was opened without that happening, PENDING until one of the two. */
 typedef struct {
     WebpatchOutcome outcome;
-    uint32_t required_mask;
-    uint32_t patched_mask;
+    uint32_t required_anchors;
+    uint32_t patched_anchors;
+    uint32_t listed_files;
+    uint32_t opened_files;
 } WebpatchTracker;
 
-bool webpatch_is_target_js_path(const char *path);
-bool webpatch_extract_steamui_dir(const char *path, char *out_dir, size_t out_size);
-size_t webpatch_required_anchor_count(const AnchorDB *db);
+/* Index into db->webpatch_files of the steamui script at path, or -1 when path is not one of them. */
+int webpatch_target_file(const char *path, const AnchorDB *db);
 
-/* Pure JS text patcher. When out_buf == NULL, computes stats without allocating patched output.
- * Caller must free(*out_buf) when *out_buf != NULL. */
+/* Replaces the platform gate before each anchor in input with db->webpatch_replacement. Returns true when at least
+ * one gate was replaced; *out_buf (when out_buf is not NULL) then holds the patched text for the caller to free. */
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats);
 
-/* Initializes tracker for 1..WEBPATCH_ANCHOR_MAX anchors; returns false if anchor_count is invalid. */
-bool webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count);
-/* Records newly patched anchors; returns true iff outcome transitioned PENDING -> OK. */
-bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask);
-/* Evaluates background disk scan; transitions PENDING -> FAILED only when scan_complete is true
- * and at least one required anchor is missing across patched_mask | disk_patchable_mask. */
-bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask, bool scan_complete);
+void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db);
+/* Records that listed file file_index was opened and which anchors it patched. Returns the new outcome when this
+ * call decided it, WEBPATCH_PENDING otherwise. */
+WebpatchOutcome webpatch_tracker_on_file(WebpatchTracker *t, int file_index, uint32_t anchors_patched);
 
 #endif

@@ -14,22 +14,6 @@ enum {
     SMALL_XREF_CAP = 2,
 };
 
-bool enabler_dependency_status(EnablerFeatureState dep_state, const char *dep_name,
-                               bool *out_should_skip, char *detail, size_t detail_cap) {
-    if (out_should_skip) *out_should_skip = false;
-    if (dep_state == FEAT_STATE_OK) {
-        if (detail && detail_cap > 0) detail[0] = '\0';
-        return true;
-    }
-    bool disabled = (dep_state == FEAT_STATE_DISABLED);
-    if (out_should_skip) *out_should_skip = disabled;
-    if (detail && detail_cap > 0) {
-        snprintf(detail, detail_cap, "dependency %s %s",
-                 dep_name ? dep_name : "unknown", disabled ? "disabled" : "failed");
-    }
-    return false;
-}
-
 static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
                                    const CompatEnableAnchor *anchor) {
     if (!sc || xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {

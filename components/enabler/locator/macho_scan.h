@@ -51,9 +51,11 @@ uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16);
 size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
                           size_t pat_len);
 
-/* Live dyld image lookup (macOS runtime). */
+/* An image dyld loaded: section pointers are addresses plus the slide. */
 struct mach_header_64;
 bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out);
+/* An arm64 Mach-O read from disk (anchor_probe): section pointers are file offsets, every read bounds-checked. */
+bool macho_image_from_file(const uint8_t *slice, size_t size, MachoImage *out);
 void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 
 /* Convenience wrappers operating on a MachoImage. */

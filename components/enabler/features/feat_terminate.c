@@ -1,6 +1,5 @@
-#include "features/enabler_features.h"
+#include "features/steamclient_features.h"
 
-#include "core/enabler_feature.h"
 #include "core/enabler_hooks.h"
 #include "core/enabler_log.h"
 #include "features/terminate_policy.h"
@@ -14,11 +13,9 @@
 
 enum { TERMINATE_MAX_ANCESTOR_HOPS = 6 };
 
-static const char *k_feature = "terminate_fallback";
 static const char *k_gluon_compat_tool_id = "gluon_proton";
 
-/* C Dobby hook carries no user-data parameter, so this single struct bridges the trampoline
- * to the resolved runtime directory and original function pointer. */
+/* Hook state (see enabler_hooks.h). */
 static struct {
     bool (*orig_terminate_by_pid)(pid_t pid);
     char gluon_runtime_dir[PATH_MAX];
@@ -74,26 +71,20 @@ static bool hook_terminate_by_pid(pid_t pid) {
     return false;
 }
 
-bool feat_terminate_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
-    if (enabler_feature_check_disabled(cfg, k_feature)) return false;
+static const char *not_located(const SteamclientCtx *ctx) {
+    return ctx->terminate.ok ? NULL : ctx->terminate.fail_reason;
+}
 
-    const TerminateLoc *loc = &ctx->terminate;
-    if (!loc->ok) {
-        return enabler_feature_fail(cfg, k_feature, loc->fail_reason ? loc->fail_reason : "anchor not found",
-                                    loc->fail_reason ? loc->fail_reason : "failed to locate TerminateProcessByPid");
-    }
-
+static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
+    uint64_t func_vm = ctx->terminate.func_vm;
     resolve_gluon_runtime_dir(cfg, g_terminate_hook.gluon_runtime_dir, sizeof(g_terminate_hook.gluon_runtime_dir));
-
     const EnablerHookSpec specs[] = {
-        {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_terminate_by_pid,
+        {macho_image_ptr(&ctx->sc, func_vm), (void *)hook_terminate_by_pid,
          (void **)&g_terminate_hook.orig_terminate_by_pid, "TerminateProcessByPid"},
     };
-    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
-        return false;
-    }
-
-    char detail[96];
-    snprintf(detail, sizeof(detail), "hooked at 0x%llx", (unsigned long long)loc->func_vm);
-    return enabler_feature_ok(cfg, k_feature, detail);
+    if (!enabler_install_hooks(specs, 1, detail, detail_cap)) return false;
+    snprintf(detail, detail_cap, "hooked at 0x%llx", (unsigned long long)func_vm);
+    return true;
 }
+
+const SteamclientFeature feat_terminate_fallback = {"terminate_fallback", NULL, not_located, install};

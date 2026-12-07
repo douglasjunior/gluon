@@ -36,6 +36,10 @@ int enabler_format_feature_line(char *dst, size_t dst_size, const char *feature,
     return n;
 }
 
+/* Lines are appended across Steam starts so reports from a game still running survive a Steam restart; the file
+ * starts over once it passes this size. */
+enum { STATUS_FILE_MAX_BYTES = 64 * 1024 };
+
 void enabler_status_reset_and_write_start(const char *status_file, const char *process, const char *steam_build) {
     char iso[32];
     char line[512];
@@ -43,7 +47,7 @@ void enabler_status_reset_and_write_start(const char *status_file, const char *p
     int n = enabler_format_start_line(line, sizeof(line), process, steam_build, iso);
     struct stat st;
     int flags = O_WRONLY | O_CREAT | O_CLOEXEC;
-    if (status_file && stat(status_file, &st) == 0 && st.st_size >= 64 * 1024) {
+    if (status_file && stat(status_file, &st) == 0 && st.st_size >= STATUS_FILE_MAX_BYTES) {
         flags |= O_TRUNC;
     } else {
         flags |= O_APPEND;

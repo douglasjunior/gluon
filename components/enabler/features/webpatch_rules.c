@@ -10,23 +10,15 @@ enum {
     WEBPATCH_MIN_GATE_LEN = 10,
 };
 
-bool webpatch_is_target_js_path(const char *path) {
-    if (!path) return false;
-    if (!strstr(path, "/steamui/")) return false;
-    size_t len = strlen(path);
-    return len >= 3 && strcmp(path + len - 3, ".js") == 0;
-}
-
-bool webpatch_extract_steamui_dir(const char *path, char *out_dir, size_t out_size) {
-    if (!path || !out_dir || out_size == 0) return false;
-    const char *marker = "/steamui/";
-    const char *hit = strstr(path, marker);
-    if (!hit) return false;
-    size_t dir_len = (size_t)(hit - path) + strlen("/steamui");
-    if (dir_len == 0 || dir_len >= out_size) return false;
-    memcpy(out_dir, path, dir_len);
-    out_dir[dir_len] = '\0';
-    return true;
+int webpatch_target_file(const char *path, const AnchorDB *db) {
+    static const char k_steamui_dir[] = "/steamui/";
+    const char *dir = path ? strstr(path, k_steamui_dir) : NULL;
+    if (!dir || !db) return -1;
+    const char *name = strrchr(path, '/') + 1;
+    for (size_t i = 0; i < db->webpatch_file_count; i++) {
+        if (strcmp(name, db->webpatch_files[i]) == 0) return (int)i;
+    }
+    return -1;
 }
 
 static bool is_ident_char(char c) {
@@ -160,22 +152,13 @@ static char *build_patched_output(const char *input, size_t input_len, const Pat
     return out;
 }
 
-size_t webpatch_required_anchor_count(const AnchorDB *db) {
-    if (!db || db->webpatch_anchor_count == 0 || db->webpatch_anchor_count > WEBPATCH_ANCHOR_MAX ||
-        db->webpatch_gate_scan_back == 0 || db->webpatch_replacement[0] == '\0') {
-        return 0;
-    }
-    return db->webpatch_anchor_count;
-}
-
-static bool collect_all_anchors(const char *input, size_t input_len, const AnchorDB *db,
-                                size_t anchor_count, size_t gate_scan_back, SpanList *spans,
+static bool collect_all_anchors(const char *input, size_t input_len, const AnchorDB *db, SpanList *spans,
                                 WebpatchStats *acc) {
     bool oom = false;
-    for (size_t a = 0; a < anchor_count && !oom; a++) {
+    for (size_t a = 0; a < db->webpatch_anchor_count && !oom; a++) {
         const char *anchor = db->webpatch_anchors[a];
         bool anchor_found = false;
-        size_t added = collect_spans(input, input_len, anchor, gate_scan_back, spans, &anchor_found, &oom);
+        size_t added = collect_spans(input, input_len, anchor, db->webpatch_gate_scan_back, spans, &anchor_found, &oom);
         if (anchor_found) {
             acc->anchors_matched++;
             acc->anchors_found_mask |= ((uint32_t)1U << a);
@@ -190,15 +173,11 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     if (out_buf) *out_buf = NULL;
     if (out_len) *out_len = 0;
     if (stats) memset(stats, 0, sizeof(*stats));
-    if (!input || input_len == 0 || !db) return false;
-
-    size_t anchor_count = webpatch_required_anchor_count(db);
-    if (anchor_count == 0) return false;
-    size_t gate_scan_back = db->webpatch_gate_scan_back;
+    if (!input || input_len == 0 || !db || !db->validated) return false;
 
     SpanList spans = {0};
     WebpatchStats acc = {0};
-    if (!collect_all_anchors(input, input_len, db, anchor_count, gate_scan_back, &spans, &acc)) {
+    if (!collect_all_anchors(input, input_len, db, &spans, &acc)) {
         free(spans.items);
         return false;
     }
@@ -230,29 +209,22 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     return true;
 }
 
-bool webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count) {
-    if (!t || anchor_count == 0 || anchor_count > WEBPATCH_ANCHOR_MAX) return false;
-    t->outcome = WEBPATCH_OUTCOME_PENDING;
-    t->patched_mask = 0;
-    t->required_mask = ((uint32_t)1U << anchor_count) - 1U;
-    return true;
+void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db) {
+    *t = (WebpatchTracker){
+        .outcome = WEBPATCH_PENDING,
+        .required_anchors = ((uint32_t)1U << db->webpatch_anchor_count) - 1U,
+        .listed_files = ((uint32_t)1U << db->webpatch_file_count) - 1U,
+    };
 }
 
-bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask) {
-    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
-    t->patched_mask |= anchors_patched_mask;
-    if ((t->patched_mask & t->required_mask) == t->required_mask) {
-        t->outcome = WEBPATCH_OUTCOME_OK;
-        return true;
+WebpatchOutcome webpatch_tracker_on_file(WebpatchTracker *t, int file_index, uint32_t anchors_patched) {
+    if (t->outcome != WEBPATCH_PENDING || file_index < 0) return WEBPATCH_PENDING;
+    t->patched_anchors |= anchors_patched;
+    t->opened_files |= (uint32_t)1U << file_index;
+    if ((t->patched_anchors & t->required_anchors) == t->required_anchors) {
+        t->outcome = WEBPATCH_OK;
+    } else if ((t->opened_files & t->listed_files) == t->listed_files) {
+        t->outcome = WEBPATCH_FAILED;
     }
-    return false;
-}
-
-bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask, bool scan_complete) {
-    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING || !scan_complete) return false;
-    if (((t->patched_mask | disk_patchable_mask) & t->required_mask) != t->required_mask) {
-        t->outcome = WEBPATCH_OUTCOME_FAILED;
-        return true;
-    }
-    return false;
+    return t->outcome;
 }

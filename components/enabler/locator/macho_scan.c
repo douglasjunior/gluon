@@ -4,6 +4,7 @@
 
 #ifdef __APPLE__
 #include <mach-o/loader.h>
+#include <mach/machine.h>
 #endif
 
 uint32_t macho_read_u32_le(const uint8_t *p) {
@@ -229,35 +230,67 @@ size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *patter
 }
 
 #ifdef __APPLE__
-bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out) {
-    if (!hdr || !out) return false;
-    memset(out, 0, sizeof(*out));
+/* Finds __TEXT,__text and __TEXT,__cstring. available is how many bytes after hdr may be read (a file), or 0 for an
+ * image dyld mapped, whose load commands are trusted. */
+static bool find_text_sections(const struct mach_header_64 *hdr, size_t available, const struct section_64 **text,
+                               const struct section_64 **cstring) {
+    *text = NULL;
+    *cstring = NULL;
     if (hdr->magic != MH_MAGIC_64) return false;
-
-    out->slide = slide;
-    const uint8_t *lc_ptr = (const uint8_t *)(hdr + 1);
+    if (available && sizeof(*hdr) + hdr->sizeofcmds > available) return false;
+    const uint8_t *cmd = (const uint8_t *)(hdr + 1);
     for (uint32_t c = 0; c < hdr->ncmds; c++) {
-        const struct load_command *lc = (const struct load_command *)lc_ptr;
-        if (lc->cmd == LC_SEGMENT_64) {
-            const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
-            if (strcmp(seg->segname, "__TEXT") == 0) {
-                const struct section_64 *sects = (const struct section_64 *)(seg + 1);
-                for (uint32_t s = 0; s < seg->nsects; s++) {
-                    if (strcmp(sects[s].sectname, "__text") == 0) {
-                        out->text_vmaddr = sects[s].addr;
-                        out->text_size = (size_t)sects[s].size;
-                        out->text = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
-                    } else if (strcmp(sects[s].sectname, "__cstring") == 0) {
-                        out->cstring_vmaddr = sects[s].addr;
-                        out->cstring_size = (size_t)sects[s].size;
-                        out->cstring = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
-                    }
-                }
+        const struct load_command *lc = (const struct load_command *)cmd;
+        if (available && (lc->cmdsize < sizeof(*lc) || cmd + lc->cmdsize > (const uint8_t *)hdr + available)) {
+            return false;
+        }
+        const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+        if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__TEXT") == 0 &&
+            sizeof(*seg) + (size_t)seg->nsects * sizeof(struct section_64) <= lc->cmdsize) {
+            const struct section_64 *sects = (const struct section_64 *)(seg + 1);
+            for (uint32_t s = 0; s < seg->nsects; s++) {
+                if (strcmp(sects[s].sectname, "__text") == 0) *text = &sects[s];
+                if (strcmp(sects[s].sectname, "__cstring") == 0) *cstring = &sects[s];
             }
         }
-        lc_ptr += lc->cmdsize;
+        cmd += lc->cmdsize;
     }
-    return out->text != NULL && out->cstring != NULL;
+    return *text && *cstring;
+}
+
+bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out) {
+    memset(out, 0, sizeof(*out));
+    const struct section_64 *text, *cstring;
+    if (!hdr || !find_text_sections(hdr, 0, &text, &cstring)) return false;
+    *out = (MachoImage){
+        .text = (const uint8_t *)(uintptr_t)(text->addr + (uint64_t)slide),
+        .text_size = (size_t)text->size,
+        .text_vmaddr = text->addr,
+        .cstring = (const uint8_t *)(uintptr_t)(cstring->addr + (uint64_t)slide),
+        .cstring_size = (size_t)cstring->size,
+        .cstring_vmaddr = cstring->addr,
+        .slide = slide,
+    };
+    return true;
+}
+
+bool macho_image_from_file(const uint8_t *slice, size_t size, MachoImage *out) {
+    memset(out, 0, sizeof(*out));
+    const struct mach_header_64 *hdr = (const struct mach_header_64 *)slice;
+    const struct section_64 *text, *cstring;
+    if (size < sizeof(*hdr) || hdr->cputype != CPU_TYPE_ARM64 || !find_text_sections(hdr, size, &text, &cstring) ||
+        (uint64_t)text->offset + text->size > size || (uint64_t)cstring->offset + cstring->size > size) {
+        return false;
+    }
+    *out = (MachoImage){
+        .text = slice + text->offset,
+        .text_size = (size_t)text->size,
+        .text_vmaddr = text->addr,
+        .cstring = slice + cstring->offset,
+        .cstring_size = (size_t)cstring->size,
+        .cstring_vmaddr = cstring->addr,
+    };
+    return true;
 }
 
 void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr) {

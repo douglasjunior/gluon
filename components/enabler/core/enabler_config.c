@@ -4,6 +4,8 @@
 #include "core/enabler_text.h"
 
 #include <ctype.h>
+#include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,20 +83,18 @@ static void resolve_steam_build(EnablerConfig *cfg, const char *exec_path) {
     if (exec_path) {
         const char *macos_dir = strstr(exec_path, "/Contents/MacOS/");
         if (macos_dir) {
-            size_t prefix_len = (size_t)(macos_dir - exec_path) + strlen("/Contents/MacOS/");
-            if (prefix_len + 40 < 1024) {
-                char manifest[1024];
-                memcpy(manifest, exec_path, prefix_len);
-                snprintf(manifest + prefix_len, sizeof(manifest) - prefix_len, "package/steam_client_osx.manifest");
-                if (read_build_from_manifest(manifest, cfg->steam_build, sizeof(cfg->steam_build))) {
-                    return;
-                }
+            int prefix_len = (int)(macos_dir - exec_path + (ptrdiff_t)strlen("/Contents/MacOS/"));
+            char manifest[PATH_MAX];
+            int n = snprintf(manifest, sizeof(manifest), "%.*spackage/steam_client_osx.manifest", prefix_len, exec_path);
+            if (n > 0 && (size_t)n < sizeof(manifest) &&
+                read_build_from_manifest(manifest, cfg->steam_build, sizeof(cfg->steam_build))) {
+                return;
             }
         }
     }
 
     if (cfg->steam_support[0] != '\0') {
-        char manifest[1024];
+        char manifest[PATH_MAX];
         snprintf(manifest, sizeof(manifest),
                  "%s/Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest", cfg->steam_support);
         (void)read_build_from_manifest(manifest, cfg->steam_build, sizeof(cfg->steam_build));

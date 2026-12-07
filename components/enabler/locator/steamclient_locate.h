@@ -9,13 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum {
-    FEAT_STATE_PENDING = 0,
-    FEAT_STATE_OK,
-    FEAT_STATE_FAILED,
-    FEAT_STATE_DISABLED,
-} EnablerFeatureState;
-
 typedef struct {
     bool ok;
     const char *fail_reason;
@@ -66,16 +59,9 @@ typedef struct {
     OslistOverrideLoc oslist_override;
     CompatWebuiLoc compat_webui;
     TerminateLoc terminate;
-    EnablerFeatureState compat_enable_state;
     _Atomic(void *) compat_mgr;
     _Atomic(void *) webui_transport;
 } SteamclientCtx;
-
-/* Evaluates whether a dependent feature can initialize given dep_state. Returns true if satisfied;
- * otherwise returns false, sets *out_should_skip (true when disabled, false when failed), and
- * writes a human-readable detail message. */
-bool enabler_dependency_status(EnablerFeatureState dep_state, const char *dep_name,
-                               bool *out_should_skip, char *detail, size_t detail_cap);
 
 /* Pure buffer-testable locators (require no dyld calls). */
 bool steamclient_locate_compat_enable(const MachoImage *sc, const CompatEnableAnchor *anchor, CompatEnableLoc *out);

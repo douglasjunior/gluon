@@ -6,293 +6,156 @@
 #include "core/enabler_log.h"
 #include "core/enabler_status.h"
 #include "features/webpatch_rules.h"
-#include "features/webpatch_verify.h"
 
 #include <dlfcn.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
+
+/* Larger than any steamui script; a file beyond it is served unpatched. */
+enum { WEBPATCH_MAX_JS_BYTES = 32 * 1024 * 1024 };
 
 static const char *k_feature = "webpatch";
 
-/* C POSIX hooks (open/openat/fopen) carry no user-data parameter, so this single struct is the
- * sole entry point from hook trampolines into webpatch state owned for the process lifetime. */
-typedef struct {
+/* Hook state (see enabler_hooks.h). Steam opens files from several threads, so the tracker is behind a lock. */
+static struct {
     const EnablerConfig *cfg;
     const AnchorDB *db;
     pthread_mutex_t lock;
-    pthread_cond_t cond;
     WebpatchTracker tracker;
-    bool verify_started;
-    char steamui_dir[512];
     int (*orig_open)(const char *path, int oflag, ...);
     int (*orig_openat)(int fd, const char *path, int oflag, ...);
     FILE *(*orig_fopen)(const char *path, const char *mode);
-} WebpatchHookState;
+} g_webpatch = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
-static WebpatchHookState g_webpatch_hook = {
-    .lock = PTHREAD_MUTEX_INITIALIZER,
-    .cond = PTHREAD_COND_INITIALIZER,
-    .tracker = {.outcome = WEBPATCH_OUTCOME_PENDING},
-};
+/* An unlinked temporary file with the patched text, standing in for the original descriptor. */
+static int open_patched_copy(int orig_fd, const char *data, size_t len) {
+    char dir[512];
+    size_t dir_len = confstr(_CS_DARWIN_USER_TEMP_DIR, dir, sizeof(dir));
+    if (dir_len == 0 || dir_len > sizeof(dir)) return -1;
+    char path[600];
+    snprintf(path, sizeof(path), "%s/gluon-webpatch.XXXXXX", dir);
+    int fd = mkostemp(path, O_CLOEXEC);
+    if (fd < 0) return -1;
+    unlink(path);
 
-static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len) {
-    char tmpdir[512];
-    size_t tlen = confstr(_CS_DARWIN_USER_TEMP_DIR, tmpdir, sizeof(tmpdir));
-    if (tlen == 0 || tlen >= sizeof(tmpdir)) {
-        const char *env_tmp = getenv("TMPDIR");
-        snprintf(tmpdir, sizeof(tmpdir), "%s", (env_tmp && env_tmp[0] != '\0') ? env_tmp : "/tmp");
-    }
-    size_t dlen = strlen(tmpdir);
-    if (dlen > 1 && tmpdir[dlen - 1] == '/') tmpdir[dlen - 1] = '\0';
-
-    char tmpl[600];
-    snprintf(tmpl, sizeof(tmpl), "%s/gluon-webpatch.XXXXXX", tmpdir);
-    int tmp_fd = mkostemp(tmpl, O_CLOEXEC);
-    if (tmp_fd < 0) return -1;
-    unlink(tmpl);
-
-    int orig_fl = fcntl(orig_fd, F_GETFL, 0);
-    if (orig_fl >= 0) {
-        (void)fcntl(tmp_fd, F_SETFL, orig_fl & (O_APPEND | O_NONBLOCK | O_ASYNC));
-    }
-    (void)fcntl(tmp_fd, F_SETFD, FD_CLOEXEC);
-
+    int status_flags = fcntl(orig_fd, F_GETFL, 0);
+    if (status_flags >= 0) (void)fcntl(fd, F_SETFL, status_flags & (O_APPEND | O_NONBLOCK | O_ASYNC));
     size_t written = 0;
     while (written < len) {
-        ssize_t w = write(tmp_fd, data + written, len - written);
-        if (w <= 0) break;
-        written += (size_t)w;
+        ssize_t n = write(fd, data + written, len - written);
+        if (n <= 0) {
+            close(fd);
+            return -1;
+        }
+        written += (size_t)n;
     }
-    if (written != len) {
-        close(tmp_fd);
-        return -1;
-    }
-    lseek(tmp_fd, 0, SEEK_SET);
-    return tmp_fd;
+    lseek(fd, 0, SEEK_SET);
+    return fd;
 }
 
-static int verify_open_ro(const char *path, void *ctx) {
-    WebpatchHookState *st = (WebpatchHookState *)ctx;
-    if (!st->orig_open) return -1;
-    return st->orig_open(path, O_RDONLY | O_CLOEXEC, 0);
+static void record_outcome(int file_index, uint32_t anchors_patched, const char *path) {
+    pthread_mutex_lock(&g_webpatch.lock);
+    WebpatchOutcome decided = webpatch_tracker_on_file(&g_webpatch.tracker, file_index, anchors_patched);
+    pthread_mutex_unlock(&g_webpatch.lock);
+    if (decided == WEBPATCH_OK) {
+        enabler_feature_ok(g_webpatch.cfg, k_feature, "all steamui anchors patched");
+    } else if (decided == WEBPATCH_FAILED) {
+        char detail[256];
+        snprintf(detail, sizeof(detail), "anchors missing from %s", path);
+        enabler_feature_fail(g_webpatch.cfg, k_feature, detail);
+    }
 }
 
-static bool verify_should_stop(uint32_t disk_mask, void *ctx) {
-    WebpatchHookState *st = (WebpatchHookState *)ctx;
-    pthread_mutex_lock(&st->lock);
-    bool stop = (st->tracker.outcome != WEBPATCH_OUTCOME_PENDING) ||
-                (((st->tracker.patched_mask | disk_mask) & st->tracker.required_mask) == st->tracker.required_mask);
-    pthread_mutex_unlock(&st->lock);
-    return stop;
-}
+/* Returns a descriptor to the patched copy of a listed steamui script, or fd itself for any other file. */
+static int serve_patched(const char *path, int fd) {
+    int file_index = webpatch_target_file(path, g_webpatch.db);
+    if (file_index < 0) return fd;
 
-static bool wait_for_verify_grace(WebpatchHookState *st) {
-    static const uint64_t k_ns_per_sec = 1000000000ULL;
-    uint64_t start_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    uint64_t end_ns = start_ns + (uint64_t)WEBPATCH_VERIFY_DELAY_SEC * k_ns_per_sec;
-
-    pthread_mutex_lock(&st->lock);
-    while (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING) {
-        uint64_t now_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-        if (now_ns >= end_ns) break;
-        uint64_t rem_ns = end_ns - now_ns;
-        struct timespec rel = {
-            .tv_sec = (time_t)(rem_ns / k_ns_per_sec),
-            .tv_nsec = (long)(rem_ns % k_ns_per_sec),
-        };
-        if (pthread_cond_timedwait_relative_np(&st->cond, &st->lock, &rel) == ETIMEDOUT) break;
-    }
-    bool still_pending = (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING);
-    pthread_mutex_unlock(&st->lock);
-    return still_pending;
-}
-
-static void *verify_steamui_thread(void *arg) {
-    WebpatchHookState *st = (WebpatchHookState *)arg;
-    if (!wait_for_verify_grace(st)) return NULL;
-
-    char dir[sizeof(st->steamui_dir)];
-    pthread_mutex_lock(&st->lock);
-    snprintf(dir, sizeof(dir), "%s", st->steamui_dir);
-    pthread_mutex_unlock(&st->lock);
-
-    WebpatchVerifyLimits limits = webpatch_verify_default_limits();
-    WebpatchVerifyResult res;
-    webpatch_verify_walk(dir, st->db, &limits, verify_open_ro, verify_should_stop, st, &res);
-
-    pthread_mutex_lock(&st->lock);
-    bool became_failed = webpatch_tracker_on_verify_complete(&st->tracker, res.disk_mask, res.scan_complete);
-    pthread_mutex_unlock(&st->lock);
-
-    if (became_failed) {
-        (void)enabler_feature_fail(st->cfg, k_feature, "required steamui anchors not found",
-                                   "required steamui anchors not found");
-    } else if (!res.scan_complete && !res.stopped_early) {
-        gluon_log_info("webpatch: disk verification bounded/inconclusive (%zu files, %zu bytes); staying pending",
-                       res.files_scanned, res.bytes_scanned);
-    }
-    return NULL;
-}
-
-static void maybe_start_verifier(WebpatchHookState *st, const char *path) {
-    pthread_mutex_lock(&st->lock);
-    bool should_start = (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING && !st->verify_started &&
-                         webpatch_extract_steamui_dir(path, st->steamui_dir, sizeof(st->steamui_dir)));
-    if (should_start) st->verify_started = true;
-    pthread_mutex_unlock(&st->lock);
-    if (!should_start) return;
-
-    pthread_attr_t attr;
-    if (pthread_attr_init(&attr) != 0) {
-        pthread_mutex_lock(&st->lock);
-        st->verify_started = false;
-        pthread_mutex_unlock(&st->lock);
-        return;
-    }
-    (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    pthread_t tid;
-    if (pthread_create(&tid, &attr, verify_steamui_thread, st) != 0) {
-        pthread_mutex_lock(&st->lock);
-        st->verify_started = false;
-        pthread_mutex_unlock(&st->lock);
-    }
-    (void)pthread_attr_destroy(&attr);
-}
-
-static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) {
-    if (orig_fd < 0 || !webpatch_is_target_js_path(path)) return orig_fd;
-
-    lseek(orig_fd, 0, SEEK_SET);
-    size_t total = 0;
-    char *buf = enabler_read_fd_bounded(orig_fd, WEBPATCH_MAX_JS_BYTES, &total);
-    if (!buf) {
-        lseek(orig_fd, 0, SEEK_SET);
-        return orig_fd;
-    }
-
+    size_t len = 0;
+    char *text = enabler_read_fd_bounded(fd, WEBPATCH_MAX_JS_BYTES, &len);
+    lseek(fd, 0, SEEK_SET);
+    if (!text) return fd;
     char *patched = NULL;
     size_t patched_len = 0;
     WebpatchStats stats;
-    bool did_patch = webpatch_apply(buf, total, st->db, &patched, &patched_len, &stats);
-    free(buf);
+    bool did_patch = webpatch_apply(text, len, g_webpatch.db, &patched, &patched_len, &stats);
+    free(text);
 
-    if (!did_patch || !patched) {
-        lseek(orig_fd, 0, SEEK_SET);
-        maybe_start_verifier(st, path);
-        return orig_fd;
-    }
-
-    int tmp_fd = create_mem_fd_with_contents(orig_fd, patched, patched_len);
+    int patched_fd = did_patch ? open_patched_copy(fd, patched, patched_len) : -1;
     free(patched);
-    if (tmp_fd < 0) {
-        lseek(orig_fd, 0, SEEK_SET);
-        gluon_log_error("webpatch: failed to create patched memfd for %s", path);
-        return orig_fd;
+    if (did_patch && patched_fd < 0) {
+        /* An I/O problem says nothing about the anchors: serve the original and keep the outcome open. */
+        gluon_log_error("webpatch: could not serve the patched copy of %s", path);
+        return fd;
     }
+    record_outcome(file_index, did_patch ? stats.anchors_patched_mask : 0, path);
+    if (patched_fd < 0) return fd;
+    close(fd);
+    return patched_fd;
+}
 
-    close(orig_fd);
-    gluon_log_info("webpatch: patched %s (%zu gates, %zu anchors)", path, stats.patches_applied, stats.anchors_matched);
-    pthread_mutex_lock(&st->lock);
-    bool became_ok = webpatch_tracker_on_file_patched(&st->tracker, stats.anchors_patched_mask);
-    if (became_ok) (void)pthread_cond_signal(&st->cond);
-    pthread_mutex_unlock(&st->lock);
-    if (became_ok) {
-        (void)enabler_feature_ok(st->cfg, k_feature, "all steamui anchors patched");
-    } else {
-        maybe_start_verifier(st, path);
-    }
-    return tmp_fd;
+static mode_t mode_argument(int oflag, va_list ap) {
+    return (oflag & O_CREAT) ? (mode_t)va_arg(ap, int) : 0;
 }
 
 static int hook_open(const char *path, int oflag, ...) {
-    if (!g_webpatch_hook.orig_open) return -1;
-    mode_t mode = 0;
-    if (oflag & O_CREAT) {
-        va_list ap;
-        va_start(ap, oflag);
-        mode = (mode_t)va_arg(ap, int);
-        va_end(ap);
-    }
-    int fd = g_webpatch_hook.orig_open(path, oflag, mode);
-    if (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) {
-        return maybe_patch_fd(&g_webpatch_hook, path, fd);
-    }
-    return fd;
+    if (!g_webpatch.orig_open) return -1; /* rolled back: see enabler_hooks.h */
+    va_list ap;
+    va_start(ap, oflag);
+    mode_t mode = mode_argument(oflag, ap);
+    va_end(ap);
+    int fd = g_webpatch.orig_open(path, oflag, mode);
+    return (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) ? serve_patched(path, fd) : fd;
 }
 
 static int hook_openat(int dirfd, const char *path, int oflag, ...) {
-    if (!g_webpatch_hook.orig_openat) return -1;
-    mode_t mode = 0;
-    if (oflag & O_CREAT) {
-        va_list ap;
-        va_start(ap, oflag);
-        mode = (mode_t)va_arg(ap, int);
-        va_end(ap);
-    }
-    int fd = g_webpatch_hook.orig_openat(dirfd, path, oflag, mode);
-    if (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) {
-        return maybe_patch_fd(&g_webpatch_hook, path, fd);
-    }
-    return fd;
+    if (!g_webpatch.orig_openat) return -1;
+    va_list ap;
+    va_start(ap, oflag);
+    mode_t mode = mode_argument(oflag, ap);
+    va_end(ap);
+    int fd = g_webpatch.orig_openat(dirfd, path, oflag, mode);
+    return (fd >= 0 && (oflag & O_ACCMODE) == O_RDONLY) ? serve_patched(path, fd) : fd;
 }
 
 static FILE *hook_fopen(const char *path, const char *mode) {
-    if (!g_webpatch_hook.orig_fopen) return NULL;
-    if (g_webpatch_hook.orig_open && mode && mode[0] == 'r' && !strchr(mode, '+') &&
-        webpatch_is_target_js_path(path)) {
-        int fd = g_webpatch_hook.orig_open(path, O_RDONLY | O_CLOEXEC, 0);
+    if (!g_webpatch.orig_fopen || !g_webpatch.orig_open) return NULL;
+    bool read_only = mode && mode[0] == 'r' && !strchr(mode, '+');
+    if (read_only && webpatch_target_file(path, g_webpatch.db) >= 0) {
+        int fd = g_webpatch.orig_open(path, O_RDONLY | O_CLOEXEC, 0);
         if (fd >= 0) {
-            int pfd = maybe_patch_fd(&g_webpatch_hook, path, fd);
-            FILE *f = fdopen(pfd, mode);
+            fd = serve_patched(path, fd);
+            FILE *f = fdopen(fd, mode);
             if (f) return f;
-            close(pfd);
+            close(fd);
         }
     }
-    return g_webpatch_hook.orig_fopen(path, mode);
+    return g_webpatch.orig_fopen(path, mode);
 }
 
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_feature_check_disabled(cfg, k_feature)) return false;
-    if (!db || !db->validated) {
-        gluon_log_error("webpatch: refusing UI patching on unvalidated Steam build '%s'", cfg->steam_build);
-        return enabler_feature_fail(cfg, k_feature, "unvalidated steam build", "unvalidated steam build");
-    }
+    if (!db->validated) return enabler_feature_fail(cfg, k_feature, "unvalidated steam build");
 
-    g_webpatch_hook.cfg = cfg;
-    g_webpatch_hook.db = db;
-    if (!webpatch_tracker_init(&g_webpatch_hook.tracker, webpatch_required_anchor_count(db))) {
-        return enabler_feature_fail(cfg, k_feature, "invalid webpatch anchor count",
-                                    "invalid webpatch anchor count");
-    }
-    g_webpatch_hook.verify_started = false;
-
-    void *p_open = dlsym(RTLD_DEFAULT, "open");
-    void *p_openat = dlsym(RTLD_DEFAULT, "openat");
-    void *p_fopen = dlsym(RTLD_DEFAULT, "fopen");
-    if (!p_open || !p_openat || !p_fopen) {
-        return enabler_feature_fail(cfg, k_feature, "symbol not found", "failed to resolve open/openat/fopen");
-    }
+    g_webpatch.cfg = cfg;
+    g_webpatch.db = db;
+    webpatch_tracker_init(&g_webpatch.tracker, db);
 
     const EnablerHookSpec specs[] = {
-        {p_open, (void *)hook_open, (void **)&g_webpatch_hook.orig_open, "open"},
-        {p_openat, (void *)hook_openat, (void **)&g_webpatch_hook.orig_openat, "openat"},
-        {p_fopen, (void *)hook_fopen, (void **)&g_webpatch_hook.orig_fopen, "fopen"},
+        {dlsym(RTLD_DEFAULT, "open"), (void *)hook_open, (void **)&g_webpatch.orig_open, "open"},
+        {dlsym(RTLD_DEFAULT, "openat"), (void *)hook_openat, (void **)&g_webpatch.orig_openat, "openat"},
+        {dlsym(RTLD_DEFAULT, "fopen"), (void *)hook_fopen, (void **)&g_webpatch.orig_fopen, "fopen"},
     };
-    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 3)) {
-        return false;
+    char detail[128];
+    if (!enabler_install_hooks(specs, sizeof(specs) / sizeof(specs[0]), detail, sizeof(detail))) {
+        return enabler_feature_fail(cfg, k_feature, detail);
     }
-
-    /* Initial status is "pending" (neither ok nor failed) until all required steamui anchors
-     * are patched in memory or the background verifier establishes that an anchor is missing. */
-    enabler_status_write_feature(cfg->status_file, k_feature, "pending", cfg->steam_build,
-                                 "awaiting steamui JS");
-    gluon_log_info("webpatch: hooks installed (awaiting steamui JS)");
+    /* Undecided until Steam opens the listed scripts; it may never do so when its UI comes from the cache. */
+    enabler_status_write_feature(cfg->status_file, k_feature, "pending", cfg->steam_build, "awaiting steamui scripts");
     return true;
 }

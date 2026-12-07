@@ -4,6 +4,7 @@
 #include "core/enabler_process.h"
 #include "core/enabler_status.h"
 #include "features/enabler_features.h"
+#include "features/steamclient_features.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -23,28 +24,6 @@ static SteamclientCtx g_sc_ctx;
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool g_sc_initialized = false;
 
-typedef struct {
-    const char *name;
-    bool (*init)(const EnablerConfig *cfg, SteamclientCtx *ctx);
-} SteamclientFeatureDesc;
-
-static const SteamclientFeatureDesc k_steamclient_features[] = {
-    {"compat_enable", feat_compat_enable_init},
-    {"oslist_override", feat_oslist_override_init},
-    {"compat_webui", feat_compat_webui_init},
-    {"terminate_fallback", feat_terminate_init},
-};
-
-static void report_all_steamclient_blocked(const char *detail) {
-    size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
-    for (size_t i = 0; i < count; i++) {
-        const char *name = k_steamclient_features[i].name;
-        if (!enabler_feature_check_disabled(&g_cfg, name)) {
-            enabler_feature_fail(&g_cfg, name, detail, detail);
-        }
-    }
-}
-
 /* Hooking synchronously inside dyld's add-image callback (serialized by g_sc_lock) runs after
  * steamclient.dylib is mapped and slid, before dlopen returns and before any thread executes its code. */
 static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t slide) {
@@ -54,29 +33,16 @@ static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t 
         if (!g_db.validated) {
             gluon_log_error("steamclient.dylib: refusing binary hooks on unvalidated Steam build '%s'",
                             g_cfg.steam_build);
-            report_all_steamclient_blocked("unvalidated steam build");
+            steamclient_features_refuse(&g_cfg, "unvalidated steam build");
         } else {
             MachoImage sc;
             if (macho_image_from_header(hdr, slide, &sc)) {
                 gluon_log_info("steamclient.dylib loaded (slide=0x%llx)", (unsigned long long)sc.slide);
                 steamclient_locate_all(&sc, &g_db, &g_sc_ctx);
-                size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
-                for (size_t i = 0; i < count; i++) {
-                    const char *fname = k_steamclient_features[i].name;
-                    bool ok = k_steamclient_features[i].init(&g_cfg, &g_sc_ctx);
-                    if (strcmp(fname, "compat_enable") == 0) {
-                        if (ok) {
-                            g_sc_ctx.compat_enable_state = FEAT_STATE_OK;
-                        } else if (enabler_config_is_disabled(&g_cfg, fname)) {
-                            g_sc_ctx.compat_enable_state = FEAT_STATE_DISABLED;
-                        } else {
-                            g_sc_ctx.compat_enable_state = FEAT_STATE_FAILED;
-                        }
-                    }
-                }
+                steamclient_features_install(&g_cfg, &g_sc_ctx);
             } else {
                 gluon_log_error("steamclient.dylib loaded but __TEXT/__cstring sections missing");
-                report_all_steamclient_blocked("steamclient sections missing");
+                steamclient_features_refuse(&g_cfg, "steamclient sections missing");
             }
         }
     }

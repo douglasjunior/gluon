@@ -1,20 +1,11 @@
 #include "features/env_filter.h"
 
+#include "core/enabler_process.h"
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static const char *path_basename(const char *path) {
-    if (!path) return "";
-    const char *slash = strrchr(path, '/');
-    return slash ? slash + 1 : path;
-}
-
-static bool is_steam_process_path(const char *path) {
-    const char *base = path_basename(path);
-    return strcmp(base, "steam_osx") == 0 || strcmp(base, "Steam Helper") == 0;
-}
 
 static bool is_enabler_entry(const char *entry, size_t len, const char *enabler_name) {
     if (!enabler_name || enabler_name[0] == '\0' || len == 0) return false;
@@ -84,7 +75,7 @@ static const char *match_target_var(const char *entry, size_t *out_plen) {
 }
 
 char **env_filter_build(const char *path, char *const envp[], const char *enabler_name) {
-    if (!envp || is_steam_process_path(path)) return NULL;
+    if (!envp || steam_path_is_client(path)) return NULL;
 
     size_t count = 0;
     bool any_changed = false;

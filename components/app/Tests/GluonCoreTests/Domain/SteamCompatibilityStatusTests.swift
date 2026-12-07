@@ -28,7 +28,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         let startingJsonl = """
         {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281"}
         {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
-        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui scripts"}
         """
         let starting = SteamCompatibilityStatus.parse(startingJsonl)
         XCTAssertEqual(starting.features[.webpatch]?.state, .pending)
@@ -40,7 +40,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         {"source":"enabler","event":"feature","feature":"compat_enable","state":"ok","steam_build":"1794536281","detail":"hooked"}
         {"source":"enabler","event":"feature","feature":"webpatch","state":"ok","steam_build":"1794536281","detail":"all steamui anchors patched"}
         {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
-        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui scripts"}
         """
         let restarted = SteamCompatibilityStatus.parse(helperRestartJsonl)
         XCTAssertEqual(restarted.features[.compatEnable]?.state, .ok)
@@ -63,7 +63,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         {"source":"enabler","event":"feature","feature":"spawn_filter","state":"ok","steam_build":"1794536281","detail":"hooked"}
         {"source":"enabler","event":"feature","feature":"terminate_fallback","state":"ok","steam_build":"1794536281","detail":"hooked"}
         {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
-        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui scripts"}
         """
         let cached = SteamCompatibilityStatus.parse(cachedSessionJsonl)
         XCTAssertEqual(cached.features[.webpatch]?.state, .pending)

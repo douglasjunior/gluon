@@ -23,8 +23,8 @@ PURE_SRCS := \
 	features/compat_proto.c \
 	features/env_filter.c \
 	features/terminate_policy.c \
-	features/webpatch_rules.c \
-	features/webpatch_verify.c
+	features/compat_webui_layout.c \
+	features/webpatch_rules.c
 
 # Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
@@ -37,10 +37,11 @@ RUNTIME_SRCS := \
 	features/feat_oslist_override.c \
 	features/feat_spawn_filter.c \
 	features/feat_terminate.c \
-	features/feat_webpatch.c
+	features/feat_webpatch.c \
+	features/steamclient_features.c
 
 HEADERS := $(wildcard core/*.h locator/*.h features/*.h) $(SHARED_HEADERS)
-INPUTS := $(PURE_SRCS) $(HEADERS) $(MAKE_DEPS)
+PURE_INPUTS := $(PURE_SRCS) $(HEADERS) $(MAKE_DEPS)
 
 .PHONY: all probe test tidy clean
 
@@ -48,21 +49,21 @@ all: $(OUT)/libgluon_enabler.dylib
 	mkdir -p $(DIST)/share/gluon/anchors
 	cp -f anchors/*.json $(DIST)/share/gluon/anchors/
 
-$(OUT)/libgluon_enabler.dylib: $(INPUTS) $(RUNTIME_SRCS) $(DOBBY_LIB)
+$(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(RUNTIME_SRCS) $(DOBBY_LIB)
 	mkdir -p $(OUT)
 	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
 	codesign -f -s - $@ >/dev/null 2>&1
 
 probe: $(BUILD_DIR)/anchor_probe
 
-$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(INPUTS)
+$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_INPUTS)
 	mkdir -p $(BUILD_DIR)
 	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
 
 test: $(BUILD_DIR)/enabler_test
 	$(BUILD_DIR)/enabler_test
 
-$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(INPUTS)
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS)
 	mkdir -p $(BUILD_DIR)
 	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS)
 

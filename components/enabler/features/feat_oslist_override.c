@@ -1,16 +1,14 @@
-#include "features/enabler_features.h"
+#include "features/steamclient_features.h"
 
-#include "core/enabler_feature.h"
 #include "core/enabler_hooks.h"
 
 #include <stdio.h>
 #include <string.h>
 
-static const char *k_feature = "oslist_override";
 static const char *k_host_os = "macos";
 static const char *k_target_os = "windows";
 
-/* C Dobby hook carries no user-data parameter, so this single struct holds the original IMP. */
+/* Hook state (see enabler_hooks.h). */
 static struct {
     bool (*orig_get_oslist_override)(void *this_ptr, uint32_t appid, const char *target_os,
                                      const char **out_from_os, bool allow_wildcard, const char **out_arch);
@@ -34,24 +32,20 @@ static bool hook_get_oslist_override(void *this_ptr, uint32_t appid, const char 
     return false;
 }
 
-bool feat_oslist_override_init(const EnablerConfig *cfg, SteamclientCtx *ctx) {
-    if (enabler_feature_check_disabled(cfg, k_feature)) return false;
+static const char *not_located(const SteamclientCtx *ctx) {
+    return ctx->oslist_override.ok ? NULL : ctx->oslist_override.fail_reason;
+}
 
-    const OslistOverrideLoc *loc = &ctx->oslist_override;
-    if (!loc->ok) {
-        return enabler_feature_fail(cfg, k_feature, loc->fail_reason ? loc->fail_reason : "anchor not found",
-                                    loc->fail_reason ? loc->fail_reason : "failed to locate anchor");
-    }
-
+static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
+    (void)cfg;
+    uint64_t func_vm = ctx->oslist_override.func_vm;
     const EnablerHookSpec specs[] = {
-        {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_get_oslist_override,
+        {macho_image_ptr(&ctx->sc, func_vm), (void *)hook_get_oslist_override,
          (void **)&g_oslist_hook.orig_get_oslist_override, "GetOSListOverrideForApp"},
     };
-    if (!enabler_feature_install_hooks(cfg, k_feature, specs, 1)) {
-        return false;
-    }
-
-    char detail[96];
-    snprintf(detail, sizeof(detail), "hooked at 0x%llx", (unsigned long long)loc->func_vm);
-    return enabler_feature_ok(cfg, k_feature, detail);
+    if (!enabler_install_hooks(specs, 1, detail, detail_cap)) return false;
+    snprintf(detail, detail_cap, "hooked at 0x%llx", (unsigned long long)func_vm);
+    return true;
 }
+
+const SteamclientFeature feat_oslist_override = {"oslist_override", NULL, not_located, install};
