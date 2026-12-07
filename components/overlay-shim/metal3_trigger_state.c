@@ -32,3 +32,9 @@ void gluon_metal3_state_finish(GluonMetal3State *state, bool triggered_ok) {
     if (!state || *state != GLUON_METAL3_IN_PROGRESS) return;
     *state = triggered_ok ? GLUON_METAL3_TRIGGERED : GLUON_METAL3_SKIPPED_UNAVAILABLE;
 }
+
+GluonMetal3Dispatch gluon_metal3_resolve_dispatch(bool entered_via_present_sel, bool has_exchanged_imp) {
+    return (entered_via_present_sel && has_exchanged_imp)
+        ? GLUON_METAL3_CALL_EXCHANGED
+        : GLUON_METAL3_CALL_ORIG;
+}

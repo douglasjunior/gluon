@@ -4,7 +4,18 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp
 +++ b/unixlib.cpp
-@@ -734,6 +734,54 @@
+@@ -349,6 +349,10 @@
+     return 0;
+ }
+ 
++#ifdef __APPLE__
++static void (*gluon_overlay_set_active)( int ) = NULL;
++#endif /* __APPLE__ */
++
+ template< typename Params >
+ static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
+ {
+@@ -734,6 +738,56 @@
      else if (val && (!s || strcmp( s, val ))) setenv( name, val, 1 );
  }
  
@@ -42,6 +53,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +    if ((handle = dlopen( shim, RTLD_NOW | RTLD_NOLOAD )))
 +    {
 +        TRACE( "overlay shim already loaded\n" );
++        gluon_overlay_set_active = (void (*)( int ))dlsym( handle, "gluon_overlay_shim_set_active" );
 +        dlclose( handle );
 +        return;
 +    }
@@ -51,6 +63,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +        return;
 +    }
 +    install = (void (*)( void ))dlsym( shim_handle, "gluon_overlay_shim_install" );
++    gluon_overlay_set_active = (void (*)( int ))dlsym( shim_handle, "gluon_overlay_shim_set_active" );
 +    if (install)
 +        install();
 +}
@@ -59,7 +72,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
  template< typename Params >
  static NTSTATUS steamclient_init( Params *params, bool wow64 )
  {
-@@ -748,6 +796,7 @@
+@@ -748,6 +802,7 @@
      if (steamclient) return 0;
  
  #ifdef __APPLE__

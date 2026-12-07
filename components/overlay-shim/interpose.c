@@ -23,46 +23,43 @@ typedef struct {
 } interpose_pair_t;
 
 typedef struct {
-    const char *symbol_name;
-    void *replacement;
-} resolved_interpose_t;
+    const struct symtab_command *st;
+    const struct dysymtab_command *dst;
+    const struct nlist_64 *syms;
+    const char *strs;
+    const uint32_t *ind;
+} macho_sym_tables_t;
 
 static os_unfair_lock g_interpose_lock = OS_UNFAIR_LOCK_INIT;
-static resolved_interpose_t g_entries[GLUON_MAX_INTERPOSE_ENTRIES];
+static GluonInterposeEntry g_entries[GLUON_MAX_INTERPOSE_ENTRIES];
 static size_t g_entry_count = 0;
 static _Atomic(uintptr_t) g_cgl_flush_drawable = 0;
 static atomic_bool g_logged_interpose_full = false;
 
 static bool is_excluded_image(const char *path)
 {
-    if (path == NULL) {
-        return true;
-    }
+    if (path == NULL) return true;
     if (strncmp(path, "/System/Library/", 16) == 0 || strncmp(path, "/usr/lib/", 9) == 0) {
         return true;
     }
-    if (strstr(path, "gameoverlayrenderer") != NULL || strstr(path, "libgluon_overlay_shim") != NULL) {
-        return true;
-    }
-    return false;
+    return strstr(path, "gameoverlayrenderer") != NULL || strstr(path, "libgluon_overlay_shim") != NULL;
 }
 
-static const void *lookup_replacement_locked(const char *sym_name)
+static const void *lookup_replacement(const GluonInterposeEntry *entries, size_t count, const char *sym_name)
 {
-    if (sym_name == NULL || sym_name[0] != '_') {
-        return NULL;
-    }
+    if (sym_name == NULL || sym_name[0] != '_') return NULL;
     const char *unprefixed = sym_name + 1;
-    for (size_t i = 0; i < g_entry_count; i++) {
-        if (strcmp(unprefixed, g_entries[i].symbol_name) == 0) {
-            return g_entries[i].replacement;
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(unprefixed, entries[i].symbol_name) == 0) {
+            return entries[i].replacement;
         }
     }
     return NULL;
 }
 
-static bool write_pointer_slot(void **slot, const void *value, vm_size_t page_size)
+static bool write_pointer_slot(void **slot, const void *value, void *ctx)
 {
+    vm_size_t page_size = *(const vm_size_t *)ctx;
     vm_address_t page_addr = (vm_address_t)((uintptr_t)slot & ~(uintptr_t)(page_size - 1));
     vm_address_t region_addr = page_addr;
     vm_size_t region_size = 0;
@@ -70,20 +67,10 @@ static bool write_pointer_slot(void **slot, const void *value, vm_size_t page_si
     mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
     mach_port_t object_name = MACH_PORT_NULL;
 
-    kern_return_t kr = vm_region_64(
-        mach_task_self(),
-        &region_addr,
-        &region_size,
-        VM_REGION_BASIC_INFO_64,
-        (vm_region_info_t)&info,
-        &info_count,
-        &object_name);
-    if (object_name != MACH_PORT_NULL) {
-        mach_port_deallocate(mach_task_self(), object_name);
-    }
-    if (kr != KERN_SUCCESS) {
-        return false;
-    }
+    kern_return_t kr = vm_region_64(mach_task_self(), &region_addr, &region_size, VM_REGION_BASIC_INFO_64,
+                                    (vm_region_info_t)&info, &info_count, &object_name);
+    if (object_name != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), object_name);
+    if (kr != KERN_SUCCESS) return false;
 
     vm_prot_t orig_prot = info.protection;
     if ((orig_prot & VM_PROT_WRITE) != 0) {
@@ -91,22 +78,10 @@ static bool write_pointer_slot(void **slot, const void *value, vm_size_t page_si
         return true;
     }
 
-    kr = vm_protect(
-        mach_task_self(),
-        page_addr,
-        page_size,
-        FALSE,
-        VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+    kr = vm_protect(mach_task_self(), page_addr, page_size, FALSE, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
     if (kr != KERN_SUCCESS) {
-        kr = vm_protect(
-            mach_task_self(),
-            page_addr,
-            page_size,
-            FALSE,
-            VM_PROT_READ | VM_PROT_WRITE);
-        if (kr != KERN_SUCCESS) {
-            return false;
-        }
+        kr = vm_protect(mach_task_self(), page_addr, page_size, FALSE, VM_PROT_READ | VM_PROT_WRITE);
+        if (kr != KERN_SUCCESS) return false;
     }
 
     *slot = (void *)value;
@@ -114,87 +89,92 @@ static bool write_pointer_slot(void **slot, const void *value, vm_size_t page_si
     return true;
 }
 
-static void rebind_image_locked(const struct mach_header_64 *mh, intptr_t slide)
+static bool find_macho_sym_tables(const struct mach_header_64 *mh, intptr_t slide, macho_sym_tables_t *out)
 {
-    if (mh == NULL || mh->magic != MH_MAGIC_64) {
-        return;
-    }
-
     const struct load_command *lc = (const void *)(mh + 1);
     const struct symtab_command *st = NULL;
     const struct dysymtab_command *dst = NULL;
     const struct segment_command_64 *link = NULL;
 
     for (uint32_t i = 0; i < mh->ncmds; i++) {
-        if (lc->cmd == LC_SYMTAB) {
-            st = (const void *)lc;
-        } else if (lc->cmd == LC_DYSYMTAB) {
-            dst = (const void *)lc;
-        } else if (lc->cmd == LC_SEGMENT_64) {
+        if (lc->cmd == LC_SYMTAB) st = (const void *)lc;
+        else if (lc->cmd == LC_DYSYMTAB) dst = (const void *)lc;
+        else if (lc->cmd == LC_SEGMENT_64) {
             const struct segment_command_64 *seg = (const void *)lc;
-            if (strcmp(seg->segname, "__LINKEDIT") == 0) {
-                link = seg;
-            }
+            if (strcmp(seg->segname, "__LINKEDIT") == 0) link = seg;
         }
         lc = (const void *)((const char *)lc + lc->cmdsize);
     }
-
-    if (st == NULL || dst == NULL || link == NULL) {
-        return;
-    }
+    if (st == NULL || dst == NULL || link == NULL) return false;
 
     uintptr_t link_base = (uintptr_t)slide + (uintptr_t)link->vmaddr - (uintptr_t)link->fileoff;
-    const struct nlist_64 *syms = (const void *)(link_base + st->symoff);
-    const char *strs = (const char *)(link_base + st->stroff);
-    const uint32_t *ind = (const void *)(link_base + dst->indirectsymoff);
-    vm_size_t page_size = (vm_size_t)getpagesize();
+    out->st = st;
+    out->dst = dst;
+    out->syms = (const void *)(link_base + st->symoff);
+    out->strs = (const char *)(link_base + st->stroff);
+    out->ind = (const void *)(link_base + dst->indirectsymoff);
+    return true;
+}
 
-    lc = (const void *)(mh + 1);
+static size_t rebind_section_ptrs(const struct section_64 *sec, intptr_t slide, const macho_sym_tables_t *tbl,
+                                  const GluonInterposeEntry *entries, size_t entry_count,
+                                  GluonWriteSlotFn write_fn, void *write_ctx)
+{
+    void **ptrs = (void **)((uintptr_t)slide + (uintptr_t)sec->addr);
+    uint32_t count = (uint32_t)(sec->size / sizeof(void *));
+    size_t rebound = 0;
+
+    for (uint32_t k = 0; k < count; k++) {
+        if ((uint64_t)sec->reserved1 + k >= tbl->dst->nindirectsyms) break;
+        uint32_t sym_idx = tbl->ind[sec->reserved1 + k];
+        if (sym_idx == INDIRECT_SYMBOL_LOCAL || sym_idx == INDIRECT_SYMBOL_ABS || sym_idx >= tbl->st->nsyms) {
+            continue;
+        }
+        uint32_t str_off = tbl->syms[sym_idx].n_un.n_strx;
+        if (str_off >= tbl->st->strsize) continue;
+        const void *replacement = lookup_replacement(entries, entry_count, tbl->strs + str_off);
+        if (replacement == NULL || ptrs[k] == replacement) continue;
+        if (write_fn(&ptrs[k], replacement, write_ctx)) rebound++;
+    }
+    return rebound;
+}
+
+size_t gluon_overlay_rebind_macho_image(const struct mach_header_64 *mh, intptr_t slide,
+                                        const GluonInterposeEntry *entries, size_t entry_count,
+                                        GluonWriteSlotFn write_fn, void *write_ctx)
+{
+    if (mh == NULL || mh->magic != MH_MAGIC_64 || !entries || entry_count == 0 || !write_fn) return 0;
+
+    macho_sym_tables_t tbl;
+    if (!find_macho_sym_tables(mh, slide, &tbl)) return 0;
+
+    size_t rebound = 0;
+    const struct load_command *lc = (const void *)(mh + 1);
     for (uint32_t i = 0; i < mh->ncmds; i++) {
         if (lc->cmd == LC_SEGMENT_64) {
             const struct segment_command_64 *sg = (const void *)lc;
             const struct section_64 *sec = (const void *)(sg + 1);
             for (uint32_t j = 0; j < sg->nsects; j++, sec++) {
                 uint32_t sec_type = sec->flags & SECTION_TYPE;
-                if (sec_type != S_LAZY_SYMBOL_POINTERS && sec_type != S_NON_LAZY_SYMBOL_POINTERS) {
-                    continue;
-                }
-                void **ptrs = (void **)((uintptr_t)slide + (uintptr_t)sec->addr);
-                uint32_t count = (uint32_t)(sec->size / sizeof(void *));
-                for (uint32_t k = 0; k < count; k++) {
-                    if ((uint64_t)sec->reserved1 + k >= dst->nindirectsyms) {
-                        break;
-                    }
-                    uint32_t sym_idx = ind[sec->reserved1 + k];
-                    if (sym_idx == INDIRECT_SYMBOL_LOCAL || sym_idx == INDIRECT_SYMBOL_ABS ||
-                        sym_idx >= st->nsyms) {
-                        continue;
-                    }
-                    uint32_t str_off = syms[sym_idx].n_un.n_strx;
-                    if (str_off >= st->strsize) {
-                        continue;
-                    }
-                    const void *replacement = lookup_replacement_locked(strs + str_off);
-                    if (replacement == NULL || ptrs[k] == replacement) {
-                        continue;
-                    }
-                    write_pointer_slot(&ptrs[k], replacement, page_size);
+                if (sec_type == S_LAZY_SYMBOL_POINTERS || sec_type == S_NON_LAZY_SYMBOL_POINTERS) {
+                    rebound += rebind_section_ptrs(sec, slide, &tbl, entries, entry_count, write_fn, write_ctx);
                 }
             }
         }
         lc = (const void *)((const char *)lc + lc->cmdsize);
     }
+    return rebound;
 }
 
 void gluon_overlay_interpose_on_image(const struct mach_header *mh, intptr_t slide)
 {
     Dl_info di;
-    if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) {
-        return;
-    }
+    if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) return;
+    vm_size_t page_size = (vm_size_t)getpagesize();
     os_unfair_lock_lock(&g_interpose_lock);
     if (g_entry_count > 0) {
-        rebind_image_locked((const struct mach_header_64 *)mh, slide);
+        gluon_overlay_rebind_macho_image((const struct mach_header_64 *)mh, slide,
+                                         g_entries, g_entry_count, write_pointer_slot, &page_size);
     }
     os_unfair_lock_unlock(&g_interpose_lock);
 }
@@ -211,28 +191,8 @@ static const struct mach_header_64 *find_overlay_header(void)
     return NULL;
 }
 
-void gluon_overlay_apply_interposes(void)
+static size_t collect_interpose_entries_locked(const interpose_pair_t *pairs, size_t pair_count)
 {
-    const struct mach_header_64 *overlay_mh = find_overlay_header();
-    if (overlay_mh == NULL) {
-        gluon_overlay_log("interpose: gameoverlayrenderer.dylib not loaded; skipping");
-        return;
-    }
-
-    unsigned long sec_size = 0;
-    const uint8_t *sec_data = getsectiondata(overlay_mh, "__DATA", "__interpose", &sec_size);
-    if (sec_data == NULL) {
-        sec_data = getsectiondata(overlay_mh, "__DATA_CONST", "__interpose", &sec_size);
-    }
-    if (sec_data == NULL || sec_size < sizeof(interpose_pair_t)) {
-        gluon_overlay_log("interpose: no __interpose section found");
-        return;
-    }
-
-    const interpose_pair_t *pairs = (const interpose_pair_t *)sec_data;
-    size_t pair_count = sec_size / sizeof(interpose_pair_t);
-
-    os_unfair_lock_lock(&g_interpose_lock);
     g_entry_count = 0;
     atomic_store_explicit(&g_cgl_flush_drawable, 0, memory_order_release);
 
@@ -243,12 +203,9 @@ void gluon_overlay_apply_interposes(void)
             break;
         }
         Dl_info di;
-        if (pairs[i].replacement == NULL || pairs[i].replacee == NULL) {
-            continue;
-        }
-        if (dladdr(pairs[i].replacee, &di) == 0 || di.dli_sname == NULL) {
-            continue;
-        }
+        if (pairs[i].replacement == NULL || pairs[i].replacee == NULL) continue;
+        if (dladdr(pairs[i].replacee, &di) == 0 || di.dli_sname == NULL) continue;
+
         g_entries[g_entry_count].symbol_name = di.dli_sname;
         g_entries[g_entry_count].replacement = (void *)pairs[i].replacement;
         if (strcmp(di.dli_sname, "CGLFlushDrawable") == 0) {
@@ -256,23 +213,43 @@ void gluon_overlay_apply_interposes(void)
         }
         g_entry_count++;
     }
+    return g_entry_count;
+}
 
-    size_t applied_count = g_entry_count;
+void gluon_overlay_apply_interposes(void)
+{
+    const struct mach_header_64 *overlay_mh = find_overlay_header();
+    if (overlay_mh == NULL) {
+        gluon_overlay_log("interpose: gameoverlayrenderer.dylib not loaded; skipping");
+        return;
+    }
+
+    unsigned long sec_size = 0;
+    const uint8_t *sec_data = getsectiondata(overlay_mh, "__DATA", "__interpose", &sec_size);
+    if (sec_data == NULL) sec_data = getsectiondata(overlay_mh, "__DATA_CONST", "__interpose", &sec_size);
+    if (sec_data == NULL || sec_size < sizeof(interpose_pair_t)) {
+        gluon_overlay_log("interpose: no __interpose section found");
+        return;
+    }
+
+    const interpose_pair_t *pairs = (const interpose_pair_t *)sec_data;
+    size_t pair_count = sec_size / sizeof(interpose_pair_t);
+
+    os_unfair_lock_lock(&g_interpose_lock);
+    size_t applied_count = collect_interpose_entries_locked(pairs, pair_count);
     if (applied_count == 0) {
         os_unfair_lock_unlock(&g_interpose_lock);
         gluon_overlay_log("interpose: no symbols resolved");
         return;
     }
 
+    vm_size_t page_size = (vm_size_t)getpagesize();
     uint32_t image_count = _dyld_image_count();
     for (uint32_t i = 0; i < image_count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (is_excluded_image(name)) {
-            continue;
-        }
-        rebind_image_locked(
-            (const struct mach_header_64 *)_dyld_get_image_header(i),
-            _dyld_get_image_vmaddr_slide(i));
+        if (is_excluded_image(_dyld_get_image_name(i))) continue;
+        gluon_overlay_rebind_macho_image((const struct mach_header_64 *)_dyld_get_image_header(i),
+                                         _dyld_get_image_vmaddr_slide(i), g_entries, g_entry_count,
+                                         write_pointer_slot, &page_size);
     }
     os_unfair_lock_unlock(&g_interpose_lock);
     gluon_overlay_log("interpose: applied %zu entries", applied_count);

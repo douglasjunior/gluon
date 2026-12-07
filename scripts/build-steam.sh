@@ -46,7 +46,8 @@ build_dobby() {
   local dobby_build="$ROOT/build/dobby-arm64"
   local dobby_commit stamp
   [[ -f "$dobby_src/CMakeLists.txt" ]] || die "third_party/dobby missing (run: git submodule update --init)"
-  dobby_commit="$(git -C "$dobby_src" rev-parse HEAD 2>/dev/null || echo unknown)"
+  dobby_commit="$(git -C "$dobby_src" rev-parse HEAD 2>/dev/null)" || die "cannot read third_party/dobby commit"
+  [[ -n "$dobby_commit" ]] || die "cannot read third_party/dobby commit"
   stamp="${dobby_commit}+macos=${MIN_MACOS}+Release"
   if [[ -f "$dobby_build/libdobby.a" && "$(cat "$dobby_build/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
     return 0
@@ -155,11 +156,8 @@ build_lsteamclient_unix() {
   log "lsteamclient (unix x86_64)"
   rm -rf "$lsc_obj"
   mkdir -p "$lsc_obj"
-  if [[ -f "$lsc_tree/.gluon-cpp-sources.txt" ]]; then
-    cpps="$(cat "$lsc_tree/.gluon-cpp-sources.txt")"
-  else
-    cpps="$(sed -n 's/^[[:space:]]*\([A-Za-z0-9_]*\.cpp\)[[:space:]]*\\*$/\1/p' "$lsc_tree/Makefile.in")"
-  fi
+  [[ -f "$lsc_tree/.gluon-cpp-sources.txt" ]] || die "missing $lsc_tree/.gluon-cpp-sources.txt (run prepare-lsteamclient.sh)"
+  cpps="$(cat "$lsc_tree/.gluon-cpp-sources.txt")"
   # CXXFLAGS and LSC_OBJ are read by the `sh -c` children of xargs below.
   export CXXFLAGS="$cxxflags"
   export LSC_OBJ="$lsc_obj" WINE_SRC

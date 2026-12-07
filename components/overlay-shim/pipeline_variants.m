@@ -12,6 +12,11 @@
 #import <stdatomic.h>
 #import <stdint.h>
 
+enum {
+    ENCODER_SLOT_SET_PSO = 0,
+    ENCODER_SLOT_END_ENCODING = 1,
+};
+
 typedef struct {
     const void *device_ptr;
     id<MTLLibrary> library;
@@ -174,37 +179,9 @@ static id<MTLRenderPipelineState> lookup_cached_variant_locked(
     return nil;
 }
 
-static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t target_format)
+static id<MTLRenderPipelineState> compile_pipeline_variant(overlay_pso_t entry, id<MTLLibrary> lib,
+                                                         uint32_t target_format)
 {
-    bool found = false;
-    os_unfair_lock_lock(&g_pipe_lock);
-    id<MTLRenderPipelineState> cached = lookup_cached_variant_locked(pso_idx, target_format, &found);
-    bool full = (!found && g_variant_count >= GLUON_MAX_VARIANTS);
-    os_unfair_lock_unlock(&g_pipe_lock);
-
-    if (found) return cached;
-    if (full) {
-        gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
-        return nil;
-    }
-
-    os_unfair_lock_lock(&g_compile_lock);
-
-    os_unfair_lock_lock(&g_pipe_lock);
-    cached = lookup_cached_variant_locked(pso_idx, target_format, &found);
-    if (found || g_variant_count >= GLUON_MAX_VARIANTS) {
-        bool overflow = !found;
-        os_unfair_lock_unlock(&g_pipe_lock);
-        os_unfair_lock_unlock(&g_compile_lock);
-        if (overflow) {
-            gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
-        }
-        return found ? cached : nil;
-    }
-    overlay_pso_t entry = g_psos[pso_idx];
-    id<MTLLibrary> lib = find_overlay_library(entry.device);
-    os_unfair_lock_unlock(&g_pipe_lock);
-
     MTLRenderPipelineDescriptor *desc = [entry.descriptor copy];
     desc.colorAttachments[0].pixelFormat = (MTLPixelFormat)target_format;
 
@@ -225,6 +202,40 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
     } else {
         gluon_overlay_log("pipeline: created variant for format %u (from %u)", target_format, entry.orig_format);
     }
+    return variant;
+}
+
+static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t target_format)
+{
+    bool found = false;
+    os_unfair_lock_lock(&g_pipe_lock);
+    id<MTLRenderPipelineState> cached = lookup_cached_variant_locked(pso_idx, target_format, &found);
+    bool full = (!found && g_variant_count >= GLUON_MAX_VARIANTS);
+    os_unfair_lock_unlock(&g_pipe_lock);
+
+    if (found) return cached;
+    if (full) {
+        gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
+        return nil;
+    }
+
+    os_unfair_lock_lock(&g_compile_lock);
+    os_unfair_lock_lock(&g_pipe_lock);
+    cached = lookup_cached_variant_locked(pso_idx, target_format, &found);
+    if (found || g_variant_count >= GLUON_MAX_VARIANTS) {
+        bool overflow = !found;
+        os_unfair_lock_unlock(&g_pipe_lock);
+        os_unfair_lock_unlock(&g_compile_lock);
+        if (overflow) {
+            gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
+        }
+        return found ? cached : nil;
+    }
+    overlay_pso_t entry = g_psos[pso_idx];
+    id<MTLLibrary> lib = find_overlay_library(entry.device);
+    os_unfair_lock_unlock(&g_pipe_lock);
+
+    id<MTLRenderPipelineState> variant = compile_pipeline_variant(entry, lib, target_format);
 
     os_unfair_lock_lock(&g_pipe_lock);
     if (g_variant_count < GLUON_MAX_VARIANTS) {
@@ -242,7 +253,7 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
 static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso)
 {
     IMP orig = gluon_objc_table_lookup(&g_encoder_hook_table, &g_encoder_hook_count, &g_pipe_lock,
-                                       object_getClass(self), 0);
+                                       object_getClass(self), ENCODER_SLOT_SET_PSO);
     if (orig == NULL) return;
 
     size_t pso_count = atomic_load_explicit(&g_pso_count, memory_order_acquire);
@@ -279,6 +290,16 @@ static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso)
     ((void (*)(id, SEL, id))orig)(self, _cmd, pso);
 }
 
+static void hooked_end_encoding(id self, SEL _cmd)
+{
+    os_unfair_lock_lock(&g_pipe_lock);
+    gluon_ptr_ring_consume(&g_encoder_ring, (__bridge const void *)self, 0, 0, NULL);
+    os_unfair_lock_unlock(&g_pipe_lock);
+    IMP orig = gluon_objc_table_lookup(&g_encoder_hook_table, &g_encoder_hook_count, &g_pipe_lock,
+                                       object_getClass(self), ENCODER_SLOT_END_ENCODING);
+    if (orig != NULL) ((void (*)(id, SEL))orig)(self, _cmd);
+}
+
 static void ensure_encoder_hooked(id encoder)
 {
     if (encoder == nil) return;
@@ -307,7 +328,10 @@ static void ensure_encoder_hooked(id encoder)
         return;
     }
     atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
-    gluon_objc_hook_store(cls, @selector(setRenderPipelineState:), (IMP)hooked_set_pso, (IMP *)&slot->orig_imps[0]);
+    gluon_objc_hook_store(cls, @selector(setRenderPipelineState:), (IMP)hooked_set_pso,
+                          (IMP *)&slot->orig_imps[ENCODER_SLOT_SET_PSO]);
+    gluon_objc_hook_store(cls, @selector(endEncoding), (IMP)hooked_end_encoding,
+                          (IMP *)&slot->orig_imps[ENCODER_SLOT_END_ENCODING]);
     os_unfair_lock_unlock(&g_pipe_lock);
 }
 
