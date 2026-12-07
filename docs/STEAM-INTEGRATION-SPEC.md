@@ -376,3 +376,17 @@ button) were observed directly in Steam's UI during the session.
 | `launch` | Run G + launch test | Bare `VAR=val %command%` fails with `AppError_46` / OS Error 260 (`"Failed to spawn process"`); `/usr/bin/env VAR=val %command%` works without an enabler hook. | Excluded |
 | `spawn` | Run H | `ps eww` on `gluon waitforexitandrun` confirmed `DYLD_INSERT_LIBRARIES=.../libgluon_enabler.dylib` leaked into the child process. | Required |
 | `webpatch` (`open`/`openat`/`fopen` interpose) | Runs A–H | Required in main `Steam Helper` so `steamui` compatibility UI gates are enabled in memory. | Required |
+
+## Validation procedure
+
+Live Steam validation runs must follow these rules so leftover processes or wrong frontmost targets do not invalidate overlay or lifecycle results:
+
+1. **Pre-run, inter-game, and post-run process cleanup:** before starting a validation run, between games, and after restoring Steam, check and terminate every Wine-side and game process — `Z:\...\.exe`, `steamapps/common/...`, `dist/gluon/(gluon|bin/wine)`, `wineserver`, `C:\windows\*`, and `gluon_bridge.exe` — and verify zero leftovers with:
+
+   ```bash
+   ps -axo pid,ppid,command | grep -Ei 'wineserver|C:\\windows|Z:\\.*\\|steamapps/common/|dist/gluon/(gluon|bin/wine)|gluon_bridge\.exe' | grep -v grep
+   ```
+
+   This command must produce no output. After quitting Steam, also verify `steam_osx` and `Steam Helper` have exited.
+2. **Frontmost window-owner identification:** when activating a game before sending Shift+Tab for overlay checks, bring the window-owning Wine process (`Z:\...\<game>.exe`, e.g. `Z:\...\HogwartsLegacy.exe`) to the front, **not** the `/Users/.../steamapps/common/...` launcher-side process, and confirm that PID owns an on-screen window before sending Shift+Tab.
+3. **Steam state snapshot and restore:** snapshot `~/Library/Application Support/Steam/config/config.vdf`, `~/Library/Application Support/Steam/compatibilitytools.d/`, `/Applications/Steam.app/Contents/Info.plist`, and `~/Library/Application Support/gluon/` before validation, and restore them exactly afterward.
