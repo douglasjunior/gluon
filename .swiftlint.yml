@@ -10,8 +10,6 @@ disabled_rules:
   - identifier_name
   - opening_brace
   - statement_position
-  # Intentional lossy UTF-8 decoding (U+FFFD replacement) for external tool output (ADR 0030).
-  - optional_data_string_conversion
 
 function_body_length:
   warning: 60

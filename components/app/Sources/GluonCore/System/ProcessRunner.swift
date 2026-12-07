@@ -65,11 +65,11 @@ public enum ProcessRunner {
             var lines: [String] = []
             while let end = state.pendingLine.firstIndex(of: newline) {
                 let slice = state.pendingLine[state.pendingLine.startIndex..<end]
-                lines.append(String(decoding: slice, as: UTF8.self))
+                lines.append(LossyUTF8.decode(slice))
                 state.pendingLine.removeSubrange(state.pendingLine.startIndex...end)
             }
             if final, !state.pendingLine.isEmpty {
-                lines.append(String(decoding: state.pendingLine, as: UTF8.self))
+                lines.append(LossyUTF8.decode(state.pendingLine))
                 state.pendingLine.removeAll()
             }
             state.lock.unlock()
@@ -86,7 +86,7 @@ public enum ProcessRunner {
                     pipe.fileHandleForReading.readabilityHandler = nil
                     emit(pipe.fileHandleForReading.readDataToEndOfFile(), final: true)
                     state.lock.lock()
-                    let output = String(decoding: state.allOutput, as: UTF8.self)
+                    let output = LossyUTF8.decode(state.allOutput)
                     let timedOut = state.timedOut
                     state.lock.unlock()
                     continuation.resume(returning: ProcessResult(status: finished.terminationStatus,

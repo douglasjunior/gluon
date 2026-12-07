@@ -1,6 +1,6 @@
 # 0030 — Lint rule conflicts and pinned CI tools
 
-- Status: Accepted
+- Status: Amended by [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement
