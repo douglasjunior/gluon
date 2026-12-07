@@ -1,0 +1,68 @@
+# 0028 — Own enabler (`components/enabler`)
+
+- Status: Accepted
+- Date: 2026-12-06
+
+## Context and Problem Statement
+
+Gluon previously built `libgluon_enabler.dylib` from `third_party/NotProton/dylib/` using its Makefile and Python code
+generator, and shipped its signature database under `~/Library/Application Support/notproton/`
+([ADR 0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md)). Most of that enabler served features
+Gluon does not use, while Steam updates could silently break hooks without surfacing any diagnostic in `Gluon.app`.
+Per [ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 3
+replaces that dylib with Gluon's own layered C implementation in `components/enabler`, scoped strictly to the six
+features measured in phase 0 ([STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md)).
+
+## Considered Options
+
+- **Option 1: Layered C enabler (`components/enabler`) with structural anchors, JSON anchor DB, and JSONL status.**
+  Build `libgluon_enabler.dylib` (arm64) directly with Dobby from `third_party/dobby` in `scripts/build-steam.sh`,
+  resolve hooks from structural anchors (strings, ADRP+ADD xrefs, instruction decoding, call relations) stored in
+  Gluon's own JSON anchor database, degrade each feature independently, and write per-feature status to
+  `steam-status.jsonl`.
+- **Option 2: Static byte-pattern signatures only.** Match raw instruction byte sequences per Steam build without
+  structural decoding or a status file.
+
+## Decision Outcome
+
+Chosen option: "Option 1: Layered C enabler with structural anchors, JSON anchor DB, and JSONL status".
+
+1. **Injection points and process scoping:**
+   - `steam_osx` loads `libgluon_enabler.dylib` via `DYLD_INSERT_LIBRARIES` (either installed in `Steam.app`
+     `Info.plist` `LSEnvironment` or injected in try-out mode). It installs `spawn_filter` immediately and waits for
+     `steamclient.dylib` via `_dyld_register_func_for_add_image` to install `compat_enable`, `oslist_override`,
+     `compat_webui`, and `terminate_fallback`.
+   - The main `Steam Helper` process (no `--type=` flag) installs `spawn_filter` and `webpatch` (in-memory `steamui`
+     JS patching on read-only opens).
+   - Typed CEF subprocesses (`--type=...`) and unrelated binaries are immediate no-ops.
+2. **Structural anchor resolution & Gluon anchor database:**
+   - Functions and struct offsets are located from immutable string anchors, ARM64 `ADRP+ADD` xrefs, `CCompatManager::Validate`
+     field-offset decoding, and `BL`/`B` call-graph edges rather than brittle raw byte patterns.
+   - Gluon ships its own JSON anchor database (`components/enabler/anchors/<build>.json`), installed into
+     `~/Library/Application Support/gluon/anchors/` (honouring `GLUON_APP_SUPPORT`). When a Steam build has no matching
+     file, the locator falls back to built-in structural anchors and reports per-feature results.
+3. **Per-feature degradation & status reporting:**
+   - Each of the six features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
+     `terminate_fallback`) initializes independently. A miss disables only that feature.
+   - Each feature appends one JSON line to `GLUON_STEAM_STATUS_FILE` (`$GLUON_APP_SUPPORT/steam-status.jsonl`), read by
+     `GluonCore` so `Gluon.app` Home surfaces one "Steam compatibility" notice showing what broke, for which game,
+     and the installed vs validated Steam build (`1794536281`).
+4. **Pure logic separation:**
+   - ARM64 buffer scanning (`macho_scan.c`), JSON anchor parsing (`anchor_db.c`), CompatManager protobuf encoding
+     (`compat_proto.c`), JS patching (`webpatch_rules.c`), `envp` filtering (`env_filter.c`), and JSON escaping
+     (`enabler_status.c`) are pure C functions tested in `scripts/smoke.sh` without Steam or Dobby.
+
+### Consequences
+
+- Good: Gluon owns all enabler code (~1,500 lines of focused C, no Python, no code generators), and Steam updates that
+  break a single feature degrade cleanly and are visible in `Gluon.app`.
+- Good: `SteamSetup` migrates away from `~/Library/Application Support/notproton/` while removing only the exact
+  legacy signature files Gluon itself previously copied.
+- Bad: `components/enabler` is arm64-only (matching Apple Silicon hosts) and relies on Steam's internal C++ layout for
+  `CCompatManager` and `CWebUIJobDispatcher`.
+
+## More Information
+
+- [STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+- [ADR 0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) remains Accepted until phase 4 removes
+  the `third_party/NotProton` submodule.

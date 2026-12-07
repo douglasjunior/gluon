@@ -137,10 +137,63 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
 - Visible failure reporting: the enabler writes a structured status file under
   `~/Library/Application Support/gluon/` (per-feature state and Steam build id) that `Gluon.app` reads, so
   the UI can warn the user when a Steam update breaks a feature.
+- Status file JSONL contract (`GLUON_STEAM_STATUS_FILE`, defaulting to `$GLUON_APP_SUPPORT/steam-status.jsonl`
+  or `~/Library/Application Support/gluon/steam-status.jsonl`):
+  - Process start record:
+    `{"source":"enabler","event":"start","process":"steam_osx|steam_helper","steam_build":"<id>","time":"<ISO-8601 UTC>"}`
+  - Per-feature record (one line per feature per Steam start):
+    `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
+  - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
+    `terminate_fallback`.
 - Anchor database and fixtures: code locations are resolved from structural anchors stored in Gluon's own
-  database under `~/Library/Application Support/gluon/` (cleaning up Gluon-copied signature files from
-  `~/Library/Application Support/notproton/` on upgrade per [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)),
-  with fixture tests for binary resolution and `steamui` transforms.
+  JSON database under `~/Library/Application Support/gluon/anchors/<build>.json` (cleaning up Gluon-copied
+  signature files from `~/Library/Application Support/notproton/` on upgrade per
+  [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md)), with a fallback to built-in structural anchors when
+  the build is unknown, and fixture tests for binary resolution and `steamui` transforms.
+
+### Measured enabler interfaces (build `1794536281`)
+
+Measured on Steam client build `1794536281` (`steamclient.dylib` arm64 slice via `strings`, `otool`, and
+`lldb --batch` offline disassembly; `steamui/sp.js` and `steamui/library.js` via text inspection):
+
+- Steam build ID source: `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/package/`
+  `steam_client_osx.manifest` (`"version" "1794536281"`).
+- `steamclient.dylib` (arm64) structural anchors:
+  - `CCompatManager::BIsCompatibilityToolEnabled`: string `"CCompatManager::BIsCompatibilityToolEnabled"`,
+    enabled flag offset (`0x810`) decoded from the `ldrb w?, [x19, #imm]` instruction following the VProf
+    enter-scope call.
+  - `CCompatManager::GetOSListOverrideForApp`: string `"pTool != nullptr"` cross-checked with the `bl` call
+    from `BIsCompatibilityToolEnabled`. Checks `V_stristr(target_oslist, pTool->to_oslist)` (`+0x80`) and
+    returns `pTool->from_oslist` (`+0x78`).
+  - `CCompatManager::InternalSpecifyCompatTool`: string `"CCompatManager::InternalSpecifyCompatTool"`,
+    signature `(void *this, uint32_t appid, const char *tool_name, const char *config, int priority)`.
+  - `CCompatManager` fields: `m_vecCompatTools` (`+0x320`, `CompatTool_t` stride `0x138`: `name` `+0x40`,
+    `display_name` `+0x50`, `from_oslist` `+0x78`, `to_oslist` `+0x80`) and `m_mapAppMappings` (`+0x3f8`,
+    `CUtlHashMap<uint32_t, AppMapping_t*>` nodes at `+0x30`, count at `+0x48`, stride `0x18`, `key` at
+    `+0x08`, `val` at `+0x10`, `AppMapping_t::name` at `+0x00`), decoded from `CCompatManager::Validate`
+    string xrefs (`"m_vecCompatTools"`, `"m_mapAppMappings"`).
+  - `CWebUIJobDispatcher::BDispatchMessage`: string `"no handler for message: %s"`;
+    `CWebUITransport::RecvPkt`: string `"CWebUITransport::RecvPkt"`;
+    `CWebUITransport::ThreadedBroadcastNotification`: string `"ThreadedBroadcastNotification"`.
+  - `TerminateProcessByPid`: string `"m_eCurStep >= k_EStepKillSoft && m_eCurStep <= k_EStepDone"`
+    (`processkill.cpp`) -> `bl` to step function -> `mov w8, #0x7d0` (`2000` ms) -> `b` tail-call to
+    `TerminateProcessByPid(pid)`.
+- `CompatManager` protobuf wire schema (from `steamui/sp.js` module `36581`):
+  - `CMsgCompatManagerTool`: `1=name(str)`, `2=display_name(str)`, `3=is_default(bool)`, `4=is_active(bool)`,
+    `5=is_legacy(bool)`, `6=is_incompatible(bool)`.
+  - `CMsgCompatManagerAlias`: `1=alias(str)`, `2=display_name(str)`, `3=current_tool_name(str)`.
+  - `CCompatManager_GetCompatTools_Request`: `1=appid(uint32)`.
+  - `CCompatManager_GetCompatTools_Response`: `1=tools(repeated msg)`, `2=aliases(repeated msg)`,
+    `3=selected_tool_identifier(str)`, `4=default_tool_identifier(str)`.
+  - `CCompatManager_SpecifyCompatTool_Request`: `1=appid(uint32)`, `2=tool_name(str)`.
+  - `CCompatManager_SpecifyCompatTool_Response`: empty.
+  - `CompatManager.NotifyStateChanged#1`: empty notification.
+- `steamui` JS compatibility UI gates (measured in `steamui/sp.js`; module `6739` in `library.js` exports `CI`
+  which returns `PLATFORM=="linux"`):
+  - `#AppProperties_CompatibilityPage` (2 sites: shortcut and normal app properties), guarded by
+    `(0,<mod>.<fn>)()&&`.
+  - `#Settings_Page_Compatibility` (1 site), guarded by `visible:<id>&&(0,<mod>.<fn>)()`.
+  - `#Settings_SteamPlay_SteamPlay` (1 site), guarded by `return(0,<mod>.<fn>)()?`.
 
 ## lsteamclient macOS requirements (phase 1)
 
