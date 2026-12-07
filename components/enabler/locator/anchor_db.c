@@ -341,7 +341,7 @@ static bool on_anchors_field(const char *key, TextCursor *c, void *ctx) {
     return skip_json_value(c);
 }
 
-static bool parse_webpatch_anchors_array(TextCursor *c, AnchorDB *db) {
+static bool parse_webpatch_anchors_array(TextCursor *c, AnchorDB *db, AnchorFirstErr *err) {
     text_skip_ws(c);
     if (*c->p != '[') return false;
     c->p++;
@@ -351,9 +351,11 @@ static bool parse_webpatch_anchors_array(TextCursor *c, AnchorDB *db) {
     while (*c->p) {
         char tmp[ANCHOR_STR_MAX];
         if (!text_parse_quoted_string(c, tmp, sizeof(tmp)) || tmp[0] == '\0') return false;
-        if (db->webpatch_anchor_count < WEBPATCH_ANCHOR_MAX) {
-            snprintf(db->webpatch_anchors[db->webpatch_anchor_count++], ANCHOR_STR_MAX, "%s", tmp);
+        if (db->webpatch_anchor_count >= WEBPATCH_ANCHOR_MAX) {
+            anchor_first_err_set(err, "too many entries in 'webpatch.anchors' (max 8)");
+            return false;
         }
+        snprintf(db->webpatch_anchors[db->webpatch_anchor_count++], ANCHOR_STR_MAX, "%s", tmp);
         text_skip_ws(c);
         if (*c->p == ',') { c->p++; continue; }
         if (*c->p == ']') { c->p++; return db->webpatch_anchor_count > 0; }
@@ -376,7 +378,7 @@ static bool on_webpatch_field(const char *key, TextCursor *c, void *ctx) {
     }
     if (strcmp(key, "anchors") == 0) {
         ps->seen_webpatch_anchors = true;
-        if (!parse_webpatch_anchors_array(c, ps->db)) {
+        if (!parse_webpatch_anchors_array(c, ps->db, ps->err)) {
             anchor_first_err_set(ps->err, "invalid value for 'webpatch.anchors'");
             return false;
         }

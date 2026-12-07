@@ -7,7 +7,7 @@
 
 enum {
     WEBPATCH_DEFAULT_GATE_SCAN_BACK = 160,
-    WEBPATCH_MAX_SPANS = 32,
+    WEBPATCH_INITIAL_SPAN_CAP = 32,
     WEBPATCH_MIN_GATE_LEN = 10,
 };
 
@@ -60,6 +60,26 @@ typedef struct {
     size_t end;
 } PatchSpan;
 
+typedef struct {
+    PatchSpan *items;
+    size_t count;
+    size_t cap;
+} SpanList;
+
+static bool span_list_push(SpanList *list, size_t start, size_t end) {
+    if (list->count >= list->cap) {
+        size_t next_cap = list->cap == 0 ? WEBPATCH_INITIAL_SPAN_CAP : list->cap * 2;
+        PatchSpan *grown = (PatchSpan *)realloc(list->items, next_cap * sizeof(PatchSpan));
+        if (!grown) return false;
+        list->items = grown;
+        list->cap = next_cap;
+    }
+    list->items[list->count].start = start;
+    list->items[list->count].end = end;
+    list->count++;
+    return true;
+}
+
 static int compare_spans(const void *a, const void *b) {
     const PatchSpan *sa = (const PatchSpan *)a;
     const PatchSpan *sb = (const PatchSpan *)b;
@@ -75,7 +95,7 @@ static const char *const k_default_webpatch_anchors[] = {
 };
 
 static size_t collect_spans(const char *input, size_t input_len, const char *anchor, size_t gate_scan_back,
-                            PatchSpan *spans, size_t max_spans, bool *out_matched) {
+                            SpanList *spans, bool *out_matched, bool *out_oom) {
     size_t alen = strlen(anchor);
     if (alen == 0) return 0;
 
@@ -91,11 +111,11 @@ static size_t collect_spans(const char *input, size_t input_len, const char *anc
         for (size_t pos = hit_pos; pos >= window_start + WEBPATCH_MIN_GATE_LEN; pos--) {
             size_t gstart = match_platform_gate_before(input, pos);
             if (gstart != SIZE_MAX) {
-                if (added < max_spans) {
-                    spans[added].start = gstart;
-                    spans[added].end = pos;
-                    added++;
+                if (!span_list_push(spans, gstart, pos)) {
+                    *out_oom = true;
+                    return added;
                 }
+                added++;
                 break;
             }
         }
@@ -161,29 +181,28 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     if (!input || input_len == 0) return false;
 
     size_t anchor_count = webpatch_required_anchor_count(db);
+    if (anchor_count == 0 || anchor_count > WEBPATCH_ANCHOR_MAX) return false;
     size_t gate_scan_back = (db && db->webpatch_gate_scan_back > 0)
         ? db->webpatch_gate_scan_back
         : WEBPATCH_DEFAULT_GATE_SCAN_BACK;
 
-    PatchSpan spans[WEBPATCH_MAX_SPANS];
-    size_t span_count = 0;
+    SpanList spans = {0};
     size_t matched = 0;
     uint32_t found_mask = 0;
     uint32_t patched_mask = 0;
+    bool oom = false;
 
-    for (size_t a = 0; a < anchor_count; a++) {
+    for (size_t a = 0; a < anchor_count && !oom; a++) {
         const char *anchor = (db && db->webpatch_anchor_count > 0)
             ? db->webpatch_anchors[a]
             : k_default_webpatch_anchors[a];
         bool anchor_found = false;
-        size_t added = collect_spans(input, input_len, anchor, gate_scan_back,
-                                     spans + span_count, WEBPATCH_MAX_SPANS - span_count, &anchor_found);
-        span_count += added;
+        size_t added = collect_spans(input, input_len, anchor, gate_scan_back, &spans, &anchor_found, &oom);
         if (anchor_found) {
             matched++;
-            if (a < 32) found_mask |= ((uint32_t)1 << a);
+            found_mask |= ((uint32_t)1U << a);
         }
-        if (added > 0 && a < 32) patched_mask |= ((uint32_t)1 << a);
+        if (added > 0) patched_mask |= ((uint32_t)1U << a);
     }
 
     if (stats) {
@@ -191,14 +210,21 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
         stats->anchors_found_mask = found_mask;
         stats->anchors_patched_mask = patched_mask;
     }
-    if (span_count == 0) return false;
+    if (oom || spans.count == 0) {
+        free(spans.items);
+        return false;
+    }
 
-    size_t unique = dedup_sorted_spans(spans, span_count);
+    size_t unique = dedup_sorted_spans(spans.items, spans.count);
     if (stats) stats->patches_applied = unique;
-    if (!out_buf) return true;
+    if (!out_buf) {
+        free(spans.items);
+        return true;
+    }
 
     size_t result_len = 0;
-    char *out = build_patched_output(input, input_len, spans, unique, &result_len);
+    char *out = build_patched_output(input, input_len, spans.items, unique, &result_len);
+    free(spans.items);
     if (!out) return false;
 
     *out_buf = out;
@@ -206,15 +232,12 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     return true;
 }
 
-void webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count) {
-    if (!t) return;
+bool webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count) {
+    if (!t || anchor_count == 0 || anchor_count > WEBPATCH_ANCHOR_MAX) return false;
     t->outcome = WEBPATCH_OUTCOME_PENDING;
     t->patched_mask = 0;
-    if (anchor_count == 0 || anchor_count >= 32) {
-        t->required_mask = UINT32_MAX;
-    } else {
-        t->required_mask = ((uint32_t)1 << anchor_count) - 1U;
-    }
+    t->required_mask = ((uint32_t)1U << anchor_count) - 1U;
+    return true;
 }
 
 bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask) {
@@ -227,17 +250,11 @@ bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patch
     return false;
 }
 
-bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask) {
-    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
+bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask, bool scan_complete) {
+    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING || !scan_complete) return false;
     if (((t->patched_mask | disk_patchable_mask) & t->required_mask) != t->required_mask) {
         t->outcome = WEBPATCH_OUTCOME_FAILED;
         return true;
     }
     return false;
-}
-
-bool webpatch_tracker_on_error(WebpatchTracker *t) {
-    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
-    t->outcome = WEBPATCH_OUTCOME_FAILED;
-    return true;
 }

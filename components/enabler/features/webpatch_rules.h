@@ -7,6 +7,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+_Static_assert(WEBPATCH_ANCHOR_MAX > 0 && WEBPATCH_ANCHOR_MAX <= 32,
+               "webpatch bitmask requires 1 <= WEBPATCH_ANCHOR_MAX <= 32");
+
 typedef struct {
     size_t anchors_matched;
     size_t patches_applied;
@@ -35,12 +38,12 @@ size_t webpatch_required_anchor_count(const AnchorDB *db);
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats);
 
-void webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count);
+/* Initializes tracker for 1..WEBPATCH_ANCHOR_MAX anchors; returns false if anchor_count is invalid. */
+bool webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count);
 /* Records newly patched anchors; returns true iff outcome transitioned PENDING -> OK. */
 bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask);
-/* Evaluates background disk scan; returns true iff outcome transitioned PENDING -> FAILED. */
-bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask);
-/* Transitions PENDING -> FAILED on runtime error (e.g. memfd creation). Returns true on transition. */
-bool webpatch_tracker_on_error(WebpatchTracker *t);
+/* Evaluates background disk scan; transitions PENDING -> FAILED only when scan_complete is true
+ * and at least one required anchor is missing across patched_mask | disk_patchable_mask. */
+bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask, bool scan_complete);
 
 #endif

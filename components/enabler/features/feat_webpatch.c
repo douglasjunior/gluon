@@ -6,22 +6,18 @@
 #include "core/enabler_log.h"
 #include "core/enabler_status.h"
 #include "features/webpatch_rules.h"
+#include "features/webpatch_verify.h"
 
-#include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
-
-enum {
-    WEBPATCH_MAX_JS_BYTES = 64 * 1024 * 1024,
-    WEBPATCH_MAX_VERIFY_DEPTH = 4,
-};
 
 static const char *k_feature = "webpatch";
 
@@ -31,6 +27,7 @@ typedef struct {
     const EnablerConfig *cfg;
     const AnchorDB *db;
     pthread_mutex_t lock;
+    pthread_cond_t cond;
     WebpatchTracker tracker;
     bool verify_started;
     char steamui_dir[512];
@@ -41,6 +38,7 @@ typedef struct {
 
 static WebpatchHookState g_webpatch_hook = {
     .lock = PTHREAD_MUTEX_INITIALIZER,
+    .cond = PTHREAD_COND_INITIALIZER,
     .tracker = {.outcome = WEBPATCH_OUTCOME_PENDING},
 };
 
@@ -80,77 +78,58 @@ static int create_mem_fd_with_contents(int orig_fd, const char *data, size_t len
     return tmp_fd;
 }
 
-static bool verify_should_stop(WebpatchHookState *st, uint32_t disk_mask) {
+static int verify_open_ro(const char *path, void *ctx) {
+    WebpatchHookState *st = (WebpatchHookState *)ctx;
+    if (!st->orig_open) return -1;
+    return st->orig_open(path, O_RDONLY | O_CLOEXEC, 0);
+}
+
+static bool verify_should_stop(uint32_t disk_mask, void *ctx) {
+    WebpatchHookState *st = (WebpatchHookState *)ctx;
     pthread_mutex_lock(&st->lock);
     bool stop = (st->tracker.outcome != WEBPATCH_OUTCOME_PENDING) ||
-                ((disk_mask & st->tracker.required_mask) == st->tracker.required_mask);
+                (((st->tracker.patched_mask | disk_mask) & st->tracker.required_mask) == st->tracker.required_mask);
     pthread_mutex_unlock(&st->lock);
     return stop;
 }
 
-static bool has_js_extension(const char *name) {
-    size_t len = strlen(name);
-    return len >= 3 && strcmp(name + len - 3, ".js") == 0;
-}
+static bool wait_for_verify_grace(WebpatchHookState *st) {
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += WEBPATCH_VERIFY_DELAY_SEC;
 
-static void verify_scan_file(WebpatchHookState *st, const char *path, uint32_t *disk_mask) {
-    if (!st->orig_open) return;
-    int fd = st->orig_open(path, O_RDONLY | O_CLOEXEC, 0);
-    if (fd < 0) return;
-
-    size_t total = 0;
-    char *buf = enabler_read_fd_bounded(fd, WEBPATCH_MAX_JS_BYTES, &total);
-    close(fd);
-    if (!buf) return;
-
-    WebpatchStats stats;
-    (void)webpatch_apply(buf, total, st->db, NULL, NULL, &stats);
-    free(buf);
-    *disk_mask |= stats.anchors_patched_mask;
-}
-
-static void verify_walk_dir(WebpatchHookState *st, const char *dir_path, int depth, uint32_t *disk_mask) {
-    if (depth > WEBPATCH_MAX_VERIFY_DEPTH || verify_should_stop(st, *disk_mask)) return;
-    DIR *dir = opendir(dir_path);
-    if (!dir) return;
-
-    struct dirent *ent;
-    while ((ent = readdir(dir)) != NULL) {
-        if (verify_should_stop(st, *disk_mask)) break;
-        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
-
-        char child[1024];
-        int n = snprintf(child, sizeof(child), "%s/%s", dir_path, ent->d_name);
-        if (n < 0 || (size_t)n >= sizeof(child)) continue;
-
-        struct stat sb;
-        if (lstat(child, &sb) != 0) continue;
-        if (S_ISDIR(sb.st_mode)) {
-            verify_walk_dir(st, child, depth + 1, disk_mask);
-        } else if (S_ISREG(sb.st_mode) && has_js_extension(ent->d_name)) {
-            verify_scan_file(st, child, disk_mask);
-        }
+    pthread_mutex_lock(&st->lock);
+    while (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING) {
+        if (pthread_cond_timedwait(&st->cond, &st->lock, &deadline) == ETIMEDOUT) break;
     }
-    closedir(dir);
+    bool still_pending = (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING);
+    pthread_mutex_unlock(&st->lock);
+    return still_pending;
 }
 
 static void *verify_steamui_thread(void *arg) {
     WebpatchHookState *st = (WebpatchHookState *)arg;
+    if (!wait_for_verify_grace(st)) return NULL;
+
     char dir[sizeof(st->steamui_dir)];
     pthread_mutex_lock(&st->lock);
     snprintf(dir, sizeof(dir), "%s", st->steamui_dir);
     pthread_mutex_unlock(&st->lock);
 
-    uint32_t disk_mask = 0;
-    verify_walk_dir(st, dir, 0, &disk_mask);
+    WebpatchVerifyLimits limits = webpatch_verify_default_limits();
+    WebpatchVerifyResult res;
+    webpatch_verify_walk(dir, st->db, &limits, verify_open_ro, verify_should_stop, st, &res);
 
     pthread_mutex_lock(&st->lock);
-    bool became_failed = webpatch_tracker_on_verify_complete(&st->tracker, disk_mask);
+    bool became_failed = webpatch_tracker_on_verify_complete(&st->tracker, res.disk_mask, res.scan_complete);
     pthread_mutex_unlock(&st->lock);
 
     if (became_failed) {
         (void)enabler_feature_fail(st->cfg, k_feature, "required steamui anchors not found",
                                    "required steamui anchors not found");
+    } else if (!res.scan_complete && !res.stopped_early) {
+        gluon_log_info("webpatch: disk verification bounded/inconclusive (%zu files, %zu bytes); staying pending",
+                       res.files_scanned, res.bytes_scanned);
     }
     return NULL;
 }
@@ -207,12 +186,7 @@ static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) 
     free(patched);
     if (tmp_fd < 0) {
         lseek(orig_fd, 0, SEEK_SET);
-        pthread_mutex_lock(&st->lock);
-        bool err_fail = webpatch_tracker_on_error(&st->tracker);
-        pthread_mutex_unlock(&st->lock);
-        if (err_fail) {
-            (void)enabler_feature_fail(st->cfg, k_feature, "memfd create failed", "failed to create patched memfd");
-        }
+        gluon_log_error("webpatch: failed to create patched memfd for %s", path);
         return orig_fd;
     }
 
@@ -220,6 +194,7 @@ static int maybe_patch_fd(WebpatchHookState *st, const char *path, int orig_fd) 
     gluon_log_info("webpatch: patched %s (%zu gates, %zu anchors)", path, stats.patches_applied, stats.anchors_matched);
     pthread_mutex_lock(&st->lock);
     bool became_ok = webpatch_tracker_on_file_patched(&st->tracker, stats.anchors_patched_mask);
+    if (became_ok) (void)pthread_cond_signal(&st->cond);
     pthread_mutex_unlock(&st->lock);
     if (became_ok) {
         (void)enabler_feature_ok(st->cfg, k_feature, "all steamui anchors patched");
@@ -281,7 +256,10 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
 
     g_webpatch_hook.cfg = cfg;
     g_webpatch_hook.db = db;
-    webpatch_tracker_init(&g_webpatch_hook.tracker, webpatch_required_anchor_count(db));
+    if (!webpatch_tracker_init(&g_webpatch_hook.tracker, webpatch_required_anchor_count(db))) {
+        return enabler_feature_fail(cfg, k_feature, "invalid webpatch anchor count",
+                                    "invalid webpatch anchor count");
+    }
     g_webpatch_hook.verify_started = false;
 
     void *p_open = dlsym(RTLD_DEFAULT, "open");

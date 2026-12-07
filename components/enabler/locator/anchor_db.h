@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define ANCHOR_STR_MAX 128
+/* Enforced schema limit for webpatch.anchors (also bounded by 32-bit anchor bitmasks). */
 #define WEBPATCH_ANCHOR_MAX 8
 #define ANCHOR_SCHEMA_VERSION 2
 

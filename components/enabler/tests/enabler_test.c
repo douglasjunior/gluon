@@ -6,6 +6,7 @@
 #include "features/env_filter.h"
 #include "features/terminate_policy.h"
 #include "features/webpatch_rules.h"
+#include "features/webpatch_verify.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -16,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void put_u32_le(uint8_t *dst, uint32_t v) {
@@ -163,6 +165,24 @@ static void test_anchor_db(void) {
     brace_hit[1] = ':';
     assert(!anchor_db_parse_json(bad_syntax, &bad, err, sizeof(err)));
     assert(strcmp(err, "malformed object 'anchors.compat_enable'") == 0);
+    /* Anchor DB enforces WEBPATCH_ANCHOR_MAX (8) instead of silently truncating. */
+    char *nine_json = strdup(json);
+    assert(nine_json != NULL);
+    const char *wp_needle = "\"#Settings_SteamPlay_SteamPlay\"";
+    char *wp_hit = strstr(nine_json, wp_needle);
+    assert(wp_hit != NULL);
+    size_t head_len = (size_t)(wp_hit - nine_json) + strlen(wp_needle);
+    size_t nine_cap = strlen(nine_json) + 256;
+    char *expanded = (char *)malloc(nine_cap);
+    assert(expanded != NULL);
+    memcpy(expanded, nine_json, head_len);
+    snprintf(expanded + head_len, nine_cap - head_len,
+             ",\"#A4\",\"#A5\",\"#A6\",\"#A7\",\"#A8\",\"#A9\"%s", nine_json + head_len);
+    assert(!anchor_db_parse_json(expanded, &bad, err, sizeof(err)));
+    assert(strstr(err, "webpatch.anchors") != NULL);
+    free(expanded);
+    free(nine_json);
+
     free(bad_syntax);
     free(json);
 
@@ -479,6 +499,26 @@ static void test_webpatch(void) {
     assert(stats.patches_applied == 0);
     assert(stats.anchors_patched_mask == 0U);
     assert(out == NULL);
+
+    /* Non-starvation: 40 gated matches of anchor 0 must not starve anchors 1 and 2 out of spans/mask. */
+    char many_js[8192];
+    size_t mpos = 0;
+    for (int i = 0; i < 40; i++) {
+        int wn = snprintf(many_js + mpos, sizeof(many_js) - mpos,
+                          "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
+        assert(wn > 0);
+        mpos += (size_t)wn;
+    }
+    int w2 = snprintf(many_js + mpos, sizeof(many_js) - mpos,
+                      "(0,m.fn)()&&\"#Settings_Page_Compatibility\";"
+                      "(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
+    assert(w2 > 0);
+    mpos += (size_t)w2;
+    assert(webpatch_apply(many_js, mpos, NULL, &out, &out_len, &stats));
+    assert(stats.patches_applied == 42);
+    assert(stats.anchors_patched_mask == 7U);
+    assert(strstr(out, "(0,m.fn)()") == NULL);
+    free(out);
 }
 
 static void test_env_filter(void) {
@@ -662,29 +702,105 @@ static void test_dependency_and_io_and_terminate_window(void) {
     assert(webpatch_is_target_js_path("/Users/u/Steam/steamui/chunks/sp.js"));
 
     WebpatchTracker wt;
-    webpatch_tracker_init(&wt, 3);
+    assert(!webpatch_tracker_init(&wt, 0));
+    assert(!webpatch_tracker_init(&wt, WEBPATCH_ANCHOR_MAX + 1));
+    assert(webpatch_tracker_init(&wt, 3));
     assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
     assert(!webpatch_tracker_on_file_patched(&wt, 1U)); /* partial 1/3 stays pending */
     assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
-    assert(!webpatch_tracker_on_verify_complete(&wt, 6U)); /* remaining 2/3 exist on disk -> stay pending */
+    assert(!webpatch_tracker_on_verify_complete(&wt, 0U, false)); /* incomplete scan -> stay pending */
+    assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
+    assert(!webpatch_tracker_on_verify_complete(&wt, 6U, true)); /* remaining 2/3 exist on disk -> stay pending */
     assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
     assert(webpatch_tracker_on_file_patched(&wt, 6U)); /* all 3/3 patched -> ok */
     assert(wt.outcome == WEBPATCH_OUTCOME_OK);
-    assert(!webpatch_tracker_on_verify_complete(&wt, 0U)); /* terminal ok ignores verify */
-    assert(!webpatch_tracker_on_error(&wt));
+    assert(!webpatch_tracker_on_verify_complete(&wt, 0U, true)); /* terminal ok ignores verify */
 
     WebpatchTracker wt_fail;
-    webpatch_tracker_init(&wt_fail, 3);
+    assert(webpatch_tracker_init(&wt_fail, 3));
     assert(!webpatch_tracker_on_file_patched(&wt_fail, 1U));
-    assert(webpatch_tracker_on_verify_complete(&wt_fail, 2U)); /* anchor 2 missing -> failed */
+    assert(webpatch_tracker_on_verify_complete(&wt_fail, 2U, true)); /* anchor 2 missing -> failed */
     assert(wt_fail.outcome == WEBPATCH_OUTCOME_FAILED);
     assert(!webpatch_tracker_on_file_patched(&wt_fail, 4U));
+}
 
-    WebpatchTracker wt_err;
-    webpatch_tracker_init(&wt_err, 3);
-    assert(webpatch_tracker_on_error(&wt_err));
-    assert(wt_err.outcome == WEBPATCH_OUTCOME_FAILED);
-    assert(!webpatch_tracker_on_error(&wt_err));
+static int test_verify_open_ro(const char *path, void *ctx) {
+    (void)ctx;
+    return open(path, O_RDONLY | O_CLOEXEC);
+}
+
+static void write_text_file(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    assert(f != NULL);
+    fputs(text, f);
+    fclose(f);
+}
+
+static void test_webpatch_verify_walk(void) {
+    char root[] = "build/gluon-wp-verify.XXXXXX";
+    assert(mkdtemp(root) != NULL);
+
+    char deep[512];
+    snprintf(deep, sizeof(deep), "%s/d1/d2/d3/d4/d5", root);
+    char mkdir_cmd[600];
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1", root); assert(mkdir(mkdir_cmd, 0755) == 0);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2", root); assert(mkdir(mkdir_cmd, 0755) == 0);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3", root); assert(mkdir(mkdir_cmd, 0755) == 0);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3/d4", root); assert(mkdir(mkdir_cmd, 0755) == 0);
+    assert(mkdir(deep, 0755) == 0);
+
+    /* Symlinked .js file at root + real .js file at depth 5 + symlink cycle + dangling symlink. */
+    char target_js[512], link_js[512], deep_js[512], cycle_link[512], dangling_link[512];
+    snprintf(target_js, sizeof(target_js), "%s/real_target.txt", root);
+    write_text_file(target_js, "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
+    snprintf(link_js, sizeof(link_js), "%s/sym.js", root);
+    assert(symlink("real_target.txt", link_js) == 0);
+
+    snprintf(deep_js, sizeof(deep_js), "%s/deep.js", deep);
+    write_text_file(deep_js, "(0,m.fn)()&&\"#Settings_Page_Compatibility\";");
+
+    snprintf(cycle_link, sizeof(cycle_link), "%s/d1/loop", root);
+    assert(symlink("..", cycle_link) == 0);
+    snprintf(dangling_link, sizeof(dangling_link), "%s/dangling.js", root);
+    assert(symlink("does_not_exist.js", dangling_link) == 0);
+
+    WebpatchVerifyLimits limits = webpatch_verify_default_limits();
+    WebpatchVerifyResult res;
+    webpatch_verify_walk(root, NULL, &limits, test_verify_open_ro, NULL, NULL, &res);
+    assert(res.scan_complete);
+    assert(res.disk_mask == 3U); /* anchor 0 from symlink + anchor 1 from depth 5; anchor 2 missing */
+
+    WebpatchTracker wt;
+    assert(webpatch_tracker_init(&wt, 3));
+    assert(webpatch_tracker_on_verify_complete(&wt, res.disk_mask, res.scan_complete));
+    assert(wt.outcome == WEBPATCH_OUTCOME_FAILED);
+
+    /* Bounded depth (max_depth = 3) stops before depth 5 and marks scan_complete = false -> stays pending. */
+    WebpatchVerifyLimits shallow = limits;
+    shallow.max_depth = 3;
+    webpatch_verify_walk(root, NULL, &shallow, test_verify_open_ro, NULL, NULL, &res);
+    assert(!res.scan_complete);
+    assert(webpatch_tracker_init(&wt, 3));
+    assert(!webpatch_tracker_on_verify_complete(&wt, res.disk_mask, res.scan_complete));
+    assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
+
+    /* Bounded file count (max_files = 1) marks scan_complete = false -> stays pending. */
+    WebpatchVerifyLimits one_file = limits;
+    one_file.max_files = 1;
+    webpatch_verify_walk(root, NULL, &one_file, test_verify_open_ro, NULL, NULL, &res);
+    assert(!res.scan_complete);
+
+    unlink(dangling_link);
+    unlink(cycle_link);
+    unlink(deep_js);
+    unlink(link_js);
+    unlink(target_js);
+    rmdir(deep);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3/d4", root); rmdir(mkdir_cmd);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2/d3", root); rmdir(mkdir_cmd);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1/d2", root); rmdir(mkdir_cmd);
+    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "%s/d1", root); rmdir(mkdir_cmd);
+    rmdir(root);
 }
 
 int main(void) {
@@ -700,6 +816,7 @@ int main(void) {
     test_process_classification();
     test_terminate_policy();
     test_dependency_and_io_and_terminate_window();
+    test_webpatch_verify_walk();
     printf("enabler unit tests: all passed\n");
     return 0;
 }

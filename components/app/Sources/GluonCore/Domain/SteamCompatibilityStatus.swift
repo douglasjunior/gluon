@@ -35,6 +35,10 @@ public struct SteamCompatibilityStatus: Equatable {
         features.values.filter { $0.state == .failed }.sorted { $0.feature < $1.feature }
     }
 
+    public var pendingFeatures: [EnablerFeatureStatus] {
+        features.values.filter { $0.state == .pending }.sorted { $0.feature < $1.feature }
+    }
+
     public static func parse(_ content: String) -> SteamCompatibilityStatus {
         var result = SteamCompatibilityStatus()
         var seenInterfaces = Set<MissingInterfaceReport>()

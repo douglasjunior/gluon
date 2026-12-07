@@ -14,6 +14,7 @@ ENABLER_PURE_SOURCES=(
   "components/enabler/features/env_filter.c"
   "components/enabler/features/terminate_policy.c"
   "components/enabler/features/webpatch_rules.c"
+  "components/enabler/features/webpatch_verify.c"
 )
 
 # Runtime-only modules (dyld, Dobby hooks, logging).

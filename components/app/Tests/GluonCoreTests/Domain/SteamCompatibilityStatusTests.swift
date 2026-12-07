@@ -54,6 +54,40 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         XCTAssertEqual(SteamCompatibilityNotice.make(status: failed, games: [], validatedBuild: "1794536281")?.failedFeatures, [.webpatch])
     }
 
+    func testWebpatchAllOutcomesIncludingFullSessionPendingFromCache() {
+        let cachedSessionJsonl = """
+        {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281"}
+        {"source":"enabler","event":"feature","feature":"compat_enable","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"feature","feature":"oslist_override","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"feature","feature":"compat_webui","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"feature","feature":"spawn_filter","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"feature","feature":"terminate_fallback","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        """
+        let cached = SteamCompatibilityStatus.parse(cachedSessionJsonl)
+        XCTAssertEqual(cached.features[.webpatch]?.state, .pending)
+        XCTAssertEqual(cached.pendingFeatures.map(\.feature), [.webpatch])
+        XCTAssertTrue(cached.failedFeatures.isEmpty)
+        XCTAssertNil(SteamCompatibilityNotice.make(status: cached, games: [], validatedBuild: "1794536281"))
+
+        let skipped = SteamCompatibilityStatus.parse(
+            cachedSessionJsonl + "\n" +
+            #"{"source":"enabler","event":"feature","feature":"webpatch","state":"skipped","steam_build":"1794536281","detail":"disabled"}"#
+        )
+        XCTAssertEqual(skipped.features[.webpatch]?.state, .skipped)
+        XCTAssertTrue(skipped.pendingFeatures.isEmpty)
+        XCTAssertNil(SteamCompatibilityNotice.make(status: skipped, games: [], validatedBuild: "1794536281"))
+
+        let ok = SteamCompatibilityStatus.parse(
+            cachedSessionJsonl + "\n" +
+            #"{"source":"enabler","event":"feature","feature":"webpatch","state":"ok","steam_build":"1794536281","detail":"all steamui anchors patched"}"#
+        )
+        XCTAssertEqual(ok.features[.webpatch]?.state, .ok)
+        XCTAssertTrue(ok.pendingFeatures.isEmpty)
+        XCTAssertNil(SteamCompatibilityNotice.make(status: ok, games: [], validatedBuild: "1794536281"))
+    }
+
     func testOkOverridesFailedAndSkippedIsIgnoredInNotice() {
         let jsonl = """
         {"source":"enabler","event":"feature","feature":"webpatch","state":"failed","steam_build":"1794536281","detail":"miss"}
