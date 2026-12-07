@@ -18,8 +18,9 @@ must not be rewritten. This ADR records the current behavior and amends those AD
 Chosen option: "Record the material changes in a new ADR and mark the earlier ADRs `Amended by 0034`":
 
 1. **Runtime hash inputs (amends [ADR 0021](0021-content-addressed-prebuilt-runtime.md)):** `scripts/runtime-hash.sh`
-   `INPUT_PATHS` is the single source of truth for runtime inputs (including `patches/lsteamclient`, `components/shared`,
-   and `scripts/lib/enabler-sources.sh`), enforced against `.github/workflows/runtime.yml` by `scripts/lint.sh`.
+   `INPUT_PATHS` is the single source of truth for runtime inputs (including `patches/lsteamclient`,
+   `components/shared`, and `scripts/lib/enabler-sources.sh`), enforced against `.github/workflows/runtime.yml` by
+   `scripts/lint.sh`.
 2. **lsteamclient patch series (amends [ADR 0026](0026-own-lsteamclient-patches.md)):** `patches/lsteamclient/` now
    contains 9 single-purpose patches after splitting `0004` into `0004-macos-overlay-loader.patch` and
    `0005-macos-overlay-callback-forward.patch` (renumbering `0005`–`0008` to `0006`–`0009`).

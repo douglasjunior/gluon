@@ -23,9 +23,9 @@ Chosen option: "Require users to download GPTK from Apple and import it locally.
 into `dist/gluon/lib/gptk/` (development layout, gitignored) or `~/Library/Application Support/gluon/gptk` (for the
 signed `Gluon.app`, so the bundle is never modified).
 
-Enforcement: `.gitignore` excludes `*D3DMetal*`, `*d3dmetal*`, and `lib/gptk/`; `scripts/lint.sh` (`proprietary-binaries`)
-forbids `d3dmetal`/`crossover` paths and tracked binary files in git; and `scripts/package-app.sh` audits the app and
-DMG and fails the build if any GPTK/D3DMetal file is present.
+Enforcement: `.gitignore` excludes `*D3DMetal*`, `*d3dmetal*`, and `lib/gptk/`; `scripts/lint.sh`
+(`proprietary-binaries`) forbids `d3dmetal`/`crossover` paths and tracked binary files in git; and
+`scripts/package-app.sh` audits the app and DMG and fails the build if any GPTK/D3DMetal file is present.
 
 ### Consequences
 
