@@ -94,13 +94,23 @@ static bool verify_should_stop(uint32_t disk_mask, void *ctx) {
 }
 
 static bool wait_for_verify_grace(WebpatchHookState *st) {
-    struct timespec deadline;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += WEBPATCH_VERIFY_DELAY_SEC;
+    static const long long k_ns_per_sec = 1000000000LL;
+    struct timespec start;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    long long end_ns = (long long)start.tv_sec * k_ns_per_sec + start.tv_nsec +
+                       (long long)WEBPATCH_VERIFY_DELAY_SEC * k_ns_per_sec;
 
     pthread_mutex_lock(&st->lock);
     while (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING) {
-        if (pthread_cond_timedwait(&st->cond, &st->lock, &deadline) == ETIMEDOUT) break;
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long long rem_ns = end_ns - ((long long)now.tv_sec * k_ns_per_sec + now.tv_nsec);
+        if (rem_ns <= 0) break;
+        struct timespec rel = {
+            .tv_sec = (time_t)(rem_ns / k_ns_per_sec),
+            .tv_nsec = (long)(rem_ns % k_ns_per_sec),
+        };
+        if (pthread_cond_timedwait_relative_np(&st->cond, &st->lock, &rel) == ETIMEDOUT) break;
     }
     bool still_pending = (st->tracker.outcome == WEBPATCH_OUTCOME_PENDING);
     pthread_mutex_unlock(&st->lock);

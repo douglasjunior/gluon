@@ -173,6 +173,25 @@ size_t webpatch_required_anchor_count(const AnchorDB *db) {
     return sizeof(k_default_webpatch_anchors) / sizeof(k_default_webpatch_anchors[0]);
 }
 
+static bool collect_all_anchors(const char *input, size_t input_len, const AnchorDB *db,
+                                size_t anchor_count, size_t gate_scan_back, SpanList *spans,
+                                WebpatchStats *acc) {
+    bool oom = false;
+    for (size_t a = 0; a < anchor_count && !oom; a++) {
+        const char *anchor = (db && db->webpatch_anchor_count > 0)
+            ? db->webpatch_anchors[a]
+            : k_default_webpatch_anchors[a];
+        bool anchor_found = false;
+        size_t added = collect_spans(input, input_len, anchor, gate_scan_back, spans, &anchor_found, &oom);
+        if (anchor_found) {
+            acc->anchors_matched++;
+            acc->anchors_found_mask |= ((uint32_t)1U << a);
+        }
+        if (added > 0) acc->anchors_patched_mask |= ((uint32_t)1U << a);
+    }
+    return !oom;
+}
+
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats) {
     if (out_buf) *out_buf = NULL;
@@ -187,48 +206,36 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
         : WEBPATCH_DEFAULT_GATE_SCAN_BACK;
 
     SpanList spans = {0};
-    size_t matched = 0;
-    uint32_t found_mask = 0;
-    uint32_t patched_mask = 0;
-    bool oom = false;
-
-    for (size_t a = 0; a < anchor_count && !oom; a++) {
-        const char *anchor = (db && db->webpatch_anchor_count > 0)
-            ? db->webpatch_anchors[a]
-            : k_default_webpatch_anchors[a];
-        bool anchor_found = false;
-        size_t added = collect_spans(input, input_len, anchor, gate_scan_back, &spans, &anchor_found, &oom);
-        if (anchor_found) {
-            matched++;
-            found_mask |= ((uint32_t)1U << a);
+    WebpatchStats acc = {0};
+    if (!collect_all_anchors(input, input_len, db, anchor_count, gate_scan_back, &spans, &acc)) {
+        free(spans.items);
+        return false;
+    }
+    if (spans.count == 0) {
+        if (stats) {
+            stats->anchors_matched = acc.anchors_matched;
+            stats->anchors_found_mask = acc.anchors_found_mask;
         }
-        if (added > 0) patched_mask |= ((uint32_t)1U << a);
-    }
-
-    if (stats) {
-        stats->anchors_matched = matched;
-        stats->anchors_found_mask = found_mask;
-        stats->anchors_patched_mask = patched_mask;
-    }
-    if (oom || spans.count == 0) {
         free(spans.items);
         return false;
     }
 
     size_t unique = dedup_sorted_spans(spans.items, spans.count);
-    if (stats) stats->patches_applied = unique;
-    if (!out_buf) {
+    if (out_buf) {
+        size_t result_len = 0;
+        char *out = build_patched_output(input, input_len, spans.items, unique, &result_len);
         free(spans.items);
-        return true;
+        if (!out) return false;
+        *out_buf = out;
+        if (out_len) *out_len = result_len;
+    } else {
+        free(spans.items);
     }
 
-    size_t result_len = 0;
-    char *out = build_patched_output(input, input_len, spans.items, unique, &result_len);
-    free(spans.items);
-    if (!out) return false;
-
-    *out_buf = out;
-    if (out_len) *out_len = result_len;
+    if (stats) {
+        acc.patches_applied = unique;
+        *stats = acc;
+    }
     return true;
 }
 

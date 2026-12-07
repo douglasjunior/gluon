@@ -352,7 +352,9 @@ static bool parse_webpatch_anchors_array(TextCursor *c, AnchorDB *db, AnchorFirs
         char tmp[ANCHOR_STR_MAX];
         if (!text_parse_quoted_string(c, tmp, sizeof(tmp)) || tmp[0] == '\0') return false;
         if (db->webpatch_anchor_count >= WEBPATCH_ANCHOR_MAX) {
-            anchor_first_err_set(err, "too many entries in 'webpatch.anchors' (max 8)");
+            char msg[96];
+            snprintf(msg, sizeof(msg), "too many entries in 'webpatch.anchors' (max %d)", WEBPATCH_ANCHOR_MAX);
+            anchor_first_err_set(err, msg);
             return false;
         }
         snprintf(db->webpatch_anchors[db->webpatch_anchor_count++], ANCHOR_STR_MAX, "%s", tmp);

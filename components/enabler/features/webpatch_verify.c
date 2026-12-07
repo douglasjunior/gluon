@@ -5,6 +5,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,7 +105,7 @@ static void walk_dir(VerifyWalkCtx *ctx, const char *dir_path, size_t depth) {
     struct dirent *ent;
     while ((ent = readdir(dir)) != NULL && !check_should_stop(ctx)) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
-        char child[1024];
+        char child[PATH_MAX];
         int n = snprintf(child, sizeof(child), "%s/%s", dir_path, ent->d_name);
         if (n < 0 || (size_t)n >= sizeof(child)) {
             ctx->res->scan_complete = false;

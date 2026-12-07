@@ -519,6 +519,15 @@ static void test_webpatch(void) {
     assert(stats.anchors_patched_mask == 7U);
     assert(strstr(out, "(0,m.fn)()") == NULL);
     free(out);
+
+    /* Invalid anchor count (> WEBPATCH_ANCHOR_MAX) must fail with zeroed stats. */
+    AnchorDB bad_wp_db;
+    memset(&bad_wp_db, 0, sizeof(bad_wp_db));
+    bad_wp_db.webpatch_anchor_count = WEBPATCH_ANCHOR_MAX + 1;
+    stats.anchors_patched_mask = 0xffU;
+    stats.patches_applied = 99;
+    assert(!webpatch_apply(many_js, mpos, &bad_wp_db, &out, &out_len, &stats));
+    assert(stats.anchors_patched_mask == 0U && stats.patches_applied == 0);
 }
 
 static void test_env_filter(void) {
