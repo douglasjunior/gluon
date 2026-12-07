@@ -18,6 +18,18 @@ bool webpatch_is_target_js_path(const char *path) {
     return len >= 3 && strcmp(path + len - 3, ".js") == 0;
 }
 
+bool webpatch_extract_steamui_dir(const char *path, char *out_dir, size_t out_size) {
+    if (!path || !out_dir || out_size == 0) return false;
+    const char *marker = "/steamui/";
+    const char *hit = strstr(path, marker);
+    if (!hit) return false;
+    size_t dir_len = (size_t)(hit - path) + strlen("/steamui");
+    if (dir_len == 0 || dir_len >= out_size) return false;
+    memcpy(out_dir, path, dir_len);
+    out_dir[dir_len] = '\0';
+    return true;
+}
+
 static bool is_ident_char(char c) {
     return isalnum((unsigned char)c) || c == '_' || c == '$';
 }
@@ -136,19 +148,19 @@ static char *build_patched_output(const char *input, size_t input_len, const Pat
     return out;
 }
 
+size_t webpatch_required_anchor_count(const AnchorDB *db) {
+    if (db && db->webpatch_anchor_count > 0) return db->webpatch_anchor_count;
+    return sizeof(k_default_webpatch_anchors) / sizeof(k_default_webpatch_anchors[0]);
+}
+
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats) {
     if (out_buf) *out_buf = NULL;
     if (out_len) *out_len = 0;
-    if (stats) {
-        stats->anchors_matched = 0;
-        stats->patches_applied = 0;
-    }
+    if (stats) memset(stats, 0, sizeof(*stats));
     if (!input || input_len == 0) return false;
 
-    size_t anchor_count = (db && db->webpatch_anchor_count > 0)
-        ? db->webpatch_anchor_count
-        : sizeof(k_default_webpatch_anchors) / sizeof(k_default_webpatch_anchors[0]);
+    size_t anchor_count = webpatch_required_anchor_count(db);
     size_t gate_scan_back = (db && db->webpatch_gate_scan_back > 0)
         ? db->webpatch_gate_scan_back
         : WEBPATCH_DEFAULT_GATE_SCAN_BACK;
@@ -156,36 +168,76 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     PatchSpan spans[WEBPATCH_MAX_SPANS];
     size_t span_count = 0;
     size_t matched = 0;
+    uint32_t found_mask = 0;
+    uint32_t patched_mask = 0;
 
     for (size_t a = 0; a < anchor_count; a++) {
         const char *anchor = (db && db->webpatch_anchor_count > 0)
             ? db->webpatch_anchors[a]
             : k_default_webpatch_anchors[a];
         bool anchor_found = false;
-        span_count += collect_spans(input, input_len, anchor, gate_scan_back,
-                                    spans + span_count, WEBPATCH_MAX_SPANS - span_count, &anchor_found);
-        if (anchor_found) matched++;
+        size_t added = collect_spans(input, input_len, anchor, gate_scan_back,
+                                     spans + span_count, WEBPATCH_MAX_SPANS - span_count, &anchor_found);
+        span_count += added;
+        if (anchor_found) {
+            matched++;
+            if (a < 32) found_mask |= ((uint32_t)1 << a);
+        }
+        if (added > 0 && a < 32) patched_mask |= ((uint32_t)1 << a);
     }
 
-    if (stats) stats->anchors_matched = matched;
+    if (stats) {
+        stats->anchors_matched = matched;
+        stats->anchors_found_mask = found_mask;
+        stats->anchors_patched_mask = patched_mask;
+    }
     if (span_count == 0) return false;
 
     size_t unique = dedup_sorted_spans(spans, span_count);
+    if (stats) stats->patches_applied = unique;
+    if (!out_buf) return true;
+
     size_t result_len = 0;
     char *out = build_patched_output(input, input_len, spans, unique, &result_len);
     if (!out) return false;
 
-    if (out_buf) *out_buf = out;
-    else free(out);
+    *out_buf = out;
     if (out_len) *out_len = result_len;
-    if (stats) stats->patches_applied = unique;
     return true;
 }
 
-bool webpatch_state_mark_patched(WebpatchState *state) {
-    if (!state || *state != WEBPATCH_STATE_UNPATCHED) {
-        return false;
+void webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count) {
+    if (!t) return;
+    t->outcome = WEBPATCH_OUTCOME_PENDING;
+    t->patched_mask = 0;
+    if (anchor_count == 0 || anchor_count >= 32) {
+        t->required_mask = UINT32_MAX;
+    } else {
+        t->required_mask = ((uint32_t)1 << anchor_count) - 1U;
     }
-    *state = WEBPATCH_STATE_PATCHED;
+}
+
+bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask) {
+    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
+    t->patched_mask |= anchors_patched_mask;
+    if ((t->patched_mask & t->required_mask) == t->required_mask) {
+        t->outcome = WEBPATCH_OUTCOME_OK;
+        return true;
+    }
+    return false;
+}
+
+bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask) {
+    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
+    if (((t->patched_mask | disk_patchable_mask) & t->required_mask) != t->required_mask) {
+        t->outcome = WEBPATCH_OUTCOME_FAILED;
+        return true;
+    }
+    return false;
+}
+
+bool webpatch_tracker_on_error(WebpatchTracker *t) {
+    if (!t || t->outcome != WEBPATCH_OUTCOME_PENDING) return false;
+    t->outcome = WEBPATCH_OUTCOME_FAILED;
     return true;
 }

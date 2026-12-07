@@ -142,18 +142,23 @@ redirection, non-Steam `.exe` shortcut lookup, the `VGUIApplicationDelegate` foc
   - Process start record:
     `{"source":"enabler","event":"start","process":"steam_osx|steam_helper","steam_build":"<id>","time":"<ISO-8601 UTC>"}`
   - Per-feature record (one line per feature per Steam start):
-    `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
+    `{"source":"enabler","event":"feature","feature":"<name>","state":"ok|pending|failed|skipped","steam_build":"<id>","detail":"<short>","time":"<ISO-8601 UTC>"}`
   - Canonical feature names: `compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
     `terminate_fallback`.
   - `webpatch` status semantics: at main `Steam Helper` init, if disabled via `GLUON_ENABLER_DISABLE`, `webpatch`
-    writes `"skipped"`; if `open`/`openat`/`fopen` hook installation fails, it writes `"failed"`; otherwise, it
-    immediately writes an initial `"failed"` record (`"detail": "no steamui JS patched yet"`) so "no status" is never
-    possible. Inside `open`/`openat`/`fopen`, `webpatch` inspects only the single `steamui/**/*.js` file being opened
-    (no directory scans or sibling reads). On the first successful in-memory patch of any `steamui/**/*.js` chunk,
-    `webpatch` transitions once per `Steam Helper` start and writes `"ok"` (`"patched steamui JS"`), which supersedes
-    the initial `"failed"` record in `GluonCore`'s status reader; subsequent patches continue in memory without
-    duplicating status lines. Thus, per Steam start, `webpatch` is `"ok"` iff at least one `steamui/**/*.js` chunk was
-    patched, `"failed"` if hooks failed or no chunk matched/was opened, and `"skipped"` if disabled.
+    writes `"skipped"`; if `open`/`openat`/`fopen` symbol resolution or hook installation fails, it writes `"failed"`;
+    otherwise it writes `"pending"` (`"detail": "awaiting steamui JS"`), never a provisional `"failed"`. Inside
+    `open`/`openat`/`fopen`, `webpatch` inspects only the single `steamui/**/*.js` file being opened (no directory scans
+    or sibling reads) and tracks which required anchors from `webpatch.anchors` have been patched in memory across
+    opened files. It transitions `pending -> ok` (`"all steamui anchors patched"`) only once **all** required
+    anchors have been patched; a partial match leaves state `"pending"`. On the first `steamui/**/*.js` open that does
+    not immediately satisfy all required anchors, `webpatch` spawns at most one detached background verifier thread per
+    `Steam Helper` process (off the `open()` path) that walks `steamui/` using the unhooked `open` and exits early if
+    `"ok"` is reached or all required anchors are found patchable on disk. Only if that scan completes with at least one
+    required anchor unpatchable across `steamui/` (or if creating a patched memfd fails) does `webpatch` transition
+    `pending -> failed`. Per Steam start (`steam_osx` `start`), `GluonCore`'s status reader resets all features; per
+    `Steam Helper` restart (`steam_helper` `start` + `webpatch: pending`), `webpatch` resets to `"pending"` (which is
+    neither `"ok"` nor `"failed"`, so no failure notice is shown).
 - Anchor database and fixtures: `components/enabler/anchors/<build>.json` (schema v2, installed to
   `~/Library/Application Support/gluon/anchors/<build>.json`) is the **authoritative source of truth** for all
   per-build Steam offsets, strides, message IDs, scan windows, instruction immediates, and timeouts (cleaning up

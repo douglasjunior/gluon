@@ -24,6 +24,36 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         XCTAssertEqual(status.missingInterfaces, [MissingInterfaceReport(appID: "424840", interfaceName: "SteamUtils099")])
     }
 
+    func testPendingIsNotFailureAndHelperRestartResetsWebpatchToPending() {
+        let startingJsonl = """
+        {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281"}
+        {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        """
+        let starting = SteamCompatibilityStatus.parse(startingJsonl)
+        XCTAssertEqual(starting.features[.webpatch]?.state, .pending)
+        XCTAssertTrue(starting.failedFeatures.isEmpty)
+        XCTAssertNil(SteamCompatibilityNotice.make(status: starting, games: [], validatedBuild: "1794536281"))
+
+        let helperRestartJsonl = """
+        {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281"}
+        {"source":"enabler","event":"feature","feature":"compat_enable","state":"ok","steam_build":"1794536281","detail":"hooked"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"ok","steam_build":"1794536281","detail":"all steamui anchors patched"}
+        {"source":"enabler","event":"start","process":"steam_helper","steam_build":"1794536281"}
+        {"source":"enabler","event":"feature","feature":"webpatch","state":"pending","steam_build":"1794536281","detail":"awaiting steamui JS"}
+        """
+        let restarted = SteamCompatibilityStatus.parse(helperRestartJsonl)
+        XCTAssertEqual(restarted.features[.compatEnable]?.state, .ok)
+        XCTAssertEqual(restarted.features[.webpatch]?.state, .pending)
+        XCTAssertNil(SteamCompatibilityNotice.make(status: restarted, games: [], validatedBuild: "1794536281"))
+
+        let failedJsonl = helperRestartJsonl + "\n" +
+        #"{"source":"enabler","event":"feature","feature":"webpatch","state":"failed","steam_build":"1794536281","detail":"required steamui anchors not found"}"#
+        let failed = SteamCompatibilityStatus.parse(failedJsonl)
+        XCTAssertEqual(failed.features[.webpatch]?.state, .failed)
+        XCTAssertEqual(SteamCompatibilityNotice.make(status: failed, games: [], validatedBuild: "1794536281")?.failedFeatures, [.webpatch])
+    }
+
     func testOkOverridesFailedAndSkippedIsIgnoredInNotice() {
         let jsonl = """
         {"source":"enabler","event":"feature","feature":"webpatch","state":"failed","steam_build":"1794536281","detail":"miss"}

@@ -443,17 +443,41 @@ static void test_webpatch(void) {
     assert(webpatch_apply(fixture, len, NULL, &out, &out_len, &stats));
     assert(stats.anchors_matched == 3);
     assert(stats.patches_applied == 4);
+    assert(stats.anchors_found_mask == 7U);
+    assert(stats.anchors_patched_mask == 7U);
     assert(strstr(out, "(0,h.CI)()") == NULL);
     assert(strstr(out, "(0,C.CI)()") == NULL);
     assert(strstr(out, "(!0)&&Rr.push") != NULL);
     assert(strstr(out, "visible:gr&&(!0)") != NULL);
     assert(strstr(out, "return(!0)?") != NULL);
     free(out);
+
+    /* Dry-run probe (out_buf == NULL) computes stats without allocating output. */
+    WebpatchStats dry_stats;
+    assert(webpatch_apply(fixture, len, NULL, NULL, NULL, &dry_stats));
+    assert(dry_stats.anchors_matched == 3);
+    assert(dry_stats.patches_applied == 4);
+    assert(dry_stats.anchors_patched_mask == 7U);
     free(fixture);
+
+    /* Partial match: only 1 of 3 anchors has a gate; another anchor (>160B away) has no gate. */
+    char partial_js[512];
+    memset(partial_js, 'x', sizeof(partial_js));
+    const char *p1 = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
+    const char *p2 = "\"#Settings_Page_Compatibility\";";
+    memcpy(partial_js, p1, strlen(p1));
+    memcpy(partial_js + 300, p2, strlen(p2) + 1);
+    WebpatchStats pstats;
+    assert(webpatch_apply(partial_js, 300 + strlen(p2), NULL, &out, &out_len, &pstats));
+    assert(pstats.anchors_matched == 2);
+    assert(pstats.anchors_found_mask == 3U);
+    assert(pstats.anchors_patched_mask == 1U);
+    free(out);
 
     const char *unrelated = "console.log('hello steam');";
     assert(!webpatch_apply(unrelated, strlen(unrelated), NULL, &out, &out_len, &stats));
     assert(stats.patches_applied == 0);
+    assert(stats.anchors_patched_mask == 0U);
     assert(out == NULL);
 }
 
@@ -630,13 +654,37 @@ static void test_dependency_and_io_and_terminate_window(void) {
     assert(steamclient_locate_terminate(&sc, &anchor, &loc));
     assert(loc.ok && loc.func_vm == term_vm);
 
-    /* webpatch single-shot patched state transition + nested steamui path matching. */
-    assert(!webpatch_state_mark_patched(NULL));
-    WebpatchState wp = WEBPATCH_STATE_UNPATCHED;
-    assert(webpatch_state_mark_patched(&wp));
-    assert(wp == WEBPATCH_STATE_PATCHED);
-    assert(!webpatch_state_mark_patched(&wp));
+    /* webpatch tracker: pending -> partial stays pending -> all required -> ok; verify failure. */
+    char ui_dir[256];
+    assert(webpatch_extract_steamui_dir("/Users/u/Steam/steamui/chunks/sp.js", ui_dir, sizeof(ui_dir)));
+    assert(strcmp(ui_dir, "/Users/u/Steam/steamui") == 0);
+    assert(!webpatch_extract_steamui_dir("/Users/u/other/sp.js", ui_dir, sizeof(ui_dir)));
     assert(webpatch_is_target_js_path("/Users/u/Steam/steamui/chunks/sp.js"));
+
+    WebpatchTracker wt;
+    webpatch_tracker_init(&wt, 3);
+    assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
+    assert(!webpatch_tracker_on_file_patched(&wt, 1U)); /* partial 1/3 stays pending */
+    assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
+    assert(!webpatch_tracker_on_verify_complete(&wt, 6U)); /* remaining 2/3 exist on disk -> stay pending */
+    assert(wt.outcome == WEBPATCH_OUTCOME_PENDING);
+    assert(webpatch_tracker_on_file_patched(&wt, 6U)); /* all 3/3 patched -> ok */
+    assert(wt.outcome == WEBPATCH_OUTCOME_OK);
+    assert(!webpatch_tracker_on_verify_complete(&wt, 0U)); /* terminal ok ignores verify */
+    assert(!webpatch_tracker_on_error(&wt));
+
+    WebpatchTracker wt_fail;
+    webpatch_tracker_init(&wt_fail, 3);
+    assert(!webpatch_tracker_on_file_patched(&wt_fail, 1U));
+    assert(webpatch_tracker_on_verify_complete(&wt_fail, 2U)); /* anchor 2 missing -> failed */
+    assert(wt_fail.outcome == WEBPATCH_OUTCOME_FAILED);
+    assert(!webpatch_tracker_on_file_patched(&wt_fail, 4U));
+
+    WebpatchTracker wt_err;
+    webpatch_tracker_init(&wt_err, 3);
+    assert(webpatch_tracker_on_error(&wt_err));
+    assert(wt_err.outcome == WEBPATCH_OUTCOME_FAILED);
+    assert(!webpatch_tracker_on_error(&wt_err));
 }
 
 int main(void) {

@@ -1,6 +1,7 @@
 public struct EnablerFeatureStatus: Equatable {
     public enum State: String, Decodable, Equatable {
         case ok
+        case pending
         case failed
         case skipped
     }

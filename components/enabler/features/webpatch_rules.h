@@ -5,24 +5,42 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct {
     size_t anchors_matched;
     size_t patches_applied;
+    uint32_t anchors_found_mask;
+    uint32_t anchors_patched_mask;
 } WebpatchStats;
 
 typedef enum {
-    WEBPATCH_STATE_UNPATCHED = 0,
-    WEBPATCH_STATE_PATCHED = 1,
-} WebpatchState;
+    WEBPATCH_OUTCOME_PENDING = 0,
+    WEBPATCH_OUTCOME_OK = 1,
+    WEBPATCH_OUTCOME_FAILED = 2,
+} WebpatchOutcome;
+
+typedef struct {
+    WebpatchOutcome outcome;
+    uint32_t required_mask;
+    uint32_t patched_mask;
+} WebpatchTracker;
 
 bool webpatch_is_target_js_path(const char *path);
+bool webpatch_extract_steamui_dir(const char *path, char *out_dir, size_t out_size);
+size_t webpatch_required_anchor_count(const AnchorDB *db);
 
-/* Pure JS text patcher. Caller must free(*out_buf) when *out_buf != NULL. */
+/* Pure JS text patcher. When out_buf == NULL, computes stats without allocating patched output.
+ * Caller must free(*out_buf) when *out_buf != NULL. */
 bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
                     WebpatchStats *stats);
 
-/* Transitions UNPATCHED -> PATCHED once per Steam Helper start. Returns true on the transition. */
-bool webpatch_state_mark_patched(WebpatchState *state);
+void webpatch_tracker_init(WebpatchTracker *t, size_t anchor_count);
+/* Records newly patched anchors; returns true iff outcome transitioned PENDING -> OK. */
+bool webpatch_tracker_on_file_patched(WebpatchTracker *t, uint32_t anchors_patched_mask);
+/* Evaluates background disk scan; returns true iff outcome transitioned PENDING -> FAILED. */
+bool webpatch_tracker_on_verify_complete(WebpatchTracker *t, uint32_t disk_patchable_mask);
+/* Transitions PENDING -> FAILED on runtime error (e.g. memfd creation). Returns true on transition. */
+bool webpatch_tracker_on_error(WebpatchTracker *t);
 
 #endif
