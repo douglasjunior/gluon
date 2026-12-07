@@ -5,6 +5,7 @@
 #include "dobby.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 static const char *k_feature = "compat_enable";
 
@@ -80,11 +81,29 @@ static uint64_t patch_ctor_cset(const MachoImage *sc, uint64_t func_vm, uint32_t
     return 0;
 }
 
+static void ensure_compat_tools_path(void) {
+    const char *existing = getenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS");
+    if (existing && existing[0] != '\0') return;
+    char path[1024];
+    const char *steam_support = getenv("GLUON_STEAM_SUPPORT");
+    if (steam_support && steam_support[0] != '\0') {
+        snprintf(path, sizeof(path), "%s/compatibilitytools.d", steam_support);
+    } else {
+        const char *home = getenv("HOME");
+        if (!home || home[0] == '\0') return;
+        snprintf(path, sizeof(path), "%s/Library/Application Support/Steam/compatibilitytools.d", home);
+    }
+    setenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS", path, 0);
+    gluon_log_info("compat_enable: set STEAM_EXTRA_COMPAT_TOOLS_PATHS=%s", path);
+}
+
 bool feat_compat_enable_init(const EnablerConfig *cfg, const AnchorDB *db, const MachoImage *sc) {
     if (enabler_config_is_disabled(cfg, k_feature)) {
         enabler_status_write_feature(cfg->status_file, k_feature, "skipped", cfg->steam_build, "disabled by env");
         return false;
     }
+
+    ensure_compat_tools_path();
 
     uint64_t xref_pc = 0;
     uint64_t func_vm = macho_image_find_func_by_string(sc, db->compat_enable_str, 256, &xref_pc);

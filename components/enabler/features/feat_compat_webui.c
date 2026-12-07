@@ -92,13 +92,8 @@ static void find_app_mapping(void *compat_mgr, uint32_t appid, char *out_name, s
 
     for (int32_t i = 0; i < node_count; i++) {
         const uint8_t *node = nodes + (size_t)i * 0x18;
-        int32_t next_free = *(const int32_t *)(node + 0x00);
-        /* In CUtlHashMap, allocated nodes have m_iNextFree == m_nInvalidIndex (-1) or >= 0? Wait:
-         * CUtlHashMap::Validate at 0x6cb914 checks `*(uint32_t*)(node + 0x04) <= 2`? No, let's check key/val:
-         * key is uint32_t at +0x08, AppMapping_t* is at +0x10. Valid AppMapping_t* is >= 0x10000. */
-        (void)next_free;
-        uint32_t key = *(const uint32_t *)(node + 0x08);
-        const void *mapping = *(const void *const *)(node + 0x10);
+        uint32_t key = *(const uint32_t *)(node + 0x00);
+        const void *mapping = *(const void *const *)(node + 0x08);
         if (key == appid && (uintptr_t)mapping >= 0x10000) {
             const char *name = read_cpp_str_field(mapping, 0x00);
             if (name[0] != '\0') {
@@ -123,6 +118,8 @@ static int handle_get_compat_tools(const uint8_t *req_body, size_t req_len, uint
         find_app_mapping(cm, 0, default_tool, sizeof(default_tool));
         if (appid != 0) {
             find_app_mapping(cm, appid, selected_tool, sizeof(selected_tool));
+        } else {
+            snprintf(selected_tool, sizeof(selected_tool), "%s", default_tool);
         }
     }
 
