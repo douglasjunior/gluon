@@ -60,21 +60,18 @@ bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type)
     if (overlay_active == 0) {
         return false;
     }
-    /* NSEventType values from <AppKit/NSEvent.h>. */
+    /* NSEventType values from <AppKit/NSEvent.h>.
+     * Block downs, moves, drags, and scroll; let up events and FlagsChanged through so
+     * keys/buttons held when opening the overlay are not left stuck. */
     switch (event_type) {
     case 1:  /* LeftMouseDown */
-    case 2:  /* LeftMouseUp */
     case 3:  /* RightMouseDown */
-    case 4:  /* RightMouseUp */
     case 5:  /* MouseMoved */
     case 6:  /* LeftMouseDragged */
     case 7:  /* RightMouseDragged */
     case 10: /* KeyDown */
-    case 11: /* KeyUp */
-    case 12: /* FlagsChanged */
     case 22: /* ScrollWheel */
     case 25: /* OtherMouseDown */
-    case 26: /* OtherMouseUp */
     case 27: /* OtherMouseDragged */
         return true;
     default:

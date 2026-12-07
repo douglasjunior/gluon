@@ -68,8 +68,8 @@ static void test_shader_for_format(void)
 
 static void test_should_block_event(void)
 {
-    static const uint32_t blocked_types[] = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 25, 26, 27 };
-    static const uint32_t allowed_types[] = { 0, 8, 9, 13, 14, 15, 16, 17, 40 };
+    static const uint32_t blocked_types[] = { 1, 3, 5, 6, 7, 10, 22, 25, 27 };
+    static const uint32_t allowed_types[] = { 0, 2, 4, 8, 9, 11, 12, 13, 14, 15, 16, 17, 26, 40 };
 
     for (size_t i = 0; i < sizeof(blocked_types) / sizeof(blocked_types[0]); i++) {
         assert(!gluon_overlay_should_block_event(0, blocked_types[i]));

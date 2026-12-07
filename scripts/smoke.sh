@@ -114,7 +114,8 @@ check_missing_interface() {
 
 check_overlay_shim_unit_tests() {
   local bin rc=0
-  bin="$(mktemp /tmp/gluon-overlay-test.XXXXXX)"
+  mkdir -p "$ROOT/build"
+  bin="$(mktemp "$ROOT/build/smoke-overlay-test.XXXXXX")"
   if clang -Wall -Wextra -Werror -O2 \
       "$ROOT/components/overlay-shim/overlay_policy.c" \
       "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" \
