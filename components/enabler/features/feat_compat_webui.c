@@ -50,6 +50,7 @@ typedef struct {
     void *empty_msg_vtable[EMPTY_MSG_VTABLE_SLOTS];
 } WebuiState;
 
+/* Process-lifetime WebUI hook state; ctx is owned by enabler_init.c. */
 static WebuiState g_webui;
 
 static uintptr_t empty_msg_stub_zero(void *self) {

@@ -27,11 +27,16 @@ typedef struct {
 } FieldSpec;
 
 typedef struct {
+    char *buf;
+    size_t cap;
+    bool has_err;
+} AnchorFirstErr;
+
+typedef struct {
     const char *prefix;
     FieldSpec *specs;
     size_t count;
-    char *err_buf;
-    size_t err_cap;
+    AnchorFirstErr *err;
 } ObjectSchema;
 
 typedef struct {
@@ -45,18 +50,28 @@ typedef struct {
     bool seen_terminate;
     bool seen_webpatch_anchors;
     bool seen_webpatch_gate;
-    char *err_buf;
-    size_t err_cap;
+    AnchorFirstErr *err;
 } ParseState;
 
-static void set_err(char *err_buf, size_t err_cap, const char *msg) {
-    if (err_buf && err_cap > 0 && err_buf[0] == '\0') {
-        snprintf(err_buf, err_cap, "%s", msg);
+static void anchor_first_err_init(AnchorFirstErr *err, char *buf, size_t cap) {
+    err->buf = buf;
+    err->cap = cap;
+    err->has_err = false;
+    if (buf && cap > 0) buf[0] = '\0';
+}
+
+static void anchor_first_err_set(AnchorFirstErr *err, const char *msg) {
+    if (!err || err->has_err) return;
+    err->has_err = true;
+    if (err->buf && err->cap > 0) {
+        snprintf(err->buf, err->cap, "%s", msg);
     }
 }
 
-static void set_key_err(char *err_buf, size_t err_cap, const char *fmt, const char *prefix, const char *key) {
-    if (!err_buf || err_cap == 0 || err_buf[0] != '\0') return;
+static void anchor_first_err_set_key(AnchorFirstErr *err, const char *fmt, const char *prefix, const char *key) {
+    if (!err || err->has_err) return;
+    err->has_err = true;
+    if (!err->buf || err->cap == 0) return;
     char full_key[192];
     if (prefix && prefix[0] != '\0' && key && key[0] != '\0') {
         snprintf(full_key, sizeof(full_key), "%s.%s", prefix, key);
@@ -65,7 +80,7 @@ static void set_key_err(char *err_buf, size_t err_cap, const char *fmt, const ch
     } else {
         snprintf(full_key, sizeof(full_key), "%s", key ? key : "");
     }
-    snprintf(err_buf, err_cap, fmt, full_key);
+    snprintf(err->buf, err->cap, fmt, full_key);
 }
 
 static bool parse_json_long(TextCursor *c, long *out_val) {
@@ -166,7 +181,7 @@ static bool on_schema_field(const char *key, TextCursor *c, void *ctx) {
         if (strcmp(key, s->specs[i].key) != 0) continue;
         s->specs[i].seen = true;
         if (!parse_field_value(&s->specs[i], c)) {
-            set_key_err(s->err_buf, s->err_cap, "invalid value for '%s'", s->prefix, key);
+            anchor_first_err_set_key(s->err, "invalid value for '%s'", s->prefix, key);
             return false;
         }
         return true;
@@ -175,22 +190,22 @@ static bool on_schema_field(const char *key, TextCursor *c, void *ctx) {
 }
 
 static bool parse_and_verify_schema(TextCursor *c, const char *prefix, FieldSpec *specs, size_t count,
-                                    char *err_buf, size_t err_cap) {
-    ObjectSchema schema = { .prefix = prefix, .specs = specs, .count = count, .err_buf = err_buf, .err_cap = err_cap };
+                                    AnchorFirstErr *err) {
+    ObjectSchema schema = { .prefix = prefix, .specs = specs, .count = count, .err = err };
     if (!parse_object(c, on_schema_field, &schema)) {
-        set_key_err(err_buf, err_cap, "malformed object '%s'", prefix, "");
+        anchor_first_err_set_key(err, "malformed object '%s'", prefix, "");
         return false;
     }
     for (size_t i = 0; i < count; i++) {
         if (!specs[i].seen) {
-            set_key_err(err_buf, err_cap, "missing key '%s'", prefix, specs[i].key);
+            anchor_first_err_set_key(err, "missing key '%s'", prefix, specs[i].key);
             return false;
         }
     }
     return true;
 }
 
-static bool parse_unverified_layout(TextCursor *c, CompatWebuiUnverifiedLayout *u, char *err_buf, size_t err_cap) {
+static bool parse_unverified_layout(TextCursor *c, CompatWebuiUnverifiedLayout *u, AnchorFirstErr *err) {
     FieldSpec specs[] = {
         {"req_msg_stack_size", FIELD_U32_NONZERO, &u->req_msg_stack_size, 0, false},
         {"req_invalid_offset", FIELD_U32_NONZERO, &u->req_invalid_offset, 0, false},
@@ -219,7 +234,7 @@ static bool parse_unverified_layout(TextCursor *c, CompatWebuiUnverifiedLayout *
         {"cpp_string_sso_flag_offset", FIELD_U32_NONZERO, &u->cpp_string_sso_flag_offset, 0, false},
     };
     return parse_and_verify_schema(c, "anchors.compat_webui.unverified_layout", specs,
-                                   sizeof(specs) / sizeof(specs[0]), err_buf, err_cap);
+                                   sizeof(specs) / sizeof(specs[0]), err);
 }
 
 typedef struct {
@@ -232,12 +247,11 @@ static bool on_webui_field(const char *key, TextCursor *c, void *ctx) {
     WebuiParseCtx *wc = (WebuiParseCtx *)ctx;
     if (strcmp(key, "unverified_layout") == 0) {
         wc->ps->seen_unverified_layout = true;
-        return parse_unverified_layout(c, &wc->ps->db->compat_webui.unverified_layout,
-                                       wc->ps->err_buf, wc->ps->err_cap);
+        return parse_unverified_layout(c, &wc->ps->db->compat_webui.unverified_layout, wc->ps->err);
     }
     ObjectSchema schema = {
         .prefix = "anchors.compat_webui", .specs = wc->specs, .count = wc->count,
-        .err_buf = wc->ps->err_buf, .err_cap = wc->ps->err_cap
+        .err = wc->ps->err
     };
     return on_schema_field(key, c, &schema);
 }
@@ -272,12 +286,12 @@ static bool parse_webui(TextCursor *c, ParseState *ps) {
     if (!parse_object(c, on_webui_field, &wctx)) return false;
     for (size_t i = 0; i < count; i++) {
         if (!specs[i].seen) {
-            set_key_err(ps->err_buf, ps->err_cap, "missing key '%s'", "anchors.compat_webui", specs[i].key);
+            anchor_first_err_set_key(ps->err, "missing key '%s'", "anchors.compat_webui", specs[i].key);
             return false;
         }
     }
     if (!ps->seen_unverified_layout) {
-        set_err(ps->err_buf, ps->err_cap, "missing key 'anchors.compat_webui.unverified_layout'");
+        anchor_first_err_set(ps->err, "missing key 'anchors.compat_webui.unverified_layout'");
         return false;
     }
     return true;
@@ -292,8 +306,7 @@ static bool parse_compat_enable(TextCursor *c, ParseState *ps) {
         {"flag_scan_window", FIELD_U32_NONZERO, &ce->flag_scan_window, 0, false},
         {"ctor_scan_back", FIELD_U32_NONZERO, &ce->ctor_scan_back, 0, false},
     };
-    return parse_and_verify_schema(c, "anchors.compat_enable", specs, sizeof(specs) / sizeof(specs[0]),
-                                   ps->err_buf, ps->err_cap);
+    return parse_and_verify_schema(c, "anchors.compat_enable", specs, sizeof(specs) / sizeof(specs[0]), ps->err);
 }
 
 static bool parse_oslist(TextCursor *c, ParseState *ps) {
@@ -303,8 +316,7 @@ static bool parse_oslist(TextCursor *c, ParseState *ps) {
         {"prologue_scan_back", FIELD_U32_NONZERO, &oo->prologue_scan_back, 0, false},
         {"caller_scan_window", FIELD_U32_NONZERO, &oo->caller_scan_window, 0, false},
     };
-    return parse_and_verify_schema(c, "anchors.oslist_override", specs, sizeof(specs) / sizeof(specs[0]),
-                                   ps->err_buf, ps->err_cap);
+    return parse_and_verify_schema(c, "anchors.oslist_override", specs, sizeof(specs) / sizeof(specs[0]), ps->err);
 }
 
 static bool parse_terminate(TextCursor *c, ParseState *ps) {
@@ -317,8 +329,7 @@ static bool parse_terminate(TextCursor *c, ParseState *ps) {
         {"kill_timeout_ms", FIELD_U32_NONZERO, &tf->kill_timeout_ms, 0, false},
         {"branch_lookahead", FIELD_U32_NONZERO, &tf->branch_lookahead, 0, false},
     };
-    return parse_and_verify_schema(c, "anchors.terminate_fallback", specs, sizeof(specs) / sizeof(specs[0]),
-                                   ps->err_buf, ps->err_cap);
+    return parse_and_verify_schema(c, "anchors.terminate_fallback", specs, sizeof(specs) / sizeof(specs[0]), ps->err);
 }
 
 static bool on_anchors_field(const char *key, TextCursor *c, void *ctx) {
@@ -357,7 +368,7 @@ static bool on_webpatch_field(const char *key, TextCursor *c, void *ctx) {
         ps->seen_webpatch_gate = true;
         long v = 0;
         if (!parse_json_long(c, &v) || v <= 0 || v > (long)UINT32_MAX) {
-            set_err(ps->err_buf, ps->err_cap, "invalid value for 'webpatch.gate_scan_back'");
+            anchor_first_err_set(ps->err, "invalid value for 'webpatch.gate_scan_back'");
             return false;
         }
         ps->db->webpatch_gate_scan_back = (uint32_t)v;
@@ -366,7 +377,7 @@ static bool on_webpatch_field(const char *key, TextCursor *c, void *ctx) {
     if (strcmp(key, "anchors") == 0) {
         ps->seen_webpatch_anchors = true;
         if (!parse_webpatch_anchors_array(c, ps->db)) {
-            set_err(ps->err_buf, ps->err_cap, "invalid value for 'webpatch.anchors'");
+            anchor_first_err_set(ps->err, "invalid value for 'webpatch.anchors'");
             return false;
         }
         return true;
@@ -379,7 +390,7 @@ static bool on_root_field(const char *key, TextCursor *c, void *ctx) {
     if (strcmp(key, "schema_version") == 0) {
         long v = 0;
         if (!parse_json_long(c, &v) || v != ANCHOR_SCHEMA_VERSION) {
-            set_err(ps->err_buf, ps->err_cap, "invalid value for 'schema_version'");
+            anchor_first_err_set(ps->err, "invalid value for 'schema_version'");
             return false;
         }
         ps->db->schema_version = (int)v;
@@ -388,14 +399,14 @@ static bool on_root_field(const char *key, TextCursor *c, void *ctx) {
     if (strcmp(key, "steam_build") == 0) {
         if (!text_parse_quoted_string(c, ps->db->steam_build, sizeof(ps->db->steam_build)) ||
             ps->db->steam_build[0] == '\0') {
-            set_err(ps->err_buf, ps->err_cap, "invalid value for 'steam_build'");
+            anchor_first_err_set(ps->err, "invalid value for 'steam_build'");
             return false;
         }
         return true;
     }
     if (strcmp(key, "arch") == 0) {
         if (!text_parse_quoted_string(c, ps->db->arch, sizeof(ps->db->arch)) || ps->db->arch[0] == '\0') {
-            set_err(ps->err_buf, ps->err_cap, "invalid value for 'arch'");
+            anchor_first_err_set(ps->err, "invalid value for 'arch'");
             return false;
         }
         return true;
@@ -413,45 +424,50 @@ static bool on_root_field(const char *key, TextCursor *c, void *ctx) {
 
 static bool verify_parse_state(const ParseState *ps) {
     if (ps->db->schema_version != ANCHOR_SCHEMA_VERSION) {
-        set_err(ps->err_buf, ps->err_cap, "missing key 'schema_version'");
+        anchor_first_err_set(ps->err, "missing key 'schema_version'");
         return false;
     }
-    if (ps->db->steam_build[0] == '\0') { set_err(ps->err_buf, ps->err_cap, "missing key 'steam_build'"); return false; }
-    if (ps->db->arch[0] == '\0') { set_err(ps->err_buf, ps->err_cap, "missing key 'arch'"); return false; }
-    if (!ps->seen_anchors) { set_err(ps->err_buf, ps->err_cap, "missing key 'anchors'"); return false; }
-    if (!ps->seen_compat_enable) { set_err(ps->err_buf, ps->err_cap, "missing key 'anchors.compat_enable'"); return false; }
-    if (!ps->seen_oslist) { set_err(ps->err_buf, ps->err_cap, "missing key 'anchors.oslist_override'"); return false; }
-    if (!ps->seen_compat_webui) { set_err(ps->err_buf, ps->err_cap, "missing key 'anchors.compat_webui'"); return false; }
-    if (!ps->seen_terminate) { set_err(ps->err_buf, ps->err_cap, "missing key 'anchors.terminate_fallback'"); return false; }
-    if (!ps->seen_webpatch) { set_err(ps->err_buf, ps->err_cap, "missing key 'webpatch'"); return false; }
-    if (!ps->seen_webpatch_anchors) { set_err(ps->err_buf, ps->err_cap, "missing key 'webpatch.anchors'"); return false; }
-    if (!ps->seen_webpatch_gate) { set_err(ps->err_buf, ps->err_cap, "missing key 'webpatch.gate_scan_back'"); return false; }
+    if (ps->db->steam_build[0] == '\0') { anchor_first_err_set(ps->err, "missing key 'steam_build'"); return false; }
+    if (ps->db->arch[0] == '\0') { anchor_first_err_set(ps->err, "missing key 'arch'"); return false; }
+    if (!ps->seen_anchors) { anchor_first_err_set(ps->err, "missing key 'anchors'"); return false; }
+    if (!ps->seen_compat_enable) { anchor_first_err_set(ps->err, "missing key 'anchors.compat_enable'"); return false; }
+    if (!ps->seen_oslist) { anchor_first_err_set(ps->err, "missing key 'anchors.oslist_override'"); return false; }
+    if (!ps->seen_compat_webui) { anchor_first_err_set(ps->err, "missing key 'anchors.compat_webui'"); return false; }
+    if (!ps->seen_terminate) { anchor_first_err_set(ps->err, "missing key 'anchors.terminate_fallback'"); return false; }
+    if (!ps->seen_webpatch) { anchor_first_err_set(ps->err, "missing key 'webpatch'"); return false; }
+    if (!ps->seen_webpatch_anchors) { anchor_first_err_set(ps->err, "missing key 'webpatch.anchors'"); return false; }
+    if (!ps->seen_webpatch_gate) { anchor_first_err_set(ps->err, "missing key 'webpatch.gate_scan_back'"); return false; }
     return true;
 }
 
 bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err_buf, size_t err_cap) {
-    if (err_buf && err_cap > 0) err_buf[0] = '\0';
+    AnchorFirstErr err;
+    anchor_first_err_init(&err, err_buf, err_cap);
     if (!json_text || !out) {
-        set_err(err_buf, err_cap, "invalid arguments");
+        anchor_first_err_set(&err, "invalid arguments");
         return false;
     }
     memset(out, 0, sizeof(*out));
-    ParseState ps = { .db = out, .err_buf = err_buf, .err_cap = err_cap };
+    ParseState ps = { .db = out, .err = &err };
     TextCursor c = { .p = json_text };
     if (!parse_object(&c, on_root_field, &ps)) {
-        set_err(err_buf, err_cap, "malformed JSON");
+        anchor_first_err_set(&err, "malformed JSON");
         return false;
     }
     return verify_parse_state(&ps);
 }
 
 bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err_buf, size_t err_cap) {
-    if (err_buf && err_cap > 0) err_buf[0] = '\0';
-    if (!out) return false;
+    AnchorFirstErr err;
+    anchor_first_err_init(&err, err_buf, err_cap);
+    if (!out) {
+        anchor_first_err_set(&err, "invalid arguments");
+        return false;
+    }
     memset(out, 0, sizeof(*out));
     snprintf(out->steam_build, sizeof(out->steam_build), "%s", steam_build ? steam_build : "unknown");
     if (!anchors_dir || !steam_build || strcmp(steam_build, "unknown") == 0) {
-        set_err(err_buf, err_cap, "unknown steam build");
+        anchor_first_err_set(&err, "unknown steam build");
         return false;
     }
 
@@ -459,7 +475,7 @@ bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *
     snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
     char *buf = enabler_read_file_bounded(path, ANCHOR_MAX_FILE_BYTES, NULL);
     if (!buf) {
-        set_err(err_buf, err_cap, "anchor file not found");
+        anchor_first_err_set(&err, "anchor file not found");
         return false;
     }
 
