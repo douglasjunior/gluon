@@ -19,7 +19,7 @@ enum SnapshotScenes {
 
     // MARK: Fixtures
 
-    private static func check(_ id: CheckItem.ID, _ status: CheckStatus, _ detail: String) -> CheckItem {
+    private static func check(_ id: CheckItem.Kind, _ status: CheckStatus, _ detail: String) -> CheckItem {
         CheckItem(id: id, status: status, detail: detail)
     }
 
@@ -81,8 +81,11 @@ enum SnapshotScenes {
     }
 
     private static func quitFailedTasks(_ model: AppModel) {
-        installTasks(model, failedAt: "quit",
-                     detail: L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again."))
+        installTasks(
+            model,
+            failedAt: "quit",
+            detail: L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again.")
+        )
         model.tasks[0].seconds = nil
         model.tasks[2].status = .waiting
         model.tasks[2].detail = L("Waiting")
@@ -121,7 +124,9 @@ enum SnapshotScenes {
         ("03b-directx-empty", { $0.gptkImported = false; $0.route = .directx }),
         ("03c-directx-error", {
             $0.gptkImported = false
-            $0.gptkError = L("That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here.")
+            $0.gptkError = L(
+                "That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here."
+            )
             $0.route = .directx
         }),
         ("03d-directx-busy", { $0.gptkImported = false; $0.gptkBusy = true; $0.route = .directx }),
@@ -134,7 +139,9 @@ enum SnapshotScenes {
         ("05-connect-install", { $0.choice = .install; $0.route = .connect }),
         ("05b-connect-try-out", {
             $0.choice = .compat
-            $0.compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
+            $0.compatNote = L(
+                "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam."
+            )
             $0.route = .connect
         }),
         ("05e-connect-install-only", { $0.tryOutAvailable = false; $0.route = .connect }),
@@ -159,8 +166,14 @@ enum SnapshotScenes {
     private static let progressScenes: [SnapshotScene] = [
         ("08-progress-running", { installTasks($0); $0.route = .progress }),
         ("08b-progress-failed", {
-            installTasks($0, failedAt: "enabler",
-                         detail: L("Something went wrong. Press Try again. If it keeps happening, open Show details and share the log in a bug report."))
+            installTasks(
+                $0,
+                failedAt: "enabler",
+                detail: L("""
+                Something went wrong. Press Try again. If it keeps happening, open Show details \
+                and share the log in a bug report.
+                """)
+            )
             $0.route = .progress
         }),
         ("08c-progress-app-management", {

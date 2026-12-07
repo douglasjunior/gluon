@@ -112,7 +112,7 @@ final class AppModel: ObservableObject {
     }
 
     var requiredOK: Bool {
-        checks.count == CheckItem.ID.allCases.count && checks.allSatisfy { !$0.required || $0.status == .ok }
+        checks.count == CheckItem.Kind.allCases.count && checks.allSatisfy { !$0.required || $0.status == .ok }
     }
 
     // MARK: Lifecycle and navigation

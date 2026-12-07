@@ -18,9 +18,9 @@ final class EnvBuilderTests: XCTestCase {
     }
 
     func testBackendsAndQuirksForWitcher3() {
-        let r = build(["SteamAppId": "292030", "STEAM_COMPAT_DATA_PATH": FS.join(tmp, "cd")])
+        let r = build(["SteamAppId": "292030", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
         XCTAssertEqual(r.backends, Backends(d3d9: "wined3d", d3d11: "d3dmetal", d3d12: "d3dmetal"))
-        XCTAssertEqual(r.env["WINEPREFIX"], FS.join(tmp, "cd", "pfx"))
+        XCTAssertEqual(r.env["WINEPREFIX"], FileSystem.join(tmp, "cd", "pfx"))
         XCTAssertEqual(r.env["WINEMSYNC"], "1")
         XCTAssertEqual(r.env["WINEDEBUG"], "-all")
         // an exported value wins over the quirk, NO_QUIRKS skips it
@@ -29,8 +29,8 @@ final class EnvBuilderTests: XCTestCase {
     }
 
     func testSettingsFileSuppliesDefaultsAndEnvWins() {
-        let sup = FS.join(tmp, "support")
-        write(FS.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true}"#)
+        let sup = FileSystem.join(tmp, "support")
+        write(FileSystem.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true}"#)
         func env(_ extra: [String: String]) -> [String: String] {
             build(["SteamAppId": "845070", "GLUON_APP_SUPPORT": sup].merging(extra) { a, _ in a }).env
         }
@@ -42,9 +42,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(e["WINEMSYNC"], "1")
         XCTAssertEqual(e["WINEDEBUG"], "err+all,fixme+all")
         // wrong types and broken JSON are ignored
-        write(FS.join(sup, "settings.json"), #"{"msync": 0, "overlayShim": "no"}"#)
+        write(FileSystem.join(sup, "settings.json"), #"{"msync": 0, "overlayShim": "no"}"#)
         XCTAssertEqual(env([:])["WINEMSYNC"], "1")
-        write(FS.join(sup, "settings.json"), "{")
+        write(FileSystem.join(sup, "settings.json"), "{")
         XCTAssertEqual(env([:])["WINEDEBUG"], "-all")
     }
 
@@ -59,14 +59,14 @@ final class EnvBuilderTests: XCTestCase {
     }
 
     func testBackendSelectionBuildsDllOverridesAndPaths() {
-        let rt = FS.join(tmp, "rt")
+        let rt = FileSystem.join(tmp, "rt")
         var e = envFor([:])
         XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mscoree,mshtml="))
-        XCTAssertTrue(e["WINEDLLPATH"]!.contains(FS.join(rt, "lib", "dxmt")))
-        XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FS.join(rt, "lib")))
+        XCTAssertTrue(e["WINEDLLPATH"]!.contains(FileSystem.join(rt, "lib", "dxmt")))
+        XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FileSystem.join(rt, "lib")))
         e = envFor(["GLUON_D3D11": "dxvk", "GLUON_D3D12": "vkd3d"])
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=n,b;d3d10core=n,b;dxgi=n,b"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d12=n,b;d3d12core=n,b"))
@@ -86,22 +86,22 @@ final class EnvBuilderTests: XCTestCase {
     }
 
     func testSteamClientIsLocatedUnderTheDefaultSteamFolder() {
-        let mac = FS.join(tmp, "home/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS")
-        write(FS.join(mac, "steamclient.dylib"))
+        let mac = FileSystem.join(tmp, "home/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS")
+        write(FileSystem.join(mac, "steamclient.dylib"))
         let e = envFor([:])
         XCTAssertEqual(e["STEAM_COMPAT_CLIENT_INSTALL_PATH"], mac)
         XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.contains(mac))
     }
 
     func testOverlayShimAndGlFixNeedSteamInsertedLibraries() {
-        let lib = FS.join(tmp, "rt/lib")
-        write(FS.join(lib, "libgluon_overlay_shim.dylib"))
-        write(FS.join(lib, "libgluon_overlay_glfix.dylib"))
+        let lib = FileSystem.join(tmp, "rt/lib")
+        write(FileSystem.join(lib, "libgluon_overlay_shim.dylib"))
+        write(FileSystem.join(lib, "libgluon_overlay_glfix.dylib"))
         XCTAssertNil(envFor([:])["GLUON_OVERLAY_SHIM"])
         var e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])
-        XCTAssertEqual(e["GLUON_OVERLAY_SHIM"], FS.join(lib, "libgluon_overlay_shim.dylib"))
+        XCTAssertEqual(e["GLUON_OVERLAY_SHIM"], FileSystem.join(lib, "libgluon_overlay_shim.dylib"))
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"],
-                       "/steam/overlay.dylib:" + FS.join(lib, "libgluon_overlay_glfix.dylib"))
+                       "/steam/overlay.dylib:" + FileSystem.join(lib, "libgluon_overlay_glfix.dylib"))
         e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "GLUON_NO_OVERLAY_SHIM": "1",
                     "GLUON_OVERLAY_GLFIX": "0"])
         XCTAssertNil(e["GLUON_OVERLAY_SHIM"])
@@ -109,13 +109,13 @@ final class EnvBuilderTests: XCTestCase {
     }
 
     func testSteamStatusFileDefaultsAndUserValueWins() {
-        let defaultHome = FS.join(tmp, "home")
+        let defaultHome = FileSystem.join(tmp, "home")
         XCTAssertEqual(envFor([:])["GLUON_STEAM_STATUS_FILE"],
-                       FS.join(defaultHome, "Library/Application Support/gluon", EnvBuilder.steamStatusFileName))
-        let sup = FS.join(tmp, "support")
+                       FileSystem.join(defaultHome, "Library/Application Support/gluon", EnvBuilder.steamStatusFileName))
+        let sup = FileSystem.join(tmp, "support")
         XCTAssertEqual(envFor(["GLUON_APP_SUPPORT": sup])["GLUON_STEAM_STATUS_FILE"],
-                       FS.join(sup, EnvBuilder.steamStatusFileName))
-        let custom = FS.join(tmp, "custom-status.jsonl")
+                       FileSystem.join(sup, EnvBuilder.steamStatusFileName))
+        let custom = FileSystem.join(tmp, "custom-status.jsonl")
         XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
     }
 }

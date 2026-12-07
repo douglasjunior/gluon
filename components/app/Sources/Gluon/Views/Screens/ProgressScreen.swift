@@ -19,7 +19,7 @@ struct ProgressScreen: View {
                 Spacer()
                 if !model.failed {
                     Text(verbatim: L("Step %lld of %lld", min(doneCount + 1, model.tasks.count), model.tasks.count))
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(T.text2).padding(.top, 8)
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.text2).padding(.top, 8)
                 }
             }
             SegmentBar(total: model.tasks.count, done: doneCount,

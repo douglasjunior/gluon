@@ -8,8 +8,13 @@ struct DirectXView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScreenTitle(title: "Add DirectX 12 support",
-                        subtitle: "Many recent games use DirectX 12. Gluon runs them with Apple's free Game Porting Toolkit. Gluon can't include it, but getting it takes a few minutes.")
+            ScreenTitle(
+                title: "Add DirectX 12 support",
+                subtitle: """
+                Many recent games use DirectX 12. Gluon runs them with Apple's free Game Porting Toolkit. \
+                Gluon can't include it, but getting it takes a few minutes.
+                """
+            )
             HStack(alignment: .top, spacing: 16) {
                 downloadCard
                 importCard
@@ -37,12 +42,15 @@ struct DirectXView: View {
                     Text("1. Sign in with your Apple ID (the same one you use on this Mac)")
                     Text("2. Download Game Porting Toolkit (a .dmg file)")
                     Text("3. Come back here.")
-                }.font(.system(size: 13)).foregroundColor(T.text2)
+                }.font(.system(size: 13)).foregroundColor(Theme.text2)
                 Button { NSWorkspace.shared.open(GptkImporter.applePage) } label: {
                     Label("Open Apple's download page", systemImage: "safari")
                 }.buttonStyle(FilledButton())
                 DetailsBox(open: $model.showDirectXDetails) {
-                    Text("The toolkit is Apple's translation layer for DirectX 12. It stays on this Mac only and is never uploaded.")
+                    Text("""
+                    The toolkit is Apple's translation layer for DirectX 12. \
+                    It stays on this Mac only and is never uploaded.
+                    """)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -58,7 +66,7 @@ struct DirectXView: View {
                 if !model.gptkImported, !model.gptkBusy, let found = model.gptkFound { foundInDownloads(found) }
                 if let error = model.gptkError {
                     Label { Text(verbatim: error) } icon: { Image(systemName: "xmark.octagon.fill") }
-                        .font(.system(size: 12)).foregroundColor(T.danger)
+                        .font(.system(size: 12)).foregroundColor(Theme.danger)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -67,7 +75,7 @@ struct DirectXView: View {
     private func foundInDownloads(_ file: URL) -> some View {
         HStack {
             Text(verbatim: L("Found %@ in Downloads.", file.lastPathComponent))
-                .font(.system(size: 11)).foregroundColor(T.text2)
+                .font(.system(size: 11)).foregroundColor(Theme.text2)
                 .lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Add it") { model.importGptk(file) }.buttonStyle(FilledButton(height: 24))
@@ -77,8 +85,8 @@ struct DirectXView: View {
     private func numbered(_ number: Int, _ title: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
             Text("\(number)").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                .frame(width: 22, height: 22).background(Circle().fill(T.blue))
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                .frame(width: 22, height: 22).background(Circle().fill(Theme.blue))
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
         }
     }
 
@@ -87,10 +95,10 @@ struct DirectXView: View {
             HStack(spacing: 10) {
                 StatusIcon(kind: .ok)
                 VStack(alignment: .leading) {
-                    Text("DirectX 12 ready").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                    Text("DirectX 12 ready").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                     Text(verbatim: model.gptkSource.map { L("Game Porting Toolkit added. Source: %@.", $0) }
                         ?? L("Game Porting Toolkit added."))
-                        .font(.system(size: 12)).foregroundColor(T.text2)
+                        .font(.system(size: 12)).foregroundColor(Theme.text2)
                 }
             }
             Button("Replace") { model.gptkImported = false }.buttonStyle(TextAction())
@@ -101,17 +109,17 @@ struct DirectXView: View {
         VStack(spacing: 8) {
             if model.gptkBusy {
                 ProgressView().controlSize(.small)
-                Text("Adding the toolkit…").font(.system(size: 13)).foregroundColor(T.text2)
+                Text("Adding the toolkit…").font(.system(size: 13)).foregroundColor(Theme.text2)
             } else {
-                Image(systemName: "arrow.down.doc").font(.system(size: 20)).foregroundColor(T.text2)
+                Image(systemName: "arrow.down.doc").font(.system(size: 20)).foregroundColor(Theme.text2)
                 Text("Drop the .dmg file here, or click to choose it.").font(.system(size: 13))
-                    .foregroundColor(T.text2).multilineTextAlignment(.center)
+                    .foregroundColor(Theme.text2).multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 100)
-        .background(RoundedRectangle(cornerRadius: 10).fill(targeted ? T.bgRaised : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 10).fill(targeted ? Theme.bgRaised : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: 10)
-            .strokeBorder(targeted ? T.blue : T.borderSubtle, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+            .strokeBorder(targeted ? Theme.blue : Theme.borderSubtle, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
         .contentShape(Rectangle())
         .onTapGesture { choose() }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in

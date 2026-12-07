@@ -122,7 +122,10 @@ extension AppModel {
         let row = tasks.first { $0.status == .running }?.id ?? defaultRow
         fail(row, denied
             ? L("Allow it in System Settings, then press Try again.")
-            : L("Something went wrong. Press Try again. If it keeps happening, open Show details and share the log in a bug report."))
+            : L("""
+            Something went wrong. Press Try again. If it keeps happening, open Show details \
+            and share the log in a bug report.
+            """))
     }
 
     /// Everything the flow ran through is done; only the rows after it (reopen) and the first one are handled

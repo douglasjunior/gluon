@@ -7,24 +7,24 @@ final class PathTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
     func testPathHelpers() {
-        XCTAssertEqual(FS.dirname("a/b/c.exe"), "a/b")
-        XCTAssertEqual(FS.dirname("c.exe"), "")
-        XCTAssertEqual(FS.dirname("/c.exe"), "/")
-        XCTAssertEqual(FS.basename("a/b/"), "")
-        XCTAssertEqual(FS.join("", "bin", "x"), "bin/x")
-        XCTAssertEqual(FS.join("a/", "b"), "a/b")
-        XCTAssertEqual(FS.join("a", "/b"), "/b")
-        XCTAssertEqual(FS.normpath("/a/./b/../c//d"), "/a/c/d")
-        XCTAssertEqual(FS.normpath("../a"), "../a")
-        XCTAssertEqual(FS.relpath("/p/AppData/Roaming", start: "/p"), "AppData/Roaming")
-        XCTAssertEqual(FS.relpath("/p/Documents", start: "/p/Local Settings"), "../Documents")
+        XCTAssertEqual(FileSystem.dirname("a/b/c.exe"), "a/b")
+        XCTAssertEqual(FileSystem.dirname("c.exe"), "")
+        XCTAssertEqual(FileSystem.dirname("/c.exe"), "/")
+        XCTAssertEqual(FileSystem.basename("a/b/"), "")
+        XCTAssertEqual(FileSystem.join("", "bin", "x"), "bin/x")
+        XCTAssertEqual(FileSystem.join("a/", "b"), "a/b")
+        XCTAssertEqual(FileSystem.join("a", "/b"), "/b")
+        XCTAssertEqual(FileSystem.normpath("/a/./b/../c//d"), "/a/c/d")
+        XCTAssertEqual(FileSystem.normpath("../a"), "../a")
+        XCTAssertEqual(FileSystem.relpath("/p/AppData/Roaming", start: "/p"), "AppData/Roaming")
+        XCTAssertEqual(FileSystem.relpath("/p/Documents", start: "/p/Local Settings"), "../Documents")
     }
 
     func testRealpathResolvesSymlinksAndMissingTails() {
-        mkdir(FS.join(tmp, "real"))
-        link("real", FS.join(tmp, "l"))
-        XCTAssertEqual(FS.realpath(FS.join(tmp, "l/missing/x")), FS.join(tmp, "real/missing/x"))
-        XCTAssertEqual(FS.realpath(FS.join(tmp, "l/../real")), FS.join(tmp, "real"))
+        mkdir(FileSystem.join(tmp, "real"))
+        link("real", FileSystem.join(tmp, "l"))
+        XCTAssertEqual(FileSystem.realpath(FileSystem.join(tmp, "l/missing/x")), FileSystem.join(tmp, "real/missing/x"))
+        XCTAssertEqual(FileSystem.realpath(FileSystem.join(tmp, "l/../real")), FileSystem.join(tmp, "real"))
     }
 
     func testByteSearchAndRstrip() {

@@ -3,7 +3,7 @@ import Foundation
 /// Filesystem and path helpers with POSIX os.path-style semantics (dirname/basename/join/normpath/relpath/realpath),
 /// kept exact because prefix migration and Steam path handling depend on them.
 /// Only the predicates the app uses are public; everything else is internal to the launcher.
-public enum FS {
+public enum FileSystem {
     // MARK: Predicates
 
     static func statInfo(_ path: String, follow: Bool = true) -> stat? {

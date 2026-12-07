@@ -82,16 +82,16 @@ struct DllRouting: Equatable {
 
         switch backends.d3d11 {
         case Backend.dxmt:
-            dllPath.append(FS.join(lib, "dxmt"))
+            dllPath.append(FileSystem.join(lib, "dxmt"))
             overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
         case Backend.d3dmetal:
-            dllPath.append(FS.join(gptk, "wine"))
+            dllPath.append(FileSystem.join(gptk, "wine"))
             overrides += ["d3d11=b", "dxgi=b"]
         case Backend.dxvk:
-            dllPath.append(FS.join(lib, "wined3d"))
+            dllPath.append(FileSystem.join(lib, "wined3d"))
             overrides += ["d3d11=n,b", "d3d10core=n,b", "dxgi=n,b"]
         default:
-            dllPath.append(FS.join(lib, "wined3d"))
+            dllPath.append(FileSystem.join(lib, "wined3d"))
         }
 
         overrides += backends.d3d9 == Backend.dxvk ? ["d3d9=n,b"] : ["d3d9=b"]
@@ -99,7 +99,7 @@ struct DllRouting: Equatable {
         if backends.d3d12 == Backend.vkd3d {
             overrides += ["d3d12=n,b", "d3d12core=n,b"]
         } else if backends.d3d12 == Backend.d3dmetal {
-            dllPath.append(FS.join(gptk, "wine"))
+            dllPath.append(FileSystem.join(gptk, "wine"))
             overrides += ["d3d12=b", "d3d12core=b"]
         }
         return DllRouting(dllPath: dllPath, overrides: overrides)

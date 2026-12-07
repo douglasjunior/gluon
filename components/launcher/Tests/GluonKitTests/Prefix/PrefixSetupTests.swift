@@ -20,15 +20,15 @@ final class PrefixSetupTests: XCTestCase {
     func testInstallDllsCopiesBothArchitectures() throws {
         let tmp = makeTemp()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
-        let prefix = FS.join(tmp, "pfx"), src = FS.join(tmp, "src")
-        let system32 = FS.join(prefix, "drive_c/windows/system32")
-        let syswow64 = FS.join(prefix, "drive_c/windows/syswow64")
+        let prefix = FileSystem.join(tmp, "pfx"), src = FileSystem.join(tmp, "src")
+        let system32 = FileSystem.join(prefix, "drive_c/windows/system32")
+        let syswow64 = FileSystem.join(prefix, "drive_c/windows/syswow64")
         mkdir(system32); mkdir(syswow64)
-        write(FS.join(src, "x64/d3d11.dll"), "64"); write(FS.join(src, "x32/d3d11.dll"), "32")
+        write(FileSystem.join(src, "x64/d3d11.dll"), "64"); write(FileSystem.join(src, "x32/d3d11.dll"), "32")
         try PrefixSetup.installDlls(prefix: prefix, srcdir: src, names: ["d3d11", "missing"], ops: Ops(stderr: { _ in }))
-        func text(_ path: String) -> String { String(decoding: FS.readBytes(path) ?? [], as: UTF8.self) }
-        XCTAssertEqual(text(FS.join(system32, "d3d11.dll")), "64")
-        XCTAssertEqual(text(FS.join(syswow64, "d3d11.dll")), "32")
-        XCTAssertFalse(FS.exists(FS.join(system32, "missing.dll")))
+        func text(_ path: String) -> String { String(decoding: FileSystem.readBytes(path) ?? [], as: UTF8.self) }
+        XCTAssertEqual(text(FileSystem.join(system32, "d3d11.dll")), "64")
+        XCTAssertEqual(text(FileSystem.join(syswow64, "d3d11.dll")), "32")
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(system32, "missing.dll")))
     }
 }

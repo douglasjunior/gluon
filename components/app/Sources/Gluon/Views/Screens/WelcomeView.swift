@@ -8,16 +8,16 @@ struct WelcomeView: View {
             Spacer()
             AppIconView().frame(width: 96, height: 96)
             Text("Play your Windows games on your Mac").font(.system(size: 32, weight: .bold))
-                .foregroundColor(T.text1)
+                .foregroundColor(Theme.text1)
                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Text("Steam games run through Gluon. Setup takes a couple of minutes.")
-                .font(.system(size: 14)).foregroundColor(T.text2).multilineTextAlignment(.center)
+                .font(.system(size: 14)).foregroundColor(Theme.text2).multilineTextAlignment(.center)
             Button { model.go(.check) } label: { Label("Set up", systemImage: "arrow.down.circle") }
                 .buttonStyle(FilledButton(height: 44)).keyboardShortcut(.defaultAction).padding(.top, 10)
             VStack(spacing: 4) {
                 Text("Needs Steam and about 2 GB of free space")
                 Text("Nothing changes in Steam until you choose.")
-            }.font(.system(size: 11)).foregroundColor(T.text3).padding(.top, 8)
+            }.font(.system(size: 11)).foregroundColor(Theme.text3).padding(.top, 8)
             Spacer()
         }.padding(.horizontal, 60)
     }

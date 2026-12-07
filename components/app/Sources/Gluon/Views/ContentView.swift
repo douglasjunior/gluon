@@ -20,7 +20,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            T.bgWindow.ignoresSafeArea()
+            Theme.bgWindow.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar()
                 if let step = stepIndex { Stepper(current: step).padding(.bottom, 12) }
@@ -58,10 +58,15 @@ struct ContentView: View {
         if model.showSteamChoice { SteamChoiceDialog() }
         if let prompt = model.quitPrompt { quitDialog(prompt) }
         if model.showPostpone {
-            ConfirmDialog(title: "Do this later?",
-                          message: "DirectX 12 games won't start until you add it. You can add it any time from the Gluon window.",
-                          confirm: "Do this later", cancel: "Cancel",
-                          onConfirm: { model.postponeGptk() }, onCancel: { model.showPostpone = false })
+            ConfirmDialog(
+                title: "Do this later?",
+                message: """
+                DirectX 12 games won't start until you add it. \
+                You can add it any time from the Gluon window.
+                """,
+                confirm: "Do this later", cancel: "Cancel",
+                onConfirm: { model.postponeGptk() }, onCancel: { model.showPostpone = false }
+            )
         }
         if model.showCancel {
             ConfirmDialog(title: "Undo the steps so far?",
@@ -77,15 +82,25 @@ struct ContentView: View {
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {
         switch prompt {
         case .install:
-            ConfirmDialog(title: "Quit Steam now?",
-                          message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.",
-                          confirm: "Quit Steam",
-                          onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() })
+            ConfirmDialog(
+                title: "Quit Steam now?",
+                message: """
+                Steam is open. Gluon will close it and open it again when finished. \
+                Downloads in progress will pause.
+                """,
+                confirm: "Quit Steam",
+                onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() }
+            )
         case .openSteam:
-            ConfirmDialog(title: "Restart Steam to use Gluon?",
-                          message: "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause.",
-                          confirm: "Quit and reopen",
-                          onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() })
+            ConfirmDialog(
+                title: "Restart Steam to use Gluon?",
+                message: """
+                Steam is already open. It has to be restarted for Gluon to be registered and set as the default. \
+                Gluon will close it and open it again. Downloads in progress will pause.
+                """,
+                confirm: "Quit and reopen",
+                onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() }
+            )
         }
     }
 
@@ -94,8 +109,14 @@ struct ContentView: View {
         return ConfirmDialog(
             title: restoring ? "Restore Steam?" : "Uninstall Gluon?",
             message: restoring
-                ? "Steam will close and open again. Gluon is taken out of Steam and Steam goes back to how it was. Your games and saves are not deleted."
-                : "Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.",
+                ? """
+                Steam will close and open again. Gluon is taken out of Steam and Steam goes back to how it was. \
+                Your games and saves are not deleted.
+                """
+                : """
+                Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the \
+                DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.
+                """,
             confirm: restoring ? "Restore Steam" : "Uninstall Gluon", destructive: true,
             onConfirm: { model.showRemoveConfirm = false; model.startJob() },
             onCancel: { model.showRemoveConfirm = false })

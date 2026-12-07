@@ -8,7 +8,7 @@ public enum AnchorSync {
     }
 
     public static func latestValidatedBuild(in anchorsDir: URL) -> String? {
-        guard FS.isDir(anchorsDir.path),
+        guard FileSystem.isDir(anchorsDir.path),
               let entries = try? FileManager.default.contentsOfDirectory(atPath: anchorsDir.path) else {
             return nil
         }
@@ -23,7 +23,7 @@ public enum AnchorSync {
     }
 
     public static func sync(from source: URL, to destination: URL) throws {
-        guard FS.isDir(source.path) else { return }
+        guard FileSystem.isDir(source.path) else { return }
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
 
@@ -42,7 +42,7 @@ public enum AnchorSync {
         var destinationHashes: [String: String?] = [:]
         for file in existingManifest.files.keys where sourceHashes[file] == nil {
             let staleURL = destination.appendingPathComponent(file)
-            if FS.isFile(staleURL.path), let data = try? Data(contentsOf: staleURL) {
+            if FileSystem.isFile(staleURL.path), let data = try? Data(contentsOf: staleURL) {
                 destinationHashes[file] = sha256Hex(data)
             } else {
                 destinationHashes[file] = nil
@@ -60,7 +60,7 @@ public enum AnchorSync {
         for file in plan.copyFromSource {
             let srcURL = source.appendingPathComponent(file)
             let dstURL = destination.appendingPathComponent(file)
-            if FS.lexists(dstURL.path) { try fileManager.removeItem(at: dstURL) }
+            if FileSystem.lexists(dstURL.path) { try fileManager.removeItem(at: dstURL) }
             try fileManager.copyItem(at: srcURL, to: dstURL)
         }
 

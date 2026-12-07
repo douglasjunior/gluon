@@ -78,7 +78,7 @@ public struct SetupCLI {
 
     func resolveDir(_ path: String) -> URL? {
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        return FS.isDir(url.path) ? url : nil
+        return FileSystem.isDir(url.path) ? url : nil
     }
 
     // MARK: install-steam

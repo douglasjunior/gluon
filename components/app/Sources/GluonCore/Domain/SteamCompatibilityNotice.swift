@@ -18,10 +18,10 @@ public struct SteamCompatibilityNotice: Equatable {
     public var failedFeatures: [EnablerFeature]
     public var missingInterfaces: [MissingInterfaceItem]
     public var installedBuild: String?
-    public var validatedBuild: String
+    public var validatedBuild: String?
 
     public init(failedFeatures: [EnablerFeature], missingInterfaces: [MissingInterfaceItem],
-                installedBuild: String?, validatedBuild: String) {
+                installedBuild: String?, validatedBuild: String?) {
         self.failedFeatures = failedFeatures
         self.missingInterfaces = missingInterfaces
         self.installedBuild = installedBuild
@@ -31,7 +31,7 @@ public struct SteamCompatibilityNotice: Equatable {
     public static func make(
         status: SteamCompatibilityStatus,
         games: [GameEntry],
-        validatedBuild: String = SteamCompatibility.fallbackValidatedSteamBuild
+        validatedBuild: String? = nil
     ) -> SteamCompatibilityNotice? {
         let failed = status.failedFeatures.map(\.feature)
         guard !failed.isEmpty || !status.missingInterfaces.isEmpty else { return nil }

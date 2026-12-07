@@ -35,8 +35,9 @@ public struct SystemCheck {
     public func macOS(_ version: OperatingSystemVersion = SystemCheck.macOSVersion()) -> CheckItem {
         let label = "\(version.majorVersion).\(version.minorVersion)"
         if version.majorVersion < Self.minimumMacOSMajorVersion {
-            return CheckItem(id: .macos, status: .failed,
-                             detail: L("macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again.", label))
+            let msg = L("macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again.",
+                        label)
+            return CheckItem(id: .macos, status: .failed, detail: msg)
         }
         return CheckItem(id: .macos, status: .ok, detail: L("macOS %@", label))
     }
@@ -64,11 +65,12 @@ public struct SystemCheck {
         let freeGB = free / Self.bytesPerGB
         let neededGB = requiredBytes / Self.bytesPerGB
         if free >= requiredBytes {
-            return CheckItem(id: .space, status: .ok, detail: L("%lld GB free (about %lld GB needed).", freeGB, neededGB))
+            return CheckItem(id: .space, status: .ok,
+                             detail: L("%lld GB free (about %lld GB needed).", freeGB, neededGB))
         }
-        return CheckItem(id: .space, status: .failed,
-                         detail: L("Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again.",
-                                   freeGB, neededGB))
+        let low = L("Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again.",
+                    freeGB, neededGB)
+        return CheckItem(id: .space, status: .failed, detail: low)
     }
 
     /// The synchronous probes; Rosetta and Steam are checked asynchronously afterwards.

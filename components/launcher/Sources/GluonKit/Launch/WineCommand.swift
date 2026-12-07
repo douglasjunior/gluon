@@ -8,7 +8,7 @@ enum WineCommand {
     /// `<root>/bin/wine`, wrapped in `arch -x86_64` under Rosetta. /usr/bin/arch is SIP-protected and strips DYLD_*
     /// variables, so they are re-applied through env after it.
     static func wine(root: String, env: [String: String], arch: String?) -> [String] {
-        let wine = [FS.join(root, "bin", "wine")]
+        let wine = [FileSystem.join(root, "bin", "wine")]
         guard (arch ?? rosetta) == rosetta else { return wine }
         let dyld = dyldKeys.compactMap { key in env[key].map { "\(key)=\($0)" } }
         return ["/usr/bin/arch", "-x86_64", "/usr/bin/env"] + dyld + wine

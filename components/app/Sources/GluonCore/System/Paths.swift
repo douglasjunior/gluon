@@ -24,8 +24,17 @@ public struct Paths {
     public var anchorsDir: URL {
         Self.override("GLUON_ENABLER_ANCHORS_DIR") ?? appSupport.appendingPathComponent("anchors")
     }
-    public var legacySignaturesDir: URL {
-        home.appendingPathComponent("Library/Application Support/notproton/signatures/macos.arm64")
+    public func resolvedAnchorsDir(
+        runtime: URL?,
+        env: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        if let override = env["GLUON_ENABLER_ANCHORS_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override)
+        }
+        if let runtime {
+            return runtime.appendingPathComponent("share/gluon/anchors")
+        }
+        return appSupport.appendingPathComponent("anchors")
     }
     public var gptkDir: URL { Self.override("GLUON_GPTK_DIR") ?? appSupport.appendingPathComponent("gptk") }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }

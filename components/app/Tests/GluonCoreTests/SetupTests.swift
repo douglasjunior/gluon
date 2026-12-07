@@ -55,8 +55,8 @@ final class SetupTests: XCTestCase {
         try fm.createSymbolicLink(atPath: dir.appendingPathComponent("gluon").path, withDestinationPath: "/old")
         try fm.createSymbolicLink(atPath: dir.appendingPathComponent("gluon_proton").path, withDestinationPath: "/stale")
         XCTAssertTrue(try s.registerTool())
-        XCTAssertEqual(FS.readlink(dir.appendingPathComponent("gluon_proton").path), e.runtime.path)
-        XCTAssertFalse(FS.lexists(dir.appendingPathComponent("gluon").path))
+        XCTAssertEqual(FileSystem.readlink(dir.appendingPathComponent("gluon_proton").path), e.runtime.path)
+        XCTAssertFalse(FileSystem.lexists(dir.appendingPathComponent("gluon").path))
         XCTAssertFalse(try s.registerTool())   // idempotent
         XCTAssertTrue(SteamLibrary(steamSupport: e.paths.steamSupport).toolLinked())
     }
@@ -68,11 +68,11 @@ final class SetupTests: XCTestCase {
         try fm.createDirectory(at: s.toolsDir, withIntermediateDirectories: true)
         try fm.createSymbolicLink(atPath: s.link("gluon-wine11").path, withDestinationPath: "/old")
         XCTAssertTrue(try s.registerWine11Tool())
-        XCTAssertEqual(FS.readlink(s.link("gluon_proton_wine11").path), w11.path)
+        XCTAssertEqual(FileSystem.readlink(s.link("gluon_proton_wine11").path), w11.path)
         try s.registerTool()
         try s.removeToolLinks(["gluon_proton_wine11"])
-        XCTAssertFalse(FS.lexists(s.link("gluon_proton_wine11").path))
-        XCTAssertTrue(FS.isLink(s.link("gluon_proton").path))
+        XCTAssertFalse(FileSystem.lexists(s.link("gluon_proton_wine11").path))
+        XCTAssertTrue(FileSystem.isLink(s.link("gluon_proton").path))
     }
 
     func testEnablerInstallAndUninstallRoundTrip() async throws {
@@ -86,14 +86,14 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual((d["LSEnvironment"] as! [String: String])["DYLD_INSERT_LIBRARIES"], s.enablerDestination.path)
         XCTAssertEqual(d["CFBundleName"] as? String, "Steam")
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), original)
-        XCTAssertTrue(FS.isFile(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("a.json").path))
-        XCTAssertFalse(FS.exists(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("ignored.txt").path))
+        XCTAssertTrue(FileSystem.isFile(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("a.json").path))
+        XCTAssertFalse(FileSystem.exists(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("ignored.txt").path))
         // Installing twice keeps the first backup (the pristine plist).
         try await s.installEnabler()
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), original)
         try await s.uninstallEnabler()
         XCTAssertEqual(try Data(contentsOf: plist), original)
-        XCTAssertFalse(FS.exists(s.enablerDestination.path))
+        XCTAssertFalse(FileSystem.exists(s.enablerDestination.path))
         XCTAssertEqual(e.signed.signed.count, 3)
     }
 
@@ -124,17 +124,17 @@ final class SetupTests: XCTestCase {
         try Data("keep-me".utf8).write(to: unrelatedFile)
 
         s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash, "1789086785.json": "deadbeef"])
-        XCTAssertFalse(FS.exists(exactFile.path))
-        XCTAssertTrue(FS.exists(modifiedFile.path))
-        XCTAssertTrue(FS.exists(unrelatedFile.path))
+        XCTAssertFalse(FileSystem.exists(exactFile.path))
+        XCTAssertTrue(FileSystem.exists(modifiedFile.path))
+        XCTAssertTrue(FileSystem.exists(unrelatedFile.path))
 
         // Even when all matched files are removed, directories are left untouched.
         try fm.removeItem(at: modifiedFile)
         try fm.removeItem(at: unrelatedFile)
         try exactData.write(to: exactFile)
         s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash])
-        XCTAssertFalse(FS.exists(exactFile.path))
-        XCTAssertTrue(FS.exists(e.paths.home.appendingPathComponent("Library/Application Support/notproton").path))
+        XCTAssertFalse(FileSystem.exists(exactFile.path))
+        XCTAssertTrue(FileSystem.exists(e.paths.home.appendingPathComponent("Library/Application Support/notproton").path))
     }
 
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {
@@ -242,7 +242,7 @@ final class SetupTests: XCTestCase {
         let r = await s.launchCompat(setDefault: true)
         XCTAssertFalse(r.launched)
         XCTAssertTrue(e.signed.opened.isEmpty)
-        XCTAssertFalse(FS.lexists(s.link("gluon_proton").path))
+        XCTAssertFalse(FileSystem.lexists(s.link("gluon_proton").path))
         XCTAssertEqual(try String(contentsOf: cfg), before)
     }
 
@@ -253,11 +253,11 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(r.launched)
         if case .changed = r.mapping {} else { XCTFail("\(r.mapping)") }
         XCTAssertTrue(try String(contentsOf: cfg).contains("\"0\""))
-        XCTAssertEqual(FS.readlink(s.link("gluon_proton").path), e.runtime.path)
+        XCTAssertEqual(FileSystem.readlink(s.link("gluon_proton").path), e.runtime.path)
         XCTAssertEqual(e.signed.opened.count, 1)
         XCTAssertEqual(e.signed.opened[0].1["DYLD_INSERT_LIBRARIES"], s.enablerSource.path)
         XCTAssertTrue(e.signed.signed.isEmpty, "compat mode never re-signs Steam.app")
-        XCTAssertFalse(FS.exists(s.enablerDestination.path))
+        XCTAssertFalse(FileSystem.exists(s.enablerDestination.path))
     }
 
     func testLaunchCompatWithoutDefaultOnlyMigratesAndSkipsWhenRunning() async throws {
@@ -279,7 +279,7 @@ final class SetupTests: XCTestCase {
         var s = base; s.dryRun = true
         let r = await s.launchCompat(setDefault: true)
         XCTAssertTrue(r.launched); XCTAssertTrue(e.signed.opened.isEmpty)
-        XCTAssertFalse(FS.lexists(s.link("gluon_proton").path))
+        XCTAssertFalse(FileSystem.lexists(s.link("gluon_proton").path))
         try fm.removeItem(at: s.enablerSource)
         s.dryRun = false
         let again = await s.launchCompat(setDefault: true)
@@ -294,8 +294,8 @@ final class SetupTests: XCTestCase {
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
         XCTAssertEqual(steps, [.register, .enabler, .setDefault])
         XCTAssertTrue(out.contains { $0.hasPrefix("==> 2. Register") })
-        XCTAssertTrue(FS.isLink(s.link("gluon_proton").path))
-        XCTAssertTrue(FS.isFile(s.enablerDestination.path))
+        XCTAssertTrue(FileSystem.isLink(s.link("gluon_proton").path))
+        XCTAssertTrue(FileSystem.isFile(s.enablerDestination.path))
         XCTAssertTrue(try String(contentsOf: SteamSetup(runtime: e.runtime, paths: e.paths).configFile).contains("\"0\""))
     }
 
@@ -306,9 +306,9 @@ final class SetupTests: XCTestCase {
         try await SetupFlow(s).install(withWine11: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.contains("[dry-run] would run: steam-compat-map --set-default") })
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would ask:") })
-        XCTAssertFalse(FS.exists(s.toolsDir.path))
-        XCTAssertFalse(FS.exists(s.enablerDestination.path))
-        XCTAssertFalse(FS.exists(s.plistBackup.path))
+        XCTAssertFalse(FileSystem.exists(s.toolsDir.path))
+        XCTAssertFalse(FileSystem.exists(s.enablerDestination.path))
+        XCTAssertFalse(FileSystem.exists(s.plistBackup.path))
         XCTAssertTrue(e.signed.signed.isEmpty)
     }
 
@@ -317,7 +317,7 @@ final class SetupTests: XCTestCase {
         _ = try config(e.paths, legacyEntry)
         var out: [String] = []
         try await SetupFlow(s, autoYes: false, confirm: { _ in false }).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
-        XCTAssertFalse(FS.exists(s.toolsDir.path))
+        XCTAssertFalse(FileSystem.exists(s.toolsDir.path))
         XCTAssertTrue(out.contains("==>    Skipped modifying Steam.app."))
         e.signed.running = true
         out = []
@@ -340,10 +340,10 @@ final class SetupTests: XCTestCase {
         try write("#!/bin/sh\n", w11.appendingPathComponent("gluon"))
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: w11.appendingPathComponent("gluon").path)
         try await SetupFlow(s).install(skipGptk: true, withWine11: true)
-        XCTAssertEqual(FS.readlink(s.link("gluon_proton_wine11").path), w11.path)
+        XCTAssertEqual(FileSystem.readlink(s.link("gluon_proton_wine11").path), w11.path)
         try SetupFlow(s).uninstallWine11()
-        XCTAssertFalse(FS.lexists(s.link("gluon_proton_wine11").path))
-        XCTAssertTrue(FS.lexists(s.link("gluon_proton").path))
+        XCTAssertFalse(FileSystem.lexists(s.link("gluon_proton_wine11").path))
+        XCTAssertTrue(FileSystem.lexists(s.link("gluon_proton").path))
     }
 
     func testUninstallFlowRestoresEverything() async throws {
@@ -354,8 +354,8 @@ final class SetupTests: XCTestCase {
         try await SetupFlow(s).install(skipGptk: true, setDefault: true)
         try await SetupFlow(s).uninstall()
         XCTAssertEqual(try Data(contentsOf: plist), original)
-        XCTAssertFalse(FS.exists(s.enablerDestination.path))
-        XCTAssertFalse(FS.lexists(s.link("gluon_proton").path))
+        XCTAssertFalse(FileSystem.exists(s.enablerDestination.path))
+        XCTAssertFalse(FileSystem.lexists(s.link("gluon_proton").path))
         XCTAssertFalse(try String(contentsOf: cfg).contains("gluon_proton"))
     }
 
@@ -365,8 +365,8 @@ final class SetupTests: XCTestCase {
         var s = base; s.dryRun = true
         var out: [String] = []
         try await SetupFlow(s).uninstall(onLine: { out.append($0) })
-        XCTAssertTrue(FS.isFile(s.enablerDestination.path))
-        XCTAssertTrue(FS.isLink(s.link("gluon_proton").path))
+        XCTAssertTrue(FileSystem.isFile(s.enablerDestination.path))
+        XCTAssertTrue(FileSystem.isLink(s.link("gluon_proton").path))
         XCTAssertTrue(out.contains { $0.contains("[dry-run] would restore") })
     }
 
@@ -380,9 +380,9 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(imp.destination(env: [:]), rt.appendingPathComponent("lib/gptk"))
         var out: [String] = []
         try await imp.importToolkit(from: src, onLine: { out.append($0) })
-        XCTAssertTrue(FS.isFile(rt.appendingPathComponent("lib/gptk/external/D3DMetal.framework/x").path))
-        XCTAssertTrue(FS.isFile(rt.appendingPathComponent("lib/wined3d/x86_64-windows/d3d12.dll").path))
-        XCTAssertFalse(FS.exists(rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll").path))
+        XCTAssertTrue(FileSystem.isFile(rt.appendingPathComponent("lib/gptk/external/D3DMetal.framework/x").path))
+        XCTAssertTrue(FileSystem.isFile(rt.appendingPathComponent("lib/wined3d/x86_64-windows/d3d12.dll").path))
+        XCTAssertFalse(FileSystem.exists(rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll").path))
         XCTAssertTrue(out.last!.contains("GLUON_D3D11"))
     }
 
@@ -393,7 +393,7 @@ final class SetupTests: XCTestCase {
         var imp = GptkImporter(runtime: rt, paths: Paths(home: home))
         imp.verifyAppleSigned = { $0.lastPathComponent != "libd3dshared.dylib" }
         do { try await imp.importToolkit(from: src); XCTFail() } catch { XCTAssertEqual(error as? GptkError, .notSignedByApple("libd3dshared.dylib")) }
-        XCTAssertFalse(FS.exists(rt.appendingPathComponent("lib/gptk").path))
+        XCTAssertFalse(FileSystem.exists(rt.appendingPathComponent("lib/gptk").path))
         XCTAssertEqual(GptkImporter.nativeCode(in: src).map(\.lastPathComponent), ["D3DMetal.framework", "libd3dshared.dylib"])
         // The real codesign check rejects an unsigned look-alike.
         let signed = await GptkImporter(runtime: rt).verifyAppleSigned(src.appendingPathComponent("redist/lib/external/libd3dshared.dylib"))
@@ -426,7 +426,7 @@ final class SetupTests: XCTestCase {
         let code = await cli.run(["install-steam", "--runtime", e.runtime.path, "--dry-run", "--skip-gptk", "--set-default"])
         XCTAssertEqual(code, 0)
         XCTAssertTrue(out.contains { $0.contains("[dry-run]") })
-        XCTAssertFalse(FS.exists(s.toolsDir.path))
+        XCTAssertFalse(FileSystem.exists(s.toolsDir.path))
         let bad = await cli.run(["install-steam", "--bogus"]); XCTAssertEqual(bad, 2)
         let missing = await cli.run(["install-steam", "--runtime", "/nonexistent"]); XCTAssertEqual(missing, 1)
         let unknown = await cli.run(["nope"]); XCTAssertEqual(unknown, 2)
@@ -455,18 +455,18 @@ final class SetupTests: XCTestCase {
         try write("keep", untouched)
 
         try s.copyAnchors()
-        XCTAssertTrue(FS.isFile(s.anchorsDestination.appendingPathComponent("1794536281.json").path))
-        XCTAssertFalse(FS.lexists(s.anchorsDestination.appendingPathComponent("1700000000.json").path))
-        XCTAssertTrue(FS.isFile(userAnchor.path))
-        XCTAssertTrue(FS.isFile(modifiedManaged.path))
-        XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
-        XCTAssertTrue(FS.isFile(untouched.path))
+        XCTAssertTrue(FileSystem.isFile(s.anchorsDestination.appendingPathComponent("1794536281.json").path))
+        XCTAssertFalse(FileSystem.lexists(s.anchorsDestination.appendingPathComponent("1700000000.json").path))
+        XCTAssertTrue(FileSystem.isFile(userAnchor.path))
+        XCTAssertTrue(FileSystem.isFile(modifiedManaged.path))
+        XCTAssertTrue(FileSystem.isDir(s.legacySignaturesDir.path))
+        XCTAssertTrue(FileSystem.isFile(untouched.path))
 
         // Removing matched legacy file still leaves the directory intact.
         try write("", legacyFile)
         s.cleanupLegacySignatures(expectedHashes: ["1788400362.json": customHash])
-        XCTAssertFalse(FS.lexists(legacyFile.path))
-        XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
+        XCTAssertFalse(FileSystem.lexists(legacyFile.path))
+        XCTAssertTrue(FileSystem.isDir(s.legacySignaturesDir.path))
     }
 
     func testCleanupLegacySignaturesMatchesRealHashAndPreservesMismatch() throws {
@@ -483,7 +483,7 @@ final class SetupTests: XCTestCase {
             "1789086785.json": realHash,
             "1790904859.json": realHash,
         ])
-        XCTAssertFalse(FS.lexists(matching.path))
-        XCTAssertTrue(FS.isFile(modified.path))
+        XCTAssertFalse(FileSystem.lexists(matching.path))
+        XCTAssertTrue(FileSystem.isFile(modified.path))
     }
 }

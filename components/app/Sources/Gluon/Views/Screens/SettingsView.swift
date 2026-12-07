@@ -7,7 +7,7 @@ struct SettingsView: View {
     var body: some View {
         Modal(width: 620) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Settings").font(.system(size: 20, weight: .bold)).foregroundColor(T.text1)
+                Text("Settings").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text1)
                 SectionLabel(text: "In games")
                 toggle("Steam overlay in games", "Shows Steam's overlay (friends, chat, screenshots) while you play.",
                        $model.settings.overlayShim)
@@ -17,15 +17,20 @@ struct SettingsView: View {
                 toggle("Save detailed logs for bug reports",
                        "Makes games a little slower. Turn it on only when asked, to help fix a problem.",
                        $model.settings.verboseLogging)
-                Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(T.text3)
+                Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(Theme.text3)
                 SectionLabel(text: "Help")
-                row("Show logs in Finder", "Folder with the logs to attach to a bug report.",
-                    button: "Open", icon: "folder", tint: T.text1) { NSWorkspace.shared.open(model.paths.logsDir) }
+                row(ActionRow(title: "Show logs in Finder",
+                              hint: "Folder with the logs to attach to a bug report.",
+                              button: "Open", icon: "folder", tint: Theme.text1)) {
+                    NSWorkspace.shared.open(model.paths.logsDir)
+                }
                 SectionLabel(text: "Remove")
-                row("Restore Steam", "Take Gluon out of Steam and put Steam back the way it was.",
-                    button: "Restore Steam", icon: nil, tint: T.danger) { openPreview(.restore) }
-                row("Uninstall Gluon", "Removes Gluon's files and its Steam changes. Your games are not deleted.",
-                    button: "Uninstall Gluon", icon: nil, tint: T.danger) { openPreview(.uninstall) }
+                row(ActionRow(title: "Restore Steam",
+                              hint: "Take Gluon out of Steam and put Steam back the way it was.",
+                              button: "Restore Steam", icon: nil, tint: Theme.danger)) { openPreview(.restore) }
+                row(ActionRow(title: "Uninstall Gluon",
+                              hint: "Removes Gluon's files and its Steam changes. Your games are not deleted.",
+                              button: "Uninstall Gluon", icon: nil, tint: Theme.danger)) { openPreview(.uninstall) }
                 SectionLabel(text: "About")
                 HStack(alignment: .bottom) {
                     about
@@ -40,10 +45,10 @@ struct SettingsView: View {
 
     /// Compact, secondary block: version and license, author, project links.
     private var about: some View {
-        let dot = Text(verbatim: "·").foregroundColor(T.text3)
+        let dot = Text(verbatim: "·").foregroundColor(Theme.text3)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(verbatim: "Gluon v" + model.version).foregroundColor(T.text1)
+                Text(verbatim: "Gluon v" + model.version).foregroundColor(Theme.text1)
                 dot
                 LinkText(url: AppLinks.license, title: "Open source, GPL-3.0-or-later")
             }
@@ -58,7 +63,7 @@ struct SettingsView: View {
                 dot
                 LinkText(url: AppLinks.repository, icon: "star", title: "Star Gluon on GitHub")
             }
-        }.font(.system(size: 12)).foregroundColor(T.text2)
+        }.font(.system(size: 12)).foregroundColor(Theme.text2)
     }
 
     private func openPreview(_ mode: JobKind) {
@@ -71,25 +76,34 @@ struct SettingsView: View {
                         _ binding: Binding<Bool>) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundColor(T.text1)
-                Text(hint).font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+                Text(title).foregroundColor(Theme.text1)
+                Text(hint).font(.system(size: 12)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Toggle(isOn: binding) { Text(title) }.labelsHidden().toggleStyle(.switch).tint(T.blue)
+            Toggle(isOn: binding) { Text(title) }.labelsHidden().toggleStyle(.switch).tint(Theme.blue)
         }
     }
 
-    private func row(_ title: LocalizedStringKey, _ hint: LocalizedStringKey, button: LocalizedStringKey,
-                     icon: String?, tint: Color, action: @escaping () -> Void) -> some View {
+    private struct ActionRow {
+        let title: LocalizedStringKey
+        let hint: LocalizedStringKey
+        let button: LocalizedStringKey
+        let icon: String?
+        let tint: Color
+    }
+
+    private func row(_ item: ActionRow, action: @escaping () -> Void) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundColor(T.text1)
-                Text(hint).font(.system(size: 12)).foregroundColor(T.text2).fixedSize(horizontal: false, vertical: true)
+                Text(item.title).foregroundColor(Theme.text1)
+                Text(item.hint).font(.system(size: 12)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button(action: action) {
-                if let icon { Label(button, systemImage: icon) } else { Text(button) }
-            }.buttonStyle(OutlineButton(tint: tint))
+                if let icon = item.icon { Label(item.button, systemImage: icon) } else { Text(item.button) }
+            }.buttonStyle(OutlineButton(tint: item.tint))
         }
     }
 }

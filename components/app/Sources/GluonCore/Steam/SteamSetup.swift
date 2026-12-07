@@ -61,10 +61,12 @@ public struct SteamSetup {
 
     // MARK: Locations
 
+    private static let legacySignaturesSubpath = "Library/Application Support/notproton/signatures/macos.arm64"
+
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
     public var anchorsDestination: URL { paths.anchorsDir }
-    public var legacySignaturesDir: URL { paths.legacySignaturesDir }
+    public var legacySignaturesDir: URL { paths.home.appendingPathComponent(Self.legacySignaturesSubpath) }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
@@ -83,11 +85,11 @@ public struct SteamSetup {
         let destination = target ?? runtime
         do {
             try fileManager.createDirectory(at: toolsDir, withIntermediateDirectories: true)
-            if FS.readlink(link(id).path) != destination.path {
-                if FS.lexists(link(id).path) { try fileManager.removeItem(at: link(id)) }
+            if FileSystem.readlink(link(id).path) != destination.path {
+                if FileSystem.lexists(link(id).path) { try fileManager.removeItem(at: link(id)) }
                 try fileManager.createSymbolicLink(atPath: link(id).path, withDestinationPath: destination.path)
             }
-            if FS.isLink(link(legacy).path) {
+            if FileSystem.isLink(link(legacy).path) {
                 try fileManager.removeItem(at: link(legacy))
                 return true
             }
@@ -104,7 +106,7 @@ public struct SteamSetup {
     /// Removes the given tool links (only symlinks; whatever else sits there is left alone).
     public func removeToolLinks(_ ids: [String]) throws {
         do {
-            for id in ids where FS.isLink(link(id).path) { try FileManager.default.removeItem(at: link(id)) }
+            for id in ids where FileSystem.isLink(link(id).path) { try FileManager.default.removeItem(at: link(id)) }
         } catch { throw SetupError(wrapping: error) }
     }
 
@@ -129,10 +131,10 @@ public struct SteamSetup {
     /// matched by both filename and SHA-256 content, leaving directories and any user files untouched.
     public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
         let fileManager = FileManager.default
-        guard FS.isDir(legacySignaturesDir.path) else { return }
+        guard FileSystem.isDir(legacySignaturesDir.path) else { return }
         for (name, expectedHash) in expectedHashes {
             let fileURL = legacySignaturesDir.appendingPathComponent(name)
-            guard FS.isFile(fileURL.path), let data = try? Data(contentsOf: fileURL) else { continue }
+            guard FileSystem.isFile(fileURL.path), let data = try? Data(contentsOf: fileURL) else { continue }
             if AnchorSync.sha256Hex(data) == expectedHash {
                 try? fileManager.removeItem(at: fileURL)
             }
@@ -152,7 +154,9 @@ public struct SteamSetup {
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
-        guard FS.isFile(enablerSource.path), await canTryOut() else { return .init(launched: false, mapping: mapping) }
+        guard FileSystem.isFile(enablerSource.path), await canTryOut() else {
+            return .init(launched: false, mapping: mapping)
+        }
         if !dryRun {
             // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
             _ = try? registerTool()

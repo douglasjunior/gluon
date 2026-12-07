@@ -19,12 +19,12 @@ struct LauncherSettings: Equatable {
 
     /// $GLUON_APP_SUPPORT, else ~/Library/Application Support/gluon.
     static func file(ctx: Context, env: [String: String]) -> String {
-        FS.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir, "settings.json")
+        FileSystem.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir, "settings.json")
     }
 
     /// Missing file, invalid JSON or non-boolean values are ignored (nil = no preference).
     static func load(ctx: Context, env: [String: String]) -> LauncherSettings {
-        guard let data = FS.readBytes(file(ctx: ctx, env: env)),
+        guard let data = FileSystem.readBytes(file(ctx: ctx, env: env)),
               let object = try? JSONSerialization.jsonObject(with: Data(data)) as? [String: Any]
         else { return LauncherSettings() }
         func flag(_ key: String) -> Bool? {

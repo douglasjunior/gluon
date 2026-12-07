@@ -48,13 +48,14 @@ struct HomeView: View {
 
     private var left: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Gluon").font(.system(size: 34, weight: .bold)).foregroundColor(T.text1)
+            Text("Gluon").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.text1)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: status).font(.system(size: 13)).foregroundColor(T.text2)
-            actionCard(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
-                       warn: !model.gptkImported, button: model.gptkImported ? nil : "Add") { model.go(.directx) }
-            actionCard(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
-                       warn: model.tryOutBroken, button: nil) {
+            Text(verbatim: status).font(.system(size: 13)).foregroundColor(Theme.text2)
+            actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
+                                       warn: !model.gptkImported,
+                                       button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
+            actionCard(ActionCardModel(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
+                                       warn: model.tryOutBroken, button: nil)) {
                 model.choice = .install
                 model.go(.connect)
             }
@@ -66,7 +67,7 @@ struct HomeView: View {
                 WarningLabel(text: Text("Steam was not found on this Mac. Install Steam, then reopen Gluon."))
             } else if model.state.steamMode != .compatibility, let checked = model.state.lastCheck {
                 Text(verbatim: L("Last checked %@", Self.relative(checked)))
-                    .font(.system(size: 11)).foregroundColor(T.text3)
+                    .font(.system(size: 11)).foregroundColor(Theme.text3)
             }
         }.padding(.bottom, 24)
     }
@@ -79,7 +80,7 @@ struct HomeView: View {
         } else {
             if model.state.steamMode == .compatibility {
                 HStack(spacing: 12) {
-                    Text("Then Steam always opens with Gluon.").font(.system(size: 11)).foregroundColor(T.text3)
+                    Text("Then Steam always opens with Gluon.").font(.system(size: 11)).foregroundColor(Theme.text3)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button("Install into Steam") { model.installFromHome() }
@@ -89,7 +90,7 @@ struct HomeView: View {
             Button { model.openSteam() } label: {
                 Label("Open Steam", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
             }
-            .buttonStyle(FilledButton(color: T.green, label: T.bgWindow, height: 52))
+            .buttonStyle(FilledButton(color: Theme.green, label: Theme.bgWindow, height: 52))
             .keyboardShortcut(.defaultAction).disabled(!model.steamAvailable)
         }
     }
@@ -101,15 +102,15 @@ struct HomeView: View {
                 Toggle("Use Gluon for all Windows games",
                        isOn: Binding(get: { model.state.defaultForWindowsGames },
                                      set: { model.requestGlobalDefault($0) }))
-                    .toggleStyle(.checkbox).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                    .toggleStyle(.checkbox).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                     .disabled(disabled)
                 Text("When on, games set to \"Default\" in their Properties → Compatibility use Gluon.")
-                    .font(.system(size: 12)).foregroundColor(T.text2)
+                    .font(.system(size: 12)).foregroundColor(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
                 if model.defaultPending {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Takes effect the next time you open Steam from Gluon.")
-                            .font(.system(size: 12)).foregroundColor(T.text2)
+                            .font(.system(size: 12)).foregroundColor(Theme.text2)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Restart Steam now") { model.restartSteamToApplyDefault() }
                             .buttonStyle(TextAction()).disabled(disabled)
@@ -124,13 +125,13 @@ struct HomeView: View {
         Card {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20))
-                    .foregroundColor(T.warn).frame(width: 28)
+                    .foregroundColor(Theme.warn).frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: notice.localizedTitle).font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(T.text1)
-                    Text(verbatim: notice.localizedSummary).font(.system(size: 12)).foregroundColor(T.warn)
+                        .foregroundColor(Theme.text1)
+                    Text(verbatim: notice.localizedSummary).font(.system(size: 12)).foregroundColor(Theme.warn)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: notice.localizedDetail).font(.system(size: 12)).foregroundColor(T.text2)
+                    Text(verbatim: notice.localizedDetail).font(.system(size: 12)).foregroundColor(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
                         .buttonStyle(TextAction())
@@ -140,25 +141,34 @@ struct HomeView: View {
         }
     }
 
-    private func actionCard(icon: String, title: LocalizedStringKey, subtitle: LocalizedStringKey, warn: Bool,
-                            button: LocalizedStringKey?, action: @escaping () -> Void) -> some View {
+    private struct ActionCardModel {
+        let icon: String
+        let title: LocalizedStringKey
+        let subtitle: LocalizedStringKey
+        let warn: Bool
+        let button: LocalizedStringKey?
+    }
+
+    private func actionCard(_ item: ActionCardModel, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Card {
                 HStack(spacing: 12) {
-                    Image(systemName: warn ? "exclamationmark.triangle.fill" : icon).font(.system(size: 20))
-                        .foregroundColor(warn ? T.warn : T.text2).frame(width: 28)
+                    Image(systemName: item.warn ? "exclamationmark.triangle.fill" : item.icon)
+                        .font(.system(size: 20))
+                        .foregroundColor(item.warn ? Theme.warn : Theme.text2).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                        Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                             .lineLimit(1).layoutPriority(2)
-                        Text(subtitle).font(.system(size: 12)).foregroundColor(warn ? T.warn : T.text2)
+                        Text(item.subtitle).font(.system(size: 12))
+                            .foregroundColor(item.warn ? Theme.warn : Theme.text2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    if let button {
+                    if let button = item.button {
                         Text(button).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
-                            .padding(.horizontal, 12).padding(.vertical, 4).background(Capsule().fill(T.blue))
+                            .padding(.horizontal, 12).padding(.vertical, 4).background(Capsule().fill(Theme.blue))
                     }
-                    Image(systemName: "chevron.right").foregroundColor(T.text3)
+                    Image(systemName: "chevron.right").foregroundColor(Theme.text3)
                 }
             }
         }.buttonStyle(.plain)
@@ -187,10 +197,10 @@ struct HomeView: View {
     private var emptyGames: some View {
         Card {
             VStack(spacing: 8) {
-                Image(systemName: "gamecontroller").font(.system(size: 26)).foregroundColor(T.text3)
-                Text("No games yet").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                Image(systemName: "gamecontroller").font(.system(size: 26)).foregroundColor(Theme.text3)
+                Text("No games yet").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                 Text("Open Steam, pick a Windows game and press Play. It shows up here after it runs with Gluon.")
-                    .font(.system(size: 13)).foregroundColor(T.text2).multilineTextAlignment(.center)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 12)
         }
     }
@@ -205,15 +215,15 @@ struct HomeView: View {
             }
             Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
                 .buttonStyle(TextAction(size: 11))
-        }.font(.system(size: 11)).foregroundColor(T.text3).padding(.bottom, 24)
+        }.font(.system(size: 11)).foregroundColor(Theme.text3).padding(.bottom, 24)
     }
 
     private func gameCard(_ game: GameEntry) -> some View {
         Card {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
-                    Text(verbatim: Self.subtitle(game)).font(.system(size: 12)).foregroundColor(T.text2)
+                    Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
+                    Text(verbatim: Self.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
                     if let tag = gameTag { Badge(text: tag, icon: "checkmark.circle") }
                 }
                 Spacer()

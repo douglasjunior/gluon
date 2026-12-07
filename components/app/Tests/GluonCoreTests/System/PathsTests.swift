@@ -34,15 +34,21 @@ final class PathsTests: XCTestCase {
         let paths = Paths(home: home)
         XCTAssertEqual(paths.logsDir, home.appendingPathComponent("Library/Logs/Gluon"))
         XCTAssertEqual(paths.downloads, home.appendingPathComponent("Downloads"))
-        XCTAssertEqual(
-            paths.legacySignaturesDir,
-            home.appendingPathComponent("Library/Application Support/notproton/signatures/macos.arm64")
-        )
     }
 
-    func testAnchorsDirHonorsEnvOverride() throws {
+    func testAnchorsDirHonorsEnvOverrideOverRuntime() throws {
         let home = try makeHome()
+        let paths = Paths(home: home)
+        let runtime = home.appendingPathComponent("runtime")
+        XCTAssertEqual(
+            paths.resolvedAnchorsDir(runtime: runtime, env: [:]).path,
+            runtime.appendingPathComponent("share/gluon/anchors").path
+        )
         let custom = home.appendingPathComponent("custom-anchors").path
+        XCTAssertEqual(
+            paths.resolvedAnchorsDir(runtime: runtime, env: ["GLUON_ENABLER_ANCHORS_DIR": custom]).path,
+            custom
+        )
         setenv("GLUON_ENABLER_ANCHORS_DIR", custom, 1)
         defer { unsetenv("GLUON_ENABLER_ANCHORS_DIR") }
         XCTAssertEqual(Paths(home: home).anchorsDir.path, custom)

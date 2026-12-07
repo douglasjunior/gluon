@@ -19,12 +19,11 @@ extension AppModel {
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
         refreshConfigDefault()
         let statusURL = paths.steamStatusFile
-        let anchorsURL = runtime?.appendingPathComponent("share/gluon/anchors") ?? paths.anchorsDir
+        let anchorsURL = paths.resolvedAnchorsDir(runtime: runtime)
         Task {
             let notice = await Task.detached(priority: .utility) {
                 let status = SteamStatusReader.load(from: statusURL)
                 let validated = AnchorSync.latestValidatedBuild(in: anchorsURL)
-                    ?? SteamCompatibility.fallbackValidatedSteamBuild
                 return SteamCompatibilityNotice.make(status: status, games: currentGames, validatedBuild: validated)
             }.value
             steamCompatibilityNotice = notice

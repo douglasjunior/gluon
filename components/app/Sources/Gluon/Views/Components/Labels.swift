@@ -3,14 +3,14 @@ import SwiftUI
 struct Badge: View {
     var text: LocalizedStringKey
     var icon: String?
-    var color: Color = T.bgRaised
+    var color: Color = Theme.bgRaised
 
     var body: some View {
         HStack(spacing: 4) {
             if let icon { Image(systemName: icon) }
             Text(text)
         }
-        .font(.system(size: 11, weight: .semibold)).foregroundColor(T.text1)
+        .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.text1)
         .padding(.vertical, 2).padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(color))
     }
@@ -21,7 +21,7 @@ struct SectionLabel: View {
 
     var body: some View {
         Text(text).font(.system(size: 11, weight: .semibold)).tracking(0.8).textCase(.uppercase)
-            .foregroundColor(T.text2)
+            .foregroundColor(Theme.text2)
     }
 }
 
@@ -31,9 +31,9 @@ struct ScreenTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 26, weight: .bold)).foregroundColor(T.text1)
+            Text(title).font(.system(size: 26, weight: .bold)).foregroundColor(Theme.text1)
                 .accessibilityAddTraits(.isHeader)
-            if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundColor(T.text2) }
+            if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundColor(Theme.text2) }
         }
     }
 }
@@ -43,6 +43,6 @@ struct WarningLabel: View {
     var text: Text
     var body: some View {
         Label { text } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-            .font(.system(size: 12)).foregroundColor(T.warn)
+            .font(.system(size: 12)).foregroundColor(Theme.warn)
     }
 }

@@ -20,14 +20,16 @@ enum EnvBuilder {
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         applyDllRouting(DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk), env: &env)
         let icd = kosmicKrispICD(ctx)
-        if FS.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
+        if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
         if env[EnvKey.steamStatusFile] == nil {
-            env[EnvKey.steamStatusFile] = FS.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir,
+            env[EnvKey.steamStatusFile] = FileSystem.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir,
                                                   Self.steamStatusFileName)
         }
-        if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) { env[EnvKey.winePrefix] = FS.join(compat, "pfx") }
+        if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
+            env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
+        }
         return Result(env: env, backends: backends)
     }
 
@@ -46,7 +48,7 @@ enum EnvBuilder {
     private static func ensureShaderCache(ctx: Context, env: inout [String: String], ops: Ops) {
         guard env[EnvKey.dxmtShaderCachePath] == nil else { return }
         let appId = Context.appId(env)
-        let cache = FS.join(ctx.cacheDir, "dxmt", appId.isEmpty ? "default" : appId)
+        let cache = FileSystem.join(ctx.cacheDir, "dxmt", appId.isEmpty ? "default" : appId)
         do {
             try ops.makedirs(cache)
             env[EnvKey.dxmtShaderCachePath] = cache
@@ -57,15 +59,17 @@ enum EnvBuilder {
 
     // MARK: Backends
 
-    private static func kosmicKrispICD(_ ctx: Context) -> String { FS.join(ctx.lib, "vulkan", "kosmickrisp_icd.json") }
+    private static func kosmicKrispICD(_ ctx: Context) -> String {
+        FileSystem.join(ctx.lib, "vulkan", "kosmickrisp_icd.json")
+    }
 
     private static func selectBackends(ctx: Context, env: inout [String: String], ops: Ops) -> Backends {
-        let hasICD = FS.exists(kosmicKrispICD(ctx))
+        let hasICD = FileSystem.exists(kosmicKrispICD(ctx))
         let capabilities = BackendSelection.Capabilities(
             variant: ctx.variant,
             hasKosmicKrispICD: hasICD,
-            hasVulkanDriver: hasICD || FS.exists(FS.join(ctx.lib, "libMoltenVK.dylib")),
-            hasGPTK: FS.isDir(ctx.gptk))
+            hasVulkanDriver: hasICD || FileSystem.exists(FileSystem.join(ctx.lib, "libMoltenVK.dylib")),
+            hasGPTK: FileSystem.isDir(ctx.gptk))
         let outcome = BackendSelection.resolve(requested: Backends.requested(env: env), capabilities: capabilities)
         outcome.notices.forEach(ops.stderr)
         let b = outcome.backends
@@ -92,8 +96,8 @@ enum EnvBuilder {
     // MARK: Library paths
 
     private static func applyLibraryPaths(ctx: Context, env: inout [String: String]) {
-        let gptkExternal = FS.join(ctx.gptk, "external")
-        let hasGptkExternal = FS.isDir(gptkExternal)
+        let gptkExternal = FileSystem.join(ctx.gptk, "external")
+        let hasGptkExternal = FileSystem.isDir(gptkExternal)
         var steamClientDir = env[EnvKey.steamCompatClientInstallPath] ?? ""
         if steamClientDir.isEmpty || !hasSteamClient(steamClientDir) {
             let found = locateSteamClient(configured: steamClientDir, ctx: ctx)
@@ -112,14 +116,16 @@ enum EnvBuilder {
 
     private static let steamClientLibrary = "steamclient.dylib"
 
-    private static func hasSteamClient(_ dir: String) -> Bool { FS.isFile(FS.join(dir, steamClientLibrary)) }
+    private static func hasSteamClient(_ dir: String) -> Bool {
+        FileSystem.isFile(FileSystem.join(dir, steamClientLibrary))
+    }
 
     /// The native Steam client's MacOS directory (holds steamclient.dylib), looked up under the configured install
     /// path first and the default Steam folder second.
     private static func locateSteamClient(configured: String, ctx: Context) -> String? {
         let bases = (configured.isEmpty ? [] : [configured]) + [ctx.macSteamDir]
         for base in bases {
-            let candidate = FS.join(base, "Steam.AppBundle", "Steam", "Contents", "MacOS")
+            let candidate = FileSystem.join(base, "Steam.AppBundle", "Steam", "Contents", "MacOS")
             if hasSteamClient(candidate) { return candidate }
         }
         return nil
@@ -130,14 +136,15 @@ enum EnvBuilder {
     private static func applyOverlay(lib: String, env: inout [String: String]) {
         let inserted = env[EnvKey.steamDyldInsertLibraries] ?? ""
         // Steam overlay on D3DMetal 4 / HDR: Gluon's overlay shim. A user-set GLUON_OVERLAY_SHIM wins.
-        let shim = FS.join(lib, "libgluon_overlay_shim.dylib")
+        let shim = FileSystem.join(lib, "libgluon_overlay_shim.dylib")
         if !inserted.isEmpty && (env[EnvKey.noOverlayShim] ?? "").isEmpty
-            && env[EnvKey.overlayShim] == nil && FS.isFile(shim) {
+            && env[EnvKey.overlayShim] == nil && FileSystem.isFile(shim) {
             env[EnvKey.overlayShim] = shim
         }
         // Overlay GL fix: cheap glBufferSubData for Valve's overlay on OpenGL games. GLUON_OVERLAY_GLFIX=0 opts out.
-        let glFix = FS.join(lib, "libgluon_overlay_glfix.dylib")
-        if !inserted.isEmpty && env[EnvKey.overlayGlFix] != "0" && FS.isFile(glFix) && !inserted.contains(glFix) {
+        let glFix = FileSystem.join(lib, "libgluon_overlay_glfix.dylib")
+        if !inserted.isEmpty && env[EnvKey.overlayGlFix] != "0" &&
+            FileSystem.isFile(glFix) && !inserted.contains(glFix) {
             env[EnvKey.steamDyldInsertLibraries] = inserted + ":" + glFix
         }
     }

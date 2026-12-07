@@ -45,15 +45,18 @@ enum SteamRegistry {
 
     /// HKCU\Software\Valve\Steam\ActiveProcess (what lsteamclient / the bridge expect), only when user.reg lacks it.
     static func ensureActiveProcess(wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        if let userReg = FS.readBytes(FS.join(prefix, "user.reg")), userReg.containsUTF8("SteamClientDll64") { return }
+        if let userReg = FileSystem.readBytes(FileSystem.join(prefix, "user.reg")),
+           userReg.containsUTF8("SteamClientDll64") {
+            return
+        }
         write(activeProcessValues, wine: wine, env: env, ops: ops)
     }
 
     /// Writes the Steam install location (HKCU SteamPath/SteamExe, HKLM InstallPath) as Z:\ paths of the macOS Steam
     /// folder, only when user.reg lacks the value or holds another path (Hogwarts Legacy's Denuvo layer needs it).
     static func ensureSteamPath(ctx: Context, wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        let win = windowsPath(of: FS.realpath(steamInstallDir(ctx: ctx, env: env)))
-        let userReg = FS.readBytes(FS.join(prefix, "user.reg")) ?? []
+        let win = windowsPath(of: FileSystem.realpath(steamInstallDir(ctx: ctx, env: env)))
+        let userReg = FileSystem.readBytes(FileSystem.join(prefix, "user.reg")) ?? []
         let registryForm = win.replacingOccurrences(of: "\\", with: "\\\\")
         if userReg.containsUTF8("\"SteamPath\"=\"\(registryForm)\"") { return }
         write(steamPathValues(windowsSteamPath: win), wine: wine, env: env, ops: ops)
@@ -63,7 +66,7 @@ enum SteamRegistry {
     private static func steamInstallDir(ctx: Context, env: [String: String]) -> String {
         var steam = env.nonEmpty(EnvKey.steamPath) ?? ctx.macSteamDir
         for candidate in [env[EnvKey.steamCompatClientInstallPath], steam] {
-            if let dir = candidate, !dir.isEmpty, FS.isDir(dir), !dir.contains("Steam.AppBundle") {
+            if let dir = candidate, !dir.isEmpty, FileSystem.isDir(dir), !dir.contains("Steam.AppBundle") {
                 steam = dir
                 break
             }

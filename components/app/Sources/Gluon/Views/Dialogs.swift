@@ -9,9 +9,10 @@ struct SteamChoiceDialog: View {
     var body: some View {
         Modal {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Which Steam should Gluon use?").font(.system(size: 20, weight: .bold)).foregroundColor(T.text1)
+                Text("Which Steam should Gluon use?")
+                    .font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text1)
                 Text("Gluon found more than one copy of Steam on this Mac. Pick the one you use.")
-                    .font(.system(size: 13)).foregroundColor(T.text2)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2)
                 ForEach(model.steamInstalls) { install in option(install) }
                 HStack {
                     Spacer()
@@ -34,15 +35,15 @@ struct SteamChoiceDialog: View {
         return Button { if install.exists { selection = install.path } } label: {
             HStack {
                 VStack(alignment: .leading) {
-                    Text(verbatim: install.path).foregroundColor(install.exists ? T.text1 : T.text3)
+                    Text(verbatim: install.path).foregroundColor(install.exists ? Theme.text1 : Theme.text3)
                     Text(install.exists ? "Found" : "Not found on this Mac")
-                        .font(.system(size: 11)).foregroundColor(T.text3)
+                        .font(.system(size: 11)).foregroundColor(Theme.text3)
                 }
                 Spacer()
             }
-            .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(T.bgRaised.opacity(0.5)))
+            .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(Theme.bgRaised.opacity(0.5)))
             .overlay(RoundedRectangle(cornerRadius: 10)
-                .stroke(selected ? T.blue : T.borderSubtle, lineWidth: selected ? 2 : 1))
+                .stroke(selected ? Theme.blue : Theme.borderSubtle, lineWidth: selected ? 2 : 1))
         }.buttonStyle(.plain).disabled(!install.exists)
     }
 }
@@ -55,17 +56,17 @@ struct AppManagementDialog: View {
         Modal(width: 560) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Image(systemName: "lock.shield.fill").font(.system(size: 22)).foregroundColor(T.warn)
+                    Image(systemName: "lock.shield.fill").font(.system(size: 22)).foregroundColor(Theme.warn)
                     Text("Gluon needs permission to change Steam.").font(.system(size: 18, weight: .bold))
-                        .foregroundColor(T.text1)
+                        .foregroundColor(Theme.text1)
                 }
                 Text("macOS asks you to allow this once. It only takes a moment.")
-                    .font(.system(size: 13)).foregroundColor(T.text2)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("1. Click Open System Settings below (Privacy & Security › App Management).")
                     Text("2. Turn on the switch next to Gluon (or click + and add Gluon from Applications).")
                     Text("3. Come back here and try again.")
-                }.font(.system(size: 13)).foregroundColor(T.text1).fixedSize(horizontal: false, vertical: true)
+                }.font(.system(size: 13)).foregroundColor(Theme.text1).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
                     Button("Close") { model.showAppManagement = false }

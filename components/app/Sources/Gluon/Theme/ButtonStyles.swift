@@ -8,14 +8,14 @@ struct FocusRing: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(
             RoundedRectangle(cornerRadius: radius + 3)
-                .stroke(T.focus, lineWidth: 2)
+                .stroke(Theme.focus, lineWidth: 2)
                 .padding(-3)
                 .opacity(focused ? 1 : 0))
     }
 }
 
 struct FilledButton: ButtonStyle {
-    var color: Color = T.blue
+    var color: Color = Theme.blue
     var label: Color = .white
     var height: CGFloat = 36
     @Environment(\.isEnabled) private var enabled
@@ -32,15 +32,17 @@ struct FilledButton: ButtonStyle {
 }
 
 struct OutlineButton: ButtonStyle {
-    var tint: Color = T.text1
+    var tint: Color = Theme.text1
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold)).foregroundColor(tint)
             .padding(.horizontal, 16).frame(height: 36)
-            .background(RoundedRectangle(cornerRadius: 9).fill(configuration.isPressed ? T.bgRaised : T.bgSurface))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(T.borderSubtle, lineWidth: 1))
+            .background(
+                RoundedRectangle(cornerRadius: 9).fill(configuration.isPressed ? Theme.bgRaised : Theme.bgSurface)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.borderSubtle, lineWidth: 1))
             .modifier(FocusRing(radius: 9))
             .opacity(enabled ? 1 : 0.4)
     }
@@ -52,7 +54,7 @@ struct TextAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: size)).foregroundColor(T.text2)
+        configuration.label.font(.system(size: size)).foregroundColor(Theme.text2)
             .underline(hover).onHover { hover = $0 }
             .modifier(FocusRing(radius: 4)).opacity(enabled ? 1 : 0.4)
     }
@@ -60,9 +62,9 @@ struct TextAction: ButtonStyle {
 
 struct RoundIcon: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 12, weight: .semibold)).foregroundColor(T.text1)
+        configuration.label.font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.text1)
             .frame(width: 32, height: 32)
-            .background(Circle().fill(configuration.isPressed ? T.bgRaised : T.bgSurface))
+            .background(Circle().fill(configuration.isPressed ? Theme.bgRaised : Theme.bgSurface))
             .modifier(FocusRing(radius: 16))
     }
 }

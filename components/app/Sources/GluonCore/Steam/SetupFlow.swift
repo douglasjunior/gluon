@@ -45,7 +45,7 @@ public struct SetupFlow {
             out.log("[dry-run] would remove symlink \(tool.path)")
             return
         }
-        if (FS.isLink(tool.path) || FS.isLink(legacy.path))
+        if (FileSystem.isLink(tool.path) || FileSystem.isLink(legacy.path))
             && ask("   Remove symlinks \(tool.path) and \(legacy.path) (whichever exist)?", out) {
             try setup.removeToolLinks([SteamSetup.wine11ToolID, SteamSetup.legacyWine11ToolID])
             out.say("   Removed the Wine 11 tool link(s) (dist/gluon-wine11 is untouched).")
@@ -77,7 +77,7 @@ public struct SetupFlow {
             try await setup.uninstallEnabler()
             out.say("   Restored Steam.app.")
         }
-        if FS.isFile(setup.configFile.path), !setup.steamRunning() {
+        if FileSystem.isFile(setup.configFile.path), !setup.steamRunning() {
             out.say("Clearing Gluon mappings from config.vdf")
             if let outcome = try? setup.clearMapping() { Self.report(outcome, out.log) }   // best effort
         }
@@ -107,7 +107,7 @@ public struct SetupFlow {
     /// Step 1: is the user's Game Porting Toolkit imported?
     private func checkGptk(_ out: Output) async {
         out.say("1. Check DirectX 12 (GPTK / D3DMetal)")
-        if FS.isDir(setup.runtime.appendingPathComponent("lib/gptk").path)
+        if FileSystem.isDir(setup.runtime.appendingPathComponent("lib/gptk").path)
             || GptkImporter(runtime: setup.runtime, paths: setup.paths).isImported() {
             out.say("   GPTK runtime is already imported.")
             return

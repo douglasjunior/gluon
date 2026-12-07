@@ -25,19 +25,36 @@ private let newline = UInt8(ascii: "\n")
 /// Async process helper: streams output line by line, supports timeout and task cancellation,
 /// never blocks the calling thread (everything runs on background queues).
 public enum ProcessRunner {
+    private static func makeProcess(_ executable: String, _ arguments: [String],
+                                    env: [String: String]?, pipe: Pipe) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        if let env { process.environment = ProcessInfo.processInfo.environment.merging(env) { $1 } }
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        return process
+    }
+
+    private static func scheduleTimeout(_ timeout: TimeInterval?, for process: Process, state: RunState) {
+        guard let timeout else { return }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            guard process.isRunning else { return }
+            state.lock.lock()
+            state.timedOut = true
+            state.lock.unlock()
+            process.terminate()
+        }
+    }
+
     @discardableResult
     public static func run(_ executable: String, _ arguments: [String] = [], env: [String: String]? = nil,
                            timeout: TimeInterval? = nil,
                            onLine: (@Sendable (String) -> Void)? = nil) async throws -> ProcessResult {
         let state = RunState()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        if let env { process.environment = ProcessInfo.processInfo.environment.merging(env) { $1 } }
         let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
+        let process = makeProcess(executable, arguments, env: env, pipe: pipe)
         state.process = process
 
         /// Records `data` and forwards every completed line (and, when `final`, the unterminated rest).
@@ -47,11 +64,12 @@ public enum ProcessRunner {
             state.pendingLine.append(data)
             var lines: [String] = []
             while let end = state.pendingLine.firstIndex(of: newline) {
-                lines.append(String(decoding: state.pendingLine[state.pendingLine.startIndex..<end], as: UTF8.self))
+                let slice = state.pendingLine[state.pendingLine.startIndex..<end]
+                lines.append(String(bytes: slice, encoding: .utf8) ?? "")
                 state.pendingLine.removeSubrange(state.pendingLine.startIndex...end)
             }
             if final, !state.pendingLine.isEmpty {
-                lines.append(String(decoding: state.pendingLine, as: UTF8.self))
+                lines.append(String(bytes: state.pendingLine, encoding: .utf8) ?? "")
                 state.pendingLine.removeAll()
             }
             state.lock.unlock()
@@ -68,7 +86,7 @@ public enum ProcessRunner {
                     pipe.fileHandleForReading.readabilityHandler = nil
                     emit(pipe.fileHandleForReading.readDataToEndOfFile(), final: true)
                     state.lock.lock()
-                    let output = String(decoding: state.allOutput, as: UTF8.self)
+                    let output = String(bytes: state.allOutput, encoding: .utf8) ?? ""
                     let timedOut = state.timedOut
                     state.lock.unlock()
                     continuation.resume(returning: ProcessResult(status: finished.terminationStatus,
@@ -82,15 +100,7 @@ public enum ProcessRunner {
                     continuation.resume(throwing: ProcessError.launchFailed(reason))
                     return
                 }
-                if let timeout {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                        guard process.isRunning else { return }
-                        state.lock.lock()
-                        state.timedOut = true
-                        state.lock.unlock()
-                        process.terminate()
-                    }
-                }
+                scheduleTimeout(timeout, for: process, state: state)
             }
         } onCancel: {
             if let process = state.process, process.isRunning { process.terminate() }

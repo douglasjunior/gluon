@@ -32,10 +32,18 @@ extension SteamCompatibilityNotice {
     }
 
     var localizedDetail: String {
-        if let installed = installedBuild, !installed.isEmpty, installed != "unknown" {
+        let hasInstalled = installedBuild.map { !$0.isEmpty && $0 != "unknown" } ?? false
+        let hasValidated = validatedBuild.map { !$0.isEmpty } ?? false
+        switch (hasInstalled, hasValidated) {
+        case (true, true):
             return L("Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed.",
-                     installed, validatedBuild)
+                     installedBuild ?? "", validatedBuild ?? "")
+        case (true, false):
+            return L("Installed Steam build: %@. A Gluon update is needed.", installedBuild ?? "")
+        case (false, true):
+            return L("Gluon was validated on Steam build %@. A Gluon update is needed.", validatedBuild ?? "")
+        case (false, false):
+            return L("A Gluon update is needed.")
         }
-        return L("Gluon was validated on Steam build %@. A Gluon update is needed.", validatedBuild)
     }
 }

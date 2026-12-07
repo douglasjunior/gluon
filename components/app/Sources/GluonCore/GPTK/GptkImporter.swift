@@ -43,7 +43,7 @@ public struct GptkImporter {
     /// Where the toolkit goes.
     public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
         if let override = env["GLUON_GPTK_DIR"], !override.isEmpty { return URL(fileURLWithPath: override) }
-        if FS.isFile(runtime.appendingPathComponent("share/gluon/staged").path) {
+        if FileSystem.isFile(runtime.appendingPathComponent("share/gluon/staged").path) {
             return paths.home.appendingPathComponent("Library/Application Support/gluon/gptk")
         }
         return runtime.appendingPathComponent("lib/gptk")
@@ -77,7 +77,7 @@ public struct GptkImporter {
     /// folder.
     public func importToolkit(from source: URL, onLine: (@Sendable (String) -> Void)? = nil) async throws {
         let log: (String) -> Void = { onLine?($0) }
-        guard FS.lexists(source.path) else { throw GptkError.notFound(source.path) }
+        guard FileSystem.lexists(source.path) else { throw GptkError.notFound(source.path) }
         if isUpstreamVariant {
             log("WARNING: \(runtime.path) is the upstream Wine 11 variant; D3DMetal is not supported there "
                 + "(see docs/STATUS.md).")
@@ -97,7 +97,7 @@ public struct GptkImporter {
 
     /// The folder to search: the source itself, or, for a `.dmg`, its mount (plus the nested evaluation image).
     private func resolveSourceRoot(_ source: URL, mounts: DiskImageMounts) async throws -> URL {
-        guard FS.isFile(source.path), source.pathExtension.lowercased() == "dmg" else { return source }
+        guard FileSystem.isFile(source.path), source.pathExtension.lowercased() == "dmg" else { return source }
         var root = try await mounts.attach(source)
         if let inner = Self.findFile(in: root, matching: { $0.contains("Evaluation") && $0.hasSuffix(".dmg") },
                                      maxDepth: 2) {
@@ -134,7 +134,7 @@ public struct GptkImporter {
 
     private func copy(_ toolkit: ToolkitRuntime, to dest: URL) async throws {
         let fileManager = FileManager.default
-        if FS.lexists(dest.path) { try fileManager.removeItem(at: dest) }
+        if FileSystem.lexists(dest.path) { try fileManager.removeItem(at: dest) }
         let target = toolkit.isRedist ? dest : dest.appendingPathComponent("external")
         try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
         let result = try await ProcessRunner.run("/usr/bin/ditto", [toolkit.folder.path, target.path], timeout: 900)
@@ -146,11 +146,11 @@ public struct GptkImporter {
         let fileManager = FileManager.default
         for architecture in Self.windowsArchitectures {
             let dll = runtime.appendingPathComponent("lib/wine/\(architecture)/d3d12.dll")
-            guard FS.isFile(dll.path) else { continue }
+            guard FileSystem.isFile(dll.path) else { continue }
             let dir = runtime.appendingPathComponent("lib/wined3d/\(architecture)")
             try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
             let moved = dir.appendingPathComponent("d3d12.dll")
-            if FS.lexists(moved.path) { try fileManager.removeItem(at: moved) }
+            if FileSystem.lexists(moved.path) { try fileManager.removeItem(at: moved) }
             try fileManager.moveItem(at: dll, to: moved)
         }
     }
@@ -168,10 +168,10 @@ public struct GptkImporter {
         func walk(_ dir: URL) {
             for name in ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() {
                 let child = dir.appendingPathComponent(name)
-                let isLibrary = (name.hasSuffix(".dylib") || name.hasSuffix(".so")) && !FS.isDir(child.path)
+                let isLibrary = (name.hasSuffix(".dylib") || name.hasSuffix(".so")) && !FileSystem.isDir(child.path)
                 if name.hasSuffix(".framework") || isLibrary {
                     found.append(child)
-                } else if FS.isDir(child.path), !FS.isLink(child.path) {
+                } else if FileSystem.isDir(child.path), !FileSystem.isLink(child.path) {
                     walk(child)
                 }
             }
@@ -188,7 +188,10 @@ public struct GptkImporter {
             let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
             for name in names {
                 let child = dir.appendingPathComponent(name)
-                if FS.isDir(child.path), !FS.isLink(child.path), let found = walk(child, depth + 1) { return found }
+                if FileSystem.isDir(child.path), !FileSystem.isLink(child.path),
+                   let found = walk(child, depth + 1) {
+                    return found
+                }
             }
             return nil
         }
@@ -201,7 +204,7 @@ public struct GptkImporter {
             for name in names {
                 let child = dir.appendingPathComponent(name)
                 if matching(name) { return child }
-                if depth + 1 < maxDepth, FS.isDir(child.path), !FS.isLink(child.path),
+                if depth + 1 < maxDepth, FileSystem.isDir(child.path), !FileSystem.isLink(child.path),
                    let found = walk(child, depth + 1) { return found }
             }
             return nil

@@ -50,7 +50,9 @@ extension AppModel {
                 route = .home
                 refreshHome()
             } else {
-                compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
+                compatNote = L(
+                    "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam."
+                )
             }
         }
     }

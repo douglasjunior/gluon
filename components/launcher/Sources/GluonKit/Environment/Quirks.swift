@@ -31,9 +31,9 @@ enum Quirks {
 
     /// Candidate programs (full paths, best first) that replace `program`, per the app's exe_replace rules.
     static func replacementCandidates(rules: [String: [String]], program: String) -> [String] {
-        let name = FS.basename(program.replacingOccurrences(of: "\\", with: "/")).lowercased()
+        let name = FileSystem.basename(program.replacingOccurrences(of: "\\", with: "/")).lowercased()
         return (rules[name] ?? []).map { relative in
-            FS.joinList(FS.dirname(program),
+            FileSystem.joinList(FileSystem.dirname(program),
                         relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init))
         }
     }
@@ -45,9 +45,9 @@ enum Quirks {
         -> (args: [String], cwd: String?) {
         let rules = table[Context.appId(env)]?.exeReplace ?? [:]
         if args.isEmpty || isDisabled(env: env) { return (args, nil) }
-        for candidate in replacementCandidates(rules: rules, program: args[0]) where FS.isFile(candidate) {
+        for candidate in replacementCandidates(rules: rules, program: args[0]) where FileSystem.isFile(candidate) {
             stderr("gluon: exe_replace \(args[0]) -> \(candidate)\n")
-            return ([candidate] + args.dropFirst(), FS.dirname(candidate))
+            return ([candidate] + args.dropFirst(), FileSystem.dirname(candidate))
         }
         return (args, nil)
     }
@@ -57,7 +57,7 @@ enum Quirks {
     static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) {
         if isDisabled(env: env) { return }
         for (key, value) in envDefaults(for: Context.appId(env), env: env) { env[key] = value }
-        if let program = args.first, env[EnvKey.d3d11] == nil, FS.isFile(program) {
+        if let program = args.first, env[EnvKey.d3d11] == nil, FileSystem.isFile(program) {
             let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
             if !reason.isEmpty {
                 env[EnvKey.d3d11] = Backend.d3dmetal

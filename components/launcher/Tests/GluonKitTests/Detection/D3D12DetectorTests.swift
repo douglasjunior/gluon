@@ -7,23 +7,23 @@ final class D3D12DetectorTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
     func testScanAndCache() {
-        let home = FS.join(tmp, "home")
-        let root = FS.join(tmp, "steam/steamapps/common/G")
-        write(FS.join(root, "g.exe")); write(FS.join(root, "Engine/Binaries/d3d12core.dll"))
-        XCTAssertEqual(D3D12Detector.scan(exe: FS.join(root, "g.exe")), "Engine/Binaries/d3d12core.dll")
-        let c = Context(root: FS.join(tmp, "rt"), env: ["HOME": home], variant: "cx", login: "t")
+        let home = FileSystem.join(tmp, "home")
+        let root = FileSystem.join(tmp, "steam/steamapps/common/G")
+        write(FileSystem.join(root, "g.exe")); write(FileSystem.join(root, "Engine/Binaries/d3d12core.dll"))
+        XCTAssertEqual(D3D12Detector.scan(exe: FileSystem.join(root, "g.exe")), "Engine/Binaries/d3d12core.dll")
+        let c = Context(root: FileSystem.join(tmp, "rt"), env: ["HOME": home], variant: "cx", login: "t")
         let ops = Ops(stderr: { _ in })
-        let exe = FS.join(root, "g.exe")
+        let exe = FileSystem.join(root, "g.exe")
         XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops),
                        "Engine/Binaries/d3d12core.dll")
-        let cache = FS.join(home, "Library/Caches/gluon/d3d12/9.json")
-        XCTAssertTrue(FS.isFile(cache))
+        let cache = FileSystem.join(home, "Library/Caches/gluon/d3d12/9.json")
+        XCTAssertTrue(FileSystem.isFile(cache))
         // the cache is valid JSON with the detection reason and a 3-element key
-        let obj = try! JSONSerialization.jsonObject(with: Data(FS.readBytes(cache)!)) as! [String: Any]
+        let obj = try! JSONSerialization.jsonObject(with: Data(FileSystem.readBytes(cache)!)) as! [String: Any]
         XCTAssertEqual(obj["reason"] as? String, "Engine/Binaries/d3d12core.dll")
         XCTAssertEqual((obj["key"] as! [Any]).count, 3)
         // a poisoned cache with the right key is trusted (proves the cached path is used)
-        var poisoned = String(decoding: FS.readBytes(cache)!, as: UTF8.self)
+        var poisoned = String(decoding: FileSystem.readBytes(cache)!, as: UTF8.self)
         poisoned = poisoned.replacingOccurrences(of: "Engine/Binaries/d3d12core.dll", with: "cached")
         write(cache, poisoned)
         XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops), "cached")

@@ -12,14 +12,14 @@ struct CreditFooter: View {
                 HStack(spacing: 4) {
                     Image(systemName: "star").font(.system(size: 10))
                     Text("Star Gluon on GitHub").underline(hover)
-                }.foregroundColor(hover ? T.text1 : T.text2)
+                }.foregroundColor(hover ? Theme.text1 : Theme.text2)
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
             .help(Text(verbatim: AppLinks.repository.absoluteString))
             .accessibilityHint(Text(verbatim: AppLinks.repository.absoluteString))
         }
-        .font(.system(size: 11)).foregroundColor(T.text3)
+        .font(.system(size: 11)).foregroundColor(Theme.text3)
         .frame(maxWidth: .infinity).padding(.bottom, 12).padding(.top, 2)
     }
 }
@@ -42,7 +42,7 @@ struct LinkText: View {
                 } else if let title {
                     Text(title).underline(hover)
                 }
-            }.foregroundColor(hover ? T.text1 : T.text2)
+            }.foregroundColor(hover ? Theme.text1 : Theme.text2)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
