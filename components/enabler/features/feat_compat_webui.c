@@ -177,7 +177,7 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
         *(uint32_t *)(hdr + 0x14) |= 0x60u;
     }
     if (resp_len > 0 && resp_bytes) {
-        fn_vec_set_count((uint8_t *)resp + 0x50, resp_len + 4);
+        fn_vec_set_count((uint8_t *)resp + 0x50, resp_len);
         uint8_t *body = *(uint8_t **)((uint8_t *)resp + 0x50);
         if (body) {
             memcpy(body + 4, resp_bytes, (size_t)resp_len);
