@@ -4,18 +4,7 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp
 +++ b/unixlib.cpp
-@@ -349,6 +349,10 @@
-     return 0;
- }
- 
-+#ifdef __APPLE__
-+static void (*gluon_overlay_set_active)( int ) = NULL;
-+#endif /* __APPLE__ */
-+
- template< typename Params >
- static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
- {
-@@ -734,6 +738,56 @@
+@@ -734,6 +734,54 @@
      else if (val && (!s || strcmp( s, val ))) setenv( name, val, 1 );
  }
  
@@ -25,7 +14,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +    static bool loaded = false;
 +    const char *inserts = getenv( "STEAM_DYLD_INSERT_LIBRARIES" );
 +    const char *shim = getenv( "GLUON_OVERLAY_SHIM" );
-+    void *handle, *shim_handle = NULL;
++    void *handle;
 +    void (*install)( void );
 +    char *list, *cursor, *path;
 +
@@ -40,7 +29,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +        while ((path = strsep( &cursor, ":" )))
 +        {
 +            if (!*path) continue;
-+            if (!dlopen( path, RTLD_NOW ))
++            if (!dlopen( path, RTLD_NOW | RTLD_GLOBAL ))
 +                WARN( "unable to load %s: %s\n", debugstr_a(path), dlerror() );
 +            else
 +                TRACE( "Loaded %s\n", debugstr_a(path) );
@@ -48,22 +37,20 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
 +        free( list );
 +    }
 +
-+    if (!shim || !*shim)
-+        return;
-+    if ((handle = dlopen( shim, RTLD_NOW | RTLD_NOLOAD )))
++    if (shim && *shim)
 +    {
-+        TRACE( "overlay shim already loaded\n" );
-+        gluon_overlay_set_active = (void (*)( int ))dlsym( handle, "gluon_overlay_shim_set_active" );
-+        dlclose( handle );
-+        return;
++        if ((handle = dlopen( shim, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD )))
++        {
++            TRACE( "overlay shim already loaded\n" );
++            dlclose( handle );
++        }
++        else if (!dlopen( shim, RTLD_NOW | RTLD_GLOBAL ))
++        {
++            WARN( "unable to load overlay shim %s: %s\n", debugstr_a(shim), dlerror() );
++        }
 +    }
-+    if (!(shim_handle = dlopen( shim, RTLD_NOW )))
-+    {
-+        WARN( "unable to load overlay shim %s: %s\n", debugstr_a(shim), dlerror() );
-+        return;
-+    }
-+    install = (void (*)( void ))dlsym( shim_handle, "gluon_overlay_shim_install" );
-+    gluon_overlay_set_active = (void (*)( int ))dlsym( shim_handle, "gluon_overlay_shim_set_active" );
++
++    install = (void (*)( void ))dlsym( RTLD_DEFAULT, "gluon_overlay_shim_install" );
 +    if (install)
 +        install();
 +}
@@ -72,7 +59,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
  template< typename Params >
  static NTSTATUS steamclient_init( Params *params, bool wow64 )
  {
-@@ -748,6 +802,7 @@
+@@ -748,6 +796,7 @@
      if (steamclient) return 0;
  
  #ifdef __APPLE__

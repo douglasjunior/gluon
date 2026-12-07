@@ -150,7 +150,35 @@ check_overlay_shim_unit_tests() {
     "$ROOT/components/overlay-shim/opengl_present.m" \
     "$ROOT/components/overlay-shim/overlay_log.c" \
     "$ROOT/components/overlay-shim/interpose.c" \
-    "$ROOT/components/overlay-shim/tests/overlay_objc_test.m"
+    "$ROOT/components/overlay-shim/tests/overlay_objc_test.m" || return 1
+
+  # Verify RTLD_DEFAULT resolution when libgluon_overlay_shim.dylib is loaded via dlopen(RTLD_GLOBAL)
+  # without GLUON_OVERLAY_SHIM set (mirrors loading through STEAM_DYLD_INSERT_LIBRARIES).
+  local src bin rc=0
+  src="$(mktemp "$ROOT/build/smoke-overlay-rtld.XXXXXX.c")"
+  bin="$(mktemp "$ROOT/build/smoke-overlay-rtld-bin.XXXXXX")"
+  cat > "$src" <<'EOF'
+#include <assert.h>
+#include <dlfcn.h>
+#include <stddef.h>
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    void *h = dlopen(argv[1], RTLD_NOW | RTLD_GLOBAL);
+    assert(h != NULL);
+    void (*fn)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "gluon_overlay_shim_set_active");
+    assert(fn != NULL);
+    fn(1);
+    fn(0);
+    return 0;
+}
+EOF
+  if clang -Wall -Wextra -Werror -O2 "$src" -o "$bin"; then
+    "$bin" "$DIST/lib/libgluon_overlay_shim.dylib" || rc=1
+  else
+    rc=1
+  fi
+  rm -f "$src" "$bin"
+  return "$rc"
 }
 
 check_enabler_unit_tests() {
