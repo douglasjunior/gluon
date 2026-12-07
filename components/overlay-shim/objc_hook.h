@@ -4,21 +4,21 @@
 #import "class_hook_table.h"
 
 #import <objc/runtime.h>
-#import <os/lock.h>
 #import <stdatomic.h>
 #import <stdbool.h>
 #import <stddef.h>
+#import <stdint.h>
+
+typedef IMP (*GluonObjcMakeHookImp)(SEL sel, IMP orig_imp);
 
 /* Installs hook_imp on (cls, sel) and stores previous IMP in *out_orig. No-op if already hooked. */
 bool gluon_objc_hook_atomic(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig);
 
-/* Hooks (cls, sel) into slot->orig_imps[slot_idx]. If already hooked on a superclass, copies
- * the superclass's recorded original IMP instead of leaving orig_imps[slot_idx] == NULL. */
-bool gluon_objc_hook_table_slot(const GluonClassHookTable *table, Class cls, SEL sel, IMP hook_imp,
+/* Hooks (cls, sel) with a class-specific IMP produced by make_imp(sel, orig_imp), storing
+ * orig_imp in slot->orig_imps[slot_idx]. When cls inherits sel from an already-hooked
+ * superclass in table, records the superclass's original IMP without installing a duplicate hook. */
+bool gluon_objc_hook_class_slot(const GluonClassHookTable *table, Class cls, SEL sel,
+                                GluonObjcMakeHookImp make_imp,
                                 GluonClassHookEntry *slot, size_t slot_idx);
-
-/* Walks cls and its superclasses under lock to find the original IMP for slot_idx. */
-IMP gluon_objc_table_lookup(const GluonClassHookTable *table, const atomic_size_t *atomic_count,
-                            os_unfair_lock *lock, Class cls, size_t slot_idx);
 
 #endif

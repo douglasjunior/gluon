@@ -79,6 +79,20 @@ bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type)
     }
 }
 
+bool gluon_pipeline_tracking_is_active(gluon_pipeline_tracking_state_t state)
+{
+    return state == GLUON_PIPELINE_TRACKING_ACTIVE;
+}
+
+bool gluon_pipeline_tracking_on_overlay_pso(gluon_pipeline_tracking_state_t *state)
+{
+    if (state == NULL || *state == GLUON_PIPELINE_TRACKING_ACTIVE) {
+        return false;
+    }
+    *state = GLUON_PIPELINE_TRACKING_ACTIVE;
+    return true;
+}
+
 bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present)
 {
     return !opengl_present_seen && !metal3_hooks_already_present;

@@ -37,6 +37,17 @@ const char *gluon_overlay_shader_for_format(uint32_t target_format, const char *
 /// Returns true when an NSEventType should be blocked from reaching the game while the overlay is active.
 bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type);
 
+typedef enum {
+    GLUON_PIPELINE_TRACKING_INACTIVE = 0,
+    GLUON_PIPELINE_TRACKING_ACTIVE = 1,
+} gluon_pipeline_tracking_state_t;
+
+/// Returns true when encoder tracking is active (an overlay pipeline has been observed).
+bool gluon_pipeline_tracking_is_active(gluon_pipeline_tracking_state_t state);
+
+/// Transitions INACTIVE -> ACTIVE when an overlay pipeline is created. Returns true on transition.
+bool gluon_pipeline_tracking_on_overlay_pso(gluon_pipeline_tracking_state_t *state);
+
 /// Returns true when late Metal 3 overlay hooks should be triggered (only for non-OpenGL Metal rendering).
 bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present);
 

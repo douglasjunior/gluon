@@ -73,28 +73,43 @@ static bool consume_bridged_drawable(const void *drawable_ptr)
     return found;
 }
 
-static void hooked_present(id self, SEL _cmd)
+static void hooked_present(id self, SEL _cmd, IMP orig)
 {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
-    IMP orig = gluon_objc_table_lookup(&g_drawable_table, &g_drawable_hook_count, &g_bridge_lock,
-                                       object_getClass(self), DRAWABLE_SLOT_PRESENT);
-    if (orig != NULL) ((void (*)(id, SEL))orig)(self, _cmd);
+    ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
-static void hooked_present_at_time(id self, SEL _cmd, CFTimeInterval time)
+static void hooked_present_at_time(id self, SEL _cmd, CFTimeInterval time, IMP orig)
 {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
-    IMP orig = gluon_objc_table_lookup(&g_drawable_table, &g_drawable_hook_count, &g_bridge_lock,
-                                       object_getClass(self), DRAWABLE_SLOT_PRESENT_AT_TIME);
-    if (orig != NULL) ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, time);
+    ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, time);
 }
 
-static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration)
+static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration, IMP orig)
 {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
-    IMP orig = gluon_objc_table_lookup(&g_drawable_table, &g_drawable_hook_count, &g_bridge_lock,
-                                       object_getClass(self), DRAWABLE_SLOT_PRESENT_AFTER_MIN);
-    if (orig != NULL) ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, duration);
+    ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, duration);
+}
+
+static IMP make_present_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self) {
+        hooked_present(self, sel, orig);
+    });
+}
+
+static IMP make_present_at_time_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self, CFTimeInterval time) {
+        hooked_present_at_time(self, sel, time, orig);
+    });
+}
+
+static IMP make_present_after_min_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self, CFTimeInterval duration) {
+        hooked_present_after_min(self, sel, duration, orig);
+    });
 }
 
 static void ensure_drawable_hooked(id drawable)
@@ -124,12 +139,12 @@ static void ensure_drawable_hooked(id drawable)
         }
         return;
     }
-    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(present), (IMP)hooked_present,
+    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(present), make_present_hook,
                                slot, DRAWABLE_SLOT_PRESENT);
-    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(presentAtTime:), (IMP)hooked_present_at_time,
+    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(presentAtTime:), make_present_at_time_hook,
                                slot, DRAWABLE_SLOT_PRESENT_AT_TIME);
-    gluon_objc_hook_table_slot(&g_drawable_table, cls, @selector(presentAfterMinimumDuration:),
-                               (IMP)hooked_present_after_min, slot, DRAWABLE_SLOT_PRESENT_AFTER_MIN);
+    gluon_objc_hook_class_slot(&g_drawable_table, cls, @selector(presentAfterMinimumDuration:),
+                               make_present_after_min_hook, slot, DRAWABLE_SLOT_PRESENT_AFTER_MIN);
     atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_bridge_lock);
 }

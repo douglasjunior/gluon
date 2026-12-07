@@ -24,44 +24,39 @@ static IMP find_superclass_orig_imp(const GluonClassHookTable *table, Class cls,
     return NULL;
 }
 
-bool gluon_objc_hook_table_slot(const GluonClassHookTable *table, Class cls, SEL sel, IMP hook_imp,
+bool gluon_objc_hook_class_slot(const GluonClassHookTable *table, Class cls, SEL sel,
+                                GluonObjcMakeHookImp make_imp,
                                 GluonClassHookEntry *slot, size_t slot_idx) {
-    if (cls == Nil || sel == NULL || hook_imp == NULL || slot == NULL || slot_idx >= GLUON_MAX_CLASS_HOOK_SLOTS) {
+    if (cls == Nil || sel == NULL || make_imp == NULL || slot == NULL || slot_idx >= GLUON_MAX_CLASS_HOOK_SLOTS) {
         return false;
     }
+    if (slot->orig_imps[slot_idx] != NULL) return true;
+
     Method m = class_getInstanceMethod(cls, sel);
     if (m == NULL) return false;
-    IMP orig = method_getImplementation(m);
-    if (orig == hook_imp) {
-        IMP inherited = find_superclass_orig_imp(table, cls, slot_idx);
-        if (inherited == NULL) return false;
-        slot->orig_imps[slot_idx] = (void *)inherited;
-        return true;
+
+    Class super_cls = class_getSuperclass(cls);
+    Method super_m = (super_cls != Nil) ? class_getInstanceMethod(super_cls, sel) : NULL;
+    bool inherited = (super_m != NULL && m == super_m);
+
+    if (inherited) {
+        IMP ancestor_orig = find_superclass_orig_imp(table, cls, slot_idx);
+        if (ancestor_orig != NULL) {
+            slot->orig_imps[slot_idx] = (void *)ancestor_orig;
+            return true;
+        }
     }
+
+    IMP orig = method_getImplementation(m);
+    if (orig == NULL) return false;
+    IMP hook_imp = make_imp(sel, orig);
+    if (hook_imp == NULL) return false;
+
     slot->orig_imps[slot_idx] = (void *)orig;
-    if (!class_addMethod(cls, sel, hook_imp, method_getTypeEncoding(m))) {
+    if (inherited) {
+        class_addMethod(cls, sel, hook_imp, method_getTypeEncoding(m));
+    } else {
         method_setImplementation(m, hook_imp);
     }
     return true;
-}
-
-IMP gluon_objc_table_lookup(const GluonClassHookTable *table, const atomic_size_t *atomic_count,
-                            os_unfair_lock *lock, Class cls, size_t slot_idx) {
-    if (!table || !atomic_count || !lock || cls == Nil || slot_idx >= GLUON_MAX_CLASS_HOOK_SLOTS) return NULL;
-    size_t count = atomic_load_explicit(atomic_count, memory_order_acquire);
-    if (count == 1 && table->entries[0].cls == (__bridge const void *)cls) {
-        return (IMP)table->entries[0].orig_imps[slot_idx];
-    }
-
-    os_unfair_lock_lock(lock);
-    for (Class c = cls; c != Nil; c = class_getSuperclass(c)) {
-        GluonClassHookEntry *entry = gluon_class_hook_find_exact(table, (__bridge const void *)c);
-        if (entry != NULL && entry->orig_imps[slot_idx] != NULL) {
-            IMP imp = (IMP)entry->orig_imps[slot_idx];
-            os_unfair_lock_unlock(lock);
-            return imp;
-        }
-    }
-    os_unfair_lock_unlock(lock);
-    return NULL;
 }

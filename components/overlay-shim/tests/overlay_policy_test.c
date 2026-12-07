@@ -302,6 +302,21 @@ static void test_interpose_rebind(void)
     assert(got_slots[3] == orig_target);
 }
 
+static void test_pipeline_tracking_state(void)
+{
+    gluon_pipeline_tracking_state_t st = GLUON_PIPELINE_TRACKING_INACTIVE;
+    assert(!gluon_pipeline_tracking_is_active(st));
+    assert(!gluon_pipeline_tracking_on_overlay_pso(NULL));
+
+    assert(gluon_pipeline_tracking_on_overlay_pso(&st));
+    assert(st == GLUON_PIPELINE_TRACKING_ACTIVE);
+    assert(gluon_pipeline_tracking_is_active(st));
+
+    /* Subsequent overlay PSOs do not re-trigger the transition. */
+    assert(!gluon_pipeline_tracking_on_overlay_pso(&st));
+    assert(gluon_pipeline_tracking_is_active(st));
+}
+
 int main(void)
 {
     test_format_supported();
@@ -314,6 +329,7 @@ int main(void)
     test_class_hook_table();
     test_metal3_trigger_state();
     test_interpose_rebind();
+    test_pipeline_tracking_state();
     puts("overlay_policy_test: all assertions passed");
     return 0;
 }

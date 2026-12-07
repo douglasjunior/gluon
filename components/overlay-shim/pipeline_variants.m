@@ -64,6 +64,11 @@ static atomic_bool g_logged_encoder_hook_full = false;
 static _Atomic(uintptr_t) g_orig_new_lib = 0;
 static _Atomic(uintptr_t) g_orig_new_pso = 0;
 static _Atomic(uintptr_t) g_orig_render_encoder = 0;
+/* Explicit pipeline tracking state: INACTIVE until the first overlay PSO is created.
+ * While INACTIVE, hooked_render_encoder performs zero per-encoder work. Encoders created
+ * before activation are not tracked; if their class is hooked later, ring lookup/consume
+ * misses and calls pass straight through to orig unmodified. */
+static atomic_int g_tracking_state = GLUON_PIPELINE_TRACKING_INACTIVE;
 static __thread bool g_compiling_variant = false;
 
 static id<MTLLibrary> find_overlay_library(id<MTLDevice> device)
@@ -138,6 +143,11 @@ static id<MTLRenderPipelineState> hooked_new_pso(
         atomic_store_explicit(&g_pso_count, count + 1, memory_order_release);
     } else {
         gluon_overlay_log_overflow_once(&g_logged_pso_full, "pipeline: overlay PSO table", GLUON_MAX_OVERLAY_PSOS);
+    }
+    gluon_pipeline_tracking_state_t st = (gluon_pipeline_tracking_state_t)atomic_load_explicit(
+        &g_tracking_state, memory_order_relaxed);
+    if (gluon_pipeline_tracking_on_overlay_pso(&st)) {
+        atomic_store_explicit(&g_tracking_state, (int)st, memory_order_release);
     }
     os_unfair_lock_unlock(&g_pipe_lock);
     return pso;
@@ -250,14 +260,9 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
     return variant;
 }
 
-static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso)
+static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso, IMP orig)
 {
-    IMP orig = gluon_objc_table_lookup(&g_encoder_hook_table, &g_encoder_hook_count, &g_pipe_lock,
-                                       object_getClass(self), ENCODER_SLOT_SET_PSO);
-    if (orig == NULL) return;
-
-    size_t pso_count = atomic_load_explicit(&g_pso_count, memory_order_acquire);
-    if (pso == nil || pso_count == 0) {
+    if (pso == nil) {
         ((void (*)(id, SEL, id))orig)(self, _cmd, pso);
         return;
     }
@@ -267,7 +272,7 @@ static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso)
     uint32_t orig_format = 0;
 
     os_unfair_lock_lock(&g_pipe_lock);
-    pso_count = atomic_load_explicit(&g_pso_count, memory_order_relaxed);
+    size_t pso_count = atomic_load_explicit(&g_pso_count, memory_order_relaxed);
     for (size_t i = 0; i < pso_count; i++) {
         if (g_psos[i].pso_ptr == pso_ptr) {
             found_idx = i;
@@ -290,14 +295,26 @@ static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso)
     ((void (*)(id, SEL, id))orig)(self, _cmd, pso);
 }
 
-static void hooked_end_encoding(id self, SEL _cmd)
+static void hooked_end_encoding(id self, SEL _cmd, IMP orig)
 {
     os_unfair_lock_lock(&g_pipe_lock);
     gluon_ptr_ring_consume(&g_encoder_ring, (__bridge const void *)self, 0, 0, NULL);
     os_unfair_lock_unlock(&g_pipe_lock);
-    IMP orig = gluon_objc_table_lookup(&g_encoder_hook_table, &g_encoder_hook_count, &g_pipe_lock,
-                                       object_getClass(self), ENCODER_SLOT_END_ENCODING);
-    if (orig != NULL) ((void (*)(id, SEL))orig)(self, _cmd);
+    ((void (*)(id, SEL))orig)(self, _cmd);
+}
+
+static IMP make_set_pso_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self, id<MTLRenderPipelineState> pso) {
+        hooked_set_pso(self, sel, pso, orig);
+    });
+}
+
+static IMP make_end_encoding_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self) {
+        hooked_end_encoding(self, sel, orig);
+    });
 }
 
 static void ensure_encoder_hooked(id encoder)
@@ -327,9 +344,9 @@ static void ensure_encoder_hooked(id encoder)
         }
         return;
     }
-    gluon_objc_hook_table_slot(&g_encoder_hook_table, cls, @selector(setRenderPipelineState:), (IMP)hooked_set_pso,
+    gluon_objc_hook_class_slot(&g_encoder_hook_table, cls, @selector(setRenderPipelineState:), make_set_pso_hook,
                                slot, ENCODER_SLOT_SET_PSO);
-    gluon_objc_hook_table_slot(&g_encoder_hook_table, cls, @selector(endEncoding), (IMP)hooked_end_encoding,
+    gluon_objc_hook_class_slot(&g_encoder_hook_table, cls, @selector(endEncoding), make_end_encoding_hook,
                                slot, ENCODER_SLOT_END_ENCODING);
     atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_pipe_lock);
@@ -341,7 +358,9 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     if (orig == NULL) return nil;
     id<MTLRenderCommandEncoder> encoder = ((id<MTLRenderCommandEncoder>(*)(
         id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
-    if (encoder != nil && desc != nil) {
+    gluon_pipeline_tracking_state_t state = (gluon_pipeline_tracking_state_t)atomic_load_explicit(
+        &g_tracking_state, memory_order_acquire);
+    if (gluon_pipeline_tracking_is_active(state) && encoder != nil && desc != nil) {
         id<MTLTexture> tex = desc.colorAttachments[0].texture;
         if (tex != nil) record_encoder_format((__bridge const void *)encoder, (uint32_t)tex.pixelFormat);
         ensure_encoder_hooked(encoder);

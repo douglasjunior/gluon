@@ -3,6 +3,8 @@
 #import "../metal3_trigger_state.h"
 #import "../objc_hook.h"
 #import "../overlay_limits.h"
+#import "../overlay_policy.h"
+#import "../ptr_ring.h"
 
 #import <Foundation/Foundation.h>
 #import <assert.h>
@@ -29,7 +31,7 @@ static int g_base_hook_calls = 0;
 @interface FakeSub : FakeBase
 @end
 @implementation FakeSub
-- (int)methodA { return 11; }
+- (int)methodA { return [super methodA] + 1; }
 @end
 
 @interface FakeGrandSub : FakeSub
@@ -37,25 +39,52 @@ static int g_base_hook_calls = 0;
 @implementation FakeGrandSub
 @end
 
+@interface FakeBaseRev : NSObject
+- (int)methodA;
+- (int)methodB;
+@end
+@implementation FakeBaseRev
+- (int)methodA { return 10; }
+- (int)methodB { return 20; }
+@end
+
+@interface FakeSubRev : FakeBaseRev
+@end
+@implementation FakeSubRev
+- (int)methodA { return [super methodA] + 1; }
+@end
+
+@interface FakeOverflowA : NSObject
+- (int)methodA;
+@end
+@implementation FakeOverflowA
+- (int)methodA { return 42; }
+@end
+
+@interface FakeOverflowB : NSObject
+- (int)methodA;
+@end
+@implementation FakeOverflowB
+- (int)methodA { return 77; }
+@end
+
 static GluonClassHookEntry g_hier_storage[GLUON_MAX_HOOKED_CLASSES];
 static GluonClassHookTable g_hier_table;
-static os_unfair_lock g_hier_lock = OS_UNFAIR_LOCK_INIT;
-static atomic_size_t g_hier_count = 0;
 
-static int hooked_method_a(id self, SEL _cmd)
+static IMP make_hooked_method_a(SEL sel, IMP orig)
 {
-    g_base_hook_calls++;
-    IMP orig = gluon_objc_table_lookup(&g_hier_table, &g_hier_count, &g_hier_lock, object_getClass(self), 0);
-    assert(orig != NULL);
-    return ((int (*)(id, SEL))orig)(self, _cmd) + 100;
+    return imp_implementationWithBlock(^int(id self) {
+        g_base_hook_calls++;
+        return ((int (*)(id, SEL))orig)(self, sel) + 100;
+    });
 }
 
-static int hooked_method_b(id self, SEL _cmd)
+static IMP make_hooked_method_b(SEL sel, IMP orig)
 {
-    g_base_hook_calls++;
-    IMP orig = gluon_objc_table_lookup(&g_hier_table, &g_hier_count, &g_hier_lock, object_getClass(self), 1);
-    assert(orig != NULL);
-    return ((int (*)(id, SEL))orig)(self, _cmd) + 200;
+    return imp_implementationWithBlock(^int(id self) {
+        g_base_hook_calls++;
+        return ((int (*)(id, SEL))orig)(self, sel) + 200;
+    });
 }
 
 static void hook_hierarchy_class(Class cls)
@@ -63,9 +92,8 @@ static void hook_hierarchy_class(Class cls)
     bool overflow = false;
     GluonClassHookEntry *slot = gluon_class_hook_insert(&g_hier_table, (__bridge const void *)cls, &overflow);
     assert(slot != NULL && !overflow);
-    assert(gluon_objc_hook_table_slot(&g_hier_table, cls, @selector(methodA), (IMP)hooked_method_a, slot, 0));
-    assert(gluon_objc_hook_table_slot(&g_hier_table, cls, @selector(methodB), (IMP)hooked_method_b, slot, 1));
-    atomic_store_explicit(&g_hier_count, g_hier_table.count, memory_order_release);
+    assert(gluon_objc_hook_class_slot(&g_hier_table, cls, @selector(methodA), make_hooked_method_a, slot, 0));
+    assert(gluon_objc_hook_class_slot(&g_hier_table, cls, @selector(methodB), make_hooked_method_b, slot, 1));
 }
 
 static void test_objc_hook_and_table(void)
@@ -73,7 +101,7 @@ static void test_objc_hook_and_table(void)
     gluon_class_hook_table_init(&g_hier_table, g_hier_storage, GLUON_MAX_HOOKED_CLASSES);
     g_base_hook_calls = 0;
 
-    /* Hook Base -> Sub (overrides methodA, inherits methodB) -> GrandSub (inherits both). */
+    /* Hook Base -> Sub (overrides methodA calling [super methodA], inherits methodB) -> GrandSub. */
     hook_hierarchy_class([FakeBase class]);
     hook_hierarchy_class([FakeSub class]);
     hook_hierarchy_class([FakeGrandSub class]);
@@ -84,11 +112,137 @@ static void test_objc_hook_and_table(void)
 
     assert([base methodA] == 110);
     assert([base methodB] == 220);
-    assert([sub methodA] == 111);
+    /* Sub.methodA -> hook(+100) -> Sub orig -> [super methodA] -> Base hook(+100) -> Base orig(10) = 211. */
+    assert([sub methodA] == 211);
     assert([sub methodB] == 220);
-    assert([grand methodA] == 111);
+    assert([grand methodA] == 211);
     assert([grand methodB] == 220);
-    assert(g_base_hook_calls == 6);
+    assert(g_base_hook_calls == 8);
+
+    /* Reverse order: hook SubRev before BaseRev, where SubRev.methodA calls [super methodA]. */
+    g_base_hook_calls = 0;
+    hook_hierarchy_class([FakeSubRev class]);
+    hook_hierarchy_class([FakeBaseRev class]);
+
+    FakeBaseRev *base_rev = [[FakeBaseRev alloc] init];
+    FakeSubRev *sub_rev = [[FakeSubRev alloc] init];
+    assert([base_rev methodA] == 110);
+    assert([base_rev methodB] == 220);
+    assert([sub_rev methodA] == 211);
+    assert([sub_rev methodB] == 220);
+    assert(g_base_hook_calls == 5);
+
+    /* Table overflow: 1-slot table full -> second class is not hooked, original still runs (never swallowed). */
+    GluonClassHookEntry small_storage[1];
+    GluonClassHookTable small_table;
+    gluon_class_hook_table_init(&small_table, small_storage, 1);
+    bool overflow = false;
+    GluonClassHookEntry *s1 = gluon_class_hook_insert(&small_table, (__bridge const void *)[FakeOverflowA class],
+                                                      &overflow);
+    assert(s1 != NULL && !overflow);
+    assert(gluon_objc_hook_class_slot(&small_table, [FakeOverflowA class], @selector(methodA),
+                                      make_hooked_method_a, s1, 0));
+    GluonClassHookEntry *s2 = gluon_class_hook_insert(&small_table, (__bridge const void *)[FakeOverflowB class],
+                                                      &overflow);
+    assert(s2 == NULL && overflow);
+    FakeOverflowA *oa = [[FakeOverflowA alloc] init];
+    FakeOverflowB *ob = [[FakeOverflowB alloc] init];
+    assert([oa methodA] == 142);
+    assert([ob methodA] == 77);
+}
+
+/* --- Encoder tracking activation + pre-activation pass-through --- */
+
+static int g_enc_set_pso_calls = 0;
+static int g_enc_end_calls = 0;
+static id g_enc_last_pso = nil;
+
+@interface FakeEncoder : NSObject
+- (void)setRenderPipelineState:(id)pso;
+- (void)endEncoding;
+@end
+@implementation FakeEncoder
+- (void)setRenderPipelineState:(id)pso
+{
+    g_enc_set_pso_calls++;
+    g_enc_last_pso = pso;
+}
+- (void)endEncoding { g_enc_end_calls++; }
+@end
+
+static GluonPtrRingEntry g_enc_ring_storage[4];
+static GluonPtrRing g_enc_ring;
+static GluonClassHookEntry g_enc_hook_storage[4];
+static GluonClassHookTable g_enc_hook_table;
+static id g_variant_pso = nil;
+
+static IMP make_enc_set_pso_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self, id pso) {
+        uint64_t fmt = 0;
+        if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
+            gluon_overlay_select_pipeline_variant(80, (uint32_t)fmt, true) == GLUON_PIPELINE_SUBSTITUTE) {
+            ((void (*)(id, SEL, id))orig)(self, sel, g_variant_pso);
+            return;
+        }
+        ((void (*)(id, SEL, id))orig)(self, sel, pso);
+    });
+}
+
+static IMP make_enc_end_hook(SEL sel, IMP orig)
+{
+    return imp_implementationWithBlock(^(id self) {
+        gluon_ptr_ring_consume(&g_enc_ring, (__bridge const void *)self, 0, 0, NULL);
+        ((void (*)(id, SEL))orig)(self, sel);
+    });
+}
+
+static void test_encoder_tracking_activation(void)
+{
+    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
+    gluon_class_hook_table_init(&g_enc_hook_table, g_enc_hook_storage, 4);
+    gluon_pipeline_tracking_state_t state = GLUON_PIPELINE_TRACKING_INACTIVE;
+
+    NSObject *orig_pso = [[NSObject alloc] init];
+    g_variant_pso = [[NSObject alloc] init];
+    g_enc_set_pso_calls = 0;
+    g_enc_end_calls = 0;
+    g_enc_last_pso = nil;
+
+    /* Pre-activation encoder: INACTIVE -> not recorded, not hooked. */
+    FakeEncoder *pre_enc = [[FakeEncoder alloc] init];
+    assert(!gluon_pipeline_tracking_is_active(state));
+    assert(g_enc_ring.count == 0);
+    assert(g_enc_hook_table.count == 0);
+
+    /* Overlay PSO created -> ACTIVE. */
+    assert(gluon_pipeline_tracking_on_overlay_pso(&state));
+    assert(gluon_pipeline_tracking_is_active(state));
+
+    /* Post-activation encoder: recorded + hooked. */
+    FakeEncoder *post_enc = [[FakeEncoder alloc] init];
+    assert(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)post_enc, 115, 0));
+    bool ov = false;
+    GluonClassHookEntry *slot = gluon_class_hook_insert(&g_enc_hook_table,
+                                                        (__bridge const void *)[FakeEncoder class], &ov);
+    assert(slot != NULL && !ov);
+    assert(gluon_objc_hook_class_slot(&g_enc_hook_table, [FakeEncoder class],
+                                      @selector(setRenderPipelineState:), make_enc_set_pso_hook, slot, 0));
+    assert(gluon_objc_hook_class_slot(&g_enc_hook_table, [FakeEncoder class],
+                                      @selector(endEncoding), make_enc_end_hook, slot, 1));
+
+    /* Pre-activation encoder runs after class was hooked: ring misses, passes orig_pso through untouched. */
+    [pre_enc setRenderPipelineState:orig_pso];
+    assert(g_enc_set_pso_calls == 1 && g_enc_last_pso == orig_pso);
+    [pre_enc endEncoding];
+    assert(g_enc_end_calls == 1);
+
+    /* Post-activation encoder: ring hits, substitutes variant, endEncoding consumes ring entry and calls orig. */
+    [post_enc setRenderPipelineState:orig_pso];
+    assert(g_enc_set_pso_calls == 2 && g_enc_last_pso == g_variant_pso);
+    [post_enc endEncoding];
+    assert(g_enc_end_calls == 2);
+    assert(g_enc_ring.count == 0);
 }
 
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
@@ -251,6 +405,7 @@ int main(void)
 {
     @autoreleasepool {
         test_objc_hook_and_table();
+        test_encoder_tracking_activation();
         test_metal3_exchange_and_replace();
         puts("overlay_objc_test: all assertions passed");
     }
