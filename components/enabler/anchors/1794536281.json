@@ -76,6 +76,9 @@
     }
   },
   "webpatch": {
+    "files": [
+      "sp.js"
+    ],
     "anchors": [
       "#AppProperties_CompatibilityPage",
       "#Settings_Page_Compatibility",

@@ -6,13 +6,19 @@
 #include <stdint.h>
 
 #define ANCHOR_STR_MAX 128
-/* Enforced schema limit for webpatch.anchors (also bounded by 32-bit anchor bitmasks). */
-#define WEBPATCH_ANCHOR_MAX 8
 #define ANCHOR_SCHEMA_VERSION 2
 
 enum {
+    /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
+    WEBPATCH_ANCHOR_MAX = 8,
+    /* webpatch.files entries. */
+    WEBPATCH_FILE_MAX = 4,
+    /* Size of the stack buffer the WebUI hook gives Steam's request constructor. */
     ANCHOR_WEBUI_REQ_STACK_MAX = 512,
+    /* Slots of the minimal message vtable compat_webui builds for its notification. */
     ANCHOR_EMPTY_MSG_VTABLE_SLOTS = 16,
+    /* Sanity limits that turn a typo in an anchor file into a load error. The Steam objects these
+     * offsets point into are a few hundred bytes; libc++ strings are 24 bytes. */
     ANCHOR_MAX_STRUCT_OFFSET = 4096,
     ANCHOR_MAX_STRIDE = 4096,
     ANCHOR_MAX_CPP_STRING_BYTES = 64,
@@ -115,14 +121,17 @@ typedef struct {
     CompatWebuiAnchor compat_webui;
     TerminateAnchor terminate_fallback;
 
+    /* steamui scripts that must contain every webpatch anchor (by file name). */
+    char webpatch_files[WEBPATCH_FILE_MAX][ANCHOR_STR_MAX];
+    size_t webpatch_file_count;
     char webpatch_anchors[WEBPATCH_ANCHOR_MAX][ANCHOR_STR_MAX];
     size_t webpatch_anchor_count;
     uint32_t webpatch_gate_scan_back;
     char webpatch_replacement[ANCHOR_STR_MAX];
 } AnchorDB;
 
-/* Parses JSON into a zeroed AnchorDB. Returns true only when schema_version == 2 and
- * every required key is present and valid; otherwise writes a diagnostic to err_buf (if non-NULL). */
+/* Parses an anchor file into a zeroed AnchorDB. Returns true only when every key of the schema is present and
+ * every value is in range; otherwise writes the first problem, naming its key, to err_buf (if non-NULL). */
 bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err_buf, size_t err_cap);
 
 /* Loads <anchors_dir>/<steam_build>.json. Returns true (and sets out->validated = true)
