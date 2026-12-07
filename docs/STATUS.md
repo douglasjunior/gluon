@@ -75,6 +75,16 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   `package-app.sh --version 0.0.0-test --skip-build` (`SOURCE.txt` verified), and Steam `1794536281` try-out mode
   from zero leftovers (6/6 enabler features `"ok"`, Guacamelee `275390` and The Witcher 3 `292030` Shift+Tab overlay
   screenshots, restored cleanly with zero leftovers).
+- **Round 1 review fixes (B1, B2, B3, S10, S11, N4, N6, C5):** added per-component `Makefile`s (`enabler`,
+  `overlay-shim`, `overlay-glfix`, `lsteamclient-compat`, `steam-shim`) shared by `build-steam.sh`, `smoke.sh`, and
+  `ci.yml` (native C/ObjC tests run on every PR; deleted `scripts/lib/enabler-sources.sh`); split C/ObjC tests onto
+  `components/shared/gluon_test.h`; enforced `unverified_layout` bounds at anchor load and removed the runtime clamp;
+  added `components/enabler/tools/anchor_probe.c` and [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md); switched the
+  enabler's dyld callback to `dladdr(mh)` + `atomic_bool`; rebuilt Wine automatically on `patches/wine-*/*.patch`
+  stamp changes without `--clean`; fixed `0005` patch hunk header. Validated: `lint.sh --strict`, `deps.sh check`,
+  `anchor_probe` on Steam build `1794536281`, `make test` across all 5 native components, `build.sh` (including patch
+  stamp rebuild), `smoke.sh` (7 PASS, 3 SKIP), `swift test` (launcher & app 67 PASS), and Steam try-out mode
+  (6/6 enabler features `"ok"`; game launches blocked by `KickingOtherSession` on another active device).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.
