@@ -21,7 +21,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 ## Conventions
 
 - **English everywhere:** docs, code comments, commit messages and script output.
-- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable. Pull requests squash-merge onto `main` as `<PR title> (#N)`, so PR titles must follow the same format with room for `" (#N)"` (the landed squash commit stays at most 72 characters). Locally `./scripts/lint.sh` checks unpushed commits (`@{u}..HEAD`); PR CI checks the PR title.
+- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable. GitHub allows only **squash merge**, with the landed squash commit title = `<PR title> (#N)` and message = PR body: PR CI (`pr-title.yml`) validates the PR title with room for `" (#N)"` so the landed squash commit stays <= 72 characters, push-to-`main` CI (`ci.yml`) validates that single landed squash commit (`HEAD~1..HEAD`), and local `./scripts/lint.sh` checks unpushed commits (`@{u}..HEAD`).
 - **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256, license); read pins only through `scripts/deps.sh`.
 - **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json` (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
 - **Never commit proprietary binaries** (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must print nothing; CI checks it.
@@ -34,7 +34,7 @@ See [AGENTS.md](AGENTS.md) for the rules AI coding agents follow, and our [Code 
 
 [docs/adr](docs/adr/README.md) explains **why** each significant decision was taken (Wine base, graphics backends, how Steam is integrated, signing, dependency pinning and so on). Read the relevant ADRs before changing a core choice.
 
-- A change to a significant decision needs a **new ADR**: copy [docs/adr/template.md](docs/adr/template.md), use the next number, add it to the index in [docs/adr/README.md](docs/adr/README.md), and mark the old ADR `Superseded by NNNN`.
+- A change to a significant decision needs a **new ADR**: copy [docs/adr/template.md](docs/adr/template.md), use the next number, add it to the index in [docs/adr/README.md](docs/adr/README.md), and mark the old ADR `Superseded by NNNN` (if replaced) or `Amended by NNNN` (if still in force with specific parts updated).
 - **Never rewrite an accepted ADR.** Only its status line and links may be edited afterwards; the original reasoning is history.
 - Write ADRs from facts (measurements, commits, upstream behavior), not intentions.
 

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -53,10 +53,8 @@ jobs:
       - name: Repo and code lint
         env:
           GLUON_LINT_TOOLS_DIR: ${{ runner.temp }}/lint-tools
-          GLUON_LINT_PR_TITLE: ${{ github.event_name == 'pull_request' && github.event.pull_request.title || '' }}
-          GLUON_LINT_PR_NUMBER: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
-          GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'pull_request' && '' || 'HEAD~1..HEAD' }}
-        run: ./scripts/lint.sh --strict
+          GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'push' && 'HEAD~1..HEAD' || '' }}
+        run: ./scripts/lint.sh --strict ${{ github.event_name == 'pull_request' && '--no-commits' || '' }}
 
       - name: Swift launcher unit tests
         run: cd components/launcher && swift test

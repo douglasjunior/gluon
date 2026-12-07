@@ -7,7 +7,9 @@ changing a core choice.
 Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-records)):
 
 - A significant decision change needs a **new** ADR: copy [template.md](template.md), take the next number, and mark the
-  old one `Superseded by NNNN`.
+  old one `Superseded by NNNN` (if replaced) or `Amended by NNNN` (if still in force with specific parts updated).
+- Status vocabulary: `Proposed`, `Accepted`, `Amended by NNNN` (still in force, with specific clauses updated by ADR `NNNN`),
+  `Superseded by NNNN` (replaced by ADR `NNNN`).
 - Never rewrite an accepted ADR; only its status line and links may change.
 
 | # | Title | Status | Date |

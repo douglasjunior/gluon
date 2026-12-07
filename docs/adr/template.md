@@ -1,6 +1,6 @@
 # NNNN — Short title of the decision
 
-- Status: Proposed | Accepted | Superseded by NNNN (link to the new ADR)
+- Status: Proposed | Accepted | Amended by NNNN (link to the new ADR) | Superseded by NNNN (link to the new ADR)
 - Date: YYYY-MM-DD
 
 ## Context and Problem Statement
