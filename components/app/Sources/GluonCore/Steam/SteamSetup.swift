@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GluonKit
 
@@ -63,7 +64,8 @@ public struct SteamSetup {
 
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
-    public var signaturesDestination: URL {
+    public var anchorsDestination: URL { paths.anchorsDir }
+    public var legacySignaturesDir: URL {
         paths.home.appendingPathComponent("Library/Application Support/notproton/signatures/macos.arm64")
     }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
@@ -109,21 +111,52 @@ public struct SteamSetup {
         } catch { throw SetupError(wrapping: error) }
     }
 
-    // MARK: Step: enabler signature files
+    // MARK: Step: enabler anchor database
 
-    public func copySignatures() throws {
+    /// Exact filenames and SHA-256 digests of the legacy signature files previously copied by Gluon.
+    public static let legacySignatureHashes: [String: String] = [
+        "1788400362.json": "9984ec968fb912e6e24c3f2d82635436eba88bb6c5f323d0e25d544ad30d8461",
+        "1789086785.json": "f73ffc2df78956314b8d920ed1776a92346d56546002d126761c2eed0da0b799",
+        "1790904859.json": "67ae1c883cc21822b2fedd70aa56670f613e01a5df772067caf4e672db6a6dc9"
+    ]
+
+    public func copyAnchors() throws {
         let fileManager = FileManager.default
-        let source = runtime.appendingPathComponent("share/signatures/macos.arm64")
-        guard FS.isDir(source.path) else { return }
-        do {
-            try fileManager.createDirectory(at: signaturesDestination, withIntermediateDirectories: true)
-            let files = try fileManager.contentsOfDirectory(atPath: source.path).sorted()
-            for file in files where file.hasSuffix(".json") {
-                let destination = signaturesDestination.appendingPathComponent(file)
-                if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
-                try fileManager.copyItem(at: source.appendingPathComponent(file), to: destination)
+        let source = runtime.appendingPathComponent("share/gluon/anchors")
+        if FS.isDir(source.path) {
+            do {
+                try fileManager.createDirectory(at: anchorsDestination, withIntermediateDirectories: true)
+                let files = try fileManager.contentsOfDirectory(atPath: source.path).sorted()
+                for file in files where file.hasSuffix(".json") {
+                    let destination = anchorsDestination.appendingPathComponent(file)
+                    if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
+                    try fileManager.copyItem(at: source.appendingPathComponent(file), to: destination)
+                }
+            } catch { throw SetupError(wrapping: error) }
+        }
+        cleanupLegacySignatures()
+    }
+
+    /// Removes only the legacy signature files Gluon itself previously copied into ~/Library/Application Support/notproton/,
+    /// matched by both filename and SHA-256 content, and prunes those directories only if completely empty.
+    public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
+        let fileManager = FileManager.default
+        guard FS.isDir(legacySignaturesDir.path) else { return }
+        for (name, expectedHash) in expectedHashes {
+            let fileURL = legacySignaturesDir.appendingPathComponent(name)
+            guard FS.isFile(fileURL.path), let data = try? Data(contentsOf: fileURL) else { continue }
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if digest == expectedHash {
+                try? fileManager.removeItem(at: fileURL)
             }
-        } catch { throw SetupError(wrapping: error) }
+        }
+        let signaturesDir = legacySignaturesDir.deletingLastPathComponent()
+        let notprotonDir = signaturesDir.deletingLastPathComponent()
+        for dir in [legacySignaturesDir, signaturesDir, notprotonDir] {
+            if let contents = try? fileManager.contentsOfDirectory(atPath: dir.path), contents.isEmpty {
+                try? fileManager.removeItem(at: dir)
+            }
+        }
     }
 
     // MARK: Compat launch mode ("Open Steam without modifying it")
@@ -133,7 +166,7 @@ public struct SteamSetup {
     /// accepts the injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
     public func canTryOut() async -> Bool { !(await hardenedRuntime(steamApp)) }
 
-    /// Registers the tool, copies the enabler signatures, optionally makes Gluon the global default (config.vdf; only
+    /// Registers the tool, copies the enabler anchors, optionally makes Gluon the global default (config.vdf; only
     /// possible while Steam is closed, otherwise reported as `.skippedSteamRunning`) and starts Steam with the enabler
     /// injected via DYLD_INSERT_LIBRARIES. Steam.app is not modified. The caller closes Steam first (`SteamControl`).
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
@@ -143,7 +176,7 @@ public struct SteamSetup {
         if !dryRun {
             // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
             _ = try? registerTool()
-            try? copySignatures()
+            try? copyAnchors()
             do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         }
         if dryRun { return .init(launched: true, mapping: mapping) }

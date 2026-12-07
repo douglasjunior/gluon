@@ -170,7 +170,7 @@ public struct SetupFlow {
         out.say("   backing up Info.plist, copying libgluon_enabler.dylib, setting LSEnvironment, and ad-hoc signing.")
         out.say("   (Alternatively, Gluon.app's Steam launch mode starts Steam without modifying Steam.app.)")
         if setup.dryRun {
-            out.log("[dry-run] would copy signatures to \(setup.signaturesDestination.path)")
+            out.log("[dry-run] would copy anchors to \(setup.anchorsDestination.path)")
             out.log("[dry-run] would back up \(setup.plist.path) -> \(setup.plistBackup.path), "
                 + "copy \(setup.enablerSource.path) -> \(setup.enablerDestination.path), "
                 + "set DYLD_INSERT_LIBRARIES, and codesign -f -s - \(setup.steamApp)")

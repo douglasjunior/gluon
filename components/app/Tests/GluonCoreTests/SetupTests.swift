@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 import GluonKit
 @testable import GluonCore
@@ -24,8 +25,8 @@ final class SetupTests: XCTestCase {
         try write("#!/bin/sh\n", rt.appendingPathComponent("gluon"))
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: rt.appendingPathComponent("gluon").path)
         try write("enabler", rt.appendingPathComponent("lib/libgluon_enabler.dylib"))
-        try write("{}", rt.appendingPathComponent("share/signatures/macos.arm64/a.json"))
-        try write("x", rt.appendingPathComponent("share/signatures/macos.arm64/ignored.txt"))
+        try write("{}", rt.appendingPathComponent("share/gluon/anchors/a.json"))
+        try write("x", rt.appendingPathComponent("share/gluon/anchors/ignored.txt"))
         let plist = ["CFBundleName": "Steam"] as NSDictionary
         try fm.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
         plist.write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
@@ -85,8 +86,8 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual((d["LSEnvironment"] as! [String: String])["DYLD_INSERT_LIBRARIES"], s.enablerDestination.path)
         XCTAssertEqual(d["CFBundleName"] as? String, "Steam")
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), original)
-        XCTAssertTrue(FS.isFile(SteamSetup(runtime: e.runtime, paths: e.paths).signaturesDestination.appendingPathComponent("a.json").path))
-        XCTAssertFalse(FS.exists(SteamSetup(runtime: e.runtime, paths: e.paths).signaturesDestination.appendingPathComponent("ignored.txt").path))
+        XCTAssertTrue(FS.isFile(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("a.json").path))
+        XCTAssertFalse(FS.exists(SteamSetup(runtime: e.runtime, paths: e.paths).anchorsDestination.appendingPathComponent("ignored.txt").path))
         // Installing twice keeps the first backup (the pristine plist).
         try await s.installEnabler()
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), original)
@@ -108,6 +109,31 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), updated)
         try await s.uninstallEnabler()
         XCTAssertEqual(try Data(contentsOf: s.plist), updated)
+    }
+
+    func testCleanupLegacySignaturesRemovesOnlyExactMatches() throws {
+        let (e, s) = try makeEnv()
+        let exactData = Data("legacy-exact".utf8)
+        let exactHash = SHA256.hash(data: exactData).map { String(format: "%02x", $0) }.joined()
+        let exactFile = s.legacySignaturesDir.appendingPathComponent("1790904859.json")
+        let modifiedFile = s.legacySignaturesDir.appendingPathComponent("1789086785.json")
+        let unrelatedFile = s.legacySignaturesDir.appendingPathComponent("user-custom.json")
+        try fm.createDirectory(at: s.legacySignaturesDir, withIntermediateDirectories: true)
+        try exactData.write(to: exactFile)
+        try Data("modified-by-user".utf8).write(to: modifiedFile)
+        try Data("keep-me".utf8).write(to: unrelatedFile)
+
+        s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash, "1789086785.json": "deadbeef"])
+        XCTAssertFalse(FS.exists(exactFile.path))
+        XCTAssertTrue(FS.exists(modifiedFile.path))
+        XCTAssertTrue(FS.exists(unrelatedFile.path))
+
+        // When only matching files remain, empty directories are pruned.
+        try fm.removeItem(at: modifiedFile)
+        try fm.removeItem(at: unrelatedFile)
+        try exactData.write(to: exactFile)
+        s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash])
+        XCTAssertFalse(FS.exists(e.paths.home.appendingPathComponent("Library/Application Support/notproton").path))
     }
 
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {

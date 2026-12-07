@@ -11,7 +11,7 @@ extension SteamSetup {
     public func installEnabler() async throws {
         let fileManager = FileManager.default
         do {
-            try copySignatures()
+            try copyAnchors()
             try fileManager.createDirectory(at: plistBackup.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
             try migrateLegacyPlistBackup()
