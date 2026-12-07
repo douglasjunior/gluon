@@ -12,7 +12,8 @@ with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-d
 
 - Wine: CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md), [0010](adr/0010-msync-on-by-default.md)).
 - Graphics: DXMT (D3D10/11), D3DMetal from a user-imported GPTK (D3D12), wined3d (D3D9) ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
-- Steam: enabler, lsteamclient, `gluon_bridge.exe`, overlay shim and OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md), [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
+- Steam: enabler, lsteamclient, `gluon_bridge.exe`, Gluon's own overlay shim (`components/overlay-shim`,
+  [0027](adr/0027-own-overlay-shim.md)), and OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md), [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
 - The launcher is native Swift, no Python ([0019](adr/0019-swift-only-launcher.md)).
 - The setup steps the app runs on the user's Mac (register Gluon in Steam, enabler, config.vdf, GPTK import) are native Swift in `GluonCore` (`SteamSetup`), shared by the install flow, "Open Steam" and the `gluon-setup` CLI; `scripts/install-steam.sh` and `scripts/import-gptk.sh` are shims over it ([0022](adr/0022-setup-steps-native-in-swift.md)). "Open Steam" (try-out mode) registers the tool and, if chosen, sets the default; when Steam is open it asks to quit and reopen it first. Home has a "Use Gluon for all Windows games" toggle (`SteamSetup.setGlobalDefault`; off removes only Gluon's own global default entry via `SteamCompatMap.unsetDefault`; the choice is saved at once and written to config.vdf when Steam is closed; while Steam runs Home shows "Takes effect the next time you open Steam from Gluon" with a "Restart Steam now" link, and every Open Steam applies it first). Try-out mode is offered only when `SteamSetup.canTryOut` (Steam.app not Hardened Runtime); a try-out Home whose Steam.app turned stock again asks to install.
 - GPTK import only accepts Apple-signed native code (`codesign -R="anchor apple"`), so a look-alike DMG is refused. The Steam Info.plist backup is refreshed whenever the live plist is pristine (e.g. after a Steam self-update), so uninstall never restores an outdated Info.plist.
@@ -30,6 +31,8 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 | `wine cmd /c ver` | PASS (`Microsoft Windows 10.0.19045`) |
 | D3D11 via DXMT | PASS (Apple M5, feature level 11_0, pixel readback matches) |
 | D3D12 via D3DMetal | PASS when GPTK is imported, SKIP otherwise |
+| `lsteamclient` missing-interface report | PASS |
+| `overlay-shim` unit tests | PASS |
 | D3D9 / D3D11 via DXVK + KosmicKrisp, D3D12 via vkd3d-proton | SKIP (KosmicKrisp is not staged) |
 
 ## Known issues
@@ -42,8 +45,8 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless (`FullScreenMode=1`; for
   UE4 titles `FullscreenMode=1`).
-- **Overlay**: the shim logs `overlay=absent` at load and `overlay_commit=missing` on command-buffer hooks; harmless, since the
-  overlay renders. The overlay costs about 16% FPS on Little Nightmares (113 to 95 fps, constant, no decay).
+- **Overlay**: Gluon's own shim (`components/overlay-shim`, `GLUON_OVERLAY_SHIM`) costs 6.6% FPS on Little Nightmares
+  (`80.4` vs `86.1` fps with `GLUON_NO_OVERLAY_SHIM=1`, constant, no decay).
 - **D3D9 over DXVK** is parked: DXVK on MoltenVK renders Guacamelee in grayscale ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
@@ -59,7 +62,11 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   `sbom.cdx.json`, 8 patches written from the spec under `patches/lsteamclient/` including missing-interface
   reporting to stderr and `GLUON_STEAM_STATUS_FILE`, `scripts/prepare-lsteamclient.sh` keyed by commit,
   [0026](adr/0026-own-lsteamclient-patches.md)) and validated through Steam (Steamworks stats, Cloud download and
-  upload, overlay on D3D11 and D3D12, no missing-interface reports).
+  upload, overlay on D3D11 and D3D12, no missing-interface reports); phase 2 is implemented (`components/overlay-shim`
+  universal arm64/x86_64, `components/overlay-glfix` kept separate per [0027](adr/0027-own-overlay-shim.md), contract
+  flipped to `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, unit tests in `smoke.sh`) and validated in try-out mode
+  on The Witcher 3 (D3D12), Hogwarts Legacy (D3D12/HDR), Little Nightmares (D3D11, 6.6% FPS cost), and Guacamelee
+  (OpenGL).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.

@@ -89,14 +89,19 @@ machine and is never committed; Gluon's patches only describe changes to it, as 
 
 ## Phase 2: Gluon's overlay shim
 
-- [ ] `components/overlay-shim` (Objective-C, universal arm64 and x86_64), from the specification: lets Steam's overlay
+- [x] `components/overlay-shim` (Objective-C, universal arm64 and x86_64), from the specification: lets Steam's overlay
       see frames presented through Metal 4 command queues (D3DMetal 4) and HDR drawables, routes OpenGL presents to the
       overlay, applies the overlay's interposes when it is loaded late, and blocks game input while the overlay is open.
-- [ ] Decide in the phase's ADR whether `overlay-glfix` merges into it (one overlay component instead of two).
-- [ ] Unit tests for the pure parts (format and pipeline variant selection, event filtering).
-- [ ] Validate: overlay and FPS counter on The Witcher 3 (D3D12), Hogwarts Legacy (HDR), Little Nightmares (D3D11),
+- [x] Decide in the phase's ADR whether `overlay-glfix` merges into it (one overlay component instead of two).
+      *([ADR 0027](adr/0027-own-overlay-shim.md): keep `components/overlay-glfix` separate.)*
+- [x] Unit tests for the pure parts (format and pipeline variant selection, event filtering).
+- [x] Validate: overlay and FPS counter on The Witcher 3 (D3D12), Hogwarts Legacy (HDR), Little Nightmares (D3D11),
       Guacamelee (OpenGL); Shift+Tab blocks and releases input; the ~16% overlay cost on Little Nightmares does not
       grow.
+      *(Steam build 1794536281, try-out mode: `swift test` 58 passed, `smoke.sh` 5 PASS including overlay-shim unit
+      tests, `deps.sh check` OK; Shift+Tab overlay rendered on screenshots with `active=1 (input blocked)` /
+      `active=0 (input released)` in `last-run.log` and no crash on 292030, 990080, 424840, 275390; Little
+      Nightmares `bench.sh` A/B: 80.4 fps with shim vs 86.1 fps with `GLUON_NO_OVERLAY_SHIM=1`, 6.6% cost.)*
 
 ## Phase 3: Gluon's enabler
 
