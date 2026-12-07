@@ -210,3 +210,16 @@
 "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause." = "O Steam já está aberto. Ele precisa ser reiniciado para o Gluon ser registrado e definido como padrão. O Gluon vai fechá-lo e abri-lo de novo. Downloads em andamento serão pausados.";
 "Quit and reopen" = "Fechar e abrir de novo";
 "That file does not contain Apple's original toolkit, so Gluon did not import it. Download it again from Apple's page." = "Esse arquivo não contém o toolkit original da Apple, então o Gluon não o importou. Baixe de novo na página da Apple.";
+"Steam compatibility" = "Compatibilidade do Steam";
+"App %@" = "App %@";
+"Unknown game" = "Jogo desconhecido";
+"%@ (missing %@)" = "%@ (falta %@)";
+"Stopped working: %@." = "Parou de funcionar: %@.";
+"Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed." = "Versão instalada do Steam: %@ (o Gluon foi validado na %@). É preciso atualizar o Gluon.";
+"Gluon was validated on Steam build %@. A Gluon update is needed." = "O Gluon foi validado na versão %@ do Steam. É preciso atualizar o Gluon.";
+"Steam Play enablement" = "Ativação do Steam Play";
+"Windows-only game install gate" = "Instalação de jogos só para Windows";
+"Compatibility picker routes" = "Seletor de compatibilidade";
+"Compatibility UI panels" = "Painéis de compatibilidade";
+"Child process environment filter" = "Filtro de ambiente para processos filhos";
+"Stop button process termination" = "Botão Parar (encerramento de processo)";

@@ -16,6 +16,10 @@ extension AppModel {
     func refreshHome() {
         games = SteamLibrary(steamSupport: paths.steamSupport).games()
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
+        steamCompatibilityNotice = SteamCompatibilityNotice.make(
+            status: SteamCompatibilityStatus.load(paths.steamStatusFile),
+            games: games
+        )
         refreshConfigDefault()
         Task {
             steamRunning = await SteamControl.isRunning()

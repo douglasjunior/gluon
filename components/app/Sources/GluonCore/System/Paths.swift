@@ -18,6 +18,10 @@ public struct Paths {
     }
     public var stateFile: URL { appSupport.appendingPathComponent("app-state.json") }
     public var settingsFile: URL { appSupport.appendingPathComponent("settings.json") }
+    public var steamStatusFile: URL {
+        Self.override("GLUON_STEAM_STATUS_FILE") ?? appSupport.appendingPathComponent("steam-status.jsonl")
+    }
+    public var anchorsDir: URL { appSupport.appendingPathComponent("anchors") }
     public var gptkDir: URL { Self.override("GLUON_GPTK_DIR") ?? appSupport.appendingPathComponent("gptk") }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }

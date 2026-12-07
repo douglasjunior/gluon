@@ -218,6 +218,18 @@ enum SnapshotScenes {
             $0.steamRunning = true
             $0.route = .home
         }),
+        ("09f-home-steam-compat-warning", {
+            withGames($0)
+            let status = SteamCompatibilityStatus(
+                steamBuild: "1800000000",
+                features: ["terminate_fallback": EnablerFeatureStatus(
+                    feature: "terminate_fallback", state: .failed, steamBuild: "1800000000",
+                    detail: "anchor not found")],
+                missingInterfaces: [MissingInterfaceReport(appID: "1", interfaceName: "SteamUtils099")]
+            )
+            $0.steamCompatibilityNotice = SteamCompatibilityNotice.make(status: status, games: $0.games)
+            $0.route = .home
+        }),
     ]
 
     private static let dialogScenes: [SnapshotScene] = [

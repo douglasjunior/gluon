@@ -82,6 +82,7 @@ final class AppModel: ObservableObject {
     @Published var configDefault: Bool?
     /// True once the search for Steam has finished, so "Steam not found" is never shown while still looking.
     @Published var steamChecked = false
+    @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?

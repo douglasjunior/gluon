@@ -58,6 +58,7 @@ struct HomeView: View {
                 model.choice = .install
                 model.go(.connect)
             }
+            if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
             if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
             Spacer(minLength: 0)
             mainActions
@@ -116,6 +117,25 @@ struct HomeView: View {
                 }
                 if let note = model.defaultNote { WarningLabel(text: Text(verbatim: note)).padding(.leading, 20) }
             }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func compatibilityNoticeCard(_ notice: SteamCompatibilityNotice) -> some View {
+        Card {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20))
+                    .foregroundColor(T.warn).frame(width: 28)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: notice.title).font(.system(size: 15, weight: .semibold)).foregroundColor(T.text1)
+                    Text(verbatim: notice.summary).font(.system(size: 12)).foregroundColor(T.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: notice.detail).font(.system(size: 12)).foregroundColor(T.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
+                        .buttonStyle(TextAction())
+                }
+                Spacer(minLength: 0)
+            }
         }
     }
 
