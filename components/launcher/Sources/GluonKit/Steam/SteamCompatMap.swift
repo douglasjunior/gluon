@@ -21,7 +21,10 @@ public enum SteamCompatMap {
         }
     }
 
-    public struct Failure: Error { public let message: String }
+    public struct Failure: LocalizedError {
+        public let message: String
+        public var errorDescription: String? { message }
+    }
     public struct Result { public var changes: [String]; public var backup: String? }
 
     /// App id of the global Steam Play default and the priority Steam gives a tool picked there.

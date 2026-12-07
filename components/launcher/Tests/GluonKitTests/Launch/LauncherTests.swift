@@ -75,4 +75,14 @@ final class LauncherTests: XCTestCase {
         let withCwd = DryRunReport.render(env: [:], cmd: [], cwd: "/w", log: "/l", actions: [])
         XCTAssertTrue(withCwd.contains("== cwd ==\n/w\n"))
     }
+
+    func testLastRunLogHonorsGluonAppSupport() {
+        let sup = FileSystem.join(tmp, "custom-support")
+        let c = makeContext(tmp, ["GLUON_APP_SUPPORT": sup])
+        var actions: [String] = []
+        let ops = Ops(dryRun: true, stderr: { _ in })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"], ctx: c, ops: ops), 0)
+        actions = ops.actions
+        XCTAssertTrue(actions.contains { $0 == "mkdir -p \(sup)" })
+    }
 }

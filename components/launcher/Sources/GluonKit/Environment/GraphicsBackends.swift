@@ -46,7 +46,10 @@ enum BackendSelection {
         var backends = requested
         var notices: [String] = []
 
-        if backends.d3d9 == Backend.dxvk && !caps.hasVulkanDriver { backends.d3d9 = Backend.wined3d }
+        if backends.d3d9 == Backend.dxvk && !caps.hasVulkanDriver {
+            notices.append("gluon: no Vulkan driver available, falling back to wined3d for D3D9\n")
+            backends.d3d9 = Backend.wined3d
+        }
 
         if caps.variant == Context.Variant.upstream {
             if backends.d3d12 == Backend.d3dmetal {
@@ -65,7 +68,10 @@ enum BackendSelection {
             notices.append("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
             backends.d3d12 = Backend.vkd3d
         }
-        if backends.d3d11 == Backend.d3dmetal && !caps.hasGPTK { backends.d3d11 = Backend.dxmt }
+        if backends.d3d11 == Backend.d3dmetal && !caps.hasGPTK {
+            notices.append("gluon: GPTK not imported, falling back to dxmt for D3D11\n")
+            backends.d3d11 = Backend.dxmt
+        }
 
         return Outcome(backends: backends, notices: notices)
     }

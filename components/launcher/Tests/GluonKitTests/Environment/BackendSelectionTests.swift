@@ -24,14 +24,21 @@ final class BackendSelectionTests: XCTestCase {
     }
 
     func testDxvkNeedsAVulkanDriver() {
-        XCTAssertEqual(resolve(["GLUON_D3D9": "dxvk"], caps(vulkan: false)).backends.d3d9, "wined3d")
-        XCTAssertEqual(resolve(["GLUON_D3D9": "dxvk"], caps()).backends.d3d9, "dxvk")
+        let noVulkan = resolve(["GLUON_D3D9": "dxvk"], caps(vulkan: false))
+        XCTAssertEqual(noVulkan.backends.d3d9, "wined3d")
+        XCTAssertEqual(noVulkan.notices, ["gluon: no Vulkan driver available, falling back to wined3d for D3D9\n"])
+        let withVulkan = resolve(["GLUON_D3D9": "dxvk"], caps())
+        XCTAssertEqual(withVulkan.backends.d3d9, "dxvk")
+        XCTAssertTrue(withVulkan.notices.isEmpty)
     }
 
-    func testMissingGptkFallsBackWithOneNotice() {
+    func testMissingGptkFallsBackWithNotices() {
         let outcome = resolve(["GLUON_D3D11": "d3dmetal"], caps(gptk: false))
         XCTAssertEqual(outcome.backends, Backends(d3d9: "wined3d", d3d11: "dxmt", d3d12: "vkd3d"))
-        XCTAssertEqual(outcome.notices, ["gluon: GPTK not imported, falling back to vkd3d for D3D12\n"])
+        XCTAssertEqual(outcome.notices, [
+            "gluon: GPTK not imported, falling back to vkd3d for D3D12\n",
+            "gluon: GPTK not imported, falling back to dxmt for D3D11\n",
+        ])
     }
 
     func testUpstreamVariantNeverUsesD3DMetal() {
