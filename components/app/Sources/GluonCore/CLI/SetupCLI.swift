@@ -50,7 +50,7 @@ public struct SetupCLI {
     public func defaultRuntime() -> URL {
         let root = rootDirectory
         if FileManager.default.isExecutableFile(atPath: root.appendingPathComponent("bin/wine").path) { return root }
-        if let runtime = env["GLUON_RUNTIME"], !runtime.isEmpty { return URL(fileURLWithPath: runtime) }
+        if let runtime = env[AppEnvKey.runtime], !runtime.isEmpty { return URL(fileURLWithPath: runtime) }
         return root.appendingPathComponent("dist/gluon")
     }
 
@@ -73,7 +73,7 @@ public struct SetupCLI {
     }
 
     private var rootDirectory: URL {
-        URL(fileURLWithPath: env["GLUON_ROOT"] ?? FileManager.default.currentDirectoryPath)
+        URL(fileURLWithPath: env[AppEnvKey.root] ?? FileManager.default.currentDirectoryPath)
     }
 
     func resolveDir(_ path: String) -> URL? {

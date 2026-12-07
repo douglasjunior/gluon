@@ -30,9 +30,18 @@ int wmain(int argc, wchar_t **argv)
 
     size_t cap = 4096;
     wchar_t *cmd = calloc(cap, sizeof(wchar_t));
+    if (!cmd) return 1;
     for (int i = 1; i < argc; i++) {
         size_t need = wcslen(cmd) + wcslen(argv[i]) + 8;
-        if (need > cap) { cap = need * 2; cmd = realloc(cmd, cap * sizeof(wchar_t)); }
+        if (need > cap) {
+            cap = need * 2;
+            wchar_t *grown = realloc(cmd, cap * sizeof(wchar_t));
+            if (!grown) {
+                free(cmd);
+                return 1;
+            }
+            cmd = grown;
+        }
         if (i > 1) wcscat(cmd, L" ");
         int q = wcschr(argv[i], L' ') != NULL;
         if (q) wcscat(cmd, L"\"");
@@ -42,7 +51,9 @@ int wmain(int argc, wchar_t **argv)
 
     STARTUPINFOW si = { .cb = sizeof(si) };
     PROCESS_INFORMATION pi = {0};
-    if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+    BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    free(cmd);
+    if (!ok) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }

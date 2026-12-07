@@ -42,7 +42,7 @@ public struct GptkImporter {
 
     /// Where the toolkit goes.
     public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        if let override = env["GLUON_GPTK_DIR"], !override.isEmpty { return URL(fileURLWithPath: override) }
+        if let override = env[AppEnvKey.gptkDir], !override.isEmpty { return URL(fileURLWithPath: override) }
         if FileSystem.isFile(runtime.appendingPathComponent("share/gluon/staged").path) {
             return paths.home.appendingPathComponent("Library/Application Support/gluon/gptk")
         }
