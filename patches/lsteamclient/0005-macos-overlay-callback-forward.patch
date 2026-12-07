@@ -33,7 +33,7 @@ diff -ruN a/unixlib.cpp b/unixlib.cpp
  template< typename Params >
  static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
  {
-@@ -357,6 +376,10 @@
+@@ -357,6 +378,10 @@
  
      if (!u_msg) return 0;
  
