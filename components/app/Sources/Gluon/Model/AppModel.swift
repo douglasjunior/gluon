@@ -12,8 +12,7 @@ final class AppModel: ObservableObject {
     let paths = Paths()
     let log = AppLog()
     let runtime: URL? = Paths.runtimeDir()
-    let dryRun: Bool = CommandLine.arguments.contains("--dry-run")
-        || ProcessInfo.processInfo.environment["GLUON_DRY_RUN"] == "1"
+    let dryRun: Bool = CommandLine.arguments.contains("--dry-run") || AppEnvKey.isDryRun()
 
     // MARK: Navigation and persisted state
 
@@ -102,7 +101,7 @@ final class AppModel: ObservableObject {
 
     var steamAvailable: Bool {
         if steamPath != nil { return true }
-        if let saved = state.steamAppPath { return FileManager.default.fileExists(atPath: saved) }
+        if let saved = state.steamAppPath { return SteamLocator.exists(at: saved) }
         return false
     }
 

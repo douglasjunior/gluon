@@ -1,5 +1,4 @@
 import Foundation
-import GluonKit
 
 public struct SetupError: Error, CustomStringConvertible, Equatable {
     /// Marker every permission failure carries, so the UI can point the user at System Settings > App Management.
@@ -24,8 +23,6 @@ public struct SetupError: Error, CustomStringConvertible, Equatable {
         if Self.isPermissionFailure(nsError)
             || (nsError.userInfo[NSUnderlyingErrorKey] as? NSError).map(Self.isPermissionFailure) == true {
             self.init("\(Self.permissionDeniedMarker): \(nsError.localizedDescription)")
-        } else if let failure = error as? SteamCompatMap.Failure {
-            self.init(failure.message)
         } else {
             self.init(nsError.localizedDescription)
         }

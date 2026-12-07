@@ -98,7 +98,7 @@ extension AppModel {
         case .restore: await finishRestore()
         case .uninstall: finishUninstall()
         }
-        if !dryRun || previewMode == .install { try? state.save(paths) }
+        if !dryRun { try? state.save(paths) }
         try? await Task.sleep(nanoseconds: Self.finishPause)
         route = previewMode == .uninstall && !dryRun ? .welcome : .home
         refreshHome()

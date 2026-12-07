@@ -1,9 +1,5 @@
 import Foundation
 
-public enum CheckStatus: Equatable {
-    case waiting, checking, ok, needsAction, failed
-}
-
 /// One row of the "Check your Mac" screen.
 public struct CheckItem: Identifiable, Equatable {
     public enum Kind: String, CaseIterable {
