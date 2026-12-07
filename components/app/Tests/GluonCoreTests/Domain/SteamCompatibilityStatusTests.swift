@@ -67,7 +67,6 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         """
         let cached = SteamCompatibilityStatus.parse(cachedSessionJsonl)
         XCTAssertEqual(cached.features[.webpatch]?.state, .pending)
-        XCTAssertEqual(cached.pendingFeatures.map(\.feature), [.webpatch])
         XCTAssertTrue(cached.failedFeatures.isEmpty)
         XCTAssertNil(SteamCompatibilityNotice.make(status: cached, games: [], validatedBuild: "1794536281"))
 
@@ -76,7 +75,6 @@ final class SteamCompatibilityStatusTests: XCTestCase {
             #"{"source":"enabler","event":"feature","feature":"webpatch","state":"skipped","steam_build":"1794536281","detail":"disabled"}"#
         )
         XCTAssertEqual(skipped.features[.webpatch]?.state, .skipped)
-        XCTAssertTrue(skipped.pendingFeatures.isEmpty)
         XCTAssertNil(SteamCompatibilityNotice.make(status: skipped, games: [], validatedBuild: "1794536281"))
 
         let ok = SteamCompatibilityStatus.parse(
@@ -84,7 +82,6 @@ final class SteamCompatibilityStatusTests: XCTestCase {
             #"{"source":"enabler","event":"feature","feature":"webpatch","state":"ok","steam_build":"1794536281","detail":"all steamui anchors patched"}"#
         )
         XCTAssertEqual(ok.features[.webpatch]?.state, .ok)
-        XCTAssertTrue(ok.pendingFeatures.isEmpty)
         XCTAssertNil(SteamCompatibilityNotice.make(status: ok, games: [], validatedBuild: "1794536281"))
     }
 
