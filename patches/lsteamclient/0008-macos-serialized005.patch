@@ -4,8 +4,8 @@ methods measured on macOS steamclient.dylib (GetSTUNServer, AllowDirectConnectTo
 BeginAsyncRequestFakeIP) on top of Proton's 003 wrapper.
 
 diff -ruN a/Makefile.in b/Makefile.in
---- a/Makefile.in	2026-09-11 18:05:59
-+++ b/Makefile.in	2026-12-06 14:21:03
+--- a/Makefile.in
++++ b/Makefile.in
 @@ -166,6 +166,7 @@
  	cppISteamNetworkingSockets_SteamNetworkingSockets013.cpp \
  	cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized002.cpp \
@@ -15,8 +15,8 @@ diff -ruN a/Makefile.in b/Makefile.in
  	cppISteamNetworkingUtils_SteamNetworkingUtils002.cpp \
  	cppISteamNetworkingUtils_SteamNetworkingUtils003.cpp \
 diff -ruN a/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp b/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp
---- a/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp	1969-12-31 21:00:00
-+++ b/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp	2026-12-06 14:21:03
+--- a/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp
++++ b/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized005.cpp
 @@ -0,0 +1,205 @@
 +/* This file is auto-generated, do not edit. */
 +#include "unix_private.h"
@@ -224,8 +224,8 @@ diff -ruN a/cppISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialize
 +}
 +#endif
 diff -ruN a/steamclient_generated.c b/steamclient_generated.c
---- a/steamclient_generated.c	2026-09-11 18:05:59
-+++ b/steamclient_generated.c	2026-12-06 14:21:03
+--- a/steamclient_generated.c
++++ b/steamclient_generated.c
 @@ -187,6 +187,7 @@
      {"SteamNetworkingSocketsSerialized002", &create_winISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized002},
      {"SteamNetworkingSocketsSerialized001", &create_winISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized002}, /* alias */
@@ -235,8 +235,8 @@ diff -ruN a/steamclient_generated.c b/steamclient_generated.c
      {"SteamNetworkingUtils002", &create_winISteamNetworkingUtils_SteamNetworkingUtils002},
      {"SteamNetworkingUtils003", &create_winISteamNetworkingUtils_SteamNetworkingUtils003},
 diff -ruN a/steamclient_generated.h b/steamclient_generated.h
---- a/steamclient_generated.h	2026-09-11 18:05:59
-+++ b/steamclient_generated.h	2026-12-06 14:21:03
+--- a/steamclient_generated.h
++++ b/steamclient_generated.h
 @@ -178,6 +178,7 @@
  extern struct w_iface *create_winISteamNetworkingSockets_SteamNetworkingSockets013( struct u_iface );
  extern struct w_iface *create_winISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized002( struct u_iface );
@@ -246,8 +246,8 @@ diff -ruN a/steamclient_generated.h b/steamclient_generated.h
  extern struct w_iface *create_winISteamNetworkingUtils_SteamNetworkingUtils002( struct u_iface );
  extern struct w_iface *create_winISteamNetworkingUtils_SteamNetworkingUtils003( struct u_iface );
 diff -ruN a/unix_private_generated.h b/unix_private_generated.h
---- a/unix_private_generated.h	2026-09-11 18:05:59
-+++ b/unix_private_generated.h	2026-12-06 14:21:03
+--- a/unix_private_generated.h
++++ b/unix_private_generated.h
 @@ -5386,6 +5386,23 @@
  #endif /* __cplusplus */
  };
@@ -302,8 +302,8 @@ diff -ruN a/unix_private_generated.h b/unix_private_generated.h
  NTSTATUS wow64_ISteamNetworkingUtils_SteamNetworkingUtils001_GetLocalPingLocation( void * );
  NTSTATUS ISteamNetworkingUtils_SteamNetworkingUtils001_EstimatePingTimeBetweenTwoLocations( void * );
 diff -ruN a/unixlib_generated.cpp b/unixlib_generated.cpp
---- a/unixlib_generated.cpp	2026-09-11 18:05:59
-+++ b/unixlib_generated.cpp	2026-12-06 14:21:03
+--- a/unixlib_generated.cpp
++++ b/unixlib_generated.cpp
 @@ -5791,6 +5791,17 @@
      ISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized003_GetCachedRelayTicketCount,
      ISteamNetworkingSocketsSerialized_SteamNetworkingSocketsSerialized003_GetCachedRelayTicket,
@@ -341,8 +341,8 @@ diff -ruN a/unixlib_generated.cpp b/unixlib_generated.cpp
      wow64_ISteamNetworkingUtils_SteamNetworkingUtils001_EstimatePingTimeBetweenTwoLocations,
      wow64_ISteamNetworkingUtils_SteamNetworkingUtils001_EstimatePingTimeFromLocalHost,
 diff -ruN a/unixlib_generated.h b/unixlib_generated.h
---- a/unixlib_generated.h	2026-09-11 18:05:59
-+++ b/unixlib_generated.h	2026-12-06 14:21:03
+--- a/unixlib_generated.h
++++ b/unixlib_generated.h
 @@ -90545,6 +90545,176 @@
      uint32_t cbMsg;
  };
@@ -539,8 +539,8 @@ diff -ruN a/unixlib_generated.h b/unixlib_generated.h
      unix_ISteamNetworkingUtils_SteamNetworkingUtils001_EstimatePingTimeBetweenTwoLocations,
      unix_ISteamNetworkingUtils_SteamNetworkingUtils001_EstimatePingTimeFromLocalHost,
 diff -ruN a/winISteamNetworkingSocketsSerialized.c b/winISteamNetworkingSocketsSerialized.c
---- a/winISteamNetworkingSocketsSerialized.c	2026-09-11 18:05:59
-+++ b/winISteamNetworkingSocketsSerialized.c	2026-12-06 14:21:03
+--- a/winISteamNetworkingSocketsSerialized.c
++++ b/winISteamNetworkingSocketsSerialized.c
 @@ -279,10 +279,195 @@
      return r;
  }

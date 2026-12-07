@@ -3,8 +3,8 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 1 (64-bit
 games load steamclient64.dll and do not use 32-bit in-DLL vtable relocation).
 
 diff -ruN a/steamclient_main.c b/steamclient_main.c
---- a/steamclient_main.c	2026-09-11 18:05:59
-+++ b/steamclient_main.c	2026-12-06 14:20:55
+--- a/steamclient_main.c
++++ b/steamclient_main.c
 @@ -150,14 +150,14 @@
  
      if (!alloc_base)

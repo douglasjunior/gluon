@@ -14,8 +14,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 DIE_PREFIX="runtime-artifact.sh"
 LOG_TO_STDERR=1
 
-# Names of the SBOM components that go into the runtime (same set as scripts/runtime-hash.sh).
-readonly RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby)
+# Uses GLUON_RUNTIME_COMPONENTS from scripts/lib/common.sh.
 
 HASH="${RUNTIME_HASH:-}"
 
@@ -83,7 +82,7 @@ write_runtime_sbom() {
   local out="$1" base="$2"
   jq --arg h "$HASH" --arg v "$(printf '%s' "$HASH" | cut -c1-12)" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --arg sha "$(cut -d' ' -f1 <"$out/$base.tar.zst.sha256")" --arg fmt "$(grep -m1 '^RUNTIME_FORMAT=' "$ROOT/scripts/runtime-hash.sh" | cut -d= -f2)" \
-    --argjson names "$(printf '%s\n' "${RUNTIME_COMPONENTS[@]}" | jq -R . | jq -s .)" '
+    --argjson names "$(printf '%s\n' "${GLUON_RUNTIME_COMPONENTS[@]}" | jq -R . | jq -s .)" '
     { bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
       metadata: { timestamp: $t,
         component: { type: "application", "bom-ref": "gluon-runtime", name: "gluon-runtime", version: $v,
@@ -126,7 +125,8 @@ fetch_runtime() {
   require_tool zstd
   is_hash "$h" || die "bad hash '$h'"
   base="$(base_of "$h")"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gluon-runtime.XXXXXX")"
+  mkdir -p "$ROOT/build"
+  tmp="$(mktemp -d "${TMPDIR:-$ROOT/build}/gluon-runtime.XXXXXX")"
   dl="$tmp/dl"
   mkdir -p "$dl"
   if [[ -n "$from" ]]; then

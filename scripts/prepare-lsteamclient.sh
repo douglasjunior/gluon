@@ -49,6 +49,8 @@ assemble_tree() {
   done < <(find "$PATCHES_DIR" -maxdepth 1 -name '*.patch' -print | LC_ALL=C sort)
 
   [[ "$applied" -gt 0 ]] || die "no patches found in $PATCHES_DIR"
+  sed -n 's/^[[:space:]]*\([A-Za-z0-9_]*\.cpp\)[[:space:]]*\\*$/\1/p' "$tree/Makefile.in" | LC_ALL=C sort \
+    >"$tree/.gluon-cpp-sources.txt"
   log "assembled $tree with $applied Gluon patches"
 }
 

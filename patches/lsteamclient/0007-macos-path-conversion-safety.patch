@@ -3,8 +3,8 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 5 (safe n
 buffer ownership, non-file URL handling, UTF-16 null termination, bounds checks, delete[]).
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
---- a/unixlib.cpp	2026-12-06 14:21:01
-+++ b/unixlib.cpp	2026-12-06 14:21:02
+--- a/unixlib.cpp
++++ b/unixlib.cpp
 @@ -1008,16 +1008,11 @@
  static char *get_unix_file_name( const WCHAR *path )
  {

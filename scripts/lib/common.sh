@@ -78,6 +78,9 @@ absolute_path() {
   esac
 }
 
+# Shared list of SBOM components included in the prebuilt runtime (runtime-hash.sh & runtime-artifact.sh).
+readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby)
+
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
 use_homebrew_bison_flex() {
   export PATH="/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"

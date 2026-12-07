@@ -1,0 +1,43 @@
+What: Forward GameOverlayActivated_t (0x14b) callbacks to gluon_overlay_shim_set_active on macOS.
+Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 4 and ADR 0026/0027.
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -349,6 +349,25 @@
+     return 0;
+ }
+ 
++#ifdef __APPLE__
++static void gluon_notify_overlay_active( const u_CallbackMsg_t *u_msg )
++{
++    static const int k_iGameOverlayActivatedCallback = 0x14b;
++    static void (*set_active)( int ) = NULL;
++    static bool resolved = false;
++
++    if (u_msg->m_iCallback != k_iGameOverlayActivatedCallback || u_msg->m_cubParam < 1)
++        return;
++    if (!resolved)
++    {
++        resolved = true;
++        set_active = (void (*)( int ))dlsym( RTLD_DEFAULT, "gluon_overlay_shim_set_active" );
++    }
++    if (set_active)
++        set_active( *(const uint8_t *)u_msg->m_pubParam );
++}
++#endif /* __APPLE__ */
++
+ template< typename Params >
+ static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
+ {
+@@ -357,6 +376,10 @@
+ 
+     if (!u_msg) return 0;
+ 
++#ifdef __APPLE__
++    gluon_notify_overlay_active( u_msg );
++#endif
++
+     convert_callback_utow( u_msg->m_iCallback, (void *)u_msg->m_pubParam,
+                            u_msg->m_cubParam, (void *)w_msg->m_pubParam,
+                            w_msg->m_cubParam, false );

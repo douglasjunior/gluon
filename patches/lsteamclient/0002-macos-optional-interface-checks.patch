@@ -3,8 +3,8 @@ Why: Implements docs/STEAM-INTEGRATION-SPEC.md section 4.2 requirement 2 (macOS
 steamclient.dylib does not export these two symbols).
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
---- a/unixlib.cpp	2026-09-11 18:05:59
-+++ b/unixlib.cpp	2026-12-06 14:20:57
+--- a/unixlib.cpp
++++ b/unixlib.cpp
 @@ -795,9 +795,12 @@
      LOAD_FUNC( Steam_GetAPICallResult );
      LOAD_FUNC( Steam_FreeLastCallback );

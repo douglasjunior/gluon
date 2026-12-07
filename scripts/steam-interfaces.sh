@@ -35,8 +35,8 @@ find_lsteamclient_src() {
     echo "$ROOT/third_party/wine-cx/dlls/lsteamclient"
     return 0
   fi
-  dir="$(find "$ROOT/build/lsteamclient-src" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | head -1 || true)"
-  [[ -n "$dir" ]] || die "lsteamclient source not found (run ./scripts/prepare-lsteamclient.sh or ./scripts/build.sh)"
+  dir="$("$ROOT/scripts/prepare-lsteamclient.sh" --print-tree)"
+  [[ -d "$dir" ]] || die "lsteamclient source not found (run ./scripts/prepare-lsteamclient.sh or ./scripts/build.sh)"
   echo "$dir"
 }
 
@@ -45,8 +45,9 @@ main() {
   [[ -f "$STEAMCLIENT" ]] || die "steamclient.dylib not found at $STEAMCLIENT"
   local lsc_src exported wrapped
   lsc_src="$(find_lsteamclient_src)"
-  exported="$(mktemp /tmp/gluon-sc-ifaces.XXXXXX)"
-  wrapped="$(mktemp /tmp/gluon-lsc-ifaces.XXXXXX)"
+  mkdir -p "$ROOT/build"
+  exported="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-sc-ifaces.XXXXXX")"
+  wrapped="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-lsc-ifaces.XXXXXX")"
   trap 'rm -f "$exported" "$wrapped"' EXIT
 
   strings -arch arm64 "$STEAMCLIENT" | grep -E '^Steam[A-Za-z]+[0-9]{3}$' | sort -u >"$exported"

@@ -34,7 +34,8 @@ run_check() {
     report SKIP "$name" "$skip"
     return
   fi
-  tmp="$(mktemp /tmp/gluon-smoke.XXXXXX)"
+  mkdir -p "$ROOT/build"
+  tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke.XXXXXX")"
   if "$@" >"$tmp" 2>&1; then
     report PASS "$name"
   else
@@ -88,8 +89,9 @@ vk_skip() {
 
 check_missing_interface() {
   local status_tmp stderr_tmp rc=0 stderr_count json_count
-  status_tmp="$(mktemp /tmp/gluon-smoke-status.XXXXXX)"
-  stderr_tmp="$(mktemp /tmp/gluon-smoke-stderr.XXXXXX)"
+  mkdir -p "$ROOT/build"
+  status_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-status.XXXXXX")"
+  stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
   rm -f "$status_tmp"
   if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
       gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
@@ -114,16 +116,14 @@ check_missing_interface() {
   return "$rc"
 }
 
-check_overlay_shim_unit_tests() {
-  local bin rc=0
+# run_c_unit_test <prefix> <clang args...>
+run_c_unit_test() {
+  local prefix="$1" bin rc=0
+  shift
   mkdir -p "$ROOT/build"
-  bin="$(mktemp "$ROOT/build/smoke-overlay-test.XXXXXX")"
-  if clang -Wall -Wextra -Werror -O2 \
-      "$ROOT/components/overlay-shim/overlay_policy.c" \
-      "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
-      "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" \
-      -o "$bin"; then
-    "$bin" || rc=1
+  bin="$(mktemp "$ROOT/build/smoke-${prefix}.XXXXXX")"
+  if clang -Wall -Wextra -Werror -O2 "$@" -o "$bin"; then
+    (cd "$ROOT" && "$bin") || rc=1
   else
     rc=1
   fi
@@ -131,23 +131,21 @@ check_overlay_shim_unit_tests() {
   return "$rc"
 }
 
+check_overlay_shim_unit_tests() {
+  run_c_unit_test overlay-test \
+    "$ROOT/components/overlay-shim/overlay_policy.c" \
+    "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
+    "$ROOT/components/overlay-shim/tests/overlay_policy_test.c"
+}
+
 check_enabler_unit_tests() {
-  local bin rc=0 srcs=() f
-  mkdir -p "$ROOT/build"
-  bin="$(mktemp "$ROOT/build/smoke-enabler-test.XXXXXX")"
+  local srcs=() f
   for f in "${ENABLER_PURE_SOURCES[@]}"; do
     srcs+=("$ROOT/$f")
   done
-  if clang -Wall -Wextra -Werror -O2 -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
-      "${srcs[@]}" \
-      "$ROOT/components/enabler/tests/enabler_test.c" \
-      -o "$bin"; then
-    (cd "$ROOT" && "$bin") || rc=1
-  else
-    rc=1
-  fi
-  rm -f "$bin"
-  return "$rc"
+  run_c_unit_test enabler-test \
+    -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
+    "${srcs[@]}" "$ROOT/components/enabler/tests/enabler_test.c"
 }
 
 main() {
@@ -167,6 +165,7 @@ main() {
   run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
   run_check "overlay-shim unit tests" 1 "" check_overlay_shim_unit_tests
   run_check "enabler unit tests" 1 "" check_enabler_unit_tests
+  run_check "repo lint" 1 "" "$ROOT/scripts/lint.sh"
 
   exit "$required_failed"
 }
