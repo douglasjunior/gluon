@@ -1,6 +1,6 @@
 # 0029 — Steam integration hardening and guardrails
 
-- Status: Amended by [0034](0034-steam-integration-updates-and-amendments.md)
+- Status: Superseded by [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

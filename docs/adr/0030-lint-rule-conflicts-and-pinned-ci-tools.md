@@ -1,6 +1,6 @@
 # 0030 — Lint rule conflicts and pinned CI tools
 
-- Status: Amended by [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md)
+- Status: Superseded by [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

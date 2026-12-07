@@ -1,6 +1,6 @@
 # 0034 — Steam integration updates and historical ADR amendments
 
-- Status: Accepted
+- Status: Superseded by [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

@@ -1,6 +1,6 @@
 # 0031 — LossyUTF8 helper and unified local/CI lint tools
 
-- Status: Accepted
+- Status: Superseded by [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement
