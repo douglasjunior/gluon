@@ -58,7 +58,7 @@ die_cleaning() {
 }
 
 # is_hash <value>: 0 if it looks like a full SHA-256 in hex.
-is_hash() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{64}$'; }
+is_hash() { grep -Eq '^[0-9a-f]{64}$' <<< "$1"; }
 
 # load_hash: sets HASH (RUNTIME_HASH or scripts/runtime-hash.sh) and validates it.
 load_hash() {
@@ -73,7 +73,7 @@ base_of() { printf 'gluon-runtime-%s' "$1"; }
 runtime_exists() {
   local h="$1" assets
   assets="$(gh_ release view "$(tag_of "$h")" --json assets --jq '.assets[].name' 2>/dev/null)" || return 1
-  printf '%s\n' "$assets" | grep -qx "$(base_of "$h").tar.zst" && printf '%s\n' "$assets" | grep -qx "$(base_of "$h").tar.zst.sha256"
+  grep -qx "$(base_of "$h").tar.zst" <<< "$assets" && grep -qx "$(base_of "$h").tar.zst.sha256" <<< "$assets"
 }
 
 # write_runtime_sbom <out dir> <base name>: CycloneDX SBOM of the runtime, i.e. the components that went into it plus
@@ -110,7 +110,7 @@ pack_runtime() {
   COPYFILE_DISABLE=1 tar -C "$(dirname "$src")" --exclude='gluon/lib/gptk' --exclude='*[dD]3[dD][mM]etal*' \
     --exclude='*/libd3dshared*' --exclude='.DS_Store' --exclude='gluon/gluon' --exclude='gluon/scripts' \
     -cf - gluon | zstd -q -T0 -10 -f -o "$tarball"
-  if tar -tf "$tarball" | grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk'; then
+  if grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk' < <(tar -tf "$tarball"); then
     rm -f "$tarball"
     die "proprietary graphics files found in the pack"
   fi

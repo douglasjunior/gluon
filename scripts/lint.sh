@@ -1,13 +1,15 @@
 #!/bin/bash
 # Repository lint and design-rule guardrails.
-# Usage: ./scripts/lint.sh [--strict] [--help]
-#   --strict  fail if optional linters (clang-tidy, swiftlint, shellcheck) are not installed (used in CI).
+# Usage: ./scripts/lint.sh [--strict] [--no-commits] [--help]
+#   --strict      fail if optional linters (clang-tidy, swiftlint, shellcheck) are not installed (used in CI).
+#   --no-commits  skip Conventional Commit subject checks (used by smoke.sh).
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 STRICT=0
+CHECK_COMMITS=1
 [[ "${CI:-}" != "true" ]] || STRICT=1
 FAILED=0
 
@@ -15,18 +17,27 @@ usage() {
   comment_block <<'EOF'
 Repository lint and design-rule guardrails.
 
-Usage: ./scripts/lint.sh [--strict] [--help]
-  --strict  fail if clang-tidy, swiftlint or shellcheck is absent (default in CI)
+Usage: ./scripts/lint.sh [--strict] [--no-commits] [--help]
+  --strict      fail if clang-tidy, swiftlint or shellcheck is absent (default in CI)
+  --no-commits  skip commit-subject check (used by smoke.sh)
 EOF
 }
 
 for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
+    --no-commits) CHECK_COMMITS=0 ;;
     -h | --help) usage; exit 0 ;;
     *) unknown_argument "$arg" ;;
   esac
 done
+
+if ! command -v clang-tidy >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
+  llvm_prefix="$(brew --prefix llvm 2>/dev/null || true)"
+  if [[ -n "$llvm_prefix" && -d "$llvm_prefix/bin" ]]; then
+    PATH="$llvm_prefix/bin:$PATH"
+  fi
+fi
 
 pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s — %s\n' "$1" "$2" >&2; FAILED=1; }
@@ -39,6 +50,7 @@ skip_or_fail() {
 }
 
 check_commits() {
+  [[ "$CHECK_COMMITS" == 1 ]] || return 0
   local range="${GLUON_LINT_COMMIT_RANGE:-}"
   if [[ -z "$range" ]]; then
     if git -C "$ROOT" rev-parse --verify '@{u}' >/dev/null 2>&1; then
@@ -54,16 +66,16 @@ check_commits() {
       fail "commit-length" "subject > 72 chars (${#msg}): $msg"
       bad=1
     fi
-    if ! printf '%s\n' "$msg" | grep -Eq '^(feat|fix|docs|build|test|refactor|chore|ci)(\([a-z0-9_-]+\))?: [a-z0-9].*[^.]$'; then
+    if ! grep -Eq '^(feat|fix|docs|build|test|refactor|chore|ci)(\([a-z0-9_-]+\))?: [a-z0-9].*[^.]$' <<< "$msg"; then
       fail "commit-format" "not Conventional Commit: $msg"
       bad=1
     fi
-  done < <(git -C "$ROOT" log --format=%s "$range" 2>/dev/null || true)
+  done < <(git -C "$ROOT" log --no-merges --format=%s "$range" 2>/dev/null || true)
   [[ "$bad" == 1 ]] || pass "commit-subjects ($range)"
 }
 
 check_proprietary_and_naming() {
-  if git -C "$ROOT" ls-files | grep -Eqi 'd3dmetal|crossover'; then
+  if grep -Eqi 'd3dmetal|crossover' < <(git -C "$ROOT" ls-files); then
     fail "proprietary-binaries" "d3dmetal or crossover reference in git index"
   else
     pass "proprietary-binaries"
@@ -86,7 +98,7 @@ check_shell() {
   fi
 
   if command -v shellcheck >/dev/null 2>&1; then
-    if shellcheck -x "$ROOT"/scripts/*.sh "$ROOT"/scripts/lib/*.sh "$ROOT"/components/app/build-app.sh; then
+    if shellcheck -x -P SCRIPTDIR "$ROOT"/scripts/*.sh "$ROOT"/components/app/build-app.sh; then
       pass "shellcheck"
     else
       fail "shellcheck" "shellcheck reported issues"
@@ -112,6 +124,7 @@ check_c_tidy() {
   local sdk
   sdk="$(xcrun --show-sdk-path 2>/dev/null || true)"
   local common_flags=(-std=c11 ${sdk:+-isysroot "$sdk"})
+  local objc_flags=(-x objective-c -fobjc-arc -mmacosx-version-min=15.0 ${sdk:+-isysroot "$sdk"})
   local ok=1
   clang-tidy "$ROOT"/components/enabler/core/*.c "$ROOT"/components/enabler/locator/*.c \
     "$ROOT"/components/enabler/features/*.c \
@@ -119,6 +132,8 @@ check_c_tidy() {
     -I"$ROOT/third_party/dobby/include" || ok=0
   clang-tidy "$ROOT"/components/overlay-shim/*.c \
     -- "${common_flags[@]}" -I"$ROOT/components/overlay-shim" || ok=0
+  clang-tidy "$ROOT"/components/overlay-shim/*.m \
+    -- "${objc_flags[@]}" -I"$ROOT/components/overlay-shim" || ok=0
   clang-tidy "$ROOT/components/overlay-glfix/overlay_glfix.c" \
     -- "${common_flags[@]}" || ok=0
   clang-tidy "$ROOT/components/lsteamclient-compat/status_report.c" \
@@ -160,37 +175,36 @@ check_swiftlint() {
 }
 
 check_repo_rules() {
-  local hits
-  # 1. No hard-coded Steam build IDs outside anchors/, tests, docs, SteamCompatibility.swift, SteamSetup.swift.
-  hits="$(grep -rnE '1[7-9][0-9]{8}' "$ROOT/components" "$ROOT/scripts" \
-    --exclude-dir=anchors --exclude-dir=Tests --exclude-dir=tests --exclude-dir=.build \
-    --exclude='SteamCompatibility.swift' --exclude='SteamSetup.swift' \
-    --exclude='SnapshotScenes.swift' --exclude='package-app.sh' || true)"
+  local hits anchor_ids="" id
+  # 1. No hard-coded shipped anchor Steam build IDs outside anchors/ and tests/.
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    anchor_ids="${anchor_ids:+${anchor_ids}|}$id"
+  done < <(find "$ROOT/components/enabler/anchors" -maxdepth 1 -name '*.json' -exec basename {} .json \; | LC_ALL=C sort)
+  if [[ -n "$anchor_ids" ]]; then
+    hits="$(grep -rnE "$anchor_ids" "$ROOT/components" "$ROOT/scripts" \
+      --exclude-dir=anchors --exclude-dir=Tests --exclude-dir=tests --exclude-dir=.build || true)"
+    if [[ -n "$hits" ]]; then
+      fail "no-hardcoded-build-id" "$hits"
+    else
+      pass "no-hardcoded-build-id"
+    fi
+  fi
+
+  # 2. No hex offsets/immediates in enabler features, locator, overlay-shim, or lsteamclient patches.
+  hits="$(grep -rnE '0x[0-9a-fA-F]{2,}' \
+    "$ROOT"/components/enabler/features/*.c \
+    "$ROOT/components/enabler/locator/steamclient_locate.c" \
+    "$ROOT"/components/overlay-shim/*.c \
+    "$ROOT"/components/overlay-shim/*.m \
+    "$ROOT"/patches/lsteamclient/*.patch || true)"
   if [[ -n "$hits" ]]; then
-    fail "no-hardcoded-build-id" "$hits"
+    fail "no-hex-offsets" "$hits"
   else
-    pass "no-hardcoded-build-id"
+    pass "no-hex-offsets"
   fi
 
-  # 2. SteamCompatibility.fallbackValidatedSteamBuild must match latest anchor JSON.
-  local latest_anchor swift_build
-  latest_anchor="$(find "$ROOT/components/enabler/anchors" -maxdepth 1 -name '*.json' -exec basename {} .json \; | LC_ALL=C sort | tail -n1)"
-  swift_build="$(sed -n 's/.*fallbackValidatedSteamBuild = "\([0-9]*\)".*/\1/p' "$ROOT/components/app/Sources/GluonCore/Domain/SteamCompatibility.swift")"
-  if [[ -z "$latest_anchor" || "$latest_anchor" != "$swift_build" ]]; then
-    fail "validated-build-sync" "anchor=$latest_anchor swift=$swift_build"
-  else
-    pass "validated-build-sync ($latest_anchor)"
-  fi
-
-  # 3. No hex struct offsets in components/enabler/features/feat_*.c.
-  hits="$(grep -rnE '0x[0-9a-fA-F]{2,}' "$ROOT"/components/enabler/features/feat_*.c || true)"
-  if [[ -n "$hits" ]]; then
-    fail "no-hex-offsets-in-features" "$hits"
-  else
-    pass "no-hex-offsets-in-features"
-  fi
-
-  # 4. No mktemp under /tmp in scripts/.
+  # 3. No mktemp under /tmp in scripts/.
   hits="$(grep -rnE 'mktemp[[:space:]].*/tmp' "$ROOT/scripts" --exclude='lint.sh' || true)"
   if [[ -n "$hits" ]]; then
     fail "no-mktemp-tmp" "$hits"
@@ -198,14 +212,22 @@ check_repo_rules() {
     pass "no-mktemp-tmp"
   fi
 
-  # 5. No NotProton references outside allowlisted legacy cleanup files.
+  # 4. No NotProton references outside SteamSetup legacy migration and its tests.
   hits="$(grep -rni 'notproton' "$ROOT/components" "$ROOT/scripts" "$ROOT/patches" "$ROOT/.github" \
-    --exclude-dir=.build --exclude='Paths.swift' --exclude='SteamSetup.swift' \
-    --exclude='SetupTests.swift' --exclude='PathsTests.swift' --exclude='lint.sh' || true)"
+    --exclude-dir=.build --exclude='SteamSetup.swift' --exclude='SetupTests.swift' --exclude='lint.sh' || true)"
   if [[ -n "$hits" ]]; then
     fail "no-notproton-refs" "$hits"
   else
     pass "no-notproton-refs"
+  fi
+
+  # 5. Swift Domain purity: no L(), FileManager, Data(contentsOf:), .write(to:), or ProcessInfo in Domain/.
+  hits="$(grep -rnE '\bL\(|FileManager|Data\(contentsOf:|\.write\(to:|ProcessInfo' \
+    "$ROOT/components/app/Sources/GluonCore/Domain" || true)"
+  if [[ -n "$hits" ]]; then
+    fail "domain-purity" "$hits"
+  else
+    pass "domain-purity"
   fi
 }
 

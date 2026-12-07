@@ -132,10 +132,25 @@ run_c_unit_test() {
 }
 
 check_overlay_shim_unit_tests() {
-  run_c_unit_test overlay-test \
+  run_c_unit_test overlay-policy-test \
+    -I"$ROOT/components/overlay-shim" \
     "$ROOT/components/overlay-shim/overlay_policy.c" \
     "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
-    "$ROOT/components/overlay-shim/tests/overlay_policy_test.c"
+    "$ROOT/components/overlay-shim/interpose.c" \
+    "$ROOT/components/overlay-shim/overlay_log.c" \
+    "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" || return 1
+
+  run_c_unit_test overlay-objc-test \
+    -fobjc-arc -mmacosx-version-min=15.0 -I"$ROOT/components/overlay-shim" \
+    -framework Foundation -framework AppKit -framework Metal \
+    "$ROOT/components/overlay-shim/objc_hook.m" \
+    "$ROOT/components/overlay-shim/metal3_trigger.m" \
+    "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
+    "$ROOT/components/overlay-shim/overlay_policy.c" \
+    "$ROOT/components/overlay-shim/opengl_present.m" \
+    "$ROOT/components/overlay-shim/overlay_log.c" \
+    "$ROOT/components/overlay-shim/interpose.c" \
+    "$ROOT/components/overlay-shim/tests/overlay_objc_test.m"
 }
 
 check_enabler_unit_tests() {
@@ -156,16 +171,37 @@ main() {
   mkdir -p "$PFX"
   export WINEDEBUG=-all
 
-  run_check "wine cmd /c ver" 1 "" gluon wined3d wined3d wined3d cmd /c ver
-  run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
-  run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
-  run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
-  run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
-  run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
-  run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
-  run_check "overlay-shim unit tests" 1 "" check_overlay_shim_unit_tests
-  run_check "enabler unit tests" 1 "" check_enabler_unit_tests
-  run_check "repo lint" 1 "" "$ROOT/scripts/lint.sh"
+  run_check "wine cmd /c ver" 1 "" \
+    gluon wined3d wined3d wined3d cmd /c ver
+  run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
+  run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
+    gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
+  run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" \
+    gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
+  run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" \
+    gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
+  run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
+    gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
+    report PASS "lsteamclient missing-interface report"
+  else
+    report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
+    required_failed=1
+  fi
+  if overlay_out="$(check_overlay_shim_unit_tests 2>&1)"; then
+    report PASS "overlay-shim unit tests"
+  else
+    report FAIL "overlay-shim unit tests" "$(tail -n 1 <<< "$overlay_out")"
+    required_failed=1
+  fi
+  if enabler_out="$(check_enabler_unit_tests 2>&1)"; then
+    report PASS "enabler unit tests"
+  else
+    report FAIL "enabler unit tests" "$(tail -n 1 <<< "$enabler_out")"
+    required_failed=1
+  fi
+  run_check "repo lint" 1 "" "$ROOT/scripts/lint.sh" --no-commits
 
   exit "$required_failed"
 }

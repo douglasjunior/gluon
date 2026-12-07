@@ -91,7 +91,7 @@ build_icon() {
 }
 
 # is_macho_file <file>: true for Mach-O files, whatever their mode or extension.
-is_macho_file() { file -b "$1" | grep -q 'Mach-O'; }
+is_macho_file() { grep -q 'Mach-O' < <(file -b "$1"); }
 
 # Ad hoc: sign inner Mach-O files first, then the bundle. The runtime keeps its own layout.
 sign_runtime_ad_hoc() {

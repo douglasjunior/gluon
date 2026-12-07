@@ -29,8 +29,12 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           set -euo pipefail
-          brew install llvm@19 shellcheck swiftlint
-          echo "/opt/homebrew/opt/llvm@19/bin" >> "$GITHUB_PATH"
+          brew install llvm shellcheck swiftlint
+          echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
+          PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+          grep -q 'LLVM version 23\.1\.7' < <(clang-tidy --version)
+          grep -q 'version: 0\.12\.0' < <(shellcheck --version)
+          grep -qx '0\.65\.1' < <(swiftlint --version)
 
       - name: Validate dependency pins (SBOM + submodules)
         env:

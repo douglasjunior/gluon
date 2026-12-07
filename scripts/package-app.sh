@@ -85,7 +85,7 @@ parse_args() {
     ulmo | ulfo | udzo) ;;
     *) bad_usage "invalid --compression: $COMPRESSION" ;;
   esac
-  FMT="$(echo "$COMPRESSION" | tr a-z A-Z)"
+  FMT="$(tr '[:lower:]' '[:upper:]' <<< "$COMPRESSION")"
 }
 
 # Signing mode: ad hoc by default; Developer ID when an identity is given or found (never prints credentials).
@@ -355,11 +355,11 @@ verify_developer_id() {
   log "Developer ID checks on the mounted app"
   csinfo="$(codesign -dv "$MNT/Gluon.app" 2>&1)"
   if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
-    echo "$csinfo" | grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" || die "app TeamIdentifier is not $APPLE_TEAM_ID"
+    grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" <<< "$csinfo" || die "app TeamIdentifier is not $APPLE_TEAM_ID"
   else
-    echo "$csinfo" | grep -Eq '^TeamIdentifier=[A-Z0-9]+$' || die "app has no TeamIdentifier"
+    grep -Eq '^TeamIdentifier=[A-Z0-9]+$' <<< "$csinfo" || die "app has no TeamIdentifier"
   fi
-  echo "$csinfo" | grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' || die "app lacks the hardened runtime flag"
+  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<< "$csinfo" || die "app lacks the hardened runtime flag"
 }
 
 # 6. Verification: the image is sound, mounts, has the expected structure and its app is correctly signed.

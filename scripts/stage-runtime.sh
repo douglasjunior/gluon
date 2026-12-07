@@ -233,7 +233,7 @@ audit_runtime() {
     case "$id" in /*) echo "ERROR: absolute install name in $f: $id"; fail=1 ;; esac
   done <"$MACHO_LIST"
   for f in "$OUT/gluon" "$OUT/scripts/steam-compat-map" "$OUT/scripts/gluon-setup"; do
-    if strings -a "$f" | grep -q -e '/Users/' -e '/opt/homebrew'; then echo "NOTE: $f embeds a host path (check)"; fi
+    if grep -q -e '/Users/' -e '/opt/homebrew' < <(strings -a "$f"); then echo "NOTE: $f embeds a host path (check)"; fi
   done
   for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/gluon-setup.sh"; do
     if grep -n -e '/Users/' -e '/opt/homebrew' -e 'dist/gluon/' "$f" | grep -v -e '^[0-9]*:#' >/dev/null; then

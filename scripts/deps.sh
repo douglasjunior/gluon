@@ -90,7 +90,7 @@ check_component() {
     archive)
       sha="$(component_query "$name" '[.hashes[]? | select(.alg == "SHA-256") | .content][0] // ""')"
       [[ -n "$url" ]] || { echo "FAIL: $name: no distribution URL" >&2; bad=1; }
-      printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || { echo "FAIL: $name: missing or malformed SHA-256" >&2; bad=1; }
+      grep -Eq '^[0-9a-f]{64}$' <<< "$sha" || { echo "FAIL: $name: missing or malformed SHA-256" >&2; bad=1; }
       [[ -n "$ver" ]] || { echo "FAIL: $name: no version" >&2; bad=1; }
       ;;
     submodule)
