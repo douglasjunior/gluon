@@ -11,12 +11,10 @@
 #include <string.h>
 
 enum {
-    EMPTY_MSG_VTABLE_SLOTS = 16,
     MAX_APP_MAPPINGS = 4096,
     MAX_COMPAT_TOOLS = 128,
     TOOL_NAME_MAX = 128,
     WEBUI_RESP_BUF_SIZE = 8192,
-    WEBUI_REQ_STACK_MAX = 512,
     OBJ_PTR_ALIGN_MASK = 7ULL,
     ERESULT_OK = 1,
     ERESULT_FAIL = 2,
@@ -47,7 +45,7 @@ typedef struct {
     size_t (*fn_msg_body_size)(void *msg);
     void (*fn_vec_set_count)(void *utl_vec, int count);
     void *(*fn_op_new)(size_t size);
-    void *empty_msg_vtable[EMPTY_MSG_VTABLE_SLOTS];
+    void *empty_msg_vtable[ANCHOR_EMPTY_MSG_VTABLE_SLOTS];
 } WebuiState;
 
 /* Process-lifetime WebUI hook state; ctx is owned by enabler_init.c. */
@@ -72,18 +70,12 @@ static const char *empty_msg_type_name(void *self) {
 }
 
 static void init_empty_msg_vtable(WebuiState *st, const CompatWebuiUnverifiedLayout *ul) {
-    for (size_t i = 0; i < EMPTY_MSG_VTABLE_SLOTS; i++) {
+    for (size_t i = 0; i < ANCHOR_EMPTY_MSG_VTABLE_SLOTS; i++) {
         st->empty_msg_vtable[i] = (void *)empty_msg_stub_zero;
     }
-    if (ul->vtable_type_name_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        st->empty_msg_vtable[ul->vtable_type_name_slot] = (void *)empty_msg_type_name;
-    }
-    if (ul->vtable_byte_size_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        st->empty_msg_vtable[ul->vtable_byte_size_slot] = (void *)empty_msg_byte_size_long;
-    }
-    if (ul->vtable_serialize_slot < EMPTY_MSG_VTABLE_SLOTS) {
-        st->empty_msg_vtable[ul->vtable_serialize_slot] = (void *)empty_msg_internal_serialize;
-    }
+    st->empty_msg_vtable[ul->vtable_type_name_slot] = (void *)empty_msg_type_name;
+    st->empty_msg_vtable[ul->vtable_byte_size_slot] = (void *)empty_msg_byte_size_long;
+    st->empty_msg_vtable[ul->vtable_serialize_slot] = (void *)empty_msg_internal_serialize;
 }
 
 typedef struct {
@@ -281,9 +273,8 @@ static bool dispatch_compat_target(const WebuiState *st, uint8_t *req_msg, const
 
 static void hook_dispatch_msg(void *dispatcher, void *net_pkt) {
     const CompatWebuiUnverifiedLayout *ul = &g_webui.ctx->db->compat_webui.unverified_layout;
-    uint8_t req_msg[WEBUI_REQ_STACK_MAX];
-    size_t msg_size = ul->req_msg_stack_size <= sizeof(req_msg) ? ul->req_msg_stack_size : sizeof(req_msg);
-    memset(req_msg, 0, msg_size);
+    uint8_t req_msg[ANCHOR_WEBUI_REQ_STACK_MAX];
+    memset(req_msg, 0, ul->req_msg_stack_size);
     g_webui.fn_msg_ctor_pkt(req_msg, net_pkt);
 
     bool handled = false;

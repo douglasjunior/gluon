@@ -10,6 +10,14 @@
 #define WEBPATCH_ANCHOR_MAX 8
 #define ANCHOR_SCHEMA_VERSION 2
 
+enum {
+    ANCHOR_WEBUI_REQ_STACK_MAX = 512,
+    ANCHOR_EMPTY_MSG_VTABLE_SLOTS = 16,
+    ANCHOR_MAX_STRUCT_OFFSET = 4096,
+    ANCHOR_MAX_STRIDE = 4096,
+    ANCHOR_MAX_CPP_STRING_BYTES = 64,
+};
+
 typedef struct {
     char string[ANCHOR_STR_MAX];
     uint32_t flag_offset;

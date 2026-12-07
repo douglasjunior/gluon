@@ -257,6 +257,76 @@ static bool on_webui_field(const char *key, TextCursor *c, void *ctx) {
     return on_schema_field(key, c, &schema);
 }
 
+static bool validate_vtable_slots(const CompatWebuiUnverifiedLayout *ul, AnchorFirstErr *err) {
+    const struct { const char *key; uint32_t slot; } slots[] = {
+        {"vtable_type_name_slot", ul->vtable_type_name_slot},
+        {"vtable_byte_size_slot", ul->vtable_byte_size_slot},
+        {"vtable_serialize_slot", ul->vtable_serialize_slot},
+        {"vtable_dtor_slot", ul->vtable_dtor_slot},
+    };
+    for (size_t i = 0; i < 4; i++) {
+        if (slots[i].slot >= ANCHOR_EMPTY_MSG_VTABLE_SLOTS) {
+            anchor_first_err_set_key(err, "out of range value for '%s'",
+                                     "anchors.compat_webui.unverified_layout", slots[i].key);
+            return false;
+        }
+        for (size_t j = 0; j < i; j++) {
+            if (slots[i].slot == slots[j].slot) {
+                anchor_first_err_set_key(err, "out of range value for '%s'",
+                                         "anchors.compat_webui.unverified_layout", slots[i].key);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool validate_compat_webui_layout(const CompatWebuiAnchor *w, AnchorFirstErr *err) {
+    const CompatWebuiUnverifiedLayout *ul = &w->unverified_layout;
+    if ((uint64_t)w->msg_body_vec_offset + sizeof(void *) > w->reply_alloc_size) {
+        anchor_first_err_set_key(err, "out of range value for '%s'", "anchors.compat_webui", "msg_body_vec_offset");
+        return false;
+    }
+    const struct {
+        const char *key;
+        uint64_t val;
+        uint64_t min_val;
+        uint64_t max_val;
+    } bounds[] = {
+        {"req_msg_stack_size", ul->req_msg_stack_size, 1, ANCHOR_WEBUI_REQ_STACK_MAX},
+        {"req_invalid_offset", ul->req_invalid_offset, 0, ul->req_msg_stack_size - 1},
+        {"msg_header_offset", (uint64_t)ul->msg_header_offset + sizeof(void *), sizeof(void *), ul->req_msg_stack_size},
+        {"msg_header_offset", (uint64_t)ul->msg_header_offset + sizeof(void *), sizeof(void *), w->reply_alloc_size},
+        {"msg_type_offset", (uint64_t)ul->msg_type_offset + sizeof(uint32_t), sizeof(uint32_t), w->reply_alloc_size},
+        {"hdr_target_name_offset", ul->hdr_target_name_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"hdr_eresult_offset", ul->hdr_eresult_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"hdr_flags_offset", ul->hdr_flags_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"tools_vec_elems_offset", ul->tools_vec_elems_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"tools_vec_count_offset", ul->tools_vec_count_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"tool_entry_stride", ul->tool_entry_stride, sizeof(void *), ANCHOR_MAX_STRIDE},
+        {"tool_name_offset", (uint64_t)ul->tool_name_offset + sizeof(void *), sizeof(void *), ul->tool_entry_stride},
+        {"tool_display_name_offset", (uint64_t)ul->tool_display_name_offset + sizeof(void *), sizeof(void *),
+         ul->tool_entry_stride},
+        {"map_nodes_offset", ul->map_nodes_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"map_count_offset", ul->map_count_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"map_node_stride", ul->map_node_stride, sizeof(void *), ANCHOR_MAX_STRIDE},
+        {"map_node_key_offset", (uint64_t)ul->map_node_key_offset + sizeof(uint32_t), sizeof(uint32_t),
+         ul->map_node_stride},
+        {"map_node_val_offset", (uint64_t)ul->map_node_val_offset + sizeof(void *), sizeof(void *),
+         ul->map_node_stride},
+        {"mapping_name_offset", ul->mapping_name_offset, 0, ANCHOR_MAX_STRUCT_OFFSET},
+        {"cpp_string_sso_flag_offset", ul->cpp_string_sso_flag_offset, 0, ANCHOR_MAX_CPP_STRING_BYTES - 1},
+    };
+    for (size_t i = 0; i < sizeof(bounds) / sizeof(bounds[0]); i++) {
+        if (bounds[i].val < bounds[i].min_val || bounds[i].val > bounds[i].max_val) {
+            anchor_first_err_set_key(err, "out of range value for '%s'",
+                                     "anchors.compat_webui.unverified_layout", bounds[i].key);
+            return false;
+        }
+    }
+    return validate_vtable_slots(ul, err);
+}
+
 static bool parse_webui(TextCursor *c, ParseState *ps) {
     CompatWebuiAnchor *w = &ps->db->compat_webui;
     FieldSpec specs[] = {
@@ -295,7 +365,7 @@ static bool parse_webui(TextCursor *c, ParseState *ps) {
         anchor_first_err_set(ps->err, "missing key 'anchors.compat_webui.unverified_layout'");
         return false;
     }
-    return true;
+    return validate_compat_webui_layout(w, ps->err);
 }
 
 static bool parse_compat_enable(TextCursor *c, ParseState *ps) {
