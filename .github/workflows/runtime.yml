@@ -13,6 +13,7 @@ on:
       - third_party/**
       - patches/wine-cx/**
       - patches/lsteamclient/**
+      - components/enabler/**
       - components/overlay-shim/**
       - components/overlay-glfix/**
       - components/lsteamclient-compat/**

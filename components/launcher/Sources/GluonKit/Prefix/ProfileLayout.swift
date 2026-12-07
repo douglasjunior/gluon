@@ -136,7 +136,7 @@ struct ProfileLayout {
     private static let legacyPaths = [("My Documents", "Documents"), ("Application Data", "AppData/Roaming"),
                                       ("Local Settings/Application Data", "AppData/Local")]
 
-    /// Maps Windows XP style folder names onto the modern ones (NotProton's migrate_user_paths): "My Documents" ->
+    /// Maps Windows XP style folder names onto the modern ones: "My Documents" ->
     /// Documents, "Application Data" -> AppData/Roaming, "Local Settings/Application Data" -> AppData/Local, as
     /// relative symlinks. A real legacy directory is merged into the modern one first (newer mtime wins).
     func ensureLegacyUserPaths(_ prefix: String) {

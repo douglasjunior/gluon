@@ -8,7 +8,7 @@
 # Inputs (derived from what build.sh, build-gnutls.sh, stage-graphics.sh, build-steam.sh, build-samples.sh and
 # prepare-lsteamclient.sh read):
 #   - the SBOM components used by the cx build (scripts/deps.sh hash): Wine CX source, DXMT, DXVK, vkd3d-proton,
-#     nettle, GnuTLS and the NotProton/Dobby submodule commits. wine-upstream is the other variant.
+#     nettle, GnuTLS, proton-lsteamclient and the Dobby submodule commit. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts and their shared library
 #     (scripts/lib/common.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
 #     the submodule gitlinks.
@@ -25,7 +25,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # scripts/runtime-artifact.sh reads this line with grep, so it must stay a plain `RUNTIME_FORMAT=<n>` assignment.
-RUNTIME_FORMAT=1
+RUNTIME_FORMAT=2
 readonly RUNTIME_FORMAT
 
 readonly COMPONENTS="wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby"

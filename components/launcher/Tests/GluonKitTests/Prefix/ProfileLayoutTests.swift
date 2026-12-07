@@ -27,7 +27,7 @@ final class ProfileLayoutTests: XCTestCase {
     }
 
     func testInvertedLayoutIsSwapped() {
-        // NotProton layout: real steamuser, crossover -> steamuser. Must become real crossover, steamuser -> crossover.
+        // Legacy inverted layout: real steamuser, crossover -> steamuser. Must become real crossover, steamuser -> crossover.
         write(FS.join(users(), "steamuser", "Documents", "save.dat"), "data")
         link("steamuser", FS.join(users(), "crossover"))
         layout().ensureSteamuser(FS.join(tmp, "pfx"))
