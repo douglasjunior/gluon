@@ -22,7 +22,8 @@ usage() {
   comment_block <<'EOF'
 Downloads and SHA-256-verifies pinned lint tools (clang-tidy, shellcheck, swiftlint).
 
-Usage: ./scripts/fetch-lint-tools.sh <dest_dir>
+Usage: ./scripts/fetch-lint-tools.sh <dest_dir> [tool...]
+  tool: clang-tidy, shellcheck, or swiftlint (defaults to all three)
 EOF
 }
 
@@ -35,24 +36,10 @@ fetch_and_verify() {
   fi
 }
 
-main() {
-  if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-    usage
-    exit 0
-  fi
-  [[ $# -eq 1 && -n "$1" ]] || bad_usage "usage: $0 <dest_dir>"
-
-  local dest="$1"
-  mkdir -p "$dest/bin" "$dest/lib" "$ROOT/build"
-  _LINT_TOOLS_TMP="$(mktemp -d "$ROOT/build/gluon-lint-tools.XXXXXX")"
-  trap 'rm -rf "${_LINT_TOOLS_TMP:-}"' EXIT
-  local tmp="$_LINT_TOOLS_TMP"
-
+install_clang_tidy() {
+  local dest="$1" tmp="$2"
   local llvm_major="${LLVM_VERSION%%.*}"
   local llvm_ver_re="LLVM version ${LLVM_VERSION//./\\.}"
-  local sc_ver_re="version: ${SHELLCHECK_VERSION//./\\.}"
-  local sl_ver_re="^${SWIFTLINT_VERSION//./\\.}$"
-
   if [[ ! -x "$dest/bin/clang-tidy" ]] || ! grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version 2>/dev/null || true); then
     log "Fetching LLVM $LLVM_VERSION (clang-tidy)"
     fetch_and_verify "$LLVM_URL" "$LLVM_SHA256" "$tmp/llvm.tar.xz"
@@ -66,7 +53,12 @@ main() {
     chmod +x "$dest/bin/clang-tidy"
     cp -Rf "$tmp/llvm/lib/clang/${llvm_major}/include" "$dest/lib/clang/${llvm_major}/"
   fi
+  grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version) || die "unexpected clang-tidy version"
+}
 
+install_shellcheck() {
+  local dest="$1" tmp="$2"
+  local sc_ver_re="version: ${SHELLCHECK_VERSION//./\\.}"
   if [[ ! -x "$dest/bin/shellcheck" ]] || ! grep -q "$sc_ver_re" < <("$dest/bin/shellcheck" --version 2>/dev/null || true); then
     log "Fetching shellcheck $SHELLCHECK_VERSION"
     fetch_and_verify "$SHELLCHECK_URL" "$SHELLCHECK_SHA256" "$tmp/shellcheck.tar.xz"
@@ -74,18 +66,57 @@ main() {
     cp -f "$tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" "$dest/bin/shellcheck"
     chmod +x "$dest/bin/shellcheck"
   fi
+  grep -q "$sc_ver_re" < <("$dest/bin/shellcheck" --version) || die "unexpected shellcheck version"
+}
 
+install_swiftlint() {
+  local dest="$1" tmp="$2"
+  local sl_ver_re="^${SWIFTLINT_VERSION//./\\.}$"
   if [[ ! -x "$dest/bin/swiftlint" ]] || ! grep -qE "$sl_ver_re" < <("$dest/bin/swiftlint" --version 2>/dev/null || true); then
     log "Fetching swiftlint $SWIFTLINT_VERSION"
     fetch_and_verify "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" "$tmp/swiftlint.zip"
     unzip -q -o "$tmp/swiftlint.zip" swiftlint -d "$dest/bin"
     chmod +x "$dest/bin/swiftlint"
   fi
-
-  grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version) || die "unexpected clang-tidy version"
-  grep -q "$sc_ver_re" < <("$dest/bin/shellcheck" --version) || die "unexpected shellcheck version"
   grep -qE "$sl_ver_re" < <("$dest/bin/swiftlint" --version) || die "unexpected swiftlint version"
-  log "Pinned lint tools ready in $dest/bin"
+}
+
+main() {
+  if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+  fi
+  [[ $# -ge 1 && -n "$1" ]] || bad_usage "usage: $0 <dest_dir> [tool...]"
+  [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]] || \
+    die "pinned lint tools are only published for macOS arm64 (got $(uname -s)/$(uname -m))"
+
+  local dest="$1"
+  shift
+  local tools=("$@")
+  if [[ ${#tools[@]} -eq 0 ]]; then
+    tools=(clang-tidy shellcheck swiftlint)
+  fi
+
+  local tool
+  for tool in "${tools[@]}"; do
+    case "$tool" in
+      clang-tidy | shellcheck | swiftlint) ;;
+      *) bad_usage "unknown tool: $tool (expected clang-tidy, shellcheck, or swiftlint)" ;;
+    esac
+  done
+
+  mkdir -p "$dest/bin" "$dest/lib" "$ROOT/build"
+  _LINT_TOOLS_TMP="$(mktemp -d "$ROOT/build/gluon-lint-tools.XXXXXX")"
+  trap 'rm -rf "${_LINT_TOOLS_TMP:-}"' EXIT
+
+  for tool in "${tools[@]}"; do
+    case "$tool" in
+      clang-tidy) install_clang_tidy "$dest" "$_LINT_TOOLS_TMP" ;;
+      shellcheck) install_shellcheck "$dest" "$_LINT_TOOLS_TMP" ;;
+      swiftlint) install_swiftlint "$dest" "$_LINT_TOOLS_TMP" ;;
+    esac
+  done
+  log "Pinned lint tool(s) ready in $dest/bin (${tools[*]})"
 }
 
 main "$@"

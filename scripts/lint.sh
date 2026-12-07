@@ -1,8 +1,9 @@
 #!/bin/bash
 # Repository lint and design-rule guardrails.
-# Usage: ./scripts/lint.sh [--strict] [--no-commits] [--help]
-#   --strict      fail if optional linters (clang-tidy, swiftlint, shellcheck) are not installed (used in CI).
-#   --no-commits  skip Conventional Commit subject checks (used by smoke.sh).
+# Usage: ./scripts/lint.sh [--strict] [--no-commits] [--commits-only] [--help]
+#   --strict        fail if optional linters (clang-tidy, swiftlint, shellcheck) are not available (used in CI).
+#   --no-commits    skip Conventional Commit subject checks (used by smoke.sh).
+#   --commits-only  run only the Conventional Commit / PR title check (used by PR title CI).
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -10,6 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 STRICT=0
 CHECK_COMMITS=1
+COMMITS_ONLY=0
 [[ "${CI:-}" != "true" ]] || STRICT=1
 FAILED=0
 
@@ -17,9 +19,10 @@ usage() {
   comment_block <<'EOF'
 Repository lint and design-rule guardrails.
 
-Usage: ./scripts/lint.sh [--strict] [--no-commits] [--help]
-  --strict      fail if clang-tidy, swiftlint or shellcheck is absent (default in CI)
-  --no-commits  skip commit-subject check (used by smoke.sh)
+Usage: ./scripts/lint.sh [--strict] [--no-commits] [--commits-only] [--help]
+  --strict        fail if clang-tidy, swiftlint or shellcheck is absent (default in CI)
+  --no-commits    skip commit-subject check (used by smoke.sh)
+  --commits-only  run only the commit-subject / PR title check
 EOF
 }
 
@@ -27,18 +30,37 @@ for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
     --no-commits) CHECK_COMMITS=0 ;;
+    --commits-only) COMMITS_ONLY=1 ;;
     -h | --help) usage; exit 0 ;;
     *) unknown_argument "$arg" ;;
   esac
 done
 
 LINT_TOOLS_DIR="${GLUON_LINT_TOOLS_DIR:-$ROOT/build/lint-tools}"
-if [[ ! -x "$LINT_TOOLS_DIR/bin/clang-tidy" ||
-      ! -x "$LINT_TOOLS_DIR/bin/shellcheck" ||
-      ! -x "$LINT_TOOLS_DIR/bin/swiftlint" ]]; then
-  "$ROOT/scripts/fetch-lint-tools.sh" "$LINT_TOOLS_DIR"
-fi
-PATH="$LINT_TOOLS_DIR/bin:$PATH"
+LINT_TOOL_BIN=""
+LINT_TOOL_REASON=""
+
+ensure_lint_tool() {
+  local tool="$1"
+  LINT_TOOL_BIN=""
+  LINT_TOOL_REASON=""
+  if [[ -x "$LINT_TOOLS_DIR/bin/$tool" ]]; then
+    LINT_TOOL_BIN="$LINT_TOOLS_DIR/bin/$tool"
+    return 0
+  fi
+  if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
+    LINT_TOOL_REASON="$tool pinned binary is only published for macOS arm64"
+    return 1
+  fi
+  local fetch_out=""
+  if fetch_out="$("$ROOT/scripts/fetch-lint-tools.sh" "$LINT_TOOLS_DIR" "$tool" 2>&1)" &&
+     [[ -x "$LINT_TOOLS_DIR/bin/$tool" ]]; then
+    LINT_TOOL_BIN="$LINT_TOOLS_DIR/bin/$tool"
+    return 0
+  fi
+  LINT_TOOL_REASON="$tool unavailable (pinned fetch failed: ${fetch_out##*$'\n'})"
+  return 1
+}
 
 pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s — %s\n' "$1" "$2" >&2; FAILED=1; }
@@ -140,15 +162,15 @@ check_shell() {
     fail "bash-syntax" "bash -n failed"
   fi
 
-  if command -v shellcheck >/dev/null 2>&1; then
-    if shellcheck -x -P SCRIPTDIR "$ROOT"/scripts/*.sh "$ROOT"/components/app/build-app.sh &&
-       shellcheck -x -P SCRIPTDIR -e SC2034 "$ROOT"/scripts/lib/*.sh; then
+  if ensure_lint_tool shellcheck; then
+    if "$LINT_TOOL_BIN" -x -P SCRIPTDIR "$ROOT"/scripts/*.sh "$ROOT"/components/app/build-app.sh &&
+       "$LINT_TOOL_BIN" -x -P SCRIPTDIR -e SC2034 "$ROOT"/scripts/lib/*.sh; then
       pass "shellcheck"
     else
       fail "shellcheck" "shellcheck reported issues"
     fi
   else
-    skip_or_fail "shellcheck" "shellcheck not installed"
+    skip_or_fail "shellcheck" "$LINT_TOOL_REASON"
   fi
 }
 
@@ -161,26 +183,27 @@ check_localization() {
 }
 
 check_c_tidy() {
-  if ! command -v clang-tidy >/dev/null 2>&1; then
-    skip_or_fail "clang-tidy" "clang-tidy not installed"
+  if ! ensure_lint_tool clang-tidy; then
+    skip_or_fail "clang-tidy" "$LINT_TOOL_REASON"
     return
   fi
+  local tidy="$LINT_TOOL_BIN"
   local sdk
   sdk="$(xcrun --show-sdk-path 2>/dev/null || true)"
   local common_flags=(-std=c11 ${sdk:+-isysroot "$sdk"})
   local objc_flags=(-x objective-c -fobjc-arc -mmacosx-version-min=15.0 ${sdk:+-isysroot "$sdk"})
   local ok=1
-  clang-tidy "$ROOT"/components/enabler/core/*.c "$ROOT"/components/enabler/locator/*.c \
+  "$tidy" "$ROOT"/components/enabler/core/*.c "$ROOT"/components/enabler/locator/*.c \
     "$ROOT"/components/enabler/features/*.c \
     -- "${common_flags[@]}" -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
     -I"$ROOT/third_party/dobby/include" || ok=0
-  clang-tidy "$ROOT"/components/overlay-shim/*.c \
+  "$tidy" "$ROOT"/components/overlay-shim/*.c \
     -- "${common_flags[@]}" -I"$ROOT/components/overlay-shim" || ok=0
-  clang-tidy "$ROOT"/components/overlay-shim/*.m \
+  "$tidy" "$ROOT"/components/overlay-shim/*.m \
     -- "${objc_flags[@]}" -I"$ROOT/components/overlay-shim" || ok=0
-  clang-tidy "$ROOT/components/overlay-glfix/overlay_glfix.c" \
+  "$tidy" "$ROOT/components/overlay-glfix/overlay_glfix.c" \
     -- "${common_flags[@]}" || ok=0
-  clang-tidy "$ROOT/components/lsteamclient-compat/status_report.c" \
+  "$tidy" "$ROOT/components/lsteamclient-compat/status_report.c" \
     -- "${common_flags[@]}" -I"$ROOT/components/shared" || ok=0
   if [[ "$ok" == 1 ]]; then pass "clang-tidy"; else fail "clang-tidy" "clang-tidy reported issues"; fi
 }
@@ -207,11 +230,11 @@ check_dylib_exports() {
 }
 
 check_swiftlint() {
-  if ! command -v swiftlint >/dev/null 2>&1; then
-    skip_or_fail "swiftlint" "swiftlint not installed"
+  if ! ensure_lint_tool swiftlint; then
+    skip_or_fail "swiftlint" "$LINT_TOOL_REASON"
     return
   fi
-  if (cd "$ROOT" && swiftlint lint --strict --config .swiftlint.yml); then
+  if (cd "$ROOT" && "$LINT_TOOL_BIN" lint --strict --config .swiftlint.yml); then
     pass "swiftlint"
   else
     fail "swiftlint" "swiftlint reported issues"
@@ -281,6 +304,9 @@ check_repo_rules() {
 main() {
   cd "$ROOT"
   check_commits
+  if [[ "$COMMITS_ONLY" == 1 ]]; then
+    exit "$FAILED"
+  fi
   check_proprietary_and_naming
   check_shell
   check_localization
