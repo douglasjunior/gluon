@@ -1,7 +1,7 @@
 # Gluon — agent instructions
 
 **Read `docs/STATUS.md` (current state, known issues, backlog, user actions) and skim `docs/adr/` (why decisions were taken)
-before doing anything else.** Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+before doing anything else.** Contributor rules, design rules, and pre-commit review checklist: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Summary
 Gluon is an open-source compatibility tool, equivalent to Valve's Proton, that runs single-player Windows games on

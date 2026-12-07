@@ -200,6 +200,10 @@ bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm) {
     return true;
 }
 
+uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16) {
+    return 0x52800000u | ((uint32_t)imm16 << 5) | (uint32_t)(rd & 31u);
+}
+
 size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
                           size_t pat_len) {
     if (!buf || !pattern || pat_len == 0 || size < pat_len) return SIZE_MAX;

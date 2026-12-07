@@ -54,13 +54,30 @@ The app is localized in English and Brazilian Portuguese. `components/app/Resour
 
 CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 
-- [ ] Lint: `bash -n scripts/*.sh scripts/lib/*.sh components/app/build-app.sh`, `plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings`, and the `d3dmetal|crossover` check above.
+- [ ] Lint: `./scripts/lint.sh` (runs commit-subject, naming, shell, `clang-tidy`, `swiftlint`, `plutil`, dylib export allowlist, and repo-rule checks).
 - [ ] Swift launcher tests: `cd components/launcher && swift test`
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`
 - [ ] ADR added or updated if this changes a decision (see above).
 - [ ] Commits follow Conventional Commits; docs updated (README for user-facing changes, `docs/` for technical ones).
 - [ ] No proprietary binaries; new dependencies pinned (submodule or `sbom.cdx.json`) with their license in [docs/LICENSES.md](docs/LICENSES.md).
+
+## Design rules
+
+- **Root-cause fixes:** do not add flags, globals, or special-case branches to paper over ordering or layout bugs; redesign the unit (e.g. explicit state machines, one resolved context passed to features).
+- **Per-build Steam data in the anchor DB only:** offsets, strides, message IDs, instruction immediates, scan windows, and Steam timeouts live in `components/enabler/anchors/<build>.json`. C code holds generic decoders that verify those values.
+- **Locator isolation & fixtures:** Mach-O / ARM64 decoding lives in `components/enabler/locator/` and is unit-tested against byte fixtures in `components/enabler/tests/`.
+- **One helper per pattern:** share one helper for feature status/logging, all-or-nothing hook installation with rollback, ObjC method hooking, pointer rings, bounded file reads, C unit-test runners, enabler source lists (`scripts/lib/enabler-sources.sh`), and runtime component lists (`GLUON_RUNTIME_COMPONENTS`).
+- **Build staleness stamps:** cached builds (`lsteamclient.so`, `libdobby.a`, Wine sources) must stamp their inputs and rebuild when patches, commits, or flags change; never use file-size heuristics.
+- **Swift Domain purity:** `GluonCore/Domain/` holds pure value types and logic only (no file IO, no `L()` localization, `Codable` models instead of `JSONSerialization`, one type per file). File IO lives in `Steam/` or `System/`; localized text is resolved in presentation.
+
+## Review checklist
+
+Agents must check their own diff before committing:
+
+1. `./scripts/lint.sh` passes with zero failures.
+2. `./scripts/smoke.sh` (when runtime/C code changed) and `swift test` (launcher and app) pass.
+3. Every design rule above holds on the diff (no duplicated helpers, no hex struct offsets in `features/`, no `L()` or file IO in `Domain/`).
 
 ## License
 

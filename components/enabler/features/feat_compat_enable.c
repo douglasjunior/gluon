@@ -8,6 +8,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static const char *k_feature = "compat_enable";
 
@@ -35,14 +36,9 @@ static uint64_t patch_ctor_cset(const MachoImage *sc, const CompatEnableLoc *loc
         gluon_log_warn("compat_enable: ctor cset not found; relying on BIsCompatibilityToolEnabled hook");
         return 0;
     }
-    /* Encode `movz w<reg>, #1` (0x52800020 | reg). */
-    uint32_t mov_w_1 = 0x52800020u | (uint32_t)(loc->ctor_cset_reg & 31u);
-    uint8_t patch_bytes[4] = {
-        (uint8_t)(mov_w_1 & 0xffu),
-        (uint8_t)((mov_w_1 >> 8) & 0xffu),
-        (uint8_t)((mov_w_1 >> 16) & 0xffu),
-        (uint8_t)((mov_w_1 >> 24) & 0xffu),
-    };
+    uint32_t mov_w_1 = macho_encode_movz_w_imm16(loc->ctor_cset_reg, 1);
+    uint8_t patch_bytes[4];
+    memcpy(patch_bytes, &mov_w_1, sizeof(patch_bytes));
     if (DobbyCodePatch(macho_image_ptr(sc, loc->ctor_cset_vm), patch_bytes, 4) == 0) {
         return loc->ctor_cset_vm;
     }
