@@ -6,11 +6,14 @@
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <mach/mach.h>
+#include <mach/vm_map.h>
+#include <os/lock.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <unistd.h>
 
 #define MAX_INTERPOSE_ENTRIES 64
@@ -25,10 +28,11 @@ typedef struct {
     void *replacement;
 } resolved_interpose_t;
 
+static os_unfair_lock g_interpose_lock = OS_UNFAIR_LOCK_INIT;
 static resolved_interpose_t g_entries[MAX_INTERPOSE_ENTRIES];
 static size_t g_entry_count = 0;
-static void *g_cgl_flush_drawable = NULL;
-static bool g_callback_registered = false;
+static _Atomic(uintptr_t) g_cgl_flush_drawable = 0;
+static atomic_bool g_callback_registered = false;
 
 static bool is_excluded_image(const char *path)
 {
@@ -44,7 +48,7 @@ static bool is_excluded_image(const char *path)
     return false;
 }
 
-static const void *lookup_replacement(const char *sym_name)
+static const void *lookup_replacement_locked(const char *sym_name)
 {
     if (sym_name == NULL || sym_name[0] != '_') {
         return NULL;
@@ -58,7 +62,60 @@ static const void *lookup_replacement(const char *sym_name)
     return NULL;
 }
 
-static void rebind_image(const struct mach_header_64 *mh, intptr_t slide)
+static bool write_pointer_slot(void **slot, const void *value, vm_size_t page_size)
+{
+    vm_address_t page_addr = (vm_address_t)((uintptr_t)slot & ~(uintptr_t)(page_size - 1));
+    vm_address_t region_addr = page_addr;
+    vm_size_t region_size = 0;
+    vm_region_basic_info_data_64_t info;
+    mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t object_name = MACH_PORT_NULL;
+
+    kern_return_t kr = vm_region_64(
+        mach_task_self(),
+        &region_addr,
+        &region_size,
+        VM_REGION_BASIC_INFO_64,
+        (vm_region_info_t)&info,
+        &info_count,
+        &object_name);
+    if (object_name != MACH_PORT_NULL) {
+        mach_port_deallocate(mach_task_self(), object_name);
+    }
+    if (kr != KERN_SUCCESS) {
+        return false;
+    }
+
+    vm_prot_t orig_prot = info.protection;
+    if ((orig_prot & VM_PROT_WRITE) != 0) {
+        *slot = (void *)value;
+        return true;
+    }
+
+    kr = vm_protect(
+        mach_task_self(),
+        page_addr,
+        page_size,
+        FALSE,
+        VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+    if (kr != KERN_SUCCESS) {
+        kr = vm_protect(
+            mach_task_self(),
+            page_addr,
+            page_size,
+            FALSE,
+            VM_PROT_READ | VM_PROT_WRITE);
+        if (kr != KERN_SUCCESS) {
+            return false;
+        }
+    }
+
+    *slot = (void *)value;
+    vm_protect(mach_task_self(), page_addr, page_size, FALSE, orig_prot);
+    return true;
+}
+
+static void rebind_image_locked(const struct mach_header_64 *mh, intptr_t slide)
 {
     if (mh == NULL || mh->magic != MH_MAGIC_64) {
         return;
@@ -91,7 +148,7 @@ static void rebind_image(const struct mach_header_64 *mh, intptr_t slide)
     const struct nlist_64 *syms = (const void *)(link_base + st->symoff);
     const char *strs = (const char *)(link_base + st->stroff);
     const uint32_t *ind = (const void *)(link_base + dst->indirectsymoff);
-    long page_size = getpagesize();
+    vm_size_t page_size = (vm_size_t)getpagesize();
 
     lc = (const void *)(mh + 1);
     for (uint32_t i = 0; i < mh->ncmds; i++) {
@@ -118,14 +175,11 @@ static void rebind_image(const struct mach_header_64 *mh, intptr_t slide)
                     if (str_off >= st->strsize) {
                         continue;
                     }
-                    const void *replacement = lookup_replacement(strs + str_off);
+                    const void *replacement = lookup_replacement_locked(strs + str_off);
                     if (replacement == NULL || ptrs[k] == replacement) {
                         continue;
                     }
-                    void *page = (void *)((uintptr_t)&ptrs[k] & ~(uintptr_t)(page_size - 1));
-                    if (mprotect(page, (size_t)page_size, PROT_READ | PROT_WRITE) == 0) {
-                        ptrs[k] = (void *)replacement;
-                    }
+                    write_pointer_slot(&ptrs[k], replacement, page_size);
                 }
             }
         }
@@ -139,7 +193,9 @@ static void on_image_added(const struct mach_header *mh, intptr_t slide)
     if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) {
         return;
     }
-    rebind_image((const struct mach_header_64 *)mh, slide);
+    os_unfair_lock_lock(&g_interpose_lock);
+    rebind_image_locked((const struct mach_header_64 *)mh, slide);
+    os_unfair_lock_unlock(&g_interpose_lock);
 }
 
 static const struct mach_header_64 *find_overlay_header(void)
@@ -174,8 +230,10 @@ void gluon_overlay_apply_interposes(void)
 
     const interpose_pair_t *pairs = (const interpose_pair_t *)sec_data;
     size_t pair_count = sec_size / sizeof(interpose_pair_t);
+
+    os_unfair_lock_lock(&g_interpose_lock);
     g_entry_count = 0;
-    g_cgl_flush_drawable = NULL;
+    atomic_store_explicit(&g_cgl_flush_drawable, 0, memory_order_release);
 
     for (size_t i = 0; i < pair_count && g_entry_count < MAX_INTERPOSE_ENTRIES; i++) {
         Dl_info di;
@@ -188,12 +246,14 @@ void gluon_overlay_apply_interposes(void)
         g_entries[g_entry_count].symbol_name = di.dli_sname;
         g_entries[g_entry_count].replacement = (void *)pairs[i].replacement;
         if (strcmp(di.dli_sname, "CGLFlushDrawable") == 0) {
-            g_cgl_flush_drawable = (void *)pairs[i].replacement;
+            atomic_store_explicit(&g_cgl_flush_drawable, (uintptr_t)pairs[i].replacement, memory_order_release);
         }
         g_entry_count++;
     }
 
-    if (g_entry_count == 0) {
+    size_t applied_count = g_entry_count;
+    if (applied_count == 0) {
+        os_unfair_lock_unlock(&g_interpose_lock);
         gluon_overlay_log("interpose: no symbols resolved");
         return;
     }
@@ -204,20 +264,22 @@ void gluon_overlay_apply_interposes(void)
         if (is_excluded_image(name)) {
             continue;
         }
-        rebind_image(
+        rebind_image_locked(
             (const struct mach_header_64 *)_dyld_get_image_header(i),
             _dyld_get_image_vmaddr_slide(i));
     }
+    os_unfair_lock_unlock(&g_interpose_lock);
 
-    if (!g_callback_registered) {
-        g_callback_registered = true;
+    /* Register outside g_interpose_lock: _dyld_register_func_for_add_image invokes
+     * on_image_added synchronously for already-loaded images. */
+    if (!atomic_exchange(&g_callback_registered, true)) {
         _dyld_register_func_for_add_image(on_image_added);
     }
 
-    gluon_overlay_log("interpose: applied %zu entries", g_entry_count);
+    gluon_overlay_log("interpose: applied %zu entries", applied_count);
 }
 
 void *gluon_overlay_get_cgl_flush_drawable(void)
 {
-    return g_cgl_flush_drawable;
+    return (void *)atomic_load_explicit(&g_cgl_flush_drawable, memory_order_acquire);
 }
