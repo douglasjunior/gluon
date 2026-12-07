@@ -12,10 +12,10 @@ with the runtime bundled ([ADR 0017](adr/0017-swiftui-setup-app-distributed-as-d
 
 - Wine: CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md), [0010](adr/0010-msync-on-by-default.md)).
 - Graphics: DXMT (D3D10/11), D3DMetal from a user-imported GPTK (D3D12), wined3d (D3D9) ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
-- Steam: Gluon's own arm64 enabler (`components/enabler`, [0028](adr/0028-own-enabler.md)), lsteamclient,
-  `gluon_bridge.exe`, Gluon's own overlay shim (`components/overlay-shim`, [0027](adr/0027-own-overlay-shim.md)), and
-  OpenGL overlay fix ([0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md),
-  [0015](adr/0015-steam-overlay-shim-and-gl-fix.md)).
+- Steam: Gluon's own arm64 enabler (`components/enabler`, [0028](adr/0028-own-enabler.md)), `lsteamclient`
+  ([0026](adr/0026-own-lsteamclient-patches.md)), `gluon_bridge.exe`, Gluon's own overlay shim
+  (`components/overlay-shim`, [0027](adr/0027-own-overlay-shim.md)), and OpenGL overlay fix
+  ([0015](adr/0015-steam-overlay-shim-and-gl-fix.md), [0027](adr/0027-own-overlay-shim.md)).
 - The launcher is native Swift, no Python ([0019](adr/0019-swift-only-launcher.md)).
 - The setup steps the app runs on the user's Mac (register Gluon in Steam, enabler, config.vdf, GPTK import) are native Swift in `GluonCore` (`SteamSetup`), shared by the install flow, "Open Steam" and the `gluon-setup` CLI; `scripts/install-steam.sh` and `scripts/import-gptk.sh` are shims over it ([0022](adr/0022-setup-steps-native-in-swift.md)). "Open Steam" (try-out mode) registers the tool and, if chosen, sets the default; when Steam is open it asks to quit and reopen it first. Home has a "Use Gluon for all Windows games" toggle (`SteamSetup.setGlobalDefault`; off removes only Gluon's own global default entry via `SteamCompatMap.unsetDefault`; the choice is saved at once and written to config.vdf when Steam is closed; while Steam runs Home shows "Takes effect the next time you open Steam from Gluon" with a "Restart Steam now" link, and every Open Steam applies it first). Try-out mode is offered only when `SteamSetup.canTryOut` (Steam.app not Hardened Runtime); a try-out Home whose Steam.app turned stock again asks to install.
 - GPTK import only accepts Apple-signed native code (`codesign -R="anchor apple"`), so a look-alike DMG is refused. The Steam Info.plist backup is refreshed whenever the live plist is pristine (e.g. after a Steam self-update), so uninstall never restores an outdated Info.plist.
@@ -74,7 +74,14 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   `notproton` signature cleanup, `scripts/steam-interfaces.sh`, [0028](adr/0028-own-enabler.md)) and validated on
   Steam build `1794536281` (try-out + installed modes, byte-identical `Info.plist` uninstall, Settings/Game Properties
   picker, Little Nightmares `424840` / Guacamelee `275390` / The Witcher 3 `292030` + overlay + AutoCloud, broken
-  anchor degradation + `Gluon.app` Home notice, `smoke.sh` 6 PASS, `swift test` 58 + 56).
+  anchor degradation + `Gluon.app` Home notice, `smoke.sh` 6 PASS, `swift test` 58 + 56). Phase 4 is complete:
+  `third_party/NotProton` removed from `.gitmodules` and `sbom.cdx.json`, `RUNTIME_FORMAT` bumped to `2`, Dobby built
+  directly from `third_party/dobby`, ADRs 0008 and 0015 marked superseded, and docs/credits updated. Validated via a
+  clean clone (`deps.sh check` OK for 9 components, `build-steam.sh`, `swift test` 58 launcher / 57 app), main checkout
+  (`build.sh`, `smoke.sh` 6 PASS / 3 SKIP, runtime tarball + test DMG audit with zero `notproton` files), and Steam
+  build `1794536281` try-out mode (6/6 enabler features `"ok"`; Guacamelee `275390` and The Witcher 3 `292030` launched
+  through `gluon_proton` with overlay shim hooked, including Metal 4 -> Metal 3 bridging on `292030`; interactive
+  Shift+Tab screenshot was not captured because the host display was locked).
 - Close first-run validation: browser-downloaded release DMG on a clean account (Gatekeeper, App Management prompt, GPTK import
   from the wizard, both Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.
