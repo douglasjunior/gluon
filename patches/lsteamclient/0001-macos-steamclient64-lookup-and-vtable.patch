@@ -1,7 +1,6 @@
 What: Check steamclient64.dll before steamclient.dll and return vtables directly on 64-bit.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
-requirement 1: 64-bit Windows games load steamclient64.dll and do not use 32-bit in-DLL
-vtable relocation).
+Why: 64-bit Windows games load steamclient64.dll, and their vtables must not go through the 32-bit in-DLL
+relocation path.
 
 diff -ruN a/steamclient_main.c b/steamclient_main.c
 --- a/steamclient_main.c

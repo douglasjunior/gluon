@@ -1,6 +1,5 @@
-What: Add __APPLE__ stub for manual_convert_nNativeKeyCode returning 0.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
-requirement 3: macOS has no X11 keysym table).
+What: Add an __APPLE__ manual_convert_nNativeKeyCode that returns 0.
+Why: the conversion uses an X11 keysym table, which macOS does not have.
 
 diff -ruN a/unix_steam_input_manual.cpp b/unix_steam_input_manual.cpp
 --- a/unix_steam_input_manual.cpp

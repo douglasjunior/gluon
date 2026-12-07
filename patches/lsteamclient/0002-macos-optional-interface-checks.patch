@@ -1,6 +1,5 @@
 What: Treat Steam_IsKnownInterface and Steam_NotifyMissingInterface as optional symbols.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
-requirement 2: macOS steamclient.dylib does not export these two symbols).
+Why: the macOS steamclient.dylib does not export them, so lsteamclient failed to load.
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp

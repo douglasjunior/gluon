@@ -1,7 +1,6 @@
-What: Fix buffer ownership, bounds, and array deletion in path conversion helpers.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
-requirement 5: safe ntdll buffer ownership, non-file URL handling, UTF-16 null termination,
-bounds checks, delete[]).
+What: Fix buffer ownership, bounds and array deletion in the path conversion helpers.
+Why: games crashed or leaked on null inputs, non-file:// URLs and long multibyte paths; buffers allocated by
+Wine's ntdll were freed with the wrong allocator.
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp

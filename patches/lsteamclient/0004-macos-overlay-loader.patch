@@ -1,6 +1,6 @@
-What: Load overlay libraries from STEAM_DYLD_INSERT_LIBRARIES and GLUON_OVERLAY_SHIM on macOS.
-Why: Implements docs/STEAM-INTEGRATION-SPEC.md ("Pinning and required behavioral patches",
-requirement 4) and ADR 0026/0027.
+What: Load the overlay libraries from STEAM_DYLD_INSERT_LIBRARIES and GLUON_OVERLAY_SHIM on macOS.
+Why: on macOS Steam does not inject its overlay into the game; lsteamclient loads it, plus Gluon's overlay shim
+that adapts it to D3DMetal and OpenGL presents (ADR 0027).
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp
