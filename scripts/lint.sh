@@ -32,16 +32,13 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -d "$ROOT/build/lint-tools/bin" ]]; then
-  PATH="$ROOT/build/lint-tools/bin:$PATH"
+LINT_TOOLS_DIR="${GLUON_LINT_TOOLS_DIR:-$ROOT/build/lint-tools}"
+if [[ ! -x "$LINT_TOOLS_DIR/bin/clang-tidy" ||
+      ! -x "$LINT_TOOLS_DIR/bin/shellcheck" ||
+      ! -x "$LINT_TOOLS_DIR/bin/swiftlint" ]]; then
+  "$ROOT/scripts/fetch-lint-tools.sh" "$LINT_TOOLS_DIR"
 fi
-
-if ! command -v clang-tidy >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
-  llvm_prefix="$(brew --prefix llvm 2>/dev/null || true)"
-  if [[ -n "$llvm_prefix" && -d "$llvm_prefix/bin" ]]; then
-    PATH="$llvm_prefix/bin:$PATH"
-  fi
-fi
+PATH="$LINT_TOOLS_DIR/bin:$PATH"
 
 pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s — %s\n' "$1" "$2" >&2; FAILED=1; }
@@ -53,13 +50,42 @@ skip_or_fail() {
   fi
 }
 
+validate_commit_subject() {
+  local msg="$1" max_len="$2" bad=0
+  if [[ "${#msg}" -gt "$max_len" ]]; then
+    fail "commit-length" "subject > $max_len chars (${#msg}): $msg"
+    bad=1
+  fi
+  if ! grep -Eq '^(feat|fix|docs|build|test|refactor|chore|ci)(\([a-z0-9_-]+\))?: [a-z0-9].*[^.]$' <<< "$msg"; then
+    fail "commit-format" "not Conventional Commit: $msg"
+    bad=1
+  fi
+  return "$bad"
+}
+
 check_commits() {
   [[ "$CHECK_COMMITS" == 1 ]] || return 0
+  if [[ -n "${GLUON_LINT_PR_TITLE:-}" ]]; then
+    local max_len=72
+    if [[ -n "${GLUON_LINT_PR_NUMBER:-}" ]]; then
+      local suffix=" (#${GLUON_LINT_PR_NUMBER})"
+      max_len=$((72 - ${#suffix}))
+    fi
+    if validate_commit_subject "$GLUON_LINT_PR_TITLE" "$max_len"; then
+      pass "commit-subjects (PR title, max ${max_len} chars)"
+    fi
+    return 0
+  fi
+
   local range="${GLUON_LINT_COMMIT_RANGE:-}"
   if [[ -z "$range" ]]; then
-    if git -C "$ROOT" rev-parse --verify '@{u}' >/dev/null 2>&1 &&
-       [[ "$(git -C "$ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)" -gt 0 ]]; then
-      range='@{u}..HEAD'
+    if git -C "$ROOT" rev-parse --verify '@{u}' >/dev/null 2>&1; then
+      if [[ "$(git -C "$ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)" -gt 0 ]]; then
+        range='@{u}..HEAD'
+      else
+        pass "commit-subjects (no unpushed commits)"
+        return 0
+      fi
     else
       local base="" candidate mb=""
       for candidate in origin/main main; do
@@ -86,14 +112,7 @@ check_commits() {
   local bad=0 msg
   while IFS= read -r msg; do
     [[ -n "$msg" ]] || continue
-    if [[ "${#msg}" -gt 72 ]]; then
-      fail "commit-length" "subject > 72 chars (${#msg}): $msg"
-      bad=1
-    fi
-    if ! grep -Eq '^(feat|fix|docs|build|test|refactor|chore|ci)(\([a-z0-9_-]+\))?: [a-z0-9].*[^.]$' <<< "$msg"; then
-      fail "commit-format" "not Conventional Commit: $msg"
-      bad=1
-    fi
+    validate_commit_subject "$msg" 72 || bad=1
   done <<< "$log_out"
   [[ "$bad" == 1 ]] || pass "commit-subjects ($range)"
 }

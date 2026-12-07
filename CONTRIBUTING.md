@@ -21,7 +21,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 ## Conventions
 
 - **English everywhere:** docs, code comments, commit messages and script output.
-- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable.
+- **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`. Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject line at most 72 characters, lowercase, no trailing period. One commit per milestone or significant sub-deliverable. Pull requests squash-merge onto `main` as `<PR title> (#N)`, so PR titles must follow the same format with room for `" (#N)"` (the landed squash commit stays at most 72 characters). Locally `./scripts/lint.sh` checks unpushed commits (`@{u}..HEAD`); PR CI checks the PR title.
 - **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256, license); read pins only through `scripts/deps.sh`.
 - **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json` (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
 - **Never commit proprietary binaries** (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must print nothing; CI checks it.
@@ -59,7 +59,7 @@ CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 - [ ] App tests: `cd components/app && swift test`
 - [ ] If you touched the runtime: `./scripts/smoke.sh`
 - [ ] ADR added or updated if this changes a decision (see above).
-- [ ] Commits follow Conventional Commits; docs updated (README for user-facing changes, `docs/` for technical ones).
+- [ ] Commits and PR title follow Conventional Commits (PR title leaves room for `" (#N)"` so the squash commit on `main` is <= 72 characters); docs updated (README for user-facing changes, `docs/` for technical ones).
 - [ ] No proprietary binaries; new dependencies pinned (submodule or `sbom.cdx.json`) with their license in [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Design rules

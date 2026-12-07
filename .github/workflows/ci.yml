@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -24,7 +25,6 @@ jobs:
           fetch-depth: 0
 
       - name: Cache pinned lint tools
-        id: lint-tools-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/lint-tools
@@ -52,7 +52,10 @@ jobs:
 
       - name: Repo and code lint
         env:
-          GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..HEAD', github.event.pull_request.base.sha) || 'HEAD~1..HEAD' }}
+          GLUON_LINT_TOOLS_DIR: ${{ runner.temp }}/lint-tools
+          GLUON_LINT_PR_TITLE: ${{ github.event_name == 'pull_request' && github.event.pull_request.title || '' }}
+          GLUON_LINT_PR_NUMBER: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
+          GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'pull_request' && '' || 'HEAD~1..HEAD' }}
         run: ./scripts/lint.sh --strict
 
       - name: Swift launcher unit tests

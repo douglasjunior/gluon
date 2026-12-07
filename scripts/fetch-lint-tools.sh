@@ -48,18 +48,26 @@ main() {
   trap 'rm -rf "${_LINT_TOOLS_TMP:-}"' EXIT
   local tmp="$_LINT_TOOLS_TMP"
 
-  if [[ ! -x "$dest/bin/clang-tidy" ]]; then
+  local llvm_major="${LLVM_VERSION%%.*}"
+  local llvm_ver_re="LLVM version ${LLVM_VERSION//./\\.}"
+  local sc_ver_re="version: ${SHELLCHECK_VERSION//./\\.}"
+  local sl_ver_re="^${SWIFTLINT_VERSION//./\\.}$"
+
+  if [[ ! -x "$dest/bin/clang-tidy" ]] || ! grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version 2>/dev/null || true); then
     log "Fetching LLVM $LLVM_VERSION (clang-tidy)"
     fetch_and_verify "$LLVM_URL" "$LLVM_SHA256" "$tmp/llvm.tar.xz"
     mkdir -p "$tmp/llvm"
     tar -xJf "$tmp/llvm.tar.xz" -C "$tmp/llvm" --strip-components=1 \
       "LLVM-${LLVM_VERSION}-macOS-ARM64/bin/clang-tidy" \
-      "LLVM-${LLVM_VERSION}-macOS-ARM64/lib"
+      "LLVM-${LLVM_VERSION}-macOS-ARM64/lib/clang/${llvm_major}/include"
+    rm -rf "${dest:?}/lib"
+    mkdir -p "$dest/lib/clang/${llvm_major}"
     cp -f "$tmp/llvm/bin/clang-tidy" "$dest/bin/clang-tidy"
-    cp -Rn "$tmp/llvm/lib/." "$dest/lib/"
+    chmod +x "$dest/bin/clang-tidy"
+    cp -Rf "$tmp/llvm/lib/clang/${llvm_major}/include" "$dest/lib/clang/${llvm_major}/"
   fi
 
-  if [[ ! -x "$dest/bin/shellcheck" ]]; then
+  if [[ ! -x "$dest/bin/shellcheck" ]] || ! grep -q "$sc_ver_re" < <("$dest/bin/shellcheck" --version 2>/dev/null || true); then
     log "Fetching shellcheck $SHELLCHECK_VERSION"
     fetch_and_verify "$SHELLCHECK_URL" "$SHELLCHECK_SHA256" "$tmp/shellcheck.tar.xz"
     tar -xJf "$tmp/shellcheck.tar.xz" -C "$tmp"
@@ -67,16 +75,16 @@ main() {
     chmod +x "$dest/bin/shellcheck"
   fi
 
-  if [[ ! -x "$dest/bin/swiftlint" ]]; then
+  if [[ ! -x "$dest/bin/swiftlint" ]] || ! grep -qE "$sl_ver_re" < <("$dest/bin/swiftlint" --version 2>/dev/null || true); then
     log "Fetching swiftlint $SWIFTLINT_VERSION"
     fetch_and_verify "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" "$tmp/swiftlint.zip"
     unzip -q -o "$tmp/swiftlint.zip" swiftlint -d "$dest/bin"
     chmod +x "$dest/bin/swiftlint"
   fi
 
-  grep -q "LLVM version ${LLVM_VERSION//./\\.}" < <("$dest/bin/clang-tidy" --version) || die "unexpected clang-tidy version"
-  grep -q "version: ${SHELLCHECK_VERSION//./\\.}" < <("$dest/bin/shellcheck" --version) || die "unexpected shellcheck version"
-  grep -qx "${SWIFTLINT_VERSION//./\\.}" < <("$dest/bin/swiftlint" --version) || die "unexpected swiftlint version"
+  grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version) || die "unexpected clang-tidy version"
+  grep -q "$sc_ver_re" < <("$dest/bin/shellcheck" --version) || die "unexpected shellcheck version"
+  grep -qE "$sl_ver_re" < <("$dest/bin/swiftlint" --version) || die "unexpected swiftlint version"
   log "Pinned lint tools ready in $dest/bin"
 }
 
