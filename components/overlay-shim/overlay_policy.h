@@ -37,4 +37,7 @@ const char *gluon_overlay_shader_for_format(uint32_t target_format, const char *
 /// Returns true when an NSEventType should be blocked from reaching the game while the overlay is active.
 bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type);
 
+/// Returns true when late Metal 3 overlay hooks should be triggered (only for non-OpenGL Metal rendering).
+bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present);
+
 #endif

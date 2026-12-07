@@ -292,6 +292,7 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable)
     }
 
     ensure_drawable_hooked(drawable);
+    gluon_overlay_ensure_metal3_hooks_if_needed();
 
     /* Keep signal value assignment and signalEvent:value: ordered per device. */
     os_unfair_lock_lock(&dev->signal_lock);

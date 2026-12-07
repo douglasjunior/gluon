@@ -17,6 +17,11 @@ bool gluon_overlay_format_supported(uint32_t pixel_format)
     }
 }
 
+bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present)
+{
+    return !opengl_present_seen && !metal3_hooks_already_present;
+}
+
 bool gluon_overlay_is_overlay_shader(const char *fn_name)
 {
     static const char prefix[] = "steamoverlay_";
@@ -77,4 +82,9 @@ bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type)
     default:
         return false;
     }
+}
+
+bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present)
+{
+    return !opengl_present_seen && !metal3_hooks_already_present;
 }
