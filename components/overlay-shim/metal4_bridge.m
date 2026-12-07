@@ -91,24 +91,27 @@ static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration,
     ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, duration);
 }
 
-static IMP make_present_hook(SEL sel, IMP orig)
+static IMP make_present_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self) {
-        hooked_present(self, sel, orig);
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        if (orig != NULL) hooked_present(self, sel, orig);
     });
 }
 
-static IMP make_present_at_time_hook(SEL sel, IMP orig)
+static IMP make_present_at_time_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self, CFTimeInterval time) {
-        hooked_present_at_time(self, sel, time, orig);
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        if (orig != NULL) hooked_present_at_time(self, sel, time, orig);
     });
 }
 
-static IMP make_present_after_min_hook(SEL sel, IMP orig)
+static IMP make_present_after_min_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self, CFTimeInterval duration) {
-        hooked_present_after_min(self, sel, duration, orig);
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        if (orig != NULL) hooked_present_after_min(self, sel, duration, orig);
     });
 }
 
@@ -118,9 +121,16 @@ bool gluon_metal4_ensure_drawable_hooked(id drawable)
     Class cls = object_getClass(drawable);
     if (cls == Nil) return false;
 
+    const void *cls_ptr = (__bridge const void *)cls;
     size_t count = atomic_load_explicit(&g_drawable_hook_count, memory_order_acquire);
-    if (count == 1 && g_drawable_storage[0].cls == (__bridge const void *)cls) {
-        return g_drawable_storage[0].outcome == GLUON_CLASS_HOOK_OK;
+    GluonClassHookOutcome cached_outcome = GLUON_CLASS_HOOK_UNDECIDED;
+    if (gluon_class_hook_lookup_published(g_drawable_storage, count, cls_ptr, &cached_outcome)) {
+        return cached_outcome == GLUON_CLASS_HOOK_OK;
+    }
+    if (count >= GLUON_MAX_HOOKED_CLASSES) {
+        gluon_overlay_log_overflow_once(&g_logged_drawable_full, "metal4: drawable class table",
+                                        GLUON_MAX_HOOKED_CLASSES);
+        return false;
     }
 
     os_unfair_lock_lock(&g_bridge_lock);

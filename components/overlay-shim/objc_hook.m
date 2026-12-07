@@ -34,8 +34,9 @@ static IMP find_inherited_hooked_orig_imp(const GluonClassHookTable *table, Clas
     for (Class c = class_getSuperclass(cls); c != Nil; c = class_getSuperclass(c)) {
         if (class_getInstanceMethod(c, sel) != resolved_m) break;
         GluonClassHookEntry *entry = gluon_class_hook_find_exact(table, (__bridge const void *)c);
-        if (entry != NULL && entry->orig_imps[slot_idx] != NULL) {
-            return (IMP)entry->orig_imps[slot_idx];
+        if (entry != NULL && (entry->installed_mask & (1U << slot_idx)) != 0) {
+            IMP imp = (IMP)atomic_load_explicit(&entry->orig_imps[slot_idx], memory_order_acquire);
+            if (imp != NULL) return imp;
         }
     }
     return NULL;
@@ -90,16 +91,22 @@ static bool prepare_slots_readonly(const GluonClassHookTable *table, Class cls,
 }
 
 static bool allocate_prepared_imps(const GluonObjcClassHookSpec *specs, size_t count,
-                                   PreparedHookSlot *prep, SEL *out_fail_sel, const char **out_reason) {
+                                   PreparedHookSlot *prep, GluonClassHookEntry *slot,
+                                   SEL *out_fail_sel, const char **out_reason) {
     for (size_t i = 0; i < count; i++) {
+        size_t sidx = specs[i].slot_idx;
+        atomic_store_explicit(&slot->orig_imps[sidx], (uintptr_t)prep[i].orig_imp, memory_order_release);
         if (!prep[i].needs_install) continue;
-        prep[i].hook_imp = specs[i].make_imp(specs[i].sel, prep[i].orig_imp);
+        prep[i].hook_imp = specs[i].make_imp(specs[i].sel, &slot->orig_imps[sidx]);
         if (prep[i].hook_imp == NULL) {
             for (size_t j = 0; j < i; j++) {
                 if (prep[j].hook_imp != NULL) {
                     imp_removeBlock(prep[j].hook_imp);
                     prep[j].hook_imp = NULL;
                 }
+            }
+            for (size_t j = 0; j < count; j++) {
+                atomic_store_explicit(&slot->orig_imps[specs[j].slot_idx], 0, memory_order_release);
             }
             *out_fail_sel = specs[i].sel;
             *out_reason = "hook creation failed";
@@ -109,29 +116,50 @@ static bool allocate_prepared_imps(const GluonObjcClassHookSpec *specs, size_t c
     return true;
 }
 
+static void abort_uninstalled_slots(const GluonObjcClassHookSpec *specs, size_t start_idx, size_t count,
+                                    PreparedHookSlot *prep, GluonClassHookEntry *slot, uint32_t installed) {
+    for (size_t j = start_idx; j < count; j++) {
+        if (prep[j].hook_imp != NULL) {
+            imp_removeBlock(prep[j].hook_imp);
+            prep[j].hook_imp = NULL;
+        }
+        atomic_store_explicit(&slot->orig_imps[specs[j].slot_idx], 0, memory_order_release);
+    }
+    slot->installed_mask = installed;
+    slot->outcome = (installed == 0) ? GLUON_CLASS_HOOK_FAILED : GLUON_CLASS_HOOK_PARTIAL;
+}
+
 static bool commit_prepared_slots(Class cls, const GluonObjcClassHookSpec *specs, size_t count,
                                   PreparedHookSlot *prep, GluonClassHookEntry *slot) {
+    uint32_t installed = 0;
     for (size_t i = 0; i < count; i++) {
         size_t sidx = specs[i].slot_idx;
         if (!prep[i].needs_install) {
-            slot->orig_imps[sidx] = (void *)prep[i].orig_imp;
+            installed |= (1U << sidx);
             continue;
         }
         if (prep[i].inherited) {
             if (!class_addMethod(cls, specs[i].sel, prep[i].hook_imp, prep[i].types)) {
                 gluon_overlay_log("objc_hook: class_addMethod failed for %s.%s",
                                   class_getName(cls), sel_getName(specs[i].sel));
-                for (size_t j = i; j < count; j++) {
-                    if (prep[j].hook_imp != NULL) imp_removeBlock(prep[j].hook_imp);
-                }
-                slot->outcome = GLUON_CLASS_HOOK_FAILED;
+                abort_uninstalled_slots(specs, i, count, prep, slot, installed);
                 return false;
             }
         } else {
-            method_setImplementation(prep[i].method, prep[i].hook_imp);
+            if (method_getImplementation(prep[i].method) != prep[i].orig_imp) {
+                gluon_overlay_log("objc_hook: concurrent swizzle detected on %s.%s",
+                                  class_getName(cls), sel_getName(specs[i].sel));
+                abort_uninstalled_slots(specs, i, count, prep, slot, installed);
+                return false;
+            }
+            IMP prev = method_setImplementation(prep[i].method, prep[i].hook_imp);
+            if (prev != prep[i].orig_imp) {
+                atomic_store_explicit(&slot->orig_imps[sidx], (uintptr_t)prev, memory_order_release);
+            }
         }
-        slot->orig_imps[sidx] = (void *)prep[i].orig_imp;
+        installed |= (1U << sidx);
     }
+    slot->installed_mask = installed;
     slot->outcome = GLUON_CLASS_HOOK_OK;
     return true;
 }
@@ -152,8 +180,7 @@ bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
     PreparedHookSlot prep[GLUON_MAX_CLASS_HOOK_SLOTS] = {{0}};
     SEL fail_sel = NULL;
     const char *reason = "unknown";
-    if (!prepare_slots_readonly(table, cls, specs, count, prep, &fail_sel, &reason) ||
-        !allocate_prepared_imps(specs, count, prep, &fail_sel, &reason)) {
+    if (!prepare_slots_readonly(table, cls, specs, count, prep, &fail_sel, &reason)) {
         GluonClassHookEntry *failed_slot = gluon_class_hook_insert(table, (__bridge const void *)cls, out_overflow);
         if (failed_slot != NULL) failed_slot->outcome = GLUON_CLASS_HOOK_FAILED;
         gluon_overlay_log("objc_hook: cannot hook %s (%s: %s)",
@@ -163,5 +190,11 @@ bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
 
     GluonClassHookEntry *slot = gluon_class_hook_insert(table, (__bridge const void *)cls, out_overflow);
     if (slot == NULL) return false;
+    if (!allocate_prepared_imps(specs, count, prep, slot, &fail_sel, &reason)) {
+        slot->outcome = GLUON_CLASS_HOOK_FAILED;
+        gluon_overlay_log("objc_hook: cannot hook %s (%s: %s)",
+                          class_getName(cls), reason, fail_sel ? sel_getName(fail_sel) : "(null)");
+        return false;
+    }
     return commit_prepared_slots(cls, specs, count, prep, slot);
 }

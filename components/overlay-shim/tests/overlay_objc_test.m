@@ -152,20 +152,19 @@ static int other_swizzler_method_a(id self, SEL _cmd)
     return ((int (*)(id, SEL))g_prepare_orig_a)(self, _cmd) + 1000;
 }
 
-static IMP make_prepare_hook_a(SEL sel, IMP orig)
+static IMP make_prepare_hook_a(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
-    (void)sel;
-    (void)orig;
     g_prepare_make_a_calls++;
     return imp_implementationWithBlock(^int(id self) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         return ((int (*)(id, SEL))orig)(self, sel) + 100;
     });
 }
 
-static IMP make_prepare_fail_b(SEL sel, IMP orig)
+static IMP make_prepare_fail_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     (void)sel;
-    (void)orig;
+    (void)orig_slot;
     g_prepare_make_b_calls++;
     /* Verify spec 0 was NOT installed on FakePrepareTarget during preparation. */
     Method m = class_getInstanceMethod([FakePrepareTarget class], @selector(methodA));
@@ -175,27 +174,29 @@ static IMP make_prepare_fail_b(SEL sel, IMP orig)
     return NULL;
 }
 
-static IMP make_null_hook(SEL sel, IMP orig)
+static IMP make_null_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     (void)sel;
-    (void)orig;
+    (void)orig_slot;
     return NULL;
 }
 
 static GluonClassHookEntry g_hier_storage[GLUON_MAX_HOOKED_CLASSES];
 static GluonClassHookTable g_hier_table;
 
-static IMP make_hooked_method_a(SEL sel, IMP orig)
+static IMP make_hooked_method_a(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^int(id self) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         g_base_hook_calls++;
         return ((int (*)(id, SEL))orig)(self, sel) + 100;
     });
 }
 
-static IMP make_hooked_method_b(SEL sel, IMP orig)
+static IMP make_hooked_method_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^int(id self) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         g_base_hook_calls++;
         return ((int (*)(id, SEL))orig)(self, sel) + 200;
     });
@@ -289,9 +290,10 @@ static GluonClassHookEntry g_enc_hook_storage[4];
 static GluonClassHookTable g_enc_hook_table;
 static id g_variant_pso = nil;
 
-static IMP make_enc_set_pso_hook(SEL sel, IMP orig)
+static IMP make_enc_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self, id pso) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         uint64_t fmt = 0;
         if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
             gluon_overlay_select_pipeline_variant(80, (uint32_t)fmt, true) == GLUON_PIPELINE_SUBSTITUTE) {
@@ -302,9 +304,10 @@ static IMP make_enc_set_pso_hook(SEL sel, IMP orig)
     });
 }
 
-static IMP make_enc_end_hook(SEL sel, IMP orig)
+static IMP make_enc_end_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         gluon_ptr_ring_consume(&g_enc_ring, (__bridge const void *)self, 0, 0, NULL);
         ((void (*)(id, SEL))orig)(self, sel);
     });
@@ -476,6 +479,111 @@ static void test_prepare_before_touch_remembered_and_metal4_bridge(void)
     assert(gluon_metal4_ensure_drawable_hooked(comp));
 }
 
+@interface FakeConcurrentCommitTarget : NSObject
+- (int)methodA;
+- (int)methodB;
+@end
+@implementation FakeConcurrentCommitTarget
+- (int)methodA { return 11; }
+- (int)methodB { return 22; }
+@end
+
+static IMP g_concurrent_orig_a = NULL;
+static int g_concurrent_other_calls = 0;
+static int concurrent_other_a(id self, SEL _cmd)
+{
+    g_concurrent_other_calls++;
+    return ((int (*)(id, SEL))g_concurrent_orig_a)(self, _cmd) + 500;
+}
+
+static IMP make_concurrent_commit_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
+{
+    /* Another swizzler modifies methodA after prepare_slots_readonly, before commit. */
+    Method m = class_getInstanceMethod([FakeConcurrentCommitTarget class], @selector(methodA));
+    method_setImplementation(m, (IMP)concurrent_other_a);
+    return make_hooked_method_b(sel, orig_slot);
+}
+
+@interface FakePartialBase : NSObject
+- (int)methodA;
+- (int)methodB;
+@end
+@implementation FakePartialBase
+- (int)methodA { return 30; }
+- (int)methodB { return 40; }
+@end
+
+@interface FakePartialSub : FakePartialBase
+@end
+@implementation FakePartialSub
+@end
+
+static int g_partial_other_b_calls = 0;
+static int partial_other_b(id self, SEL _cmd)
+{
+    (void)self;
+    (void)_cmd;
+    g_partial_other_b_calls++;
+    return 999;
+}
+
+static IMP make_partial_race_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
+{
+    /* Simulate another swizzler adding methodB directly onto FakePartialSub before commit. */
+    Method m = class_getInstanceMethod([FakePartialSub class], @selector(methodB));
+    class_addMethod([FakePartialSub class], @selector(methodB), (IMP)partial_other_b, method_getTypeEncoding(m));
+    return make_hooked_method_b(sel, orig_slot);
+}
+
+static void test_commit_race_partial_outcome_and_overflow_lockfree(void)
+{
+    GluonClassHookEntry storage[4];
+    GluonClassHookTable table;
+    gluon_class_hook_table_init(&table, storage, 4);
+
+    /* 1. Concurrent swizzle between prepare and commit must be detected and not overwritten. */
+    Method m_a = class_getInstanceMethod([FakeConcurrentCommitTarget class], @selector(methodA));
+    g_concurrent_orig_a = method_getImplementation(m_a);
+    g_concurrent_other_calls = 0;
+    const GluonObjcClassHookSpec conc_specs[] = {
+        {@selector(methodA), make_hooked_method_a, 0},
+        {@selector(methodB), make_concurrent_commit_hook_b, 1},
+    };
+    bool overflow = false;
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakeConcurrentCommitTarget class], conc_specs, 2, &overflow));
+    GluonClassHookEntry *ce = gluon_class_hook_find_exact(
+        &table, (__bridge const void *)[FakeConcurrentCommitTarget class]);
+    assert(ce != NULL && ce->outcome == GLUON_CLASS_HOOK_FAILED && ce->installed_mask == 0);
+    assert(method_getImplementation(m_a) == (IMP)concurrent_other_a);
+    FakeConcurrentCommitTarget *ct = [[FakeConcurrentCommitTarget alloc] init];
+    assert([ct methodA] == 511 && g_concurrent_other_calls == 1);
+    assert([ct methodB] == 22);
+
+    /* 2. Mid-commit class_addMethod failure on slot 1 after slot 0 installed -> GLUON_CLASS_HOOK_PARTIAL. */
+    g_base_hook_calls = 0;
+    g_partial_other_b_calls = 0;
+    const GluonObjcClassHookSpec part_specs[] = {
+        {@selector(methodA), make_hooked_method_a, 0},
+        {@selector(methodB), make_partial_race_hook_b, 1},
+    };
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakePartialSub class], part_specs, 2, &overflow));
+    GluonClassHookEntry *pe = gluon_class_hook_find_exact(&table, (__bridge const void *)[FakePartialSub class]);
+    assert(pe != NULL && pe->outcome == GLUON_CLASS_HOOK_PARTIAL && pe->installed_mask == 1U);
+    assert(atomic_load_explicit(&pe->orig_imps[0], memory_order_acquire) != 0);
+    assert(atomic_load_explicit(&pe->orig_imps[1], memory_order_acquire) == 0);
+    FakePartialSub *ps = [[FakePartialSub alloc] init];
+    assert([ps methodA] == 130 && g_base_hook_calls == 1);
+    assert([ps methodB] == 999 && g_partial_other_b_calls == 1);
+
+    /* 3. Lock-free published lookup across all entries + overflow logged once. */
+    GluonClassHookOutcome out = GLUON_CLASS_HOOK_UNDECIDED;
+    assert(gluon_class_hook_lookup_published(storage, table.count,
+                                             (__bridge const void *)[FakePartialSub class], &out));
+    assert(out == GLUON_CLASS_HOOK_PARTIAL);
+    assert(!gluon_class_hook_lookup_published(storage, table.count,
+                                              (__bridge const void *)[FakeOverflowB class], &out));
+}
+
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
 
 static int g_replaced_present_calls = 0;
@@ -639,6 +747,7 @@ int main(void)
         test_encoder_tracking_activation();
         test_inherited_override_gap_and_rollback();
         test_prepare_before_touch_remembered_and_metal4_bridge();
+        test_commit_race_partial_outcome_and_overflow_lockfree();
         test_metal3_exchange_and_replace();
         puts("overlay_objc_test: all assertions passed");
     }

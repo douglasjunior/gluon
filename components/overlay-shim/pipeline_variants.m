@@ -301,17 +301,19 @@ static void hooked_end_encoding(id self, SEL _cmd, IMP orig)
     ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
-static IMP make_set_pso_hook(SEL sel, IMP orig)
+static IMP make_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self, id<MTLRenderPipelineState> pso) {
-        hooked_set_pso(self, sel, pso, orig);
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        if (orig != NULL) hooked_set_pso(self, sel, pso, orig);
     });
 }
 
-static IMP make_end_encoding_hook(SEL sel, IMP orig)
+static IMP make_end_encoding_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
 {
     return imp_implementationWithBlock(^(id self) {
-        hooked_end_encoding(self, sel, orig);
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        if (orig != NULL) hooked_end_encoding(self, sel, orig);
     });
 }
 
@@ -321,8 +323,14 @@ static void ensure_encoder_hooked(id encoder)
     Class cls = object_getClass(encoder);
     if (cls == Nil) return;
 
+    const void *cls_ptr = (__bridge const void *)cls;
     size_t count = atomic_load_explicit(&g_encoder_hook_count, memory_order_acquire);
-    if (count == 1 && g_encoder_hook_storage[0].cls == (__bridge const void *)cls) return;
+    if (gluon_class_hook_lookup_published(g_encoder_hook_storage, count, cls_ptr, NULL)) return;
+    if (count >= GLUON_MAX_HOOKED_CLASSES) {
+        gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",
+                                        GLUON_MAX_HOOKED_CLASSES);
+        return;
+    }
 
     os_unfair_lock_lock(&g_pipe_lock);
     if (g_encoder_hook_table.entries == NULL) {
