@@ -333,10 +333,8 @@ static void ensure_encoder_hooked(id encoder)
         {@selector(endEncoding), make_end_encoding_hook, ENCODER_SLOT_END_ENCODING},
     };
     bool overflow = false;
-    bool ok = gluon_objc_hook_class_slots_all(&g_encoder_hook_table, cls, specs, 2, &overflow);
-    if (ok) {
-        atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
-    }
+    (void)gluon_objc_hook_class_slots_all(&g_encoder_hook_table, cls, specs, 2, &overflow);
+    atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_pipe_lock);
     if (overflow) {
         gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",

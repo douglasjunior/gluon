@@ -6,8 +6,15 @@
 
 #define GLUON_MAX_CLASS_HOOK_SLOTS 4
 
+typedef enum {
+    GLUON_CLASS_HOOK_UNDECIDED = 0,
+    GLUON_CLASS_HOOK_OK = 1,
+    GLUON_CLASS_HOOK_FAILED = 2,
+} GluonClassHookOutcome;
+
 typedef struct {
     const void *cls;
+    GluonClassHookOutcome outcome;
     void *orig_imps[GLUON_MAX_CLASS_HOOK_SLOTS];
 } GluonClassHookEntry;
 
@@ -44,20 +51,10 @@ static inline GluonClassHookEntry *gluon_class_hook_insert(GluonClassHookTable *
     }
     GluonClassHookEntry *slot = &t->entries[t->count];
     slot->cls = cls;
+    slot->outcome = GLUON_CLASS_HOOK_UNDECIDED;
     for (size_t i = 0; i < GLUON_MAX_CLASS_HOOK_SLOTS; i++) slot->orig_imps[i] = NULL;
     t->count++;
     return slot;
-}
-
-static inline void gluon_class_hook_remove_last(GluonClassHookTable *t, const void *cls) {
-    if (!t || !t->entries || t->count == 0) return;
-    if (t->entries[t->count - 1].cls == cls) {
-        t->count--;
-        t->entries[t->count].cls = NULL;
-        for (size_t i = 0; i < GLUON_MAX_CLASS_HOOK_SLOTS; i++) {
-            t->entries[t->count].orig_imps[i] = NULL;
-        }
-    }
 }
 
 #endif

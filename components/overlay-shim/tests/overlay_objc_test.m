@@ -1,6 +1,7 @@
 #import "../class_hook_table.h"
 #import "../metal3_trigger.h"
 #import "../metal3_trigger_state.h"
+#import "../metal4_bridge.h"
 #import "../objc_hook.h"
 #import "../overlay_limits.h"
 #import "../overlay_policy.h"
@@ -12,6 +13,8 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import <stdio.h>
+#import <string.h>
+#import <unistd.h>
 
 static int g_orig_present_calls = 0;
 static int g_overlay_present_calls = 0;
@@ -109,6 +112,69 @@ static int g_enc_c_end_calls = 0;
 - (int)methodA { return 55; }
 @end
 
+@interface FakePrepareTarget : NSObject
+- (int)methodA;
+- (int)methodB;
+@end
+@implementation FakePrepareTarget
+- (int)methodA { return 66; }
+- (int)methodB { return 77; }
+@end
+
+@interface FakeIncompleteDrawable : NSObject
+- (void)present;
+- (void)presentAtTime:(CFTimeInterval)time;
+@end
+@implementation FakeIncompleteDrawable
+- (void)present {}
+- (void)presentAtTime:(CFTimeInterval)time { (void)time; }
+@end
+
+@interface FakeCompleteDrawable : NSObject
+- (void)present;
+- (void)presentAtTime:(CFTimeInterval)time;
+- (void)presentAfterMinimumDuration:(CFTimeInterval)duration;
+@end
+@implementation FakeCompleteDrawable
+- (void)present {}
+- (void)presentAtTime:(CFTimeInterval)time { (void)time; }
+- (void)presentAfterMinimumDuration:(CFTimeInterval)duration { (void)duration; }
+@end
+
+static int g_prepare_make_a_calls = 0;
+static int g_prepare_make_b_calls = 0;
+static IMP g_prepare_orig_a = NULL;
+static int g_other_swizzler_calls = 0;
+
+static int other_swizzler_method_a(id self, SEL _cmd)
+{
+    g_other_swizzler_calls++;
+    return ((int (*)(id, SEL))g_prepare_orig_a)(self, _cmd) + 1000;
+}
+
+static IMP make_prepare_hook_a(SEL sel, IMP orig)
+{
+    (void)sel;
+    (void)orig;
+    g_prepare_make_a_calls++;
+    return imp_implementationWithBlock(^int(id self) {
+        return ((int (*)(id, SEL))orig)(self, sel) + 100;
+    });
+}
+
+static IMP make_prepare_fail_b(SEL sel, IMP orig)
+{
+    (void)sel;
+    (void)orig;
+    g_prepare_make_b_calls++;
+    /* Verify spec 0 was NOT installed on FakePrepareTarget during preparation. */
+    Method m = class_getInstanceMethod([FakePrepareTarget class], @selector(methodA));
+    assert(method_getImplementation(m) == g_prepare_orig_a);
+    /* Simulate another swizzler (e.g. Steam overlay) hooking methodA concurrently. */
+    method_setImplementation(m, (IMP)other_swizzler_method_a);
+    return NULL;
+}
+
 static IMP make_null_hook(SEL sel, IMP orig)
 {
     (void)sel;
@@ -137,11 +203,13 @@ static IMP make_hooked_method_b(SEL sel, IMP orig)
 
 static void hook_hierarchy_class(Class cls)
 {
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(methodA), make_hooked_method_a, 0},
+        {@selector(methodB), make_hooked_method_b, 1},
+    };
     bool overflow = false;
-    GluonClassHookEntry *slot = gluon_class_hook_insert(&g_hier_table, (__bridge const void *)cls, &overflow);
-    assert(slot != NULL && !overflow);
-    assert(gluon_objc_hook_class_slot(&g_hier_table, cls, @selector(methodA), make_hooked_method_a, slot, 0));
-    assert(gluon_objc_hook_class_slot(&g_hier_table, cls, @selector(methodB), make_hooked_method_b, slot, 1));
+    assert(gluon_objc_hook_class_slots_all(&g_hier_table, cls, specs, 2, &overflow));
+    assert(!overflow);
 }
 
 static void test_objc_hook_and_table(void)
@@ -185,14 +253,11 @@ static void test_objc_hook_and_table(void)
     GluonClassHookTable small_table;
     gluon_class_hook_table_init(&small_table, small_storage, 1);
     bool overflow = false;
-    GluonClassHookEntry *s1 = gluon_class_hook_insert(&small_table, (__bridge const void *)[FakeOverflowA class],
-                                                      &overflow);
-    assert(s1 != NULL && !overflow);
-    assert(gluon_objc_hook_class_slot(&small_table, [FakeOverflowA class], @selector(methodA),
-                                      make_hooked_method_a, s1, 0));
-    GluonClassHookEntry *s2 = gluon_class_hook_insert(&small_table, (__bridge const void *)[FakeOverflowB class],
-                                                      &overflow);
-    assert(s2 == NULL && overflow);
+    const GluonObjcClassHookSpec ov_specs[] = {{@selector(methodA), make_hooked_method_a, 0}};
+    assert(gluon_objc_hook_class_slots_all(&small_table, [FakeOverflowA class], ov_specs, 1, &overflow));
+    assert(!overflow);
+    assert(!gluon_objc_hook_class_slots_all(&small_table, [FakeOverflowB class], ov_specs, 1, &overflow));
+    assert(overflow);
     FakeOverflowA *oa = [[FakeOverflowA alloc] init];
     FakeOverflowB *ob = [[FakeOverflowB alloc] init];
     assert([oa methodA] == 142);
@@ -271,13 +336,12 @@ static void test_encoder_tracking_activation(void)
     FakeEncoder *post_enc = [[FakeEncoder alloc] init];
     assert(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)post_enc, 115, 0));
     bool ov = false;
-    GluonClassHookEntry *slot = gluon_class_hook_insert(&g_enc_hook_table,
-                                                        (__bridge const void *)[FakeEncoder class], &ov);
-    assert(slot != NULL && !ov);
-    assert(gluon_objc_hook_class_slot(&g_enc_hook_table, [FakeEncoder class],
-                                      @selector(setRenderPipelineState:), make_enc_set_pso_hook, slot, 0));
-    assert(gluon_objc_hook_class_slot(&g_enc_hook_table, [FakeEncoder class],
-                                      @selector(endEncoding), make_enc_end_hook, slot, 1));
+    const GluonObjcClassHookSpec enc_specs[] = {
+        {@selector(setRenderPipelineState:), make_enc_set_pso_hook, 0},
+        {@selector(endEncoding), make_enc_end_hook, 1},
+    };
+    assert(gluon_objc_hook_class_slots_all(&g_enc_hook_table, [FakeEncoder class], enc_specs, 2, &ov));
+    assert(!ov);
 
     /* Pre-activation encoder runs after class was hooked: ring misses, passes orig_pso through untouched. */
     [pre_enc setRenderPipelineState:orig_pso];
@@ -326,17 +390,90 @@ static void test_inherited_override_gap_and_rollback(void)
     assert(g_enc_c_end_calls == 1);
     assert(g_enc_ring.count == 0);
 
-    /* Partial failure rollback: spec 0 succeeds, spec 1 fails -> class stays unhooked and absent from table. */
+    /* Partial failure: spec 0 valid, spec 1 missing -> class stays unhooked, failure is remembered
+     * (no retries on subsequent calls), and failure is logged once. */
     g_base_hook_calls = 0;
     const GluonObjcClassHookSpec bad_specs[] = {
         {@selector(methodA), make_hooked_method_a, 0},
         {@selector(methodB), make_null_hook, 1},
     };
     assert(!gluon_objc_hook_class_slots_all(&table, [FakeRollbackTarget class], bad_specs, 2, &overflow));
-    assert(gluon_class_hook_find_exact(&table, (__bridge const void *)[FakeRollbackTarget class]) == NULL);
+    GluonClassHookEntry *failed_entry = gluon_class_hook_find_exact(
+        &table, (__bridge const void *)[FakeRollbackTarget class]);
+    assert(failed_entry != NULL && failed_entry->outcome == GLUON_CLASS_HOOK_FAILED);
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakeRollbackTarget class], bad_specs, 2, &overflow));
     FakeRollbackTarget *rt = [[FakeRollbackTarget alloc] init];
     assert([rt methodA] == 55);
     assert(g_base_hook_calls == 0);
+}
+
+static size_t count_substr(const char *haystack, const char *needle)
+{
+    size_t count = 0;
+    size_t nlen = strlen(needle);
+    const char *p = haystack;
+    while ((p = strstr(p, needle)) != NULL) {
+        count++;
+        p += nlen;
+    }
+    return count;
+}
+
+static void test_prepare_before_touch_remembered_and_metal4_bridge(void)
+{
+    GluonClassHookEntry storage[4];
+    GluonClassHookTable table;
+    gluon_class_hook_table_init(&table, storage, 4);
+
+    Method m_a = class_getInstanceMethod([FakePrepareTarget class], @selector(methodA));
+    g_prepare_orig_a = method_getImplementation(m_a);
+    g_prepare_make_a_calls = 0;
+    g_prepare_make_b_calls = 0;
+    g_other_swizzler_calls = 0;
+
+    const GluonObjcClassHookSpec prep_specs[] = {
+        {@selector(methodA), make_prepare_hook_a, 0},
+        {@selector(methodB), make_prepare_fail_b, 1},
+    };
+
+    /* Capture stderr to verify failure is logged once across repeated attempts. */
+    fflush(stderr);
+    int saved_stderr = dup(STDERR_FILENO);
+    FILE *tmp = tmpfile();
+    assert(saved_stderr >= 0 && tmp != NULL);
+    dup2(fileno(tmp), STDERR_FILENO);
+
+    bool overflow = false;
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
+    assert(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
+
+    fflush(stderr);
+    dup2(saved_stderr, STDERR_FILENO);
+    close(saved_stderr);
+
+    char log_buf[1024];
+    rewind(tmp);
+    size_t nread = fread(log_buf, 1, sizeof(log_buf) - 1, tmp);
+    log_buf[nread] = '\0';
+    fclose(tmp);
+
+    /* Logged once, make_imp invoked once (zero retries), and other swizzler's IMP preserved. */
+    assert(count_substr(log_buf, "objc_hook: cannot hook FakePrepareTarget") == 1);
+    assert(g_prepare_make_a_calls == 1 && g_prepare_make_b_calls == 1);
+    assert(method_getImplementation(m_a) == (IMP)other_swizzler_method_a);
+    FakePrepareTarget *pt = [[FakePrepareTarget alloc] init];
+    assert([pt methodA] == 1066 && g_other_swizzler_calls == 1);
+
+    /* Metal 4 bridge: incomplete drawable fails (never bridged -> never double-presents) and is cached;
+     * complete drawable succeeds and hooks all 3 present selectors. */
+    FakeIncompleteDrawable *inc = [[FakeIncompleteDrawable alloc] init];
+    assert(!gluon_metal4_ensure_drawable_hooked(inc));
+    assert(!gluon_metal4_ensure_drawable_hooked(inc));
+
+    FakeCompleteDrawable *comp = [[FakeCompleteDrawable alloc] init];
+    assert(gluon_metal4_ensure_drawable_hooked(comp));
+    assert(gluon_metal4_ensure_drawable_hooked(comp));
 }
 
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
@@ -501,6 +638,7 @@ int main(void)
         test_objc_hook_and_table();
         test_encoder_tracking_activation();
         test_inherited_override_gap_and_rollback();
+        test_prepare_before_touch_remembered_and_metal4_bridge();
         test_metal3_exchange_and_replace();
         puts("overlay_objc_test: all assertions passed");
     }

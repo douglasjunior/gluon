@@ -112,14 +112,16 @@ static IMP make_present_after_min_hook(SEL sel, IMP orig)
     });
 }
 
-static void ensure_drawable_hooked(id drawable)
+bool gluon_metal4_ensure_drawable_hooked(id drawable)
 {
-    if (drawable == nil) return;
+    if (drawable == nil) return false;
     Class cls = object_getClass(drawable);
-    if (cls == Nil) return;
+    if (cls == Nil) return false;
 
     size_t count = atomic_load_explicit(&g_drawable_hook_count, memory_order_acquire);
-    if (count == 1 && g_drawable_storage[0].cls == (__bridge const void *)cls) return;
+    if (count == 1 && g_drawable_storage[0].cls == (__bridge const void *)cls) {
+        return g_drawable_storage[0].outcome == GLUON_CLASS_HOOK_OK;
+    }
 
     os_unfair_lock_lock(&g_bridge_lock);
     if (g_drawable_table.entries == NULL) {
@@ -132,14 +134,13 @@ static void ensure_drawable_hooked(id drawable)
     };
     bool overflow = false;
     bool ok = gluon_objc_hook_class_slots_all(&g_drawable_table, cls, specs, 3, &overflow);
-    if (ok) {
-        atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
-    }
+    atomic_store_explicit(&g_drawable_hook_count, g_drawable_table.count, memory_order_release);
     os_unfair_lock_unlock(&g_bridge_lock);
     if (overflow) {
         gluon_overlay_log_overflow_once(&g_logged_drawable_full, "metal4: drawable class table",
                                         GLUON_MAX_HOOKED_CLASSES);
     }
+    return ok;
 }
 
 static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
@@ -214,7 +215,10 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable)
         return;
     }
 
-    ensure_drawable_hooked(drawable);
+    if (!gluon_metal4_ensure_drawable_hooked(drawable)) {
+        call_orig_signal_drawable(self, _cmd, drawable);
+        return;
+    }
     gluon_overlay_ensure_metal3_hooks_if_needed();
 
     os_unfair_lock_lock(&dev->signal_lock);

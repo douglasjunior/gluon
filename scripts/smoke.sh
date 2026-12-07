@@ -142,10 +142,11 @@ check_overlay_shim_unit_tests() {
 
   run_c_unit_test overlay-objc-test \
     -fobjc-arc -mmacosx-version-min=15.0 -I"$ROOT/components/overlay-shim" \
-    -framework Foundation -framework AppKit -framework Metal \
+    -framework Foundation -framework AppKit -framework Metal -framework QuartzCore \
     "$ROOT/components/overlay-shim/objc_hook.m" \
     "$ROOT/components/overlay-shim/metal3_trigger.m" \
     "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
+    "$ROOT/components/overlay-shim/metal4_bridge.m" \
     "$ROOT/components/overlay-shim/overlay_policy.c" \
     "$ROOT/components/overlay-shim/opengl_present.m" \
     "$ROOT/components/overlay-shim/overlay_log.c" \

@@ -1,6 +1,15 @@
 #import "objc_hook.h"
 #import "overlay_log.h"
 
+typedef struct {
+    Method method;
+    IMP orig_imp;
+    IMP hook_imp;
+    const char *types;
+    bool inherited;
+    bool needs_install;
+} PreparedHookSlot;
+
 bool gluon_objc_hook_atomic(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig) {
     if (cls == Nil || sel == NULL || hook_imp == NULL || out_orig == NULL) return false;
     Method m = class_getInstanceMethod(cls, sel);
@@ -32,77 +41,99 @@ static IMP find_inherited_hooked_orig_imp(const GluonClassHookTable *table, Clas
     return NULL;
 }
 
-static bool hook_class_slot_impl(const GluonClassHookTable *table, Class cls, SEL sel,
-                                 GluonObjcMakeHookImp make_imp, GluonClassHookEntry *slot,
-                                 size_t slot_idx, IMP *out_installed_imp) {
-    if (out_installed_imp) *out_installed_imp = NULL;
-    if (cls == Nil || sel == NULL || make_imp == NULL || slot == NULL || slot_idx >= GLUON_MAX_CLASS_HOOK_SLOTS) {
-        return false;
-    }
-    if (slot->orig_imps[slot_idx] != NULL) return true;
-
-    Method m = class_getInstanceMethod(cls, sel);
-    if (m == NULL) {
-        gluon_overlay_log("objc_hook: %s missing method %s", class_getName(cls), sel_getName(sel));
-        return false;
-    }
-
+static bool prepare_slots_readonly(const GluonClassHookTable *table, Class cls,
+                                   const GluonObjcClassHookSpec *specs, size_t count,
+                                   PreparedHookSlot *prep, SEL *out_fail_sel, const char **out_reason) {
     Class super_cls = class_getSuperclass(cls);
-    Method super_m = (super_cls != Nil) ? class_getInstanceMethod(super_cls, sel) : NULL;
-    bool inherited = (super_m != NULL && m == super_m);
+    uint32_t used_slots = 0;
 
-    if (inherited) {
-        IMP ancestor_orig = find_inherited_hooked_orig_imp(table, cls, sel, m, slot_idx);
-        if (ancestor_orig != NULL) {
-            slot->orig_imps[slot_idx] = (void *)ancestor_orig;
-            return true;
-        }
-    }
-
-    IMP orig = method_getImplementation(m);
-    if (orig == NULL) {
-        gluon_overlay_log("objc_hook: %s.%s has NULL IMP", class_getName(cls), sel_getName(sel));
-        return false;
-    }
-    IMP hook_imp = make_imp(sel, orig);
-    if (hook_imp == NULL) {
-        gluon_overlay_log("objc_hook: failed to create hook IMP for %s.%s", class_getName(cls), sel_getName(sel));
-        return false;
-    }
-
-    if (inherited) {
-        if (!class_addMethod(cls, sel, hook_imp, method_getTypeEncoding(m))) {
-            gluon_overlay_log("objc_hook: class_addMethod failed for %s.%s", class_getName(cls), sel_getName(sel));
-            imp_removeBlock(hook_imp);
+    for (size_t i = 0; i < count; i++) {
+        SEL sel = specs[i].sel;
+        size_t sidx = specs[i].slot_idx;
+        if (sel == NULL || specs[i].make_imp == NULL || sidx >= GLUON_MAX_CLASS_HOOK_SLOTS ||
+            (used_slots & (1U << sidx)) != 0) {
+            *out_fail_sel = sel;
+            *out_reason = "invalid hook spec";
             return false;
         }
-    } else {
-        method_setImplementation(m, hook_imp);
+        used_slots |= (1U << sidx);
+
+        Method m = class_getInstanceMethod(cls, sel);
+        if (m == NULL) {
+            *out_fail_sel = sel;
+            *out_reason = "missing method";
+            return false;
+        }
+        Method super_m = (super_cls != Nil) ? class_getInstanceMethod(super_cls, sel) : NULL;
+        bool inherited = (super_m != NULL && m == super_m);
+        if (inherited) {
+            IMP ancestor_orig = find_inherited_hooked_orig_imp(table, cls, sel, m, sidx);
+            if (ancestor_orig != NULL) {
+                prep[i] = (PreparedHookSlot){
+                    .method = m, .orig_imp = ancestor_orig, .inherited = true, .needs_install = false,
+                };
+                continue;
+            }
+        }
+        IMP orig = method_getImplementation(m);
+        const char *types = method_getTypeEncoding(m);
+        if (orig == NULL || types == NULL) {
+            *out_fail_sel = sel;
+            *out_reason = (orig == NULL) ? "NULL IMP" : "NULL type encoding";
+            return false;
+        }
+        prep[i] = (PreparedHookSlot){
+            .method = m, .orig_imp = orig, .types = types, .inherited = inherited, .needs_install = true,
+        };
     }
-    slot->orig_imps[slot_idx] = (void *)orig;
-    if (out_installed_imp) *out_installed_imp = hook_imp;
     return true;
 }
 
-bool gluon_objc_hook_class_slot(const GluonClassHookTable *table, Class cls, SEL sel,
-                                GluonObjcMakeHookImp make_imp,
-                                GluonClassHookEntry *slot, size_t slot_idx) {
-    return hook_class_slot_impl(table, cls, sel, make_imp, slot, slot_idx, NULL);
+static bool allocate_prepared_imps(const GluonObjcClassHookSpec *specs, size_t count,
+                                   PreparedHookSlot *prep, SEL *out_fail_sel, const char **out_reason) {
+    for (size_t i = 0; i < count; i++) {
+        if (!prep[i].needs_install) continue;
+        prep[i].hook_imp = specs[i].make_imp(specs[i].sel, prep[i].orig_imp);
+        if (prep[i].hook_imp == NULL) {
+            for (size_t j = 0; j < i; j++) {
+                if (prep[j].hook_imp != NULL) {
+                    imp_removeBlock(prep[j].hook_imp);
+                    prep[j].hook_imp = NULL;
+                }
+            }
+            *out_fail_sel = specs[i].sel;
+            *out_reason = "hook creation failed";
+            return false;
+        }
+    }
+    return true;
 }
 
-static void rollback_class_slots(Class cls, const GluonObjcClassHookSpec *specs, const IMP *installed_imps,
-                                 GluonClassHookEntry *slot, size_t count) {
-    for (size_t j = 0; j < count; j++) {
-        size_t sidx = specs[j].slot_idx;
-        if (installed_imps[j] != NULL) {
-            Method m = class_getInstanceMethod(cls, specs[j].sel);
-            if (m != NULL && slot->orig_imps[sidx] != NULL) {
-                method_setImplementation(m, (IMP)slot->orig_imps[sidx]);
-            }
-            imp_removeBlock(installed_imps[j]);
+static bool commit_prepared_slots(Class cls, const GluonObjcClassHookSpec *specs, size_t count,
+                                  PreparedHookSlot *prep, GluonClassHookEntry *slot) {
+    for (size_t i = 0; i < count; i++) {
+        size_t sidx = specs[i].slot_idx;
+        if (!prep[i].needs_install) {
+            slot->orig_imps[sidx] = (void *)prep[i].orig_imp;
+            continue;
         }
-        slot->orig_imps[sidx] = NULL;
+        if (prep[i].inherited) {
+            if (!class_addMethod(cls, specs[i].sel, prep[i].hook_imp, prep[i].types)) {
+                gluon_overlay_log("objc_hook: class_addMethod failed for %s.%s",
+                                  class_getName(cls), sel_getName(specs[i].sel));
+                for (size_t j = i; j < count; j++) {
+                    if (prep[j].hook_imp != NULL) imp_removeBlock(prep[j].hook_imp);
+                }
+                slot->outcome = GLUON_CLASS_HOOK_FAILED;
+                return false;
+            }
+        } else {
+            method_setImplementation(prep[i].method, prep[i].hook_imp);
+        }
+        slot->orig_imps[sidx] = (void *)prep[i].orig_imp;
     }
+    slot->outcome = GLUON_CLASS_HOOK_OK;
+    return true;
 }
 
 bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
@@ -110,21 +141,27 @@ bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
                                      bool *out_overflow) {
     if (out_overflow) *out_overflow = false;
     if (!table || cls == Nil || !specs || count == 0 || count > GLUON_MAX_CLASS_HOOK_SLOTS) return false;
-    if (gluon_class_hook_find_exact(table, (__bridge const void *)cls) != NULL) return true;
+
+    GluonClassHookEntry *existing = gluon_class_hook_find_exact(table, (__bridge const void *)cls);
+    if (existing != NULL) return existing->outcome == GLUON_CLASS_HOOK_OK;
+    if (table->count >= table->capacity) {
+        if (out_overflow) *out_overflow = true;
+        return false;
+    }
+
+    PreparedHookSlot prep[GLUON_MAX_CLASS_HOOK_SLOTS] = {{0}};
+    SEL fail_sel = NULL;
+    const char *reason = "unknown";
+    if (!prepare_slots_readonly(table, cls, specs, count, prep, &fail_sel, &reason) ||
+        !allocate_prepared_imps(specs, count, prep, &fail_sel, &reason)) {
+        GluonClassHookEntry *failed_slot = gluon_class_hook_insert(table, (__bridge const void *)cls, out_overflow);
+        if (failed_slot != NULL) failed_slot->outcome = GLUON_CLASS_HOOK_FAILED;
+        gluon_overlay_log("objc_hook: cannot hook %s (%s: %s)",
+                          class_getName(cls), reason, fail_sel ? sel_getName(fail_sel) : "(null)");
+        return false;
+    }
 
     GluonClassHookEntry *slot = gluon_class_hook_insert(table, (__bridge const void *)cls, out_overflow);
     if (slot == NULL) return false;
-
-    IMP installed_imps[GLUON_MAX_CLASS_HOOK_SLOTS] = {NULL};
-    for (size_t i = 0; i < count; i++) {
-        if (!hook_class_slot_impl(table, cls, specs[i].sel, specs[i].make_imp, slot,
-                                  specs[i].slot_idx, &installed_imps[i])) {
-            rollback_class_slots(cls, specs, installed_imps, slot, i);
-            gluon_class_hook_remove_last(table, (__bridge const void *)cls);
-            gluon_overlay_log("objc_hook: rolled back %s after hook failure on %s",
-                              class_getName(cls), specs[i].sel ? sel_getName(specs[i].sel) : "(null)");
-            return false;
-        }
-    }
-    return true;
+    return commit_prepared_slots(cls, specs, count, prep, slot);
 }
