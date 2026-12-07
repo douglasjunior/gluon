@@ -68,6 +68,9 @@ comment_block() {
 # cpu_count: number of logical CPUs, for make -j.
 cpu_count() { sysctl -n hw.ncpu; }
 
+# min_macos: the macOS deployment target of all native code, defined once in components/native.mk.
+min_macos() { make -s --no-print-directory -f "$ROOT/components/native.mk" print-MIN_MACOS; }
+
 # sha256_file <file>: hex SHA-256 of the file.
 sha256_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
 

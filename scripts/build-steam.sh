@@ -12,7 +12,7 @@ readonly DIST="${DIST:-$ROOT/dist/gluon}"
 readonly OUT="$DIST/lib"
 readonly WINE_SRC="${WINE_SRC:-$ROOT/third_party/wine-cx}"
 readonly WINE_BUILD="${WINE_BUILD:-$ROOT/build/wine-cx}"
-MIN_MACOS="$(make -s -C "$ROOT/components/enabler" print-MIN_MACOS)"
+MIN_MACOS="$(min_macos)"
 readonly MIN_MACOS
 JOBS="$(cpu_count)"
 readonly JOBS

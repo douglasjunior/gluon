@@ -117,11 +117,14 @@ sync_lsteamclient_source() {
         "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
 }
 
-# Extracts the pinned Wine source into a fresh tree and applies the patches.
+# Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
 # The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
 # binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
 prepare_wine_source() {
-  local p
+  local stamp="$1" p
+  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+    return 0 # same pins: keep the tree and build/, so make resumes an interrupted build
+  fi
   "$DEPS" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
   log "Extracting Wine source and applying patches/wine-$VARIANT/"
   rm -rf "$WINE_SRC" "$WINE_BUILD" "$DIST/bin/wine" "$WINE_STAMP"
@@ -135,6 +138,7 @@ prepare_wine_source() {
     patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
   done
   sync_lsteamclient_source
+  printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
 build_gnutls() {
@@ -155,15 +159,16 @@ configure_wine() {
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
 }
 
-# Wine is rebuilt from a fresh source tree whenever the tarball or patches/wine-<variant> change ($WINE_STAMP is
-# written only after a successful install).
+# Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
+# patched), and $DIST holds a Wine installed from them (written after `make install`). A changed tarball or patch
+# gives a fresh tree; a build that failed or was interrupted resumes on the same tree.
 build_wine() {
   local stamp
   stamp="$(wine_source_stamp)"
   if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$stamp" ]]; then
     return 0
   fi
-  prepare_wine_source
+  prepare_wine_source "$stamp"
   build_gnutls
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
@@ -200,7 +205,7 @@ main() {
   select_variant
   if [[ "$CLEAN" == 1 ]]; then
     rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/lsteamclient-unix-*
-    rm -f "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+    rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
   fi
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
