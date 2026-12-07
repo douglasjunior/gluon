@@ -8,7 +8,8 @@ changes `steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` ho
 1. **Read the new build ID** from Steam's manifest:
 
    ```bash
-   grep -m1 '"version"' "$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest"
+   grep -m1 '"version"' \
+     "$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest"
    ```
 
 2. **Copy the previous anchor file** to `components/enabler/anchors/<new_build>.json` and update `"steam_build"` to
