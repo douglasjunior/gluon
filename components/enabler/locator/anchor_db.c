@@ -15,6 +15,7 @@ static void set_str(char *dst, size_t dst_size, const char *src) {
 void anchor_db_init_defaults(AnchorDB *db, const char *steam_build) {
     memset(db, 0, sizeof(*db));
     db->schema_version = 1;
+    db->validated = false;
     set_str(db->steam_build, sizeof(db->steam_build), steam_build ? steam_build : "unknown");
 
     set_str(db->compat_enable_str, sizeof(db->compat_enable_str), "CCompatManager::BIsCompatibilityToolEnabled");
@@ -278,6 +279,55 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out) {
     return out->schema_version == 1;
 }
 
+static char *read_bounded_file(const char *path, size_t max_bytes) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) {
+        close(fd);
+        return NULL;
+    }
+
+    for (;;) {
+        if (len + 1 >= cap) {
+            if (cap - 1 >= max_bytes) {
+                free(buf);
+                close(fd);
+                return NULL;
+            }
+            size_t next_cap = cap * 2;
+            if (next_cap > max_bytes + 1) next_cap = max_bytes + 1;
+            char *grown = (char *)realloc(buf, next_cap);
+            if (!grown) {
+                free(buf);
+                close(fd);
+                return NULL;
+            }
+            buf = grown;
+            cap = next_cap;
+        }
+        ssize_t n = read(fd, buf + len, cap - 1 - len);
+        if (n < 0) {
+            free(buf);
+            close(fd);
+            return NULL;
+        }
+        if (n == 0) break;
+        len += (size_t)n;
+    }
+    close(fd);
+
+    if (len == 0) {
+        free(buf);
+        return NULL;
+    }
+    buf[len] = '\0';
+    return buf;
+}
+
 void anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, bool *out_used_fallback) {
     if (out_used_fallback) *out_used_fallback = true;
     anchor_db_init_defaults(out, steam_build);
@@ -285,17 +335,14 @@ void anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *
 
     char path[768];
     snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return;
-
-    char buf[8192];
-    ssize_t n = read(fd, buf, sizeof(buf) - 1);
-    close(fd);
-    if (n <= 0) return;
-    buf[n] = '\0';
+    char *buf = read_bounded_file(path, 1024 * 1024);
+    if (!buf) return;
 
     AnchorDB parsed;
-    if (anchor_db_parse_json(buf, &parsed)) {
+    bool ok = anchor_db_parse_json(buf, &parsed);
+    free(buf);
+    if (ok && strcmp(parsed.steam_build, steam_build) == 0) {
+        parsed.validated = true;
         *out = parsed;
         if (out_used_fallback) *out_used_fallback = false;
     }

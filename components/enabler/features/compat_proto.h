@@ -22,4 +22,7 @@ bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *
 int compat_proto_encode_get_tools_resp(uint8_t *out_buf, size_t out_cap, const CompatToolEntry *tools,
                                        size_t tool_count, const char *selected_tool, const char *default_tool);
 
+/* Returns the allocation size (payload_len + 4) that Steam's CUtlString::SetCount(payload_len) allocates. */
+size_t compat_proto_replacement_body_alloc_size(size_t payload_len);
+
 #endif

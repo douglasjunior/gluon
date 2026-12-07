@@ -44,9 +44,14 @@ Chosen option: "Option 1: Layered C enabler with structural anchors, JSON anchor
 3. **Per-feature degradation & status reporting:**
    - Each of the six features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`,
      `terminate_fallback`) initializes independently. A miss disables only that feature.
-   - Each feature appends one JSON line to `GLUON_STEAM_STATUS_FILE` (`$GLUON_APP_SUPPORT/steam-status.jsonl`), read by
-     `GluonCore` so `Gluon.app` Home surfaces one "Steam compatibility" notice showing what broke, for which game,
-     and the installed vs validated Steam build (`1794536281`).
+   - **Unvalidated Steam build policy:** when `<anchors_dir>/<steam_build>.json` is missing or fails validation,
+     POSIX/anchor-guarded features (`spawn_filter`, `webpatch`) still run, while all four `steamclient.dylib` binary
+     hooking features (`compat_enable`, `oslist_override`, `compat_webui`, `terminate_fallback`) refuse to hook and
+     report `"failed"` with `"detail":"unvalidated steam build"`.
+   - Each Steam start truncates `GLUON_STEAM_STATUS_FILE` (`$GLUON_APP_SUPPORT/steam-status.jsonl`) on the main
+     `steam_osx` session start and appends one JSON line per feature, read by `GluonCore` so `Gluon.app` Home surfaces
+     one "Steam compatibility" notice showing what broke, for which game, and the installed vs validated Steam build
+     (`1794536281`).
 4. **Pure logic separation:**
    - ARM64 buffer scanning (`macho_scan.c`), JSON anchor parsing (`anchor_db.c`), CompatManager protobuf encoding
      (`compat_proto.c`), JS patching (`webpatch_rules.c`), `envp` filtering (`env_filter.c`), and JSON escaping

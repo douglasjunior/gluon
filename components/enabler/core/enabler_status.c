@@ -97,13 +97,21 @@ static void mkdir_parents(const char *file_path) {
     }
 }
 
-static void append_line(const char *status_file, const char *line, int len) {
+static void write_line_flags(const char *status_file, const char *line, int len, int open_flags) {
     if (!status_file || status_file[0] == '\0' || !line || len <= 0) return;
     mkdir_parents(status_file);
-    int fd = open(status_file, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    int fd = open(status_file, open_flags, 0644);
     if (fd < 0) return;
     (void)write(fd, line, (size_t)len);
     close(fd);
+}
+
+void enabler_status_reset_and_write_start(const char *status_file, const char *process, const char *steam_build) {
+    char iso[32];
+    char line[512];
+    current_iso_utc(iso, sizeof(iso));
+    int n = enabler_format_start_line(line, sizeof(line), process, steam_build, iso);
+    write_line_flags(status_file, line, n, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC);
 }
 
 void enabler_status_write_start(const char *status_file, const char *process, const char *steam_build) {
@@ -111,7 +119,7 @@ void enabler_status_write_start(const char *status_file, const char *process, co
     char line[512];
     current_iso_utc(iso, sizeof(iso));
     int n = enabler_format_start_line(line, sizeof(line), process, steam_build, iso);
-    append_line(status_file, line, n);
+    write_line_flags(status_file, line, n, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC);
 }
 
 void enabler_status_write_feature(const char *status_file, const char *feature, const char *state,
@@ -120,5 +128,5 @@ void enabler_status_write_feature(const char *status_file, const char *feature, 
     char line[1024];
     current_iso_utc(iso, sizeof(iso));
     int n = enabler_format_feature_line(line, sizeof(line), feature, state, steam_build, detail, iso);
-    append_line(status_file, line, n);
+    write_line_flags(status_file, line, n, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC);
 }

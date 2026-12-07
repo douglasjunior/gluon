@@ -4,19 +4,58 @@
 #include "core/enabler_status.h"
 #include "dobby.h"
 
+#include <libproc.h>
 #include <signal.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 static const char *k_feature = "terminate_fallback";
 
 static bool (*orig_terminate_by_pid)(pid_t pid) = NULL;
 
+static bool is_game_or_gluon_path(const char *path) {
+    if (!path || path[0] == '\0') return false;
+    return strstr(path, "/gluon") != NULL ||
+           strstr(path, "wine") != NULL ||
+           strstr(path, ".exe") != NULL ||
+           strstr(path, "steamapps/common/") != NULL;
+}
+
+static bool is_safe_game_target(pid_t pid) {
+    pid_t self = getpid();
+    if (pid <= 1 || pid == self) return false;
+
+    pid_t cur = pid;
+    for (int hop = 0; hop < 6 && cur > 1; hop++) {
+        char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
+        pathbuf[0] = '\0';
+        if (proc_pidpath(cur, pathbuf, sizeof(pathbuf)) > 0 && is_game_or_gluon_path(pathbuf)) {
+            return true;
+        }
+        struct proc_bsdinfo info;
+        if (proc_pidinfo(cur, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int)sizeof(info)) {
+            break;
+        }
+        if ((pid_t)info.pbi_ppid == self) {
+            return true;
+        }
+        if ((pid_t)info.pbi_ppid == cur) break;
+        cur = (pid_t)info.pbi_ppid;
+    }
+    return false;
+}
+
 static bool hook_terminate_by_pid(pid_t pid) {
     if (orig_terminate_by_pid(pid)) {
         return true;
     }
-    if (pid > 0 && kill(pid, SIGTERM) == 0) {
+    if (!is_safe_game_target(pid)) {
+        gluon_log_warn("terminate_fallback: refused SIGTERM for non-game pid %d", (int)pid);
+        return false;
+    }
+    if (kill(pid, SIGTERM) == 0) {
         gluon_log_info("terminate_fallback: sent SIGTERM to pid %d", (int)pid);
         return true;
     }
@@ -34,18 +73,24 @@ static uint64_t resolve_terminate_by_pid(const MachoImage *sc, const char *step_
 
     /* Find `bl` inside step_func calling the step action function. */
     for (uint64_t pc = step_func; pc < step_func + 200 && pc + 4 <= sc->text_vmaddr + sc->text_size; pc += 4) {
+        uint32_t insn = read_u32(sc, pc);
+        if (insn == 0xd65f03c0u) break;
         uint64_t action_fn = 0;
-        if (!macho_decode_bl(read_u32(sc, pc), pc, &action_fn)) continue;
+        if (!macho_decode_bl(insn, pc, &action_fn)) continue;
         if (action_fn < sc->text_vmaddr || action_fn + 200 > sc->text_vmaddr + sc->text_size) continue;
 
         /* Look for `mov w8, #0x7d0` (2000 ms) followed within 16 bytes by `b <TerminateProcessByPid>`. */
         for (uint64_t apc = action_fn; apc < action_fn + 192; apc += 4) {
+            uint32_t ainsn = read_u32(sc, apc);
+            if (ainsn == 0xd65f03c0u) break;
             uint8_t rd = 0;
             uint32_t imm = 0;
-            if (macho_decode_mov_imm16(read_u32(sc, apc), &rd, &imm) && imm == 2000) {
+            if (macho_decode_mov_imm16(ainsn, &rd, &imm) && imm == 2000) {
                 for (uint64_t bpc = apc + 4; bpc <= apc + 16 && bpc < action_fn + 200; bpc += 4) {
                     uint64_t term_fn = 0;
-                    if (macho_decode_b(read_u32(sc, bpc), bpc, &term_fn)) {
+                    if (macho_decode_b(read_u32(sc, bpc), bpc, &term_fn) &&
+                        term_fn >= sc->text_vmaddr && term_fn + 4 <= sc->text_vmaddr + sc->text_size &&
+                        macho_is_prologue_start(read_u32(sc, term_fn))) {
                         return term_fn;
                     }
                 }

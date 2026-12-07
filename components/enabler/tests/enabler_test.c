@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static char *read_file_str(const char *path, size_t *out_len) {
     FILE *f = fopen(path, "rb");
@@ -163,15 +164,30 @@ static void test_env_filter(void) {
     char *env_compat[] = {
         "PATH=/usr/bin",
         "STEAM_COMPAT_DATA_PATH=/tmp/pfx",
-        "DYLD_INSERT_LIBRARIES=/tmp/other.dylib:/tmp/libgluon_enabler.dylib",
+        "DYLD_INSERT_LIBRARIES=/tmp/gameoverlayrenderer.dylib:/tmp/libgluon_enabler.dylib",
+        "STEAM_DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib:/tmp/libgluon_overlay_glfix.dylib",
+        "DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib",
         NULL
     };
     char **res_compat = env_filter_build("/tmp/gluon", env_compat, "libgluon_enabler.dylib");
     assert(res_compat != NULL);
     assert(strcmp(res_compat[0], "PATH=/usr/bin") == 0);
     assert(strcmp(res_compat[1], "STEAM_COMPAT_DATA_PATH=/tmp/pfx") == 0);
-    assert(res_compat[2] == NULL);
+    assert(strcmp(res_compat[2], "DYLD_INSERT_LIBRARIES=/tmp/gameoverlayrenderer.dylib") == 0);
+    assert(strcmp(res_compat[3], "STEAM_DYLD_INSERT_LIBRARIES=/tmp/libgluon_overlay_glfix.dylib") == 0);
+    assert(res_compat[4] == NULL);
     env_filter_free(res_compat);
+
+    char *env_single[] = {
+        "PATH=/usr/bin",
+        "DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib",
+        NULL
+    };
+    char **res_single = env_filter_build("/usr/bin/true", env_single, "libgluon_enabler.dylib");
+    assert(res_single != NULL);
+    assert(strcmp(res_single[0], "PATH=/usr/bin") == 0);
+    assert(res_single[1] == NULL);
+    env_filter_free(res_single);
 
     char *env_other[] = {
         "PATH=/usr/bin",
@@ -203,12 +219,77 @@ static void test_status_and_config(void) {
     assert(enabler_parse_manifest_build("\"osx\"\n{\n\t\"version\"\t\t\"1794536281\"\n}\n", build, sizeof(build)));
     assert(strcmp(build, "1794536281") == 0);
 
+    char nested_manifest[] =
+        "\"osx\"\n{\n"
+        "\t\"subpkg\" { \"version\" \"1111111111\" }\n"
+        "\t\"version\"\t\t\"1794536281\"\n"
+        "}\n";
+    assert(enabler_parse_manifest_build(nested_manifest, build, sizeof(build)));
+    assert(strcmp(build, "1794536281") == 0);
+
     EnablerConfig cfg;
     memset(&cfg, 0, sizeof(cfg));
     snprintf(cfg.disable_list, sizeof(cfg.disable_list), "webpatch, terminate_fallback");
     assert(enabler_config_is_disabled(&cfg, "webpatch"));
     assert(enabler_config_is_disabled(&cfg, "terminate_fallback"));
     assert(!enabler_config_is_disabled(&cfg, "compat_enable"));
+}
+
+static void put_u32_le(uint8_t *dst, uint32_t v) {
+    dst[0] = (uint8_t)(v & 0xffu);
+    dst[1] = (uint8_t)((v >> 8) & 0xffu);
+    dst[2] = (uint8_t)((v >> 16) & 0xffu);
+    dst[3] = (uint8_t)((v >> 24) & 0xffu);
+}
+
+static void test_review_hardening(void) {
+    assert(compat_proto_replacement_body_alloc_size(41) == 45);
+    assert(compat_proto_replacement_body_alloc_size(0) == 4);
+
+    /* 1. ADRP x0, 0x101000 -> MOVZ x0, #1 -> ADD x0, x0, #0x20: must NOT match 0x101020. */
+    uint8_t clobber_text[16];
+    put_u32_le(clobber_text + 0, 0x90000080u);  /* adrp x0, +0x10000 (from 0x1000 -> 0x11000) */
+    put_u32_le(clobber_text + 4, 0x52800020u);  /* mov w0, #1 (clobbers x0!) */
+    put_u32_le(clobber_text + 8, 0x91008000u);  /* add x0, x0, #0x20 */
+    put_u32_le(clobber_text + 12, 0xd65f03c0u); /* ret */
+    uint64_t pcs[2];
+    assert(macho_find_adrp_add_xrefs(clobber_text, sizeof(clobber_text), 0x1000, 0x11020, pcs, 2) == 0);
+
+    /* 2. Mid-function `sub sp, sp, #0x10` without nearby `stp` must be skipped in favor of real prologue. */
+    uint8_t pro_text[24];
+    put_u32_le(pro_text + 0, 0xd10083ffu);  /* sub sp, sp, #0x20 (real prologue) */
+    put_u32_le(pro_text + 4, 0xa9017bfdu);  /* stp x29, x30, [sp, #0x10] */
+    put_u32_le(pro_text + 8, 0xd10043ffu);  /* sub sp, sp, #0x10 (mid-function, no stp after) */
+    put_u32_le(pro_text + 12, 0x52800020u); /* mov w0, #1 */
+    put_u32_le(pro_text + 16, 0x910003e0u); /* mov x0, sp */
+    put_u32_le(pro_text + 20, 0xd65f03c0u); /* ret */
+    assert(macho_find_prologue_back(pro_text, sizeof(pro_text), 0x2000, 0x2010, 64) == 0x2000);
+
+    /* 3. > 8 KB anchor JSON loading and validated flag. */
+    char tmp_dir[] = "/tmp/gluon-anchor-test.XXXXXX";
+    assert(mkdtemp(tmp_dir) != NULL);
+    char anchor_path[256];
+    snprintf(anchor_path, sizeof(anchor_path), "%s/99990001.json", tmp_dir);
+    FILE *f = fopen(anchor_path, "w");
+    assert(f != NULL);
+    fprintf(f, "{\"schema_version\":1,\"steam_build\":\"99990001\",\"padding\":\"");
+    for (int i = 0; i < 10000; i++) fputc('a', f);
+    fprintf(f, "\",\"anchors\":{\"compat_enable\":{\"string\":\"CustomAnchor\",\"flag_offset_hint\":2064}}}\n");
+    fclose(f);
+
+    AnchorDB db;
+    bool used_fallback = true;
+    anchor_db_load(tmp_dir, "99990001", &db, &used_fallback);
+    assert(!used_fallback);
+    assert(db.validated);
+    assert(strcmp(db.compat_enable_str, "CustomAnchor") == 0);
+
+    anchor_db_load(tmp_dir, "99999999", &db, &used_fallback);
+    assert(used_fallback);
+    assert(!db.validated);
+
+    unlink(anchor_path);
+    rmdir(tmp_dir);
 }
 
 int main(void) {
@@ -218,6 +299,7 @@ int main(void) {
     test_webpatch();
     test_env_filter();
     test_status_and_config();
+    test_review_hardening();
     printf("enabler unit tests: all passed\n");
     return 0;
 }

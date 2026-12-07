@@ -34,49 +34,74 @@ static bool hook_bis_compat_enabled(void *this_ptr, uint32_t appid) {
     return orig_bis_compat_enabled(this_ptr, appid);
 }
 
-static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t xref_pc, uint32_t fallback) {
-    /* Scan up to 64 bytes after the VProf string xref for `ldrb w?, [x19, #imm]`. */
-    if (!sc || xref_pc < sc->text_vmaddr || xref_pc + 64 > sc->text_vmaddr + sc->text_size) return fallback;
-    size_t start = (size_t)(xref_pc - sc->text_vmaddr);
-    for (size_t off = 0; off < 64; off += 4) {
-        const uint8_t *p = sc->text + start + off;
+static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc, uint32_t hint) {
+    /* Scan from xref_pc until `ret` (or +128 bytes) for `ldrb w?, [xn, #imm]` with callee-saved base (x19..x28). */
+    if (!sc || xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {
+        return 0;
+    }
+    uint64_t limit = xref_pc + 128;
+    if (limit > sc->text_vmaddr + sc->text_size) limit = sc->text_vmaddr + sc->text_size;
+    for (uint64_t pc = xref_pc; pc < limit; pc += 4) {
+        const uint8_t *p = sc->text + (size_t)(pc - sc->text_vmaddr);
         uint32_t insn = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        if (insn == 0xd65f03c0u) break; /* ret */
         uint8_t rt = 0, rn = 0;
         uint32_t imm = 0;
-        if (macho_decode_ldrb_imm(insn, &rt, &rn, &imm) && imm >= 0x100 && imm <= 0x2000) {
+        if (macho_decode_ldrb_imm(insn, &rt, &rn, &imm) && rn >= 19 && rn <= 28 && imm >= 0x100 && imm <= 0x2000) {
+            if (hint > 0 && imm != hint) {
+                gluon_log_error("compat_enable: decoded flag offset 0x%x != anchor hint 0x%x", imm, hint);
+                return 0;
+            }
             return imm;
         }
     }
-    return fallback;
+    return 0;
 }
 
 static uint64_t patch_ctor_cset(const MachoImage *sc, uint64_t func_vm, uint32_t flag_offset) {
-    if (!sc || func_vm <= sc->text_vmaddr + 4) return 0;
-    uint64_t scan_start = func_vm > sc->text_vmaddr + 0x8000 ? func_vm - 0x8000 : sc->text_vmaddr + 4;
+    if (!sc || func_vm <= sc->text_vmaddr + 12) return 0;
+    uint64_t scan_start = func_vm > sc->text_vmaddr + 0x8000 ? func_vm - 0x8000 : sc->text_vmaddr + 12;
+    uint64_t match_pc = 0;
+    uint8_t match_rt = 0;
+    int matches = 0;
+
     for (uint64_t pc = scan_start; pc < func_vm; pc += 4) {
         const uint8_t *p = sc->text + (size_t)(pc - sc->text_vmaddr);
         uint32_t insn = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-        /* Match `strb wt, [xn, #flag_offset]` (`(insn & 0xffc00000) == 0x39000000`). */
+        /* Match `strb wt, [xn, #flag_offset]` with callee-saved xn (x19..x28). */
         if ((insn & 0xffc00000u) != 0x39000000u) continue;
         uint32_t imm12 = (insn >> 10) & 0xfffu;
-        if (imm12 != flag_offset) continue;
+        uint8_t rn = (uint8_t)((insn >> 5) & 0x1fu);
         uint8_t rt = (uint8_t)(insn & 0x1fu);
+        if (imm12 != flag_offset || rn < 19 || rn > 28) continue;
 
-        const uint8_t *pp = p - 4;
-        uint32_t prev = (uint32_t)pp[0] | ((uint32_t)pp[1] << 8) | ((uint32_t)pp[2] << 16) | ((uint32_t)pp[3] << 24);
-        /* Match `cset wt, eq` (`csinc wt, wzr, wzr, ne` = 0x1a9f17e0 | rt). */
-        if ((prev & 0xffffffe0u) == 0x1a9f17e0u && (prev & 0x1fu) == rt) {
-            uint32_t mov_w_1 = 0x52800020u | rt;
-            uint8_t patch_bytes[4] = {
-                (uint8_t)(mov_w_1 & 0xffu),
-                (uint8_t)((mov_w_1 >> 8) & 0xffu),
-                (uint8_t)((mov_w_1 >> 16) & 0xffu),
-                (uint8_t)((mov_w_1 >> 24) & 0xffu),
-            };
-            if (DobbyCodePatch(macho_image_ptr(sc, pc - 4), patch_bytes, 4) == 0) {
-                return pc - 4;
-            }
+        uint32_t prev1 = (uint32_t)p[-4] | ((uint32_t)p[-3] << 8) | ((uint32_t)p[-2] << 16) | ((uint32_t)p[-1] << 24);
+        uint32_t prev2 = (uint32_t)p[-8] | ((uint32_t)p[-7] << 8) | ((uint32_t)p[-6] << 16) | ((uint32_t)p[-5] << 24);
+        uint32_t prev3 = (uint32_t)p[-12] | ((uint32_t)p[-11] << 8) | ((uint32_t)p[-10] << 16) | ((uint32_t)p[-9] << 24);
+        /* Match `bl <V_strnicmp>` + `cmp w0, #0` (0x7100001f) + `cset wt, eq` (0x1a9f17e0 | rt). */
+        if ((prev1 & 0xffffffe0u) == 0x1a9f17e0u && (prev1 & 0x1fu) == rt &&
+            prev2 == 0x7100001fu &&
+            (prev3 & 0xfc000000u) == 0x94000000u) {
+            match_pc = pc - 4;
+            match_rt = rt;
+            matches++;
         }
+    }
+
+    if (matches != 1) {
+        gluon_log_warn("compat_enable: ctor cset expected 1 match, found %d; skipping patch", matches);
+        return 0;
+    }
+
+    uint32_t mov_w_1 = 0x52800020u | match_rt;
+    uint8_t patch_bytes[4] = {
+        (uint8_t)(mov_w_1 & 0xffu),
+        (uint8_t)((mov_w_1 >> 8) & 0xffu),
+        (uint8_t)((mov_w_1 >> 16) & 0xffu),
+        (uint8_t)((mov_w_1 >> 24) & 0xffu),
+    };
+    if (DobbyCodePatch(macho_image_ptr(sc, match_pc), patch_bytes, 4) == 0) {
+        return match_pc;
     }
     return 0;
 }
@@ -113,20 +138,27 @@ bool feat_compat_enable_init(const EnablerConfig *cfg, const AnchorDB *db, const
         return false;
     }
 
-    g_func_vmaddr = func_vm;
-    uint32_t hint = db->compat_flag_offset_hint > 0 ? (uint32_t)db->compat_flag_offset_hint : 0x810u;
-    g_flag_offset = decode_flag_offset(sc, xref_pc, hint);
-
-    uint64_t patched_cset = patch_ctor_cset(sc, func_vm, g_flag_offset);
-    if (!patched_cset) {
-        gluon_log_warn("compat_enable: ctor cset not patched, relying on BIsCompatibilityToolEnabled hook");
+    uint32_t hint = db->compat_flag_offset_hint > 0 ? (uint32_t)db->compat_flag_offset_hint : 0u;
+    uint32_t flag_offset = decode_flag_offset(sc, func_vm, xref_pc, hint);
+    if (flag_offset == 0) {
+        gluon_log_error("compat_enable: failed to validate flag offset");
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "flag offset mismatch");
+        return false;
     }
+
+    g_func_vmaddr = func_vm;
+    g_flag_offset = flag_offset;
 
     void *target = macho_image_ptr(sc, func_vm);
     if (DobbyHook(target, (void *)hook_bis_compat_enabled, (void **)&orig_bis_compat_enabled) != 0) {
         gluon_log_error("compat_enable: DobbyHook failed at 0x%llx", (unsigned long long)func_vm);
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
+    }
+
+    uint64_t patched_cset = patch_ctor_cset(sc, func_vm, g_flag_offset);
+    if (!patched_cset) {
+        gluon_log_warn("compat_enable: ctor cset not patched, relying on BIsCompatibilityToolEnabled hook");
     }
 
     char detail[128];

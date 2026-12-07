@@ -9,6 +9,7 @@
 
 typedef struct {
     int schema_version;
+    bool validated;
     char steam_build[64];
 
     char compat_enable_str[ANCHOR_STR_MAX];

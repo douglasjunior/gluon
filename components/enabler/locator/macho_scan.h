@@ -24,6 +24,7 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
 
 uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
                                   uint64_t pc, size_t max_back_bytes);
+bool macho_is_prologue_start(uint32_t insn);
 
 bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target);

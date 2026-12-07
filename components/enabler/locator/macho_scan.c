@@ -66,19 +66,51 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
                 }
             }
             reg_valid[rd] = false;
-        } else if (insn == 0xd65f03c0u || (insn & 0xfc000000u) == 0x94000000u) {
-            /* RET or BL invalidates caller-saved/tracked pages conservatively. */
+        } else if (insn == 0xd65f03c0u ||
+                   (insn & 0xfc000000u) == 0x94000000u ||
+                   (insn & 0xfffffc1fu) == 0xd63f0000u ||
+                   (insn & 0xfffffc1fu) == 0xd61f0000u) {
+            /* RET, BL, BLR, or BR invalidates tracked register pages conservatively. */
             memset(reg_valid, 0, sizeof(reg_valid));
+        } else if ((insn & 0x9c000000u) == 0x14000000u ||
+                   (insn & 0xfe000000u) == 0x54000000u ||
+                   (insn & 0x7e000000u) == 0x34000000u ||
+                   (insn & 0x7e000000u) == 0x36000000u) {
+            /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ: no GPR write. */
+        } else if ((insn & 0x3a000000u) == 0x28000000u) {
+            /* LDP / STP family: bit 22 == 1 is load (writes Rt and Rt2), bit 22 == 0 is store. */
+            if (insn & (1u << 22)) {
+                reg_valid[insn & 0x1fu] = false;
+                reg_valid[(insn >> 10) & 0x1fu] = false;
+            }
+        } else if ((insn & 0x0a000000u) == 0x08000000u && (insn & (1u << 22)) == 0) {
+            /* STR / STUR / etc. store instructions do not write Rt. */
+        } else {
+            /* Any other data-processing / load instruction writes Rd/Rt = insn & 0x1f. */
+            reg_valid[insn & 0x1fu] = false;
         }
     }
     return count;
 }
 
-static bool is_prologue_start(uint32_t insn) {
+bool macho_is_prologue_start(uint32_t insn) {
     /* sub sp, sp, #imm12 (64-bit) */
     if ((insn & 0xffc003ffu) == 0xd10003ffu) return true;
     /* stp Xt1, Xt2, [sp, #-imm]! (64-bit pre-indexed with negative imm7) */
     if ((insn & 0xffe003e0u) == 0xa9a003e0u) return true;
+    return false;
+}
+
+static bool has_stack_stp_soon(const uint8_t *text, size_t text_size, size_t off) {
+    size_t limit = off + 24;
+    if (limit > (text_size & ~(size_t)3)) limit = text_size & ~(size_t)3;
+    for (size_t p = off + 4; p < limit; p += 4) {
+        uint32_t next = read_u32_le(text + p);
+        /* stp Xt1, Xt2, [sp, #imm] (signed offset or pre-indexed, 64-bit) */
+        if ((next & 0xffc003e0u) == 0xa90003e0u || (next & 0xffe003e0u) == 0xa9a003e0u) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -90,7 +122,12 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
 
     for (size_t off = start_off; off >= min_off; off -= 4) {
         uint32_t insn = read_u32_le(text + off);
-        if (is_prologue_start(insn)) {
+        if (macho_is_prologue_start(insn)) {
+            /* A `sub sp, sp, #imm` must be followed within 24 bytes by a stack `stp` to avoid mid-function `sub sp`. */
+            if ((insn & 0xffc003ffu) == 0xd10003ffu && !has_stack_stp_soon(text, text_size, off)) {
+                if (off == 0) break;
+                continue;
+            }
             /* Check if preceded by PACIBSP (0xd503237f) or BTI C (0xd503245f). */
             if (off >= 4) {
                 uint32_t prev = read_u32_le(text + off - 4);
@@ -98,12 +135,7 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
                     return text_vmaddr + off - 4;
                 }
             }
-            /* If preceded immediately by another prologue insn (e.g. sub sp after stp, or stp after sub sp), keep walking?
-             * No, in clang arm64 output either `sub sp` is first followed by `stp`, OR `stp [sp, #-N]!` is first.
-             * Wait: if `stp [sp, #0x20]` (positive offset, NOT pre-indexed) follows `sub sp, sp, #N`, `is_prologue_start`
-             * is false for `stp [sp, #0x20]`, so scanning back hits `sub sp` first!
-             * What if `sub sp` follows `stp [sp, #-N]!`? Check one instruction earlier if it's also a prologue start. */
-            if (off >= 4 && is_prologue_start(read_u32_le(text + off - 4))) {
+            if (off >= 4 && macho_is_prologue_start(read_u32_le(text + off - 4))) {
                 return text_vmaddr + off - 4;
             }
             return text_vmaddr + off;

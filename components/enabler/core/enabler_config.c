@@ -20,35 +20,108 @@ bool enabler_parse_manifest_build(const char *text, char *out_build, size_t out_
     if (!text || !out_build || out_size == 0) return false;
     out_build[0] = '\0';
 
-    const char *p = strstr(text, "\"version\"");
-    if (!p) return false;
-    p += strlen("\"version\"");
-    while (*p && isspace((unsigned char)*p)) p++;
-    if (*p != '"') return false;
-    p++;
-
-    size_t i = 0;
-    while (*p && *p != '"' && i + 1 < out_size) {
-        if (!isdigit((unsigned char)*p)) return false;
-        out_build[i++] = *p++;
+    int depth = 0;
+    bool in_quote = false;
+    const char *p = text;
+    while (*p) {
+        char c = *p;
+        if (in_quote) {
+            if (c == '\\' && p[1] != '\0') {
+                p += 2;
+                continue;
+            }
+            if (c == '"') in_quote = false;
+            p++;
+            continue;
+        }
+        if (c == '{') {
+            depth++;
+            p++;
+            continue;
+        }
+        if (c == '}') {
+            if (depth > 0) depth--;
+            p++;
+            continue;
+        }
+        if (c == '"') {
+            if (depth == 1 && strncmp(p, "\"version\"", 9) == 0) {
+                const char *q = p + 9;
+                while (*q && isspace((unsigned char)*q)) q++;
+                if (*q == '"') {
+                    q++;
+                    size_t i = 0;
+                    while (*q && *q != '"' && i + 1 < out_size) {
+                        if (!isdigit((unsigned char)*q)) {
+                            out_build[0] = '\0';
+                            return false;
+                        }
+                        out_build[i++] = *q++;
+                    }
+                    if (*q == '"' && i > 0) {
+                        out_build[i] = '\0';
+                        return true;
+                    }
+                    out_build[0] = '\0';
+                    return false;
+                }
+            }
+            in_quote = true;
+        }
+        p++;
     }
-    if (*p != '"' || i == 0) {
-        out_build[0] = '\0';
-        return false;
-    }
-    out_build[i] = '\0';
-    return true;
+    return false;
 }
 
 static bool read_build_from_manifest(const char *manifest_path, char *out_build, size_t out_size) {
     int fd = open(manifest_path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
-    char buf[1024];
-    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+
+    const size_t max_bytes = 1024 * 1024;
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) {
+        close(fd);
+        return false;
+    }
+
+    for (;;) {
+        if (len + 1 >= cap) {
+            if (cap - 1 >= max_bytes) {
+                free(buf);
+                close(fd);
+                return false;
+            }
+            size_t next_cap = cap * 2;
+            if (next_cap > max_bytes + 1) next_cap = max_bytes + 1;
+            char *grown = (char *)realloc(buf, next_cap);
+            if (!grown) {
+                free(buf);
+                close(fd);
+                return false;
+            }
+            buf = grown;
+            cap = next_cap;
+        }
+        ssize_t n = read(fd, buf + len, cap - 1 - len);
+        if (n < 0) {
+            free(buf);
+            close(fd);
+            return false;
+        }
+        if (n == 0) break;
+        len += (size_t)n;
+    }
     close(fd);
-    if (n <= 0) return false;
-    buf[n] = '\0';
-    return enabler_parse_manifest_build(buf, out_build, out_size);
+    if (len == 0) {
+        free(buf);
+        return false;
+    }
+    buf[len] = '\0';
+    bool ok = enabler_parse_manifest_build(buf, out_build, out_size);
+    free(buf);
+    return ok;
 }
 
 void enabler_config_load(EnablerConfig *cfg, const char *exec_path) {
@@ -82,6 +155,12 @@ void enabler_config_load(EnablerConfig *cfg, const char *exec_path) {
     copy_str(cfg->log_setting, sizeof(cfg->log_setting), getenv("GLUON_ENABLER_LOG"));
 
     copy_str(cfg->steam_build, sizeof(cfg->steam_build), "unknown");
+
+    const char *build_override = getenv("GLUON_ENABLER_STEAM_BUILD");
+    if (build_override && build_override[0] != '\0') {
+        copy_str(cfg->steam_build, sizeof(cfg->steam_build), build_override);
+        return;
+    }
 
     /* Try manifest relative to Steam.AppBundle/Steam/Contents/MacOS/ (works for both steam_osx and Steam Helper). */
     if (exec_path) {

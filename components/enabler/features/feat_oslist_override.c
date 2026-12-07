@@ -32,15 +32,17 @@ static bool hook_get_oslist_override(void *this_ptr, uint32_t appid, const char 
 
 static bool verify_called_from_compat_enable(const MachoImage *sc, uint64_t func_vm) {
     uint64_t caller_vm = enabler_get_compat_enable_vmaddr();
-    if (!caller_vm || caller_vm < sc->text_vmaddr || caller_vm + 320 > sc->text_vmaddr + sc->text_size) {
-        return true; /* Caller unavailable; accept string-based match. */
+    if (!caller_vm || caller_vm < sc->text_vmaddr || caller_vm >= sc->text_vmaddr + sc->text_size) {
+        return false;
     }
-    size_t start = (size_t)(caller_vm - sc->text_vmaddr);
-    for (size_t off = 0; off < 320; off += 4) {
-        const uint8_t *p = sc->text + start + off;
+    uint64_t limit = caller_vm + 512;
+    if (limit > sc->text_vmaddr + sc->text_size) limit = sc->text_vmaddr + sc->text_size;
+    for (uint64_t pc = caller_vm; pc < limit; pc += 4) {
+        const uint8_t *p = sc->text + (size_t)(pc - sc->text_vmaddr);
         uint32_t insn = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        if (insn == 0xd65f03c0u) break; /* ret */
         uint64_t target = 0;
-        if (macho_decode_bl(insn, caller_vm + off, &target) && target == func_vm) {
+        if (macho_decode_bl(insn, pc, &target) && target == func_vm) {
             return true;
         }
     }
@@ -53,16 +55,33 @@ bool feat_oslist_override_init(const EnablerConfig *cfg, const AnchorDB *db, con
         return false;
     }
 
-    uint64_t xref_pc = 0;
-    uint64_t func_vm = macho_image_find_func_by_string(sc, db->oslist_override_str, 512, &xref_pc);
-    if (!func_vm) {
+    uint64_t str_vm = macho_image_find_string(sc, db->oslist_override_str);
+    if (!str_vm) {
         gluon_log_error("oslist_override: failed to locate %s", db->oslist_override_str);
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "anchor not found");
         return false;
     }
-    if (!verify_called_from_compat_enable(sc, func_vm)) {
-        gluon_log_warn("oslist_override: 0x%llx not directly called from BIsCompatibilityToolEnabled, continuing",
-                       (unsigned long long)func_vm);
+
+    uint64_t pcs[32];
+    size_t n = macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, 32);
+    if (n == 0) {
+        gluon_log_error("oslist_override: no xrefs for %s", db->oslist_override_str);
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "anchor not found");
+        return false;
+    }
+
+    uint64_t func_vm = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t cand = macho_find_prologue_back(sc->text, sc->text_size, sc->text_vmaddr, pcs[i], 512);
+        if (cand && verify_called_from_compat_enable(sc, cand)) {
+            func_vm = cand;
+            break;
+        }
+    }
+    if (!func_vm) {
+        gluon_log_error("oslist_override: no xref called from BIsCompatibilityToolEnabled (%zu candidates)", n);
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "caller check failed");
+        return false;
     }
 
     void *target = macho_image_ptr(sc, func_vm);

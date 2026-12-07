@@ -31,6 +31,10 @@ static uint32_t g_tools_vec_offset = 0x320;
 static uint32_t g_mappings_map_offset = 0x3f8;
 
 /* Minimal google::protobuf::MessageLite vtable for empty CompatManager.NotifyStateChanged#1 notification. */
+static uintptr_t empty_msg_stub_zero(void *self) {
+    (void)self;
+    return 0;
+}
 static size_t empty_msg_byte_size_long(void *self) {
     (void)self;
     return 0;
@@ -45,12 +49,22 @@ static const char *empty_msg_type_name(void *self) {
     return "CCompatManager_StateChanged_Notification";
 }
 static void *g_empty_msg_vtable[16] = {
-    NULL, NULL,
-    (void *)empty_msg_type_name,     /* +0x10 */
-    NULL, NULL, NULL, NULL, NULL, NULL,
-    (void *)empty_msg_byte_size_long, /* +0x48 */
-    NULL, NULL,
-    (void *)empty_msg_internal_serialize /* +0x60 */
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_type_name,          /* +0x10 */
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_byte_size_long,     /* +0x48 */
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_internal_serialize, /* +0x60 */
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero,
+    (void *)empty_msg_stub_zero
 };
 
 typedef struct {
@@ -65,36 +79,45 @@ static void emit_state_changed_notification(void) {
     gluon_log_info("compat_webui: emitted CompatManager.NotifyStateChanged#1");
 }
 
+static bool is_valid_cstr_ptr(uintptr_t p) {
+    return p >= 0x10000ULL && p < 0x0001000000000000ULL;
+}
+
+static bool is_valid_obj_ptr(uintptr_t p) {
+    return is_valid_cstr_ptr(p) && (p & 7ULL) == 0;
+}
+
 static const char *read_tagged_cpp_string(uint64_t tagged_ptr) {
     uintptr_t p = (uintptr_t)(tagged_ptr & ~1ULL);
-    if (p < 0x10000) return "";
+    if (!is_valid_cstr_ptr(p)) return "";
     const uint8_t *s = (const uint8_t *)p;
     int8_t flag = (int8_t)s[0x17];
     if (flag < 0) {
         const char *heap_str = *(const char *const *)s;
-        return heap_str ? heap_str : "";
+        return is_valid_cstr_ptr((uintptr_t)heap_str) ? heap_str : "";
     }
     return (const char *)s;
 }
 
 static const char *read_cpp_str_field(const void *base, size_t offset) {
+    if (!is_valid_obj_ptr((uintptr_t)base)) return "";
     const char *p = *(const char *const *)((const uint8_t *)base + offset);
-    return p ? p : "";
+    return is_valid_cstr_ptr((uintptr_t)p) ? p : "";
 }
 
 static void find_app_mapping(void *compat_mgr, uint32_t appid, char *out_name, size_t out_size) {
     out_name[0] = '\0';
-    if (!compat_mgr) return;
+    if (!is_valid_obj_ptr((uintptr_t)compat_mgr)) return;
     const uint8_t *map = (const uint8_t *)compat_mgr + g_mappings_map_offset;
     const uint8_t *nodes = *(const uint8_t *const *)(map + 0x30);
     int32_t node_count = *(const int32_t *)(map + 0x48);
-    if (!nodes || node_count <= 0 || node_count > 4096) return;
+    if (!is_valid_obj_ptr((uintptr_t)nodes) || node_count <= 0 || node_count > 4096) return;
 
     for (int32_t i = 0; i < node_count; i++) {
         const uint8_t *node = nodes + (size_t)i * 0x18;
         uint32_t key = *(const uint32_t *)(node + 0x00);
         const void *mapping = *(const void *const *)(node + 0x08);
-        if (key == appid && (uintptr_t)mapping >= 0x10000) {
+        if (key == appid && is_valid_obj_ptr((uintptr_t)mapping)) {
             const char *name = read_cpp_str_field(mapping, 0x00);
             if (name[0] != '\0') {
                 snprintf(out_name, out_size, "%s", name);
@@ -131,7 +154,7 @@ static int handle_get_compat_tools(const uint8_t *req_body, size_t req_len, uint
         int32_t count = *(const int32_t *)(vec + 0x10);
         gluon_log_info("compat_webui: cm=%p vec+0x%x elems=%p count=%d default='%s' selected='%s'",
                        cm, g_tools_vec_offset, elems, count, default_tool, selected_tool);
-        if (elems && count > 0 && count <= 128) {
+        if (is_valid_obj_ptr((uintptr_t)elems) && count > 0 && count <= 128) {
             for (int32_t i = 0; i < count; i++) {
                 const uint8_t *t = elems + (size_t)i * 0x138;
                 const char *name = read_cpp_str_field(t, 0x40);
@@ -161,6 +184,7 @@ static int handle_specify_compat_tool(const uint8_t *req_body, size_t req_len) {
     void *cm = enabler_get_compat_manager();
     if (!cm || !orig_specify_tool) return -1;
     orig_specify_tool(cm, appid, tool_name, "", 250);
+    emit_state_changed_notification();
     gluon_log_info("compat_webui: SpecifyCompatTool appid=%u tool=%s", appid, tool_name);
     return 0;
 }
@@ -176,11 +200,17 @@ static void send_webui_response(void *req_msg, const uint8_t *resp_bytes, int re
         *(uint32_t *)(hdr + 0x14) |= 0x60u;
     }
     if (resp_len > 0 && resp_bytes) {
+        /* steamclient's m_ReplacementBody.SetCount(n) (0x117b064 in build 1794536281) allocates n + 4 bytes
+         * (`0x117b0b8: add x1, x8, #4`) and stores `n` at body[0..3] (`0x117b0d0: str w19, [x0]`). */
         fn_vec_set_count((uint8_t *)resp + 0x50, resp_len);
         uint8_t *body = *(uint8_t **)((uint8_t *)resp + 0x50);
         if (body) {
-            *(int32_t *)body = (int32_t)resp_len;
-            memcpy(body + 4, resp_bytes, (size_t)resp_len);
+            if (*(int32_t *)body != (int32_t)resp_len) {
+                gluon_log_error("compat_webui: unexpected m_ReplacementBody prefix %d != %d",
+                                *(int32_t *)body, resp_len);
+            } else {
+                memcpy(body + 4, resp_bytes, (size_t)resp_len);
+            }
         }
     }
 
@@ -317,18 +347,20 @@ static bool resolve_vec_set_count(const MachoImage *sc, const char *serialize_bo
     return false;
 }
 
-static uint32_t decode_validate_field_offset(const MachoImage *sc, const char *field_str, uint32_t fallback) {
+static uint32_t decode_validate_field_offset(const MachoImage *sc, const char *field_str) {
     uint64_t str_vm = macho_image_find_string(sc, field_str);
-    if (!str_vm) return fallback;
+    if (!str_vm) return 0;
     uint64_t pcs[2];
-    if (macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, 2) == 0) return fallback;
+    if (macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, 2) == 0) return 0;
+    if (pcs[0] + 8 > sc->text_vmaddr + sc->text_size) return 0;
     uint32_t insn = read_u32(sc, pcs[0] + 4);
     uint8_t rd = 0, rn = 0;
     uint32_t imm = 0;
-    if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd == 0 && imm >= 0x100 && imm <= 0x1000) {
+    if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd == 0 && rn >= 19 && rn <= 28 &&
+        imm >= 0x100 && imm <= 0x1000) {
         return imm;
     }
-    return fallback;
+    return 0;
 }
 
 bool feat_compat_webui_init(const EnablerConfig *cfg, const AnchorDB *db, const MachoImage *sc) {
@@ -351,16 +383,38 @@ bool feat_compat_webui_init(const EnablerConfig *cfg, const AnchorDB *db, const 
         return false;
     }
 
-    g_tools_vec_offset = decode_validate_field_offset(sc, db->webui_tools_vec_str, 0x320);
-    g_mappings_map_offset = decode_validate_field_offset(sc, db->webui_mappings_map_str, 0x3f8);
+    uint32_t tools_off = decode_validate_field_offset(sc, db->webui_tools_vec_str);
+    uint32_t mappings_off = decode_validate_field_offset(sc, db->webui_mappings_map_str);
+    if (tools_off == 0 || mappings_off == 0) {
+        gluon_log_error("compat_webui: failed to validate field offsets (vec=0x%x map=0x%x)",
+                        tools_off, mappings_off);
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "field offset mismatch");
+        return false;
+    }
+    g_tools_vec_offset = tools_off;
+    g_mappings_map_offset = mappings_off;
 
     fn_broadcast_notification = (void (*)(void *, const char *, void *))macho_image_ptr(sc, broadcast_vm);
     fn_async_send = (bool (*)(void *, uint32_t))macho_image_ptr(sc, async_send_vm);
 
-    if (DobbyHook(macho_image_ptr(sc, dispatch_vm), (void *)hook_dispatch_msg, (void **)&orig_dispatch_msg) != 0 ||
-        DobbyHook(macho_image_ptr(sc, recvpkt_vm), (void *)hook_recvpkt, (void **)&orig_recvpkt) != 0 ||
-        DobbyHook(macho_image_ptr(sc, specify_vm), (void *)hook_specify_tool, (void **)&orig_specify_tool) != 0) {
-        gluon_log_error("compat_webui: DobbyHook failed");
+    void *p_dispatch = macho_image_ptr(sc, dispatch_vm);
+    void *p_recvpkt = macho_image_ptr(sc, recvpkt_vm);
+    void *p_specify = macho_image_ptr(sc, specify_vm);
+    if (DobbyHook(p_dispatch, (void *)hook_dispatch_msg, (void **)&orig_dispatch_msg) != 0) {
+        gluon_log_error("compat_webui: DobbyHook dispatch failed");
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
+        return false;
+    }
+    if (DobbyHook(p_recvpkt, (void *)hook_recvpkt, (void **)&orig_recvpkt) != 0) {
+        DobbyDestroy(p_dispatch);
+        gluon_log_error("compat_webui: DobbyHook recvpkt failed");
+        enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
+        return false;
+    }
+    if (DobbyHook(p_specify, (void *)hook_specify_tool, (void **)&orig_specify_tool) != 0) {
+        DobbyDestroy(p_recvpkt);
+        DobbyDestroy(p_dispatch);
+        gluon_log_error("compat_webui: DobbyHook specify failed");
         enabler_status_write_feature(cfg->status_file, k_feature, "failed", cfg->steam_build, "DobbyHook failed");
         return false;
     }

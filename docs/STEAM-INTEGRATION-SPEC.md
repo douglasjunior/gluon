@@ -190,6 +190,9 @@ Measured on Steam client build `1794536281` (`steamclient.dylib` arm64 slice via
   - `CCompatManager_SpecifyCompatTool_Request`: `1=appid(uint32)`, `2=tool_name(str)`.
   - `CCompatManager_SpecifyCompatTool_Response`: empty.
   - `CompatManager.NotifyStateChanged#1`: empty notification.
+- Unvalidated Steam build policy: when no validated `<anchors_dir>/<steam_build>.json` file is present,
+  `spawn_filter` and `webpatch` still run, while `compat_enable`, `oslist_override`, `compat_webui`, and
+  `terminate_fallback` refuse to install binary hooks and write `"state":"failed"`, `"detail":"unvalidated steam build"`.
 - `steamui` JS compatibility UI gates (measured in `steamui/sp.js`; module `6739` in `library.js` exports `CI`
   which returns `PLATFORM=="linux"`):
   - `#AppProperties_CompatibilityPage` (2 sites: shortcut and normal app properties), guarded by

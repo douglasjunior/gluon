@@ -167,3 +167,7 @@ int compat_proto_encode_get_tools_resp(uint8_t *out_buf, size_t out_cap, const C
     if (w.overflow) return -1;
     return (int)w.pos;
 }
+
+size_t compat_proto_replacement_body_alloc_size(size_t payload_len) {
+    return payload_len + 4;
+}
