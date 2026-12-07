@@ -48,9 +48,9 @@ The replacements must be Gluon's own work, not ports.
       and record, for each hook, what breaks in Gluon's flows: the Steam Play settings section, the Compatibility tab,
       the tool in the picker, installing a Windows-only game, launching through `gluon_proton`, Steam Cloud, the
       overlay, stopping a game from Steam.
-      *(Run A + Runs B–H recorded in [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md): 12 hooks excluded,
-      6 core features required; `launch` was inconclusive for `gluon_proton` and needs a separate launch-option
-      test.)*
+      *(Run A + Runs B–H recorded in [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md): 13 hooks excluded,
+      6 core features required; launch-options test confirmed macOS Steam needs `/usr/bin/env VAR=val %command%`, so
+      no shell-wrapping enabler hook is required.)*
 - [x] Record the environment Steam gives a compatibility tool (`STEAM_DYLD_INSERT_LIBRARIES`,
       `STEAM_COMPAT_CLIENT_INSTALL_PATH` and the rest) and which Steam processes need the enabler loaded.
 - [x] Check whether a newer Proton commit already has the `ISteamNetworkingSocketsSerialized005` binding the macOS

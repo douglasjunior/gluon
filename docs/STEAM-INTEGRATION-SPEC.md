@@ -116,11 +116,11 @@ six behaviors:
 6. Stop-button process termination fallback: when Steam's Stop action fails to terminate a non-bundled Wine
    or launcher process via macOS application lookup, fall back to sending `SIGTERM` to its PID.
 
-Note on Steam Launch Options (`VAR=val %command%`): the current enabler's `launch` hook only wraps tools
-whose directory begins with `notproton` and whose executable is named `/run`, so `gluon_proton` never triggers
-it (Run G was inconclusive). Whether macOS Steam needs shell wrapping for `VAR=val %command%` launch options
-with `gluon_proton` must be checked in a dedicated test with an explicit launch option before phase 3 decides
-whether a seventh feature is needed.
+Note on Steam Launch Options (`VAR=val %command%`): measured on Steam build `1794536281` with `gluon_proton`, macOS
+Steam does not parse `VAR=val %command%` through a shell; it tries to exec `VAR=val` directly and fails with
+`AppError_46` / OS Error 260 (`"Failed to spawn process"` in `console_log.txt`). Using
+`/usr/bin/env VAR=val %command%` works without an enabler shell-wrapping hook, so a seventh enabler feature is not
+needed (documented in [CONFIGURATION.md](CONFIGURATION.md)).
 
 ### Explicitly excluded features
 
@@ -274,6 +274,6 @@ button) were observed directly in Steam's UI during the session.
 | `CWebUITransport::RouteLookup` | Run D | `CompatManager.GetCompatTools#1` and `SpecifyCompatTool#1` are not served; picker cannot populate. | Required |
 | `CCompatManager::InternalSpecifyCompatTool` | Run E | `CompatManager.NotifyStateChanged#1` is not emitted on mapping changes. | Required |
 | `CAppManager::TerminateProcessByPid` | Run F | Hook disabled in Run F (`notproton.log`); Steam's Stop action needs a `SIGTERM` fallback to terminate non-bundled Wine/launcher processes. | Required |
-| `launch` | Run G | Inconclusive for `gluon_proton`: the current hook only matches `notproton*` directories and `/run` executables. Needs a dedicated launch-option test. | Unverified |
+| `launch` | Run G + launch test | Bare `VAR=val %command%` fails with `AppError_46` / OS Error 260 (`"Failed to spawn process"`); `/usr/bin/env VAR=val %command%` works without an enabler hook. | Excluded |
 | `spawn` | Run H | `ps eww` on `gluon waitforexitandrun` confirmed `DYLD_INSERT_LIBRARIES=.../libgluon_enabler.dylib` leaked into the child process. | Required |
 | `webpatch` (`open`/`openat`/`fopen` interpose) | Runs A–H | Required in main `Steam Helper` so `steamui` compatibility UI gates are enabled in memory. | Required |

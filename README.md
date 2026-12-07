@@ -98,7 +98,7 @@ Guacamelee!, Captain Spirit, Little Nightmares, The Witcher 3 (next-gen) and Hog
 
 - If it uses DirectX 12, make sure the Game Porting Toolkit was added (open Gluon; the DirectX 12 step shows "DirectX 12 ready").
 - Make sure Gluon is selected for the game (see [Play](#-play)) or set as the default.
-- Look at the log: `~/Library/Application Support/gluon/last-run.log`. For more detail, set the Steam launch option `GLUON_LOG=1 %command%`, start the game again and read the log.
+- Look at the log: `~/Library/Application Support/gluon/last-run.log`. For more detail, set the Steam launch option `/usr/bin/env GLUON_LOG=1 %command%`, start the game again and read the log.
 - Setup problems are logged in `~/Library/Logs/Gluon/setup.log` (Gluon → Settings → **Show logs in Finder**).
 - To report it, open an issue with the game, your Mac model and macOS version, and the log. See [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games).
 

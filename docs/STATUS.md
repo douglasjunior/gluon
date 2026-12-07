@@ -58,7 +58,7 @@ The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud (download and upload
   validation: [STEAM-INTEGRATION-PLAN.md](STEAM-INTEGRATION-PLAN.md). Phase 0 complete
   ([STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md) written from Steam build `1794536281` measurements:
   `CompatManager` WebUI routes required, `Serialized005` still needed, 6 enabler features required / 12 hooks
-  excluded, launch options need a separate test); phase 1 is implemented (`proton-lsteamclient` pinned in
+  excluded, launch options verified to require `/usr/bin/env VAR=val %command%` on macOS); phase 1 is implemented (`proton-lsteamclient` pinned in
   `sbom.cdx.json`, 8 patches written from the spec under `patches/lsteamclient/` including missing-interface
   reporting to stderr and `GLUON_STEAM_STATUS_FILE`, `scripts/prepare-lsteamclient.sh` keyed by commit,
   [0026](adr/0026-own-lsteamclient-patches.md)) and validated through Steam (Steamworks stats, Cloud download and

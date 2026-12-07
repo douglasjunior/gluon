@@ -15,7 +15,7 @@ Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through t
 - Benchmark numbers for the D3D9/D3D11 titles come from menu scenes and mostly single runs, so treat them as indicative, not as gameplay performance.
 - **The Witcher 3 (next-gen, D3D12):**
   - Use **borderless**, not exclusive fullscreen. Exclusive fullscreen (`FullScreenMode=2` in `dx12user.settings`) loses keyboard focus under winemac; borderless (`FullScreenMode=1`) works.
-  - A per-game quirk skips the REDlauncher (`redprelauncher.exe` / `redlauncher.exe`), which crashes under Wine, and runs `bin/x64_dx12/witcher3.exe` directly. It also sets `GLUON_D3D11=d3dmetal`, because DXMT's `dxgi.dll` breaks `D3D12CreateDevice`. Disable quirks with the launch option `GLUON_NO_QUIRKS=1 %command%`.
+  - A per-game quirk skips the REDlauncher (`redprelauncher.exe` / `redlauncher.exe`), which crashes under Wine, and runs `bin/x64_dx12/witcher3.exe` directly. It also sets `GLUON_D3D11=d3dmetal`, because DXMT's `dxgi.dll` breaks `D3D12CreateDevice`. Disable quirks with the launch option `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
   - Steam overlay (Shift+Tab, FPS counter) and Steam Cloud saves were verified on this title in both directions (751 saves downloaded; a new in-game save uploaded with `Upload complete, result OK`); gameplay was reached.
   - Performance is the weak spot: with the auto-detected settings (FSR Auto, ray tracing on) early gameplay ran at about 10–30 fps (14.4 fps average in one bench sample). With the **Low** preset at **1080p**, **FSR Quality**, ray tracing off and no frame generation, the user measured about **45 fps** on average in an in-game scene (Steam overlay FPS counter, Apple M5).
   - Requires the default **Gluon** variant; **Gluon (Wine 11)** cannot run D3DMetal.
@@ -31,5 +31,5 @@ Open an issue or pull request with:
 1. The game, Steam app id, and the graphics API it uses.
 2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model and macOS version, and whether GPTK was imported.
 3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
-4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with `GLUON_LOG=1 %command%` as the launch option.
+4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with `/usr/bin/env GLUON_LOG=1 %command%` as the launch option.
 5. If you add a per-game fix, a quirk entry (`components/launcher/Sources/GluonKit/Environment/Quirks.swift`) with a one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).

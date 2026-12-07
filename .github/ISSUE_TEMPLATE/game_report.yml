@@ -57,7 +57,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: "`~/Library/Application Support/gluon/last-run.log`, captured with the launch option `GLUON_LOG=1 %command%`."
+      description: "`~/Library/Application Support/gluon/last-run.log`, captured with the launch option `/usr/bin/env GLUON_LOG=1 %command%`."
       render: text
   - type: textarea
     id: quirk

@@ -9,7 +9,7 @@ Open a GitHub issue. For a **game report** (works, partly works, does not start)
 1. The game, its Steam app id and the graphics API it uses (DirectX 9, 11 or 12, if you know).
 2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model, macOS version, and whether the Game Porting Toolkit was imported.
 3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
-4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with the launch option `GLUON_LOG=1 %command%` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)). For setup problems, attach `~/Library/Logs/Gluon/setup.log`.
+4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with the launch option `/usr/bin/env GLUON_LOG=1 %command%` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)). For setup problems, attach `~/Library/Logs/Gluon/setup.log`.
 5. If you wrote a per-game fix, the quirk entry (see below).
 
 The same fields are in the issue forms and in [docs/GAMES.md](docs/GAMES.md#how-to-report-a-game). Search existing issues first.

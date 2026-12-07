@@ -18,7 +18,7 @@ GLUON_MSYNC=0 disables msync (WINEMSYNC=1 is the default).
 Gluon.app's Settings are saved to $GLUON_APP_SUPPORT/settings.json (default ~/Library/Application Support/gluon) and
 act as defaults for the overlay shim, msync and GLUON_LOG=1; an explicit environment variable always wins.
 GLUON_NO_QUIRKS=1 skips every per-app quirk (APP_QUIRKS and the automatic D3D12 detection); set it in Steam launch options:
-`GLUON_NO_QUIRKS=1 %command%`.
+`/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 The Wine variant (share/gluon/variant: "cx" = CodeWeavers base, "upstream" = WineHQ Wine 11) is detected at start-up;
 the upstream variant has no msync and no D3DMetal support (GLUON_D3D12=d3dmetal falls back, with a message).
 """#

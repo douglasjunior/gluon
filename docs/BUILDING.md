@@ -133,7 +133,7 @@ Manual validation of a build inside the real Steam client. These steps modify fi
 2. **DirectX 12 games** need the imported GPTK (above). DirectX 9 and 11 work out of the box; DXVK and vkd3d-proton need KosmicKrisp, which is not staged yet ([STATUS.md](STATUS.md)).
 3. **Optional Wine 11 variant:** `./scripts/build.sh --wine=upstream`, `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh` (expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP), `./scripts/install-steam.sh --with-wine11 --skip-gptk`. Undo with `--uninstall-wine11`. Use it for D3D9/D3D11 games that behave better on stock Wine 11.
 4. **Select Gluon:** restart Steam, right-click a game, **Properties**, **Compatibility**, tick **Force the use of a specific Steam Play compatibility tool**, choose **Gluon** (or **Gluon (Wine 11)**), then **Play**. The choice is per game; delete `compatdata/<appid>/pfx` when switching variants if a prefix misbehaves.
-5. **Collect logs:** set the launch option `GLUON_LOG=1 %command%` and read `~/Library/Application Support/gluon/last-run.log` ([CONFIGURATION.md](CONFIGURATION.md)). For loaded DLLs use `GLUON_D3D11=dxmt WINEDEBUG=+loaddll %command%`.
+5. **Collect logs:** set the launch option `/usr/bin/env GLUON_LOG=1 %command%` and read `~/Library/Application Support/gluon/last-run.log` ([CONFIGURATION.md](CONFIGURATION.md)). For loaded DLLs use `/usr/bin/env GLUON_D3D11=dxmt WINEDEBUG=+loaddll %command%`.
 
 ## Logs
 

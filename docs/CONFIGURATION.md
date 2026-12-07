@@ -4,10 +4,10 @@ Gluon works without any configuration. These environment variables are for advan
 
 ## How to set them
 
-Set them as Steam launch options: right-click the game in Steam → **Properties → General → Launch Options**, and write the variables before `%command%`:
+Set them as Steam launch options: right-click the game in Steam → **Properties → General → Launch Options**, and prefix the variables with `/usr/bin/env` before `%command%` (macOS Steam does not parse bare `VAR=val %command%`):
 
 ```
-GLUON_D3D11=dxmt GLUON_LOG=1 %command%
+/usr/bin/env GLUON_D3D11=dxmt GLUON_LOG=1 %command%
 ```
 
 When testing from a shell, export them before running the launcher or `scripts/bench.sh`. A variable that is already set always wins over Gluon's own defaults.
@@ -39,10 +39,10 @@ Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLA
 ## Examples
 
 ```
-GLUON_LOG=1 %command%                      # collect a log to attach to a bug report
-GLUON_NO_QUIRKS=1 %command%                # check whether a per-game fix is causing a problem
-GLUON_D3D11=d3dmetal %command%             # force D3DMetal for a Direct3D 11 game (needs GPTK)
-GLUON_MSYNC=0 MTL_HUD_ENABLED=1 %command%  # compare without msync, with Apple's HUD
+/usr/bin/env GLUON_LOG=1 %command%                      # collect a log to attach to a bug report
+/usr/bin/env GLUON_NO_QUIRKS=1 %command%                # check whether a per-game fix is causing a problem
+/usr/bin/env GLUON_D3D11=d3dmetal %command%             # force D3DMetal for a Direct3D 11 game (needs GPTK)
+/usr/bin/env GLUON_MSYNC=0 MTL_HUD_ENABLED=1 %command%  # compare without msync, with Apple's HUD
 ```
 
 ## Settings in Gluon.app
