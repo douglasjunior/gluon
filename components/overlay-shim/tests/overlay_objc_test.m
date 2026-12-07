@@ -249,7 +249,7 @@ static void test_encoder_tracking_activation(void)
 {
     gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
     gluon_class_hook_table_init(&g_enc_hook_table, g_enc_hook_storage, 4);
-    gluon_pipeline_tracking_state_t state = GLUON_PIPELINE_TRACKING_INACTIVE;
+    _Atomic(int) state = GLUON_PIPELINE_TRACKING_INACTIVE;
 
     NSObject *orig_pso = [[NSObject alloc] init];
     g_variant_pso = [[NSObject alloc] init];
@@ -259,13 +259,13 @@ static void test_encoder_tracking_activation(void)
 
     /* Pre-activation encoder: INACTIVE -> not recorded, not hooked. */
     FakeEncoder *pre_enc = [[FakeEncoder alloc] init];
-    assert(!gluon_pipeline_tracking_is_active(state));
+    assert(!gluon_pipeline_tracking_is_active(&state));
     assert(g_enc_ring.count == 0);
     assert(g_enc_hook_table.count == 0);
 
-    /* Overlay PSO created -> ACTIVE. */
-    assert(gluon_pipeline_tracking_on_overlay_pso(&state));
-    assert(gluon_pipeline_tracking_is_active(state));
+    /* Overlay PSO created -> ACTIVE (atomic transition). */
+    assert(gluon_pipeline_tracking_activate(&state));
+    assert(gluon_pipeline_tracking_is_active(&state));
 
     /* Post-activation encoder: recorded + hooked. */
     FakeEncoder *post_enc = [[FakeEncoder alloc] init];

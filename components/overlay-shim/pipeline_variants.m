@@ -65,10 +65,12 @@ static _Atomic(uintptr_t) g_orig_new_lib = 0;
 static _Atomic(uintptr_t) g_orig_new_pso = 0;
 static _Atomic(uintptr_t) g_orig_render_encoder = 0;
 /* Explicit pipeline tracking state: INACTIVE until the first overlay PSO is created.
- * While INACTIVE, hooked_render_encoder performs zero per-encoder work. Encoders created
- * before activation are not tracked; if their class is hooked later, ring lookup/consume
- * misses and calls pass straight through to orig unmodified. */
-static atomic_int g_tracking_state = GLUON_PIPELINE_TRACKING_INACTIVE;
+ * While INACTIVE, hooked_render_encoder performs zero per-encoder work. Measured in
+ * gameoverlayrenderer.dylib (arm64; see docs/STEAM-INTEGRATION-SPEC.md): presentDrawable:
+ * initializes CMetalDeviceCache (compiling steamoverlay_* and creating all 4 overlay PSOs)
+ * before opening any overlay render command encoder, so no overlay encoder is open prior to
+ * activation. Any already-open encoder belongs to the game and never binds an overlay PSO. */
+static _Atomic(int) g_tracking_state = GLUON_PIPELINE_TRACKING_INACTIVE;
 static __thread bool g_compiling_variant = false;
 
 static id<MTLLibrary> find_overlay_library(id<MTLDevice> device)
@@ -144,12 +146,8 @@ static id<MTLRenderPipelineState> hooked_new_pso(
     } else {
         gluon_overlay_log_overflow_once(&g_logged_pso_full, "pipeline: overlay PSO table", GLUON_MAX_OVERLAY_PSOS);
     }
-    gluon_pipeline_tracking_state_t st = (gluon_pipeline_tracking_state_t)atomic_load_explicit(
-        &g_tracking_state, memory_order_relaxed);
-    if (gluon_pipeline_tracking_on_overlay_pso(&st)) {
-        atomic_store_explicit(&g_tracking_state, (int)st, memory_order_release);
-    }
     os_unfair_lock_unlock(&g_pipe_lock);
+    (void)gluon_pipeline_tracking_activate(&g_tracking_state);
     return pso;
 }
 
@@ -352,9 +350,7 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     if (orig == NULL) return nil;
     id<MTLRenderCommandEncoder> encoder = ((id<MTLRenderCommandEncoder>(*)(
         id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
-    gluon_pipeline_tracking_state_t state = (gluon_pipeline_tracking_state_t)atomic_load_explicit(
-        &g_tracking_state, memory_order_acquire);
-    if (gluon_pipeline_tracking_is_active(state) && encoder != nil && desc != nil) {
+    if (gluon_pipeline_tracking_is_active(&g_tracking_state) && encoder != nil && desc != nil) {
         id<MTLTexture> tex = desc.colorAttachments[0].texture;
         if (tex != nil) record_encoder_format((__bridge const void *)encoder, (uint32_t)tex.pixelFormat);
         ensure_encoder_hooked(encoder);

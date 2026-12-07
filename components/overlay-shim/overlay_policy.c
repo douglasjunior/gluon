@@ -79,18 +79,22 @@ bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type)
     }
 }
 
-bool gluon_pipeline_tracking_is_active(gluon_pipeline_tracking_state_t state)
+bool gluon_pipeline_tracking_is_active(const _Atomic(int) *state)
 {
-    return state == GLUON_PIPELINE_TRACKING_ACTIVE;
-}
-
-bool gluon_pipeline_tracking_on_overlay_pso(gluon_pipeline_tracking_state_t *state)
-{
-    if (state == NULL || *state == GLUON_PIPELINE_TRACKING_ACTIVE) {
+    if (state == NULL) {
         return false;
     }
-    *state = GLUON_PIPELINE_TRACKING_ACTIVE;
-    return true;
+    return atomic_load_explicit(state, memory_order_acquire) == GLUON_PIPELINE_TRACKING_ACTIVE;
+}
+
+bool gluon_pipeline_tracking_activate(_Atomic(int) *state)
+{
+    if (state == NULL) {
+        return false;
+    }
+    int expected = GLUON_PIPELINE_TRACKING_INACTIVE;
+    return atomic_compare_exchange_strong_explicit(
+        state, &expected, GLUON_PIPELINE_TRACKING_ACTIVE, memory_order_acq_rel, memory_order_acquire);
 }
 
 bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present)

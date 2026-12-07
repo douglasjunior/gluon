@@ -330,6 +330,12 @@ Measured on `gameoverlayrenderer.dylib` (Steam build `1794536281`, universal `x8
   `steamoverlay_update_ps`, `steamoverlay_update_ps_hdr10`, `steamoverlay_update_ps_hdr10_pq`, and
   `steamoverlay_nocolor_ps`. `CMetalDeviceCache` caches `updatePipeline`, `updatePipelineBGRA8`,
   `updatePipelineBGR10A2`, and `updatePipelineRGBA16Float`.
+- Overlay Metal call order (verified in `gameoverlayrenderer.dylib` arm64): `presentDrawable:` (`0x12510..0x12530`)
+  first calls `0x12a90` (`CMetalDeviceCache` lookup/init), which compiles `steamoverlay_*` (`0x12c24`) and creates all
+  four overlay PSOs (`0x12e38`, `0x12e64`, `0x12e90`, `0x12ef8`) before returning; only then does `0x17b00` open
+  overlay render command encoders (`0x13ee8`, `0x14320`), bind overlay PSOs (`0x13310`, `0x13afc`, `0x14354`), and
+  call `endEncoding` (`0x13fb0`, `0x1439c`, `0x143c8`). Thus no overlay encoder is open before the first overlay PSO
+  is created.
 - Runtime Metal 4 class on Apple Silicon: concrete `MTL4CommandQueue` inherits from `IOGPUMetal4CommandQueue` ->
   `_MTL4CommandQueue` and implements `signalDrawable:` and `signalEvent:value:`.
 - Wine (`winemac.drv/cocoa_app.m`) pulls events via `[NSApp nextEventMatchingMask:...]` (where

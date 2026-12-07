@@ -304,17 +304,18 @@ static void test_interpose_rebind(void)
 
 static void test_pipeline_tracking_state(void)
 {
-    gluon_pipeline_tracking_state_t st = GLUON_PIPELINE_TRACKING_INACTIVE;
-    assert(!gluon_pipeline_tracking_is_active(st));
-    assert(!gluon_pipeline_tracking_on_overlay_pso(NULL));
+    _Atomic(int) st = GLUON_PIPELINE_TRACKING_INACTIVE;
+    assert(!gluon_pipeline_tracking_is_active(&st));
+    assert(!gluon_pipeline_tracking_is_active(NULL));
+    assert(!gluon_pipeline_tracking_activate(NULL));
 
-    assert(gluon_pipeline_tracking_on_overlay_pso(&st));
-    assert(st == GLUON_PIPELINE_TRACKING_ACTIVE);
-    assert(gluon_pipeline_tracking_is_active(st));
+    assert(gluon_pipeline_tracking_activate(&st));
+    assert(atomic_load(&st) == GLUON_PIPELINE_TRACKING_ACTIVE);
+    assert(gluon_pipeline_tracking_is_active(&st));
 
     /* Subsequent overlay PSOs do not re-trigger the transition. */
-    assert(!gluon_pipeline_tracking_on_overlay_pso(&st));
-    assert(gluon_pipeline_tracking_is_active(st));
+    assert(!gluon_pipeline_tracking_activate(&st));
+    assert(gluon_pipeline_tracking_is_active(&st));
 }
 
 int main(void)

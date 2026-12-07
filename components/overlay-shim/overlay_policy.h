@@ -1,6 +1,7 @@
 #ifndef GLUON_OVERLAY_POLICY_H
 #define GLUON_OVERLAY_POLICY_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -43,10 +44,10 @@ typedef enum {
 } gluon_pipeline_tracking_state_t;
 
 /// Returns true when encoder tracking is active (an overlay pipeline has been observed).
-bool gluon_pipeline_tracking_is_active(gluon_pipeline_tracking_state_t state);
+bool gluon_pipeline_tracking_is_active(const _Atomic(int) *state);
 
-/// Transitions INACTIVE -> ACTIVE when an overlay pipeline is created. Returns true on transition.
-bool gluon_pipeline_tracking_on_overlay_pso(gluon_pipeline_tracking_state_t *state);
+/// Atomically transitions INACTIVE -> ACTIVE on the first overlay PSO. Returns true on transition.
+bool gluon_pipeline_tracking_activate(_Atomic(int) *state);
 
 /// Returns true when late Metal 3 overlay hooks should be triggered (only for non-OpenGL Metal rendering).
 bool gluon_overlay_should_trigger_metal3(bool opengl_present_seen, bool metal3_hooks_already_present);
