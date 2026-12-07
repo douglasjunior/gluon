@@ -535,13 +535,13 @@ static IMP make_partial_race_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot
     return make_hooked_method_b(sel, orig_slot);
 }
 
-static void test_commit_race_partial_outcome_and_overflow_lockfree(void)
+static void test_commit_race_chaining_and_registry_helper(void)
 {
     GluonClassHookEntry storage[4];
     GluonClassHookTable table;
     gluon_class_hook_table_init(&table, storage, 4);
 
-    /* 1. Concurrent swizzle between prepare and commit must be detected and not overwritten. */
+    /* 1. Concurrent swizzle between prepare and commit chains to the swizzler's IMP and succeeds (R1). */
     Method m_a = class_getInstanceMethod([FakeConcurrentCommitTarget class], @selector(methodA));
     g_concurrent_orig_a = method_getImplementation(m_a);
     g_concurrent_other_calls = 0;
@@ -550,38 +550,49 @@ static void test_commit_race_partial_outcome_and_overflow_lockfree(void)
         {@selector(methodB), make_concurrent_commit_hook_b, 1},
     };
     bool overflow = false;
-    assert(!gluon_objc_hook_class_slots_all(&table, [FakeConcurrentCommitTarget class], conc_specs, 2, &overflow));
+    assert(gluon_objc_hook_class_slots_all(&table, [FakeConcurrentCommitTarget class], conc_specs, 2, &overflow));
     GluonClassHookEntry *ce = gluon_class_hook_find_exact(
         &table, (__bridge const void *)[FakeConcurrentCommitTarget class]);
-    assert(ce != NULL && ce->outcome == GLUON_CLASS_HOOK_FAILED && ce->installed_mask == 0);
-    assert(method_getImplementation(m_a) == (IMP)concurrent_other_a);
+    assert(ce != NULL && ce->outcome == GLUON_CLASS_HOOK_OK && ce->installed_mask == 3U);
     FakeConcurrentCommitTarget *ct = [[FakeConcurrentCommitTarget alloc] init];
-    assert([ct methodA] == 511 && g_concurrent_other_calls == 1);
-    assert([ct methodB] == 22);
+    assert([ct methodA] == 611 && g_concurrent_other_calls == 1);
+    assert([ct methodB] == 222);
 
-    /* 2. Mid-commit class_addMethod failure on slot 1 after slot 0 installed -> GLUON_CLASS_HOOK_PARTIAL. */
+    /* 2. Concurrent subclass override added before commit chains to the override IMP and succeeds (R2). */
     g_base_hook_calls = 0;
     g_partial_other_b_calls = 0;
     const GluonObjcClassHookSpec part_specs[] = {
         {@selector(methodA), make_hooked_method_a, 0},
         {@selector(methodB), make_partial_race_hook_b, 1},
     };
-    assert(!gluon_objc_hook_class_slots_all(&table, [FakePartialSub class], part_specs, 2, &overflow));
+    assert(gluon_objc_hook_class_slots_all(&table, [FakePartialSub class], part_specs, 2, &overflow));
     GluonClassHookEntry *pe = gluon_class_hook_find_exact(&table, (__bridge const void *)[FakePartialSub class]);
-    assert(pe != NULL && pe->outcome == GLUON_CLASS_HOOK_PARTIAL && pe->installed_mask == 1U);
+    assert(pe != NULL && pe->outcome == GLUON_CLASS_HOOK_OK && pe->installed_mask == 3U);
     assert(atomic_load_explicit(&pe->orig_imps[0], memory_order_acquire) != 0);
-    assert(atomic_load_explicit(&pe->orig_imps[1], memory_order_acquire) == 0);
+    assert(atomic_load_explicit(&pe->orig_imps[1], memory_order_acquire) != 0);
     FakePartialSub *ps = [[FakePartialSub alloc] init];
     assert([ps methodA] == 130 && g_base_hook_calls == 1);
-    assert([ps methodB] == 999 && g_partial_other_b_calls == 1);
+    assert([ps methodB] == 1199 && g_partial_other_b_calls == 1);
 
-    /* 3. Lock-free published lookup across all entries + overflow logged once. */
+    /* 3. Lock-free published lookup + shared GluonClassHookRegistry helper. */
     GluonClassHookOutcome out = GLUON_CLASS_HOOK_UNDECIDED;
     assert(gluon_class_hook_lookup_published(storage, table.count,
                                              (__bridge const void *)[FakePartialSub class], &out));
-    assert(out == GLUON_CLASS_HOOK_PARTIAL);
+    assert(out == GLUON_CLASS_HOOK_OK);
     assert(!gluon_class_hook_lookup_published(storage, table.count,
                                               (__bridge const void *)[FakeOverflowB class], &out));
+
+    static GluonClassHookEntry reg_storage[1];
+    static GluonClassHookRegistry reg = {
+        .storage = reg_storage,
+        .capacity = 1,
+        .lock = OS_UNFAIR_LOCK_INIT,
+        .label = "test: registry",
+    };
+    const GluonObjcClassHookSpec reg_specs[] = {{@selector(methodA), make_hooked_method_a, 0}};
+    assert(gluon_objc_ensure_class_hooked(&reg, [FakeOverflowA class], reg_specs, 1));
+    assert(gluon_objc_ensure_class_hooked(&reg, [FakeOverflowA class], reg_specs, 1));
+    assert(!gluon_objc_ensure_class_hooked(&reg, [FakeOverflowB class], reg_specs, 1));
 }
 
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
@@ -747,7 +758,7 @@ int main(void)
         test_encoder_tracking_activation();
         test_inherited_override_gap_and_rollback();
         test_prepare_before_touch_remembered_and_metal4_bridge();
-        test_commit_race_partial_outcome_and_overflow_lockfree();
+        test_commit_race_chaining_and_registry_helper();
         test_metal3_exchange_and_replace();
         puts("overlay_objc_test: all assertions passed");
     }

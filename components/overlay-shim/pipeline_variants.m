@@ -57,9 +57,12 @@ static GluonPtrRing g_encoder_ring;
 static atomic_bool g_logged_encoder_evict = false;
 
 static GluonClassHookEntry g_encoder_hook_storage[GLUON_MAX_HOOKED_CLASSES];
-static GluonClassHookTable g_encoder_hook_table;
-static atomic_size_t g_encoder_hook_count = 0;
-static atomic_bool g_logged_encoder_hook_full = false;
+static GluonClassHookRegistry g_encoder_hook_registry = {
+    .storage = g_encoder_hook_storage,
+    .capacity = GLUON_MAX_HOOKED_CLASSES,
+    .lock = OS_UNFAIR_LOCK_INIT,
+    .label = "pipeline: encoder class table",
+};
 
 static _Atomic(uintptr_t) g_orig_new_lib = 0;
 static _Atomic(uintptr_t) g_orig_new_pso = 0;
@@ -317,37 +320,17 @@ static IMP make_end_encoding_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
     });
 }
 
-static void ensure_encoder_hooked(id encoder)
+static bool ensure_encoder_hooked(id encoder)
 {
-    if (encoder == nil) return;
+    if (encoder == nil) return false;
     Class cls = object_getClass(encoder);
-    if (cls == Nil) return;
+    if (cls == Nil) return false;
 
-    const void *cls_ptr = (__bridge const void *)cls;
-    size_t count = atomic_load_explicit(&g_encoder_hook_count, memory_order_acquire);
-    if (gluon_class_hook_lookup_published(g_encoder_hook_storage, count, cls_ptr, NULL)) return;
-    if (count >= GLUON_MAX_HOOKED_CLASSES) {
-        gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",
-                                        GLUON_MAX_HOOKED_CLASSES);
-        return;
-    }
-
-    os_unfair_lock_lock(&g_pipe_lock);
-    if (g_encoder_hook_table.entries == NULL) {
-        gluon_class_hook_table_init(&g_encoder_hook_table, g_encoder_hook_storage, GLUON_MAX_HOOKED_CLASSES);
-    }
     const GluonObjcClassHookSpec specs[] = {
         {@selector(setRenderPipelineState:), make_set_pso_hook, ENCODER_SLOT_SET_PSO},
         {@selector(endEncoding), make_end_encoding_hook, ENCODER_SLOT_END_ENCODING},
     };
-    bool overflow = false;
-    (void)gluon_objc_hook_class_slots_all(&g_encoder_hook_table, cls, specs, 2, &overflow);
-    atomic_store_explicit(&g_encoder_hook_count, g_encoder_hook_table.count, memory_order_release);
-    os_unfair_lock_unlock(&g_pipe_lock);
-    if (overflow) {
-        gluon_overlay_log_overflow_once(&g_logged_encoder_hook_full, "pipeline: encoder class table",
-                                        GLUON_MAX_HOOKED_CLASSES);
-    }
+    return gluon_objc_ensure_class_hooked(&g_encoder_hook_registry, cls, specs, 2);
 }
 
 static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLRenderPassDescriptor *desc)
@@ -356,10 +339,10 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     if (orig == NULL) return nil;
     id<MTLRenderCommandEncoder> encoder = ((id<MTLRenderCommandEncoder>(*)(
         id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
-    if (gluon_pipeline_tracking_is_active(&g_tracking_state) && encoder != nil && desc != nil) {
+    if (gluon_pipeline_tracking_is_active(&g_tracking_state) && encoder != nil && desc != nil &&
+        ensure_encoder_hooked(encoder)) {
         id<MTLTexture> tex = desc.colorAttachments[0].texture;
         if (tex != nil) record_encoder_format((__bridge const void *)encoder, (uint32_t)tex.pixelFormat);
-        ensure_encoder_hooked(encoder);
     }
     return encoder;
 }

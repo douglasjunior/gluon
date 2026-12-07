@@ -1,4 +1,5 @@
 #import "objc_hook.h"
+#import "overlay_limits.h"
 #import "overlay_log.h"
 
 typedef struct {
@@ -140,21 +141,26 @@ static bool commit_prepared_slots(Class cls, const GluonObjcClassHookSpec *specs
         }
         if (prep[i].inherited) {
             if (!class_addMethod(cls, specs[i].sel, prep[i].hook_imp, prep[i].types)) {
-                gluon_overlay_log("objc_hook: class_addMethod failed for %s.%s",
-                                  class_getName(cls), sel_getName(specs[i].sel));
-                abort_uninstalled_slots(specs, i, count, prep, slot, installed);
-                return false;
+                Method own = class_getInstanceMethod(cls, specs[i].sel);
+                if (own == NULL) {
+                    gluon_overlay_log("objc_hook: class_addMethod failed for %s.%s",
+                                      class_getName(cls), sel_getName(specs[i].sel));
+                    abort_uninstalled_slots(specs, i, count, prep, slot, installed);
+                    return false;
+                }
+                IMP prev = method_setImplementation(own, prep[i].hook_imp);
+                if (prev != NULL && prev != prep[i].orig_imp) {
+                    atomic_store_explicit(&slot->orig_imps[sidx], (uintptr_t)prev, memory_order_release);
+                    gluon_overlay_log("objc_hook: chained concurrent override on %s.%s",
+                                      class_getName(cls), sel_getName(specs[i].sel));
+                }
             }
         } else {
-            if (method_getImplementation(prep[i].method) != prep[i].orig_imp) {
-                gluon_overlay_log("objc_hook: concurrent swizzle detected on %s.%s",
-                                  class_getName(cls), sel_getName(specs[i].sel));
-                abort_uninstalled_slots(specs, i, count, prep, slot, installed);
-                return false;
-            }
             IMP prev = method_setImplementation(prep[i].method, prep[i].hook_imp);
-            if (prev != prep[i].orig_imp) {
+            if (prev != NULL && prev != prep[i].orig_imp) {
                 atomic_store_explicit(&slot->orig_imps[sidx], (uintptr_t)prev, memory_order_release);
+                gluon_overlay_log("objc_hook: chained concurrent swizzle on %s.%s",
+                                  class_getName(cls), sel_getName(specs[i].sel));
             }
         }
         installed |= (1U << sidx);
@@ -197,4 +203,33 @@ bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
         return false;
     }
     return commit_prepared_slots(cls, specs, count, prep, slot);
+}
+
+bool gluon_objc_ensure_class_hooked(GluonClassHookRegistry *reg, Class cls,
+                                    const GluonObjcClassHookSpec *specs, size_t count) {
+    if (!reg || cls == Nil || !reg->storage || reg->capacity == 0) return false;
+
+    const void *cls_ptr = (__bridge const void *)cls;
+    size_t published = atomic_load_explicit(&reg->published_count, memory_order_acquire);
+    GluonClassHookOutcome cached = GLUON_CLASS_HOOK_UNDECIDED;
+    if (gluon_class_hook_lookup_published(reg->storage, published, cls_ptr, &cached)) {
+        return cached == GLUON_CLASS_HOOK_OK;
+    }
+    if (published >= reg->capacity) {
+        gluon_overlay_log_overflow_once(&reg->logged_full, reg->label, reg->capacity);
+        return false;
+    }
+
+    os_unfair_lock_lock(&reg->lock);
+    if (reg->table.entries == NULL) {
+        gluon_class_hook_table_init(&reg->table, reg->storage, reg->capacity);
+    }
+    bool overflow = false;
+    bool ok = gluon_objc_hook_class_slots_all(&reg->table, cls, specs, count, &overflow);
+    atomic_store_explicit(&reg->published_count, reg->table.count, memory_order_release);
+    os_unfair_lock_unlock(&reg->lock);
+    if (overflow) {
+        gluon_overlay_log_overflow_once(&reg->logged_full, reg->label, reg->capacity);
+    }
+    return ok;
 }
