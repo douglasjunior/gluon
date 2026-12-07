@@ -1,10 +1,10 @@
 #import "opengl_present.h"
 #import "interpose.h"
+#import "objc_hook.h"
 #import "overlay_log.h"
 
 #import <AppKit/AppKit.h>
 #import <OpenGL/OpenGL.h>
-#import <objc/runtime.h>
 #import <stdatomic.h>
 
 #pragma clang diagnostic push
@@ -27,30 +27,16 @@ static void hooked_flush_buffer(id self, SEL _cmd)
         }
     }
     IMP orig = (IMP)atomic_load_explicit(&g_orig_flush_buffer, memory_order_acquire);
-    if (orig != NULL) {
-        ((void (*)(id, SEL))orig)(self, _cmd);
-    }
+    if (orig != NULL) ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
 void gluon_overlay_install_opengl_present(void)
 {
     Class cls = [NSOpenGLContext class];
-    if (cls == Nil) {
-        gluon_overlay_log("opengl: NSOpenGLContext missing; skipping");
+    if (cls == Nil || !gluon_objc_hook_atomic(cls, @selector(flushBuffer), (IMP)hooked_flush_buffer,
+                                              &g_orig_flush_buffer)) {
+        gluon_overlay_log("opengl: NSOpenGLContext flushBuffer missing; skipping");
         return;
-    }
-    SEL sel = @selector(flushBuffer);
-    Method m = class_getInstanceMethod(cls, sel);
-    if (m == NULL) {
-        gluon_overlay_log("opengl: flushBuffer selector missing; skipping");
-        return;
-    }
-    IMP orig = method_getImplementation(m);
-    if (orig != (IMP)hooked_flush_buffer) {
-        atomic_store_explicit(&g_orig_flush_buffer, (uintptr_t)orig, memory_order_release);
-        if (!class_addMethod(cls, sel, (IMP)hooked_flush_buffer, method_getTypeEncoding(m))) {
-            method_setImplementation(m, (IMP)hooked_flush_buffer);
-        }
     }
     gluon_overlay_log("opengl: hooked -[NSOpenGLContext flushBuffer]");
 }

@@ -1,4 +1,7 @@
+#include "../class_hook_table.h"
+#include "../metal3_trigger_state.h"
 #include "../overlay_policy.h"
+#include "../ptr_ring.h"
 
 #include <assert.h>
 #include <stddef.h>
@@ -90,6 +93,76 @@ static void test_should_trigger_metal3(void)
     assert(!gluon_overlay_should_trigger_metal3(true, true));
 }
 
+static void test_ptr_ring(void)
+{
+    GluonPtrRingEntry storage[3];
+    GluonPtrRing ring;
+    gluon_ptr_ring_init(&ring, storage, 3);
+
+    int a = 1, b = 2, c = 3, d = 4;
+    assert(!gluon_ptr_ring_upsert(&ring, &a, 10, 100));
+    assert(!gluon_ptr_ring_upsert(&ring, &b, 20, 200));
+    assert(!gluon_ptr_ring_upsert(&ring, &a, 11, 250)); /* update existing, no eviction */
+    assert(!gluon_ptr_ring_upsert(&ring, &c, 30, 300));
+    assert(gluon_ptr_ring_upsert(&ring, &d, 40, 400));  /* ring full -> evicts oldest slot (&a) */
+
+    uint64_t val = 0;
+    assert(!gluon_ptr_ring_lookup(&ring, &a, &val));
+    assert(gluon_ptr_ring_lookup(&ring, &b, &val) && val == 20);
+    assert(gluon_ptr_ring_lookup(&ring, &d, &val) && val == 40);
+
+    /* TTL eviction and consume */
+    assert(!gluon_ptr_ring_consume(&ring, &b, 750, 500, &val)); /* 750 - 200 = 550 > 500 -> evicted */
+    assert(gluon_ptr_ring_consume(&ring, &d, 800, 500, &val) && val == 40); /* 800 - 400 = 400 <= 500 -> kept */
+    assert(!gluon_ptr_ring_lookup(&ring, &d, &val)); /* consumed */
+}
+
+static void test_class_hook_table(void)
+{
+    GluonClassHookEntry storage[2];
+    GluonClassHookTable table;
+    gluon_class_hook_table_init(&table, storage, 2);
+
+    int cls1 = 1, cls2 = 2, cls3 = 3;
+    bool overflow = false;
+    GluonClassHookEntry *e1 = gluon_class_hook_insert(&table, &cls1, &overflow);
+    assert(e1 != NULL && !overflow);
+    e1->orig_imps[0] = (void *)0x1234;
+    assert(gluon_class_hook_insert(&table, &cls1, &overflow) == e1 && !overflow);
+    assert(gluon_class_hook_insert(&table, &cls2, &overflow) != NULL && !overflow);
+    assert(gluon_class_hook_insert(&table, &cls3, &overflow) == NULL && overflow);
+    assert(gluon_class_hook_find_exact(&table, &cls1)->orig_imps[0] == (void *)0x1234);
+}
+
+static void test_metal3_trigger_state(void)
+{
+    GluonMetal3State s = GLUON_METAL3_IDLE;
+    assert(gluon_metal3_state_begin(&s, false, false, false, true) == GLUON_METAL3_ACTION_NOOP);
+    assert(s == GLUON_METAL3_SKIPPED_UNAVAILABLE);
+
+    s = GLUON_METAL3_IDLE;
+    assert(gluon_metal3_state_begin(&s, true, true, false, true) == GLUON_METAL3_ACTION_NOOP);
+    assert(s == GLUON_METAL3_SKIPPED_OPENGL);
+
+    s = GLUON_METAL3_IDLE;
+    assert(gluon_metal3_state_begin(&s, true, false, true, true) == GLUON_METAL3_ACTION_NOOP);
+    assert(s == GLUON_METAL3_SKIPPED_PRESENT);
+
+    s = GLUON_METAL3_IDLE;
+    assert(gluon_metal3_state_begin(&s, true, false, false, false) == GLUON_METAL3_ACTION_NOOP);
+    assert(s == GLUON_METAL3_SKIPPED_UNAVAILABLE);
+
+    s = GLUON_METAL3_IDLE;
+    assert(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_RUN_TRIGGER);
+    assert(s == GLUON_METAL3_IN_PROGRESS);
+    /* Re-entrant call while IN_PROGRESS must be NOOP. */
+    assert(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_NOOP);
+    assert(s == GLUON_METAL3_IN_PROGRESS);
+    gluon_metal3_state_finish(&s, true);
+    assert(s == GLUON_METAL3_TRIGGERED);
+    assert(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_NOOP);
+}
+
 int main(void)
 {
     test_format_supported();
@@ -98,6 +171,9 @@ int main(void)
     test_shader_for_format();
     test_should_block_event();
     test_should_trigger_metal3();
+    test_ptr_ring();
+    test_class_hook_table();
+    test_metal3_trigger_state();
     puts("overlay_policy_test: all assertions passed");
     return 0;
 }

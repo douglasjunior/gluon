@@ -1,4 +1,5 @@
 #include "interpose.h"
+#include "overlay_limits.h"
 #include "overlay_log.h"
 
 #include <dlfcn.h>
@@ -16,8 +17,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#define MAX_INTERPOSE_ENTRIES 64
-
 typedef struct {
     const void *replacement;
     const void *replacee;
@@ -29,10 +28,10 @@ typedef struct {
 } resolved_interpose_t;
 
 static os_unfair_lock g_interpose_lock = OS_UNFAIR_LOCK_INIT;
-static resolved_interpose_t g_entries[MAX_INTERPOSE_ENTRIES];
+static resolved_interpose_t g_entries[GLUON_MAX_INTERPOSE_ENTRIES];
 static size_t g_entry_count = 0;
 static _Atomic(uintptr_t) g_cgl_flush_drawable = 0;
-static atomic_bool g_callback_registered = false;
+static atomic_bool g_logged_interpose_full = false;
 
 static bool is_excluded_image(const char *path)
 {
@@ -187,14 +186,16 @@ static void rebind_image_locked(const struct mach_header_64 *mh, intptr_t slide)
     }
 }
 
-static void on_image_added(const struct mach_header *mh, intptr_t slide)
+void gluon_overlay_interpose_on_image(const struct mach_header *mh, intptr_t slide)
 {
     Dl_info di;
     if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) {
         return;
     }
     os_unfair_lock_lock(&g_interpose_lock);
-    rebind_image_locked((const struct mach_header_64 *)mh, slide);
+    if (g_entry_count > 0) {
+        rebind_image_locked((const struct mach_header_64 *)mh, slide);
+    }
     os_unfair_lock_unlock(&g_interpose_lock);
 }
 
@@ -235,7 +236,12 @@ void gluon_overlay_apply_interposes(void)
     g_entry_count = 0;
     atomic_store_explicit(&g_cgl_flush_drawable, 0, memory_order_release);
 
-    for (size_t i = 0; i < pair_count && g_entry_count < MAX_INTERPOSE_ENTRIES; i++) {
+    for (size_t i = 0; i < pair_count; i++) {
+        if (g_entry_count >= GLUON_MAX_INTERPOSE_ENTRIES) {
+            gluon_overlay_log_overflow_once(&g_logged_interpose_full, "interpose: entry table",
+                                            GLUON_MAX_INTERPOSE_ENTRIES);
+            break;
+        }
         Dl_info di;
         if (pairs[i].replacement == NULL || pairs[i].replacee == NULL) {
             continue;
@@ -269,13 +275,6 @@ void gluon_overlay_apply_interposes(void)
             _dyld_get_image_vmaddr_slide(i));
     }
     os_unfair_lock_unlock(&g_interpose_lock);
-
-    /* Register outside g_interpose_lock: _dyld_register_func_for_add_image invokes
-     * on_image_added synchronously for already-loaded images. */
-    if (!atomic_exchange(&g_callback_registered, true)) {
-        _dyld_register_func_for_add_image(on_image_added);
-    }
-
     gluon_overlay_log("interpose: applied %zu entries", applied_count);
 }
 

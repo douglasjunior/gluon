@@ -120,6 +120,7 @@ check_overlay_shim_unit_tests() {
   bin="$(mktemp "$ROOT/build/smoke-overlay-test.XXXXXX")"
   if clang -Wall -Wextra -Werror -O2 \
       "$ROOT/components/overlay-shim/overlay_policy.c" \
+      "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
       "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" \
       -o "$bin"; then
     "$bin" || rc=1
