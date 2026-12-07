@@ -434,8 +434,20 @@ final class SetupTests: XCTestCase {
 
     func testCopyAnchorsReplacesStaleAndLeavesNotProtonDirs() throws {
         let (e, s) = try makeEnv()
-        try write("{\"schema_version\":1}", e.runtime.appendingPathComponent("share/gluon/anchors/1794536281.json"))
-        try write("stale", s.anchorsDestination.appendingPathComponent("1700000000.json"))
+        let firstShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1700000000.json")
+        let keptShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1794536281.json")
+        try write("{\"schema_version\":1,\"steam_build\":\"1700000000\"}", firstShipped)
+        try write("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", keptShipped)
+        try s.copyAnchors()
+
+        // User-added anchor for a newer build and user-modified file must be preserved;
+        // only unmodified Gluon-managed stale anchors are removed on next sync.
+        let userAnchor = s.anchorsDestination.appendingPathComponent("1800000000.json")
+        let modifiedManaged = s.anchorsDestination.appendingPathComponent("1700000001.json")
+        try write("{\"user\":true}", userAnchor)
+        try write("{\"modified\":true}", modifiedManaged)
+        try fm.removeItem(at: firstShipped)
+
         let legacyFile = s.legacySignaturesDir.appendingPathComponent("1788400362.json")
         try write("match-me", legacyFile)
         let customHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -445,6 +457,8 @@ final class SetupTests: XCTestCase {
         try s.copyAnchors()
         XCTAssertTrue(FS.isFile(s.anchorsDestination.appendingPathComponent("1794536281.json").path))
         XCTAssertFalse(FS.lexists(s.anchorsDestination.appendingPathComponent("1700000000.json").path))
+        XCTAssertTrue(FS.isFile(userAnchor.path))
+        XCTAssertTrue(FS.isFile(modifiedManaged.path))
         XCTAssertTrue(FS.isDir(s.legacySignaturesDir.path))
         XCTAssertTrue(FS.isFile(untouched.path))
 

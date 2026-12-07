@@ -126,20 +126,46 @@ public struct SteamSetup {
         if FS.isDir(source.path) {
             do {
                 try fileManager.createDirectory(at: anchorsDestination, withIntermediateDirectories: true)
+                let manifestURL = anchorsDestination.appendingPathComponent(".gluon-managed.json")
+                var managed: [String: String] = [:]
+                if let data = try? Data(contentsOf: manifestURL),
+                   let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+                    managed = decoded
+                }
+
                 let sourceFiles = Set(try fileManager.contentsOfDirectory(atPath: source.path).filter { $0.hasSuffix(".json") })
-                if let existing = try? fileManager.contentsOfDirectory(atPath: anchorsDestination.path) {
-                    for file in existing where file.hasSuffix(".json") && !sourceFiles.contains(file) {
-                        try? fileManager.removeItem(at: anchorsDestination.appendingPathComponent(file))
+                for (file, expectedHash) in managed where !sourceFiles.contains(file) {
+                    let staleURL = anchorsDestination.appendingPathComponent(file)
+                    if FS.isFile(staleURL.path),
+                       let data = try? Data(contentsOf: staleURL),
+                       Self.sha256Hex(data) == expectedHash {
+                        try? fileManager.removeItem(at: staleURL)
+                        managed.removeValue(forKey: file)
+                    } else if !FS.lexists(staleURL.path) {
+                        managed.removeValue(forKey: file)
                     }
                 }
+
                 for file in sourceFiles.sorted() {
+                    let srcURL = source.appendingPathComponent(file)
                     let destination = anchorsDestination.appendingPathComponent(file)
                     if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
-                    try fileManager.copyItem(at: source.appendingPathComponent(file), to: destination)
+                    try fileManager.copyItem(at: srcURL, to: destination)
+                    if let data = try? Data(contentsOf: srcURL) {
+                        managed[file] = Self.sha256Hex(data)
+                    }
+                }
+
+                if let encoded = try? JSONEncoder().encode(managed) {
+                    try encoded.write(to: manifestURL)
                 }
             } catch { throw SetupError(wrapping: error) }
         }
         cleanupLegacySignatures()
+    }
+
+    private static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Removes only the legacy signature files Gluon itself previously copied into ~/Library/Application Support/notproton/,
