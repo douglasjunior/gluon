@@ -52,7 +52,8 @@ size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *patter
                           size_t pat_len);
 
 /* Live dyld image lookup (macOS runtime). */
-bool macho_image_find(const char *image_substring, MachoImage *out);
+struct mach_header_64;
+bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out);
 void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 
 /* Convenience wrappers operating on a MachoImage. */

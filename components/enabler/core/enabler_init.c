@@ -9,8 +9,10 @@
 #include "locator/steamclient_locate.h"
 
 #include <crt_externs.h>
+#include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -19,7 +21,7 @@ static EnablerConfig g_cfg;
 static AnchorDB g_db;
 static SteamclientCtx g_sc_ctx;
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool g_sc_initialized = false;
+static atomic_bool g_sc_initialized = false;
 
 typedef struct {
     const char *name;
@@ -43,28 +45,19 @@ static void report_all_steamclient_blocked(const char *detail) {
     }
 }
 
-static bool is_dyld_image_loaded(const char *substring) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, substring) != NULL) return true;
-    }
-    return false;
-}
-
 /* Hooking synchronously inside dyld's add-image callback (serialized by g_sc_lock) runs after
  * steamclient.dylib is mapped and slid, before dlopen returns and before any thread executes its code. */
-static void init_steamclient_features(void) {
+static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t slide) {
     pthread_mutex_lock(&g_sc_lock);
-    if (!g_sc_initialized && is_dyld_image_loaded("steamclient.dylib")) {
-        g_sc_initialized = true;
+    if (!atomic_load_explicit(&g_sc_initialized, memory_order_relaxed)) {
+        atomic_store_explicit(&g_sc_initialized, true, memory_order_release);
         if (!g_db.validated) {
             gluon_log_error("steamclient.dylib: refusing binary hooks on unvalidated Steam build '%s'",
                             g_cfg.steam_build);
             report_all_steamclient_blocked("unvalidated steam build");
         } else {
             MachoImage sc;
-            if (macho_image_find("steamclient.dylib", &sc)) {
+            if (macho_image_from_header(hdr, slide, &sc)) {
                 gluon_log_info("steamclient.dylib loaded (slide=0x%llx)", (unsigned long long)sc.slide);
                 steamclient_locate_all(&sc, &g_db, &g_sc_ctx);
                 size_t count = sizeof(k_steamclient_features) / sizeof(k_steamclient_features[0]);
@@ -91,11 +84,12 @@ static void init_steamclient_features(void) {
 }
 
 static void on_dyld_image_added(const struct mach_header *mh, intptr_t vmaddr_slide) {
-    (void)mh;
-    (void)vmaddr_slide;
-    if (!g_sc_initialized) {
-        init_steamclient_features();
+    if (atomic_load_explicit(&g_sc_initialized, memory_order_acquire) || !mh) return;
+    Dl_info info;
+    if (dladdr(mh, &info) == 0 || !info.dli_fname || strstr(info.dli_fname, "steamclient.dylib") == NULL) {
+        return;
     }
+    init_steamclient_features((const struct mach_header_64 *)mh, (int64_t)vmaddr_slide);
 }
 
 __attribute__((constructor))

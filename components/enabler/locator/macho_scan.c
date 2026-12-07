@@ -3,7 +3,6 @@
 #include <string.h>
 
 #ifdef __APPLE__
-#include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #endif
 
@@ -230,46 +229,35 @@ size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *patter
 }
 
 #ifdef __APPLE__
-bool macho_image_find(const char *image_substring, MachoImage *out) {
-    if (!image_substring || !out) return false;
+bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out) {
+    if (!hdr || !out) return false;
     memset(out, 0, sizeof(*out));
+    if (hdr->magic != MH_MAGIC_64) return false;
 
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (!name || !strstr(name, image_substring)) continue;
-
-        const struct mach_header_64 *hdr = (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!hdr || hdr->magic != MH_MAGIC_64) continue;
-
-        int64_t slide = _dyld_get_image_vmaddr_slide(i);
-        out->slide = slide;
-
-        const uint8_t *lc_ptr = (const uint8_t *)(hdr + 1);
-        for (uint32_t c = 0; c < hdr->ncmds; c++) {
-            const struct load_command *lc = (const struct load_command *)lc_ptr;
-            if (lc->cmd == LC_SEGMENT_64) {
-                const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
-                if (strcmp(seg->segname, "__TEXT") == 0) {
-                    const struct section_64 *sects = (const struct section_64 *)(seg + 1);
-                    for (uint32_t s = 0; s < seg->nsects; s++) {
-                        if (strcmp(sects[s].sectname, "__text") == 0) {
-                            out->text_vmaddr = sects[s].addr;
-                            out->text_size = (size_t)sects[s].size;
-                            out->text = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
-                        } else if (strcmp(sects[s].sectname, "__cstring") == 0) {
-                            out->cstring_vmaddr = sects[s].addr;
-                            out->cstring_size = (size_t)sects[s].size;
-                            out->cstring = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
-                        }
+    out->slide = slide;
+    const uint8_t *lc_ptr = (const uint8_t *)(hdr + 1);
+    for (uint32_t c = 0; c < hdr->ncmds; c++) {
+        const struct load_command *lc = (const struct load_command *)lc_ptr;
+        if (lc->cmd == LC_SEGMENT_64) {
+            const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+            if (strcmp(seg->segname, "__TEXT") == 0) {
+                const struct section_64 *sects = (const struct section_64 *)(seg + 1);
+                for (uint32_t s = 0; s < seg->nsects; s++) {
+                    if (strcmp(sects[s].sectname, "__text") == 0) {
+                        out->text_vmaddr = sects[s].addr;
+                        out->text_size = (size_t)sects[s].size;
+                        out->text = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
+                    } else if (strcmp(sects[s].sectname, "__cstring") == 0) {
+                        out->cstring_vmaddr = sects[s].addr;
+                        out->cstring_size = (size_t)sects[s].size;
+                        out->cstring = (const uint8_t *)(uintptr_t)(sects[s].addr + (uint64_t)slide);
                     }
                 }
             }
-            lc_ptr += lc->cmdsize;
         }
-        return out->text != NULL && out->cstring != NULL;
+        lc_ptr += lc->cmdsize;
     }
-    return false;
+    return out->text != NULL && out->cstring != NULL;
 }
 
 void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr) {
