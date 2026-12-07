@@ -56,6 +56,13 @@ jobs:
           GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'push' && 'HEAD~1..HEAD' || '' }}
         run: ./scripts/lint.sh --strict ${{ github.event_name == 'pull_request' && '--no-commits' || '' }}
 
+      - name: Native C/ObjC unit tests
+        run: |
+          make -C components/enabler test
+          make -C components/overlay-shim test
+          make -C components/overlay-glfix test
+          make -C components/lsteamclient-compat test
+
       - name: Swift launcher unit tests
         run: cd components/launcher && swift test
 

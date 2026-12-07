@@ -76,6 +76,7 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 | `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
 | `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
+| `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}` | Native C/ObjC components, each built and unit-tested through its own `Makefile` (`all`, `test`, `clean`) |
 | `scripts/` | one entry point per task, shared helpers in `scripts/lib/common.sh` (not used by the three scripts copied into the runtime) |
 
 Pure decisions (what to set, which backend, which quirk) are separate from side effects (filesystem, Wine, Steam) so they are unit-tested.

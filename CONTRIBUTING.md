@@ -85,7 +85,10 @@ CI (`.github/workflows/ci.yml`) must pass. You can run the same checks locally:
 - **Root-cause fixes:** do not add flags, globals, or special-case branches to paper over ordering or layout bugs; redesign the unit (e.g. explicit state machines, one resolved context passed to features).
 - **Per-build Steam data in the anchor DB only:** offsets, strides, message IDs, instruction immediates, scan windows, and Steam timeouts live in `components/enabler/anchors/<build>.json`. C code holds generic decoders that verify those values.
 - **Locator isolation & fixtures:** Mach-O / ARM64 decoding lives in `components/enabler/locator/` and is unit-tested against byte fixtures in `components/enabler/tests/`.
-- **One helper per pattern:** share one helper for feature status/logging, all-or-nothing hook installation with rollback, ObjC method hooking, pointer rings, bounded file reads, C unit-test runners, enabler source lists (`scripts/lib/enabler-sources.sh`), and runtime component lists (`GLUON_RUNTIME_COMPONENTS`).
+- **One helper per pattern:** share one helper for feature status/logging, all-or-nothing hook installation with
+  rollback, ObjC method hooking, pointer rings, bounded file reads, C unit-test runners
+  (`components/shared/gluon_test.h`), per-component `Makefile`s, and runtime component lists
+  (`GLUON_RUNTIME_COMPONENTS`).
 - **Build staleness stamps:** cached builds (`lsteamclient.so`, `libdobby.a`, Wine sources) must stamp their inputs and rebuild when patches, commits, or flags change; never use file-size heuristics.
 - **Swift Domain purity & layer boundaries:** `GluonCore/Domain/` holds pure value types and logic only (no `L()`,
   `FileManager`, `Data(contentsOf:)`, `.write(to:)`, `ProcessInfo`, or `import GluonKit`, `Codable` models instead of

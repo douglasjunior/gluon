@@ -93,8 +93,11 @@ For UI work only, build the app without a runtime:
 
 `build-app.sh` generates `en.lproj` from the keys of `components/app/Resources/pt-BR.lproj/Localizable.strings` and renders the icon.
 
-## Swift packages and tests
+## Native and Swift tests
 
+- Native C/ObjC components (`components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim}`): each
+  has a `Makefile` with `all`, `test`, and `clean` targets using the same compiler flags for production and tests (run
+  `make -C components/<name> test`; `components/enabler` also provides `make probe` for `anchor_probe`).
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI): `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
 - The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
@@ -115,7 +118,7 @@ The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`, synced with
   `.github/workflows/runtime.yml`): the SBOM components the default build uses (not `wine-upstream`), the git-tracked
   build scripts (`scripts/build*.sh`, `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`,
-  `scripts/runtime-hash.sh`, `scripts/lib/common.sh`, `scripts/lib/enabler-sources.sh`), `patches/wine-cx`,
+  `scripts/runtime-hash.sh`, `scripts/lib/common.sh`), `patches/wine-cx`,
   `patches/lsteamclient`, `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`,
   `manifests/`, the `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`,
   `components/launcher`, tests, docs, workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs.

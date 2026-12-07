@@ -8,8 +8,6 @@ set -uo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
-# shellcheck source=lib/enabler-sources.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/enabler-sources.sh"
 
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
@@ -116,82 +114,6 @@ check_missing_interface() {
   return "$rc"
 }
 
-# run_c_unit_test <prefix> <clang args...>
-run_c_unit_test() {
-  local prefix="$1" bin rc=0
-  shift
-  mkdir -p "$ROOT/build"
-  bin="$(mktemp "$ROOT/build/smoke-${prefix}.XXXXXX")"
-  if clang -Wall -Wextra -Werror -O2 "$@" -o "$bin"; then
-    (cd "$ROOT" && "$bin") || rc=1
-  else
-    rc=1
-  fi
-  rm -f "$bin"
-  return "$rc"
-}
-
-check_overlay_shim_unit_tests() {
-  run_c_unit_test overlay-policy-test \
-    -I"$ROOT/components/overlay-shim" \
-    "$ROOT/components/overlay-shim/overlay_policy.c" \
-    "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
-    "$ROOT/components/overlay-shim/interpose.c" \
-    "$ROOT/components/overlay-shim/overlay_log.c" \
-    "$ROOT/components/overlay-shim/tests/overlay_policy_test.c" || return 1
-
-  run_c_unit_test overlay-objc-test \
-    -fobjc-arc -mmacosx-version-min=15.0 -I"$ROOT/components/overlay-shim" \
-    -framework Foundation -framework AppKit -framework Metal -framework QuartzCore \
-    "$ROOT/components/overlay-shim/objc_hook.m" \
-    "$ROOT/components/overlay-shim/metal3_trigger.m" \
-    "$ROOT/components/overlay-shim/metal3_trigger_state.c" \
-    "$ROOT/components/overlay-shim/metal4_bridge.m" \
-    "$ROOT/components/overlay-shim/overlay_policy.c" \
-    "$ROOT/components/overlay-shim/opengl_present.m" \
-    "$ROOT/components/overlay-shim/overlay_log.c" \
-    "$ROOT/components/overlay-shim/interpose.c" \
-    "$ROOT/components/overlay-shim/tests/overlay_objc_test.m" || return 1
-
-  # Verify RTLD_DEFAULT resolution when libgluon_overlay_shim.dylib is loaded via dlopen(RTLD_GLOBAL)
-  # without GLUON_OVERLAY_SHIM set (mirrors loading through STEAM_DYLD_INSERT_LIBRARIES).
-  local src bin rc=0
-  src="$(mktemp "$ROOT/build/smoke-overlay-rtld.XXXXXX.c")"
-  bin="$(mktemp "$ROOT/build/smoke-overlay-rtld-bin.XXXXXX")"
-  cat > "$src" <<'EOF'
-#include <assert.h>
-#include <dlfcn.h>
-#include <stddef.h>
-int main(int argc, char **argv) {
-    assert(argc == 2);
-    void *h = dlopen(argv[1], RTLD_NOW | RTLD_GLOBAL);
-    assert(h != NULL);
-    void (*fn)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "gluon_overlay_shim_set_active");
-    assert(fn != NULL);
-    fn(1);
-    fn(0);
-    return 0;
-}
-EOF
-  if clang -Wall -Wextra -Werror -O2 "$src" -o "$bin"; then
-    "$bin" "$DIST/lib/libgluon_overlay_shim.dylib" || rc=1
-  else
-    rc=1
-  fi
-  rm -f "$src" "$bin"
-  return "$rc"
-}
-
-check_enabler_unit_tests() {
-  local srcs=() f
-  for f in "${ENABLER_PURE_SOURCES[@]}"; do
-    srcs+=("$ROOT/$f")
-  done
-  run_c_unit_test enabler-test \
-    -I"$ROOT/components/enabler" -I"$ROOT/components/shared" \
-    "${srcs[@]}" "$ROOT/components/enabler/tests/enabler_test.c"
-}
-
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -218,13 +140,14 @@ main() {
     report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
     required_failed=1
   fi
-  if overlay_out="$(check_overlay_shim_unit_tests 2>&1)"; then
+  if overlay_out="$(make -C "$ROOT/components/overlay-shim" test ROOT="$ROOT" \
+      DYLIB="$DIST/lib/libgluon_overlay_shim.dylib" 2>&1)"; then
     report PASS "overlay-shim unit tests"
   else
     report FAIL "overlay-shim unit tests" "$(tail -n 1 <<< "$overlay_out")"
     required_failed=1
   fi
-  if enabler_out="$(check_enabler_unit_tests 2>&1)"; then
+  if enabler_out="$(make -C "$ROOT/components/enabler" test ROOT="$ROOT" 2>&1)"; then
     report PASS "enabler unit tests"
   else
     report FAIL "enabler unit tests" "$(tail -n 1 <<< "$enabler_out")"

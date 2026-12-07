@@ -10,13 +10,13 @@
 #   - the SBOM components used by the cx build (scripts/deps.sh hash): Wine CX source, DXMT, DXVK, vkd3d-proton,
 #     nettle, GnuTLS, proton-lsteamclient and the Dobby submodule commit. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts and their shared library
-#     (scripts/lib/common.sh scripts/lib/enabler-sources.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
+#     (scripts/lib/common.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
 #     the submodule gitlinks.
 #   - RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a pack format change,
 #     or a toolchain change on the GitHub runner image that should invalidate old runtimes).
 # NOT inputs, so app-only changes reuse the runtime: the Swift launcher in components/launcher (stage-runtime.sh always
 # rebuilds it from source), the Swift app, tests, docs, workflows, stage-runtime.sh and package-app.sh. The packaging
-# scripts do source scripts/lib/common.sh scripts/lib/enabler-sources.sh, so a change to that file rebuilds the runtime even when it only matters to
+# scripts do source scripts/lib/common.sh, so a change to that file rebuilds the runtime even when it only matters to
 # packaging; that is accepted, because the build scripts depend on it too (ADR 0024).
 # Deterministic across machines: needs only git, jq, shasum, sort.
 set -euo pipefail
@@ -31,7 +31,7 @@ readonly RUNTIME_FORMAT
 readonly INPUT_PATHS="
 scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
-scripts/lib/common.sh scripts/lib/enabler-sources.sh
+scripts/lib/common.sh
 patches/wine-cx patches/lsteamclient
 components/enabler components/overlay-shim components/overlay-glfix components/lsteamclient-compat components/steam-shim components/shared
 manifests

@@ -7,8 +7,6 @@ set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
-# shellcheck source=lib/enabler-sources.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/enabler-sources.sh"
 
 readonly DIST="${DIST:-$ROOT/dist/gluon}"
 readonly OUT="$DIST/lib"
@@ -17,28 +15,6 @@ readonly WINE_BUILD="${WINE_BUILD:-$ROOT/build/wine-cx}"
 readonly MIN_MACOS=15.0
 JOBS="$(cpu_count)"
 readonly JOBS
-
-# Universal arm64 + x86_64 dylib:
-#   build_universal_dylib <build dir name> <output dylib name> <clang flags...> -- <sources...>
-build_universal_dylib() {
-  local build_name="$1" dylib="$2" arch
-  local tmp="$ROOT/build/$build_name"
-  shift 2
-  local flags=() srcs=() in_srcs=0 arg
-  for arg in "$@"; do
-    if [[ "$arg" == "--" ]]; then
-      in_srcs=1
-      continue
-    fi
-    if [[ "$in_srcs" == 0 ]]; then flags+=("$arg"); else srcs+=("$arg"); fi
-  done
-  mkdir -p "$tmp"
-  for arch in arm64 x86_64; do
-    clang -arch "$arch" "${flags[@]}" -o "$tmp/$arch.dylib" "${srcs[@]}"
-  done
-  lipo -create "$tmp/arm64.dylib" "$tmp/x86_64.dylib" -output "$OUT/$dylib"
-  codesign -f -s - "$OUT/$dylib" >/dev/null 2>&1
-}
 
 # Dobby is its own submodule (third_party/dobby); build its static library for arm64 directly.
 build_dobby() {
@@ -67,49 +43,21 @@ build_dobby() {
 build_enabler() {
   log "enabler"
   build_dobby
-  local dobby_build="$ROOT/build/dobby-arm64"
-  local srcs=() f
-  for f in "${ENABLER_PURE_SOURCES[@]}" "${ENABLER_RUNTIME_SOURCES[@]}"; do
-    srcs+=("$ROOT/$f")
-  done
-  clang -arch arm64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra -Werror \
-    -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
-    -install_name @rpath/libgluon_enabler.dylib \
-    -I"$ROOT/third_party/dobby/include" \
-    -I"$ROOT/components/enabler" \
-    -I"$ROOT/components/shared" \
-    -o "$OUT/libgluon_enabler.dylib" \
-    "${srcs[@]}" \
-    "$dobby_build/libdobby.a" -lc++
-  codesign -f -s - "$OUT/libgluon_enabler.dylib" >/dev/null 2>&1
-  mkdir -p "$DIST/share/gluon/anchors"
-  cp -f "$ROOT/components/enabler/anchors/"*.json "$DIST/share/gluon/anchors/"
+  make -C "$ROOT/components/enabler" all ROOT="$ROOT" DIST="$DIST" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
 }
 
 # 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
 # lsteamclient dlopens it via GLUON_OVERLAY_SHIM.
 build_overlay_shim() {
   log "overlay shim"
-  build_universal_dylib overlay-shim libgluon_overlay_shim.dylib \
-    -mmacosx-version-min="$MIN_MACOS" -Werror=unguarded-availability-new \
-    -dynamiclib -fobjc-arc -O2 -Wall -Wextra -Werror -fvisibility=hidden \
-    -Wl,-exported_symbol,_gluon_overlay_shim_install \
-    -Wl,-exported_symbol,_gluon_overlay_shim_set_active \
-    -install_name @rpath/libgluon_overlay_shim.dylib \
-    -framework Metal -framework QuartzCore -framework AppKit -framework OpenGL \
-    -framework CoreGraphics -framework CoreFoundation -framework Foundation \
-    -- "$ROOT/components/overlay-shim/"*.c "$ROOT/components/overlay-shim/"*.m
+  make -C "$ROOT/components/overlay-shim" all ROOT="$ROOT" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
 }
 
 # 1c. Overlay GL fix: Valve's overlay streams its vertex data with thousands of tiny glBufferSubData calls per
 # frame; on Apple's Metal-backed OpenGL each forces a command-buffer submit (fps decay on GL/wined3d titles).
 build_overlay_glfix() {
   log "overlay glfix"
-  build_universal_dylib overlay-glfix libgluon_overlay_glfix.dylib \
-    -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra -Werror \
-    -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
-    -install_name @rpath/libgluon_overlay_glfix.dylib \
-    -- "$ROOT/components/overlay-glfix/overlay_glfix.c"
+  make -C "$ROOT/components/overlay-glfix" all ROOT="$ROOT" OUT="$OUT" MIN_MACOS="$MIN_MACOS" >/dev/null
 }
 
 # 2a. lsteamclient PE DLLs. The tree is copied into the Wine source by scripts/prepare-lsteamclient.sh before configure.
@@ -162,13 +110,11 @@ build_lsteamclient_unix() {
   export CXXFLAGS="$cxxflags"
   export LSC_OBJ="$lsc_obj" WINE_SRC
   echo "$cpps" | xargs -P "$JOBS" -n 1 sh -c 'clang++ $CXXFLAGS -c -o "$LSC_OBJ/$1.o" "$WINE_SRC/dlls/lsteamclient/$1"' _
-  clang -arch x86_64 -mmacosx-version-min="$MIN_MACOS" -I"$WINE_BUILD/include" -I"$WINE_SRC/include" \
-    -D__WINESRC__ -DWINE_UNIX_LIB -fPIC -O2 -c -o "$lsc_obj/gluon_compat.o" \
-    "$ROOT/components/lsteamclient-compat/compat.c"
-  clang -arch x86_64 -mmacosx-version-min="$MIN_MACOS" -I"$ROOT/components/shared" \
-    -Wall -Wextra -Werror -fPIC -O2 -c -o "$lsc_obj/gluon_status_report.o" \
-    "$ROOT/components/lsteamclient-compat/status_report.c"
-  objs="$(echo "$cpps" | sed "s|^|$lsc_obj/|; s|\$|.o|" | tr '\n' ' ')$lsc_obj/gluon_compat.o $lsc_obj/gluon_status_report.o"
+  local compat_obj_dir
+  compat_obj_dir="$ROOT/build/lsteamclient-compat-$(basename "$WINE_BUILD")"
+  make -C "$ROOT/components/lsteamclient-compat" all ROOT="$ROOT" MIN_MACOS="$MIN_MACOS" \
+    BUILD_DIR="$compat_obj_dir" WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" >/dev/null
+  objs="$(echo "$cpps" | sed "s|^|$lsc_obj/|; s|\$|.o|" | tr '\n' ' ')$compat_obj_dir/gluon_compat.o $compat_obj_dir/gluon_status_report.o"
   # shellcheck disable=SC2086 # $objs is a space-separated file list
   clang++ -arch x86_64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -install_name @rpath/lsteamclient.so \
     -Wl,-rpath,@loader_path/ -o "$out_so" \
@@ -185,9 +131,7 @@ build_lsteamclient() {
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks).
 build_gluon_bridge() {
   log "gluon_bridge"
-  x86_64-w64-mingw32-gcc -O2 -Wall -municode -mwindows \
-    -o "$OUT/wine/x86_64-windows/gluon_bridge.exe" \
-    "$ROOT/components/steam-shim/gluon_bridge.c" -ladvapi32
+  make -C "$ROOT/components/steam-shim" all ROOT="$ROOT" OUT="$OUT/wine/x86_64-windows" >/dev/null
 }
 
 main() {
