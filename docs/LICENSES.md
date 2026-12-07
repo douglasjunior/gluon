@@ -1,14 +1,16 @@
 # Licenses
 
 ## Gluon itself
-**GPL-3.0-or-later** (see `LICENSE`; reasoning in [ADR 0011](adr/0011-license-gpl-3-or-later.md)). Components are shipped as separate binaries, so their own licenses continue to apply to them. The authoritative inventory with versions is `sbom.cdx.json`.
+**GPL-3.0-or-later** (see `LICENSE`; reasoning in [ADR 0011](adr/0011-license-gpl-3-or-later.md), amended by
+[ADR 0033](adr/0033-lsteamclient-redistribution-and-licensing.md)). Components are shipped as separate binaries, so their
+own licenses continue to apply to them. The authoritative inventory with versions is `sbom.cdx.json`.
 
 ## Components
 | Component | License | Redistribute in `dist/gluon/`? |
 |---|---|---|
 | Wine (CodeWeavers LGPL Wine source 26.3.0, incl. winemac.drv, msync; [ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)) | LGPL-2.1-or-later | Yes. Source offer: we build from CodeWeavers' public tarball `https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz` (sha256 pinned in `sbom.cdx.json`); our only changes are in `patches/wine-cx/`, published in this repo. Only the LGPL source is used; no CrossOver product binaries (which are proprietary) are used or redistributed |
 | Proton launcher script, patches | BSD-3-Clause (Valve) | Yes, with notice (design reused by the Swift `gluon` launcher) |
-| lsteamclient (from Proton, with Gluon patches in `patches/lsteamclient/`) | Steamworks SDK License (Valve) | **No** — fetched and built locally from Valve's source (`scripts/prepare-lsteamclient.sh`); not committed |
+| lsteamclient (from Proton `164e0cc`, with `patches/lsteamclient/` + `components/lsteamclient-compat/`) | Steamworks SDK License (Valve) + LGPL-2.1-or-later (Wine-derived files such as `cxx.h`) | **Yes** — compiled from pinned source into `lsteamclient.dll` (i386/x86_64) and `lsteamclient.so` (x86_64 Unix) and shipped in the runtime and `Gluon.app`; not committed in git ([ADR 0033](adr/0033-lsteamclient-redistribution-and-licensing.md)) |
 | gluon_bridge.exe (own code, steam_helper idea) | GPL-3.0-or-later (Gluon) | Yes |
 | Enabler (`components/enabler`) | GPL-3.0-or-later (Gluon), uses Dobby (Apache-2.0) | Yes, built from source into `lib/libgluon_enabler.dylib` |
 | Overlay shim (`components/overlay-shim`) | GPL-3.0-or-later (Gluon) | Yes, built from source into `lib/libgluon_overlay_shim.dylib` |
@@ -16,14 +18,16 @@
 | DXMT | LGPL-2.1-or-later (CodeWeavers) | Yes |
 | DXVK | zlib | Yes |
 | vkd3d-proton | LGPL-2.1-or-later | Yes |
-| KosmicKrisp / Mesa | MIT | Yes |
+| KosmicKrisp / Mesa | MIT | Not currently staged (experimental, optional; MIT if staged) |
 | FEX-Emu (optional) | MIT | Not bundled; user-provided |
 | Rosetta 2 | Apple, proprietary | Not bundled; installed by macOS |
 | nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in `dist/gluon/lib` |
 | GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in `dist/gluon/lib` |
-| FreeType | FTL / GPLv2 | Yes |
-| Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0007](adr/0007-d3dmetal-is-never-redistributed.md)) |
+| FreeType | FTL / GPLv2 | Not bundled (Wine is built `--without-freetype`) |
+| Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Steam client | Valve, proprietary | Never |
 
 ## Rules
-- No proprietary binary may be committed (guarded by `.gitignore`; verify with `git ls-files | grep -Ei 'd3dmetal|crossover'`).
+- No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and
+  `scripts/lint.sh` `proprietary-binaries`, which checks `git ls-files` for `d3dmetal`, `crossover`, and
+  `\.(dylib|dll|exe|dmg|so|a)$`).

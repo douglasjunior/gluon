@@ -1,6 +1,6 @@
 # 0021 — Content-addressed prebuilt runtime published as GitHub pre-releases
 
-- Status: Accepted
+- Status: Amended by [0034](0034-steam-integration-updates-and-amendments.md)
 - Date: 2026-11-30
 
 ## Context and Problem Statement

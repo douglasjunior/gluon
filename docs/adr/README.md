@@ -20,11 +20,11 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0004](0004-python-launcher-with-embedded-python.md) | Python launcher with an embedded CPython | Superseded by 0019 | 2026-11-29 |
 | [0005](0005-rosetta-2-for-x86-translation.md) | Rosetta 2 for x86 translation, FEX as a future option | Accepted | 2026-11-29 |
 | [0006](0006-graphics-backend-per-direct3d-api.md) | One graphics backend per Direct3D version | Accepted | 2026-11-29 |
-| [0007](0007-d3dmetal-is-never-redistributed.md) | D3DMetal is never redistributed; users import it | Accepted | 2026-11-29 |
+| 0007 | *Number unused; see [0032](0032-gptk-import-only-no-redistribution.md)* | — | — |
 | [0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) | Steam integration with NotProton's enabler, lsteamclient and a bridge | Superseded by 0026, 0028 | 2026-11-29 |
 | [0009](0009-codeweavers-lgpl-wine-as-wine-base.md) | CodeWeavers' LGPL Wine source as the default Wine base | Accepted | 2026-11-29 |
 | [0010](0010-msync-on-by-default.md) | msync enabled by default | Accepted | 2026-11-29 |
-| [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Accepted | 2026-11-29 |
+| [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Amended by 0033 | 2026-11-29 |
 | [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Accepted | 2026-11-29 |
 | [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Accepted | 2026-11-29 |
 | [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Accepted | 2026-11-29 |
@@ -34,14 +34,17 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Superseded by 0023 | 2026-11-30 |
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
-| [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Accepted | 2026-11-30 |
+| [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Amended by 0034 | 2026-11-30 |
 | [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Accepted | 2026-12-01 |
 | [0023](0023-developer-id-signed-and-notarized.md) | Developer ID signed and notarized | Accepted | 2026-12-05 |
 | [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
-| [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Accepted | 2026-12-06 |
+| [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0034 | 2026-12-06 |
 | [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Accepted | 2026-12-06 |
-| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Accepted | 2026-12-06 |
-| [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Accepted | 2026-12-07 |
+| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0034 | 2026-12-06 |
+| [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Amended by 0034 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Amended by 0031 | 2026-12-07 |
 | [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md) | LossyUTF8 helper and unified local/CI lint tools | Accepted | 2026-12-07 |
+| [0032](0032-gptk-import-only-no-redistribution.md) | Apple Game Porting Toolkit (D3DMetal) is never redistributed | Accepted | 2026-12-07 |
+| [0033](0033-lsteamclient-redistribution-and-licensing.md) | Distribute compiled lsteamclient under Steamworks SDK and LGPL terms | Accepted | 2026-12-07 |
+| [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Accepted | 2026-12-07 |

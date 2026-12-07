@@ -1,6 +1,6 @@
 # 0028 — Own enabler (`components/enabler`)
 
-- Status: Accepted
+- Status: Amended by [0034](0034-steam-integration-updates-and-amendments.md)
 - Date: 2026-12-06
 
 ## Context and Problem Statement

@@ -194,12 +194,17 @@ write_source_offer() {
   echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
   echo
   echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant). lsteamclient (Valve's
-  # source) is built locally, see LICENSES.md.
+  # Components that are not shipped in the app are left out: wine-upstream (optional variant).
   for dep in $(jq -r '.components[].name' sbom.cdx.json); do
     case "$dep" in wine-cx | wine-upstream) continue ;; esac
     print_component_offer "$dep"
   done
+  echo
+  echo "lsteamclient (compiled binaries in Gluon.app/Contents/Resources/runtime/lib/wine/):"
+  echo "  Built from ValveSoftware/Proton lsteamclient (proton-lsteamclient above) with Gluon's patches in"
+  echo "  patches/lsteamclient/ and helpers in components/lsteamclient-compat/. Distributed under the Steamworks SDK"
+  echo "  License shipped with that source plus LGPL-2.1-or-later for Wine-derived files (see LICENSES.md and"
+  echo "  docs/adr/0033-lsteamclient-redistribution-and-licensing.md)."
   echo
   echo "Components with their own source offers: Wine's LGPL libraries (including DXMT and vkd3d-proton) may be"
   echo "relinked/replaced: they are separate dynamic libraries / DLLs inside Gluon.app/Contents/Resources/runtime/."
