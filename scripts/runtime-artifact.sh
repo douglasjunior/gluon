@@ -15,7 +15,7 @@ DIE_PREFIX="runtime-artifact.sh"
 LOG_TO_STDERR=1
 
 # Names of the SBOM components that go into the runtime (same set as scripts/runtime-hash.sh).
-readonly RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls notproton dobby)
+readonly RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls dobby)
 
 HASH="${RUNTIME_HASH:-}"
 

@@ -51,7 +51,8 @@ build_enabler() {
   log "enabler"
   build_dobby
   local dobby_build="$ROOT/build/dobby-arm64"
-  clang -arch arm64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra \
+  clang -arch arm64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -O2 -Wall -Wextra -Werror \
+    -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
     -install_name @rpath/libgluon_enabler.dylib \
     -I"$ROOT/third_party/dobby/include" \
     -I"$ROOT/components/enabler" \

@@ -28,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 RUNTIME_FORMAT=1
 readonly RUNTIME_FORMAT
 
-readonly COMPONENTS="wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient notproton dobby"
+readonly COMPONENTS="wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby"
 readonly INPUT_PATHS="
 scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
@@ -36,7 +36,7 @@ scripts/lib/common.sh
 patches/wine-cx patches/lsteamclient
 components/enabler components/overlay-shim components/overlay-glfix components/lsteamclient-compat components/steam-shim
 manifests
-third_party/NotProton third_party/dobby
+third_party/dobby
 "
 TAB="$(printf '\t')"
 readonly TAB
