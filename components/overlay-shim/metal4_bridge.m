@@ -8,38 +8,65 @@
 #import <objc/runtime.h>
 #import <os/lock.h>
 #import <stdatomic.h>
+#import <time.h>
 
 #define MAX_BRIDGE_DEVICES 8
 #define BRIDGED_RING_SIZE 16
+#define MAX_HOOKED_DRAWABLE_CLASSES 16
+#define BRIDGED_EVICT_NS 500000000ULL
 
 typedef struct {
     const void *device_ptr;
     id<MTLCommandQueue> mtl3_queue;
     id<MTLSharedEvent> shared_event;
+    os_unfair_lock signal_lock;
     uint64_t next_value;
 } bridge_device_t;
+
+typedef struct {
+    const void *drawable_ptr;
+    uint64_t timestamp_ns;
+} bridged_drawable_t;
+
+typedef struct {
+    Class cls;
+    IMP orig_present;
+    IMP orig_present_at_time;
+    IMP orig_present_after_min;
+} drawable_hook_t;
 
 static os_unfair_lock g_bridge_lock = OS_UNFAIR_LOCK_INIT;
 static bridge_device_t g_devices[MAX_BRIDGE_DEVICES];
 static size_t g_device_count = 0;
 
-static const void *g_bridged_drawables[BRIDGED_RING_SIZE];
+static bridged_drawable_t g_bridged_drawables[BRIDGED_RING_SIZE];
 static size_t g_bridged_head = 0;
+
+static drawable_hook_t g_drawable_hooks[MAX_HOOKED_DRAWABLE_CLASSES];
+static atomic_size_t g_drawable_hook_count = 0;
 
 static SEL g_sel_signal_drawable = NULL;
 static SEL g_sel_signal_event = NULL;
-static IMP g_orig_signal_drawable = NULL;
-
-static IMP g_orig_present = NULL;
-static IMP g_orig_present_at_time = NULL;
-static IMP g_orig_present_after_min = NULL;
-static bool g_drawable_hooked = false;
+static _Atomic(uintptr_t) g_orig_signal_drawable = 0;
 static atomic_bool g_logged_first_bridge = false;
 
 static void record_bridged_drawable(const void *drawable_ptr)
 {
+    if (drawable_ptr == NULL) {
+        return;
+    }
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     os_unfair_lock_lock(&g_bridge_lock);
-    g_bridged_drawables[g_bridged_head % BRIDGED_RING_SIZE] = drawable_ptr;
+    for (size_t i = 0; i < BRIDGED_RING_SIZE; i++) {
+        if (g_bridged_drawables[i].drawable_ptr == drawable_ptr) {
+            g_bridged_drawables[i].timestamp_ns = now;
+            os_unfair_lock_unlock(&g_bridge_lock);
+            return;
+        }
+    }
+    size_t slot = g_bridged_head % BRIDGED_RING_SIZE;
+    g_bridged_drawables[slot].drawable_ptr = drawable_ptr;
+    g_bridged_drawables[slot].timestamp_ns = now;
     g_bridged_head++;
     os_unfair_lock_unlock(&g_bridge_lock);
 }
@@ -49,16 +76,49 @@ static bool consume_bridged_drawable(const void *drawable_ptr)
     if (drawable_ptr == NULL) {
         return false;
     }
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    bool found = false;
+
     os_unfair_lock_lock(&g_bridge_lock);
     for (size_t i = 0; i < BRIDGED_RING_SIZE; i++) {
-        if (g_bridged_drawables[i] == drawable_ptr) {
-            g_bridged_drawables[i] = NULL;
-            os_unfair_lock_unlock(&g_bridge_lock);
-            return true;
+        const void *ptr = g_bridged_drawables[i].drawable_ptr;
+        if (ptr == NULL) {
+            continue;
+        }
+        if ((now - g_bridged_drawables[i].timestamp_ns) > BRIDGED_EVICT_NS) {
+            g_bridged_drawables[i].drawable_ptr = NULL;
+            continue;
+        }
+        if (ptr == drawable_ptr) {
+            g_bridged_drawables[i].drawable_ptr = NULL;
+            found = true;
+            break;
         }
     }
     os_unfair_lock_unlock(&g_bridge_lock);
-    return false;
+    return found;
+}
+
+static IMP lookup_drawable_orig(Class cls, size_t offset)
+{
+    size_t count = atomic_load_explicit(&g_drawable_hook_count, memory_order_acquire);
+    if (count == 1 && g_drawable_hooks[0].cls == cls) {
+        return *(const IMP *)((const char *)&g_drawable_hooks[0] + offset);
+    }
+
+    os_unfair_lock_lock(&g_bridge_lock);
+    count = atomic_load_explicit(&g_drawable_hook_count, memory_order_relaxed);
+    for (Class c = cls; c != Nil; c = class_getSuperclass(c)) {
+        for (size_t i = 0; i < count; i++) {
+            if (g_drawable_hooks[i].cls == c) {
+                IMP imp = *(const IMP *)((const char *)&g_drawable_hooks[i] + offset);
+                os_unfair_lock_unlock(&g_bridge_lock);
+                return imp;
+            }
+        }
+    }
+    os_unfair_lock_unlock(&g_bridge_lock);
+    return NULL;
 }
 
 static void hooked_present(id self, SEL _cmd)
@@ -66,8 +126,9 @@ static void hooked_present(id self, SEL _cmd)
     if (consume_bridged_drawable((__bridge const void *)self)) {
         return;
     }
-    if (g_orig_present != NULL) {
-        ((void (*)(id, SEL))g_orig_present)(self, _cmd);
+    IMP orig = lookup_drawable_orig(object_getClass(self), offsetof(drawable_hook_t, orig_present));
+    if (orig != NULL) {
+        ((void (*)(id, SEL))orig)(self, _cmd);
     }
 }
 
@@ -76,8 +137,9 @@ static void hooked_present_at_time(id self, SEL _cmd, CFTimeInterval time)
     if (consume_bridged_drawable((__bridge const void *)self)) {
         return;
     }
-    if (g_orig_present_at_time != NULL) {
-        ((void (*)(id, SEL, CFTimeInterval))g_orig_present_at_time)(self, _cmd, time);
+    IMP orig = lookup_drawable_orig(object_getClass(self), offsetof(drawable_hook_t, orig_present_at_time));
+    if (orig != NULL) {
+        ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, time);
     }
 }
 
@@ -86,127 +148,170 @@ static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration)
     if (consume_bridged_drawable((__bridge const void *)self)) {
         return;
     }
-    if (g_orig_present_after_min != NULL) {
-        ((void (*)(id, SEL, CFTimeInterval))g_orig_present_after_min)(self, _cmd, duration);
+    IMP orig = lookup_drawable_orig(object_getClass(self), offsetof(drawable_hook_t, orig_present_after_min));
+    if (orig != NULL) {
+        ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, duration);
+    }
+}
+
+static void install_method_hook(Class cls, SEL sel, IMP hook_imp, IMP *out_orig)
+{
+    Method m = class_getInstanceMethod(cls, sel);
+    if (m == NULL) {
+        return;
+    }
+    IMP orig = method_getImplementation(m);
+    if (orig == hook_imp) {
+        return;
+    }
+    *out_orig = orig;
+    if (!class_addMethod(cls, sel, hook_imp, method_getTypeEncoding(m))) {
+        method_setImplementation(m, hook_imp);
     }
 }
 
 static void ensure_drawable_hooked(id drawable)
 {
+    if (drawable == nil) {
+        return;
+    }
+    Class cls = object_getClass(drawable);
+    if (cls == Nil) {
+        return;
+    }
+
+    size_t count = atomic_load_explicit(&g_drawable_hook_count, memory_order_acquire);
+    if (count == 1 && g_drawable_hooks[0].cls == cls) {
+        return;
+    }
+
     os_unfair_lock_lock(&g_bridge_lock);
-    if (g_drawable_hooked || drawable == nil) {
+    count = atomic_load_explicit(&g_drawable_hook_count, memory_order_relaxed);
+    for (size_t i = 0; i < count; i++) {
+        if (g_drawable_hooks[i].cls == cls) {
+            os_unfair_lock_unlock(&g_bridge_lock);
+            return;
+        }
+    }
+    if (count >= MAX_HOOKED_DRAWABLE_CLASSES) {
         os_unfair_lock_unlock(&g_bridge_lock);
         return;
     }
-    g_drawable_hooked = true;
-    Class cls = [drawable class];
 
-    Method m_present = class_getInstanceMethod(cls, @selector(present));
-    if (m_present != NULL) {
-        g_orig_present = method_setImplementation(m_present, (IMP)hooked_present);
-    }
-    Method m_time = class_getInstanceMethod(cls, @selector(presentAtTime:));
-    if (m_time != NULL) {
-        g_orig_present_at_time = method_setImplementation(m_time, (IMP)hooked_present_at_time);
-    }
-    Method m_min = class_getInstanceMethod(cls, @selector(presentAfterMinimumDuration:));
-    if (m_min != NULL) {
-        g_orig_present_after_min = method_setImplementation(m_min, (IMP)hooked_present_after_min);
-    }
+    drawable_hook_t *slot = &g_drawable_hooks[count];
+    slot->cls = cls;
+    slot->orig_present = NULL;
+    slot->orig_present_at_time = NULL;
+    slot->orig_present_after_min = NULL;
+    atomic_store_explicit(&g_drawable_hook_count, count + 1, memory_order_release);
+
+    install_method_hook(cls, @selector(present), (IMP)hooked_present, &slot->orig_present);
+    install_method_hook(cls, @selector(presentAtTime:), (IMP)hooked_present_at_time, &slot->orig_present_at_time);
+    install_method_hook(
+        cls,
+        @selector(presentAfterMinimumDuration:),
+        (IMP)hooked_present_after_min,
+        &slot->orig_present_after_min);
     os_unfair_lock_unlock(&g_bridge_lock);
 }
 
-static bool next_bridge_for_device(
-    id<MTLDevice> device,
-    id<MTLCommandQueue> __autoreleasing *out_queue,
-    id<MTLSharedEvent> __autoreleasing *out_event,
-    uint64_t *out_value)
+static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
 {
     if (device == nil) {
-        return false;
+        return NULL;
     }
     const void *dev_ptr = (__bridge const void *)device;
 
     os_unfair_lock_lock(&g_bridge_lock);
     for (size_t i = 0; i < g_device_count; i++) {
         if (g_devices[i].device_ptr == dev_ptr) {
-            g_devices[i].next_value++;
-            *out_queue = g_devices[i].mtl3_queue;
-            *out_event = g_devices[i].shared_event;
-            *out_value = g_devices[i].next_value;
+            bridge_device_t *found = &g_devices[i];
             os_unfair_lock_unlock(&g_bridge_lock);
-            return (*out_queue != nil && *out_event != nil);
+            return found;
         }
     }
+    bool full = (g_device_count >= MAX_BRIDGE_DEVICES);
+    os_unfair_lock_unlock(&g_bridge_lock);
 
-    if (g_device_count >= MAX_BRIDGE_DEVICES) {
-        os_unfair_lock_unlock(&g_bridge_lock);
-        return false;
+    if (full) {
+        return NULL;
     }
 
+    /* Allocate Metal objects outside g_bridge_lock. */
     id<MTLCommandQueue> q3 = [device newCommandQueue];
     id<MTLSharedEvent> ev = [device newSharedEvent];
     if (q3 == nil || ev == nil) {
+        return NULL;
+    }
+
+    os_unfair_lock_lock(&g_bridge_lock);
+    for (size_t i = 0; i < g_device_count; i++) {
+        if (g_devices[i].device_ptr == dev_ptr) {
+            bridge_device_t *found = &g_devices[i];
+            os_unfair_lock_unlock(&g_bridge_lock);
+            return found;
+        }
+    }
+    if (g_device_count >= MAX_BRIDGE_DEVICES) {
         os_unfair_lock_unlock(&g_bridge_lock);
-        return false;
+        return NULL;
     }
 
     size_t idx = g_device_count++;
     g_devices[idx].device_ptr = dev_ptr;
     g_devices[idx].mtl3_queue = q3;
     g_devices[idx].shared_event = ev;
-    g_devices[idx].next_value = 1;
-
-    *out_queue = q3;
-    *out_event = ev;
-    *out_value = 1;
+    g_devices[idx].signal_lock = OS_UNFAIR_LOCK_INIT;
+    g_devices[idx].next_value = 0;
+    bridge_device_t *created = &g_devices[idx];
     os_unfair_lock_unlock(&g_bridge_lock);
-    return true;
+    return created;
+}
+
+static void call_orig_signal_drawable(id self, SEL _cmd, id drawable)
+{
+    IMP orig = (IMP)atomic_load_explicit(&g_orig_signal_drawable, memory_order_acquire);
+    if (orig != NULL) {
+        ((void (*)(id, SEL, id))orig)(self, _cmd, drawable);
+    }
 }
 
 static void hooked_signal_drawable(id self, SEL _cmd, id drawable)
 {
     if (drawable == nil || ![drawable conformsToProtocol:@protocol(CAMetalDrawable)]) {
-        if (g_orig_signal_drawable != NULL) {
-            ((void (*)(id, SEL, id))g_orig_signal_drawable)(self, _cmd, drawable);
-        }
+        call_orig_signal_drawable(self, _cmd, drawable);
         return;
     }
 
     id<CAMetalDrawable> metal_drawable = (id<CAMetalDrawable>)drawable;
     id<MTLDevice> device = metal_drawable.texture.device;
-    id<MTLCommandQueue> mtl3_queue = nil;
-    id<MTLSharedEvent> shared_event = nil;
-    uint64_t event_val = 0;
-
-    if (!next_bridge_for_device(device, &mtl3_queue, &shared_event, &event_val)) {
-        if (g_orig_signal_drawable != NULL) {
-            ((void (*)(id, SEL, id))g_orig_signal_drawable)(self, _cmd, drawable);
-        }
+    bridge_device_t *dev = get_or_create_bridge_device(device);
+    if (dev == NULL) {
+        call_orig_signal_drawable(self, _cmd, drawable);
         return;
     }
 
     ensure_drawable_hooked(drawable);
 
-    /* Signal the shared event on the Metal 4 queue, then wait + present on a Metal 3 command buffer
-     * so gameoverlayrenderer.dylib's presentDrawable: swizzle composites the overlay onto the frame. */
-    ((void (*)(id, SEL, id, uint64_t))objc_msgSend)(self, g_sel_signal_event, shared_event, event_val);
+    /* Keep signal value assignment and signalEvent:value: ordered per device. */
+    os_unfair_lock_lock(&dev->signal_lock);
+    uint64_t event_val = ++dev->next_value;
+    ((void (*)(id, SEL, id, uint64_t))objc_msgSend)(self, g_sel_signal_event, dev->shared_event, event_val);
+    os_unfair_lock_unlock(&dev->signal_lock);
 
-    id<MTLCommandBuffer> cb = [mtl3_queue commandBuffer];
+    id<MTLCommandBuffer> cb = [dev->mtl3_queue commandBuffer];
     if (cb != nil) {
-        [cb encodeWaitForEvent:shared_event value:event_val];
+        [cb encodeWaitForEvent:dev->shared_event value:event_val];
+        record_bridged_drawable((__bridge const void *)drawable);
         [cb presentDrawable:metal_drawable];
         [cb commit];
-        record_bridged_drawable((__bridge const void *)drawable);
         if (!atomic_exchange(&g_logged_first_bridge, true)) {
             gluon_overlay_log("metal4: bridged first signalDrawable to Metal 3 presentDrawable");
         }
         return;
     }
 
-    if (g_orig_signal_drawable != NULL) {
-        ((void (*)(id, SEL, id))g_orig_signal_drawable)(self, _cmd, drawable);
-    }
+    call_orig_signal_drawable(self, _cmd, drawable);
 }
 
 static Class find_mtl4_queue_class(void)
@@ -241,6 +346,12 @@ void gluon_overlay_install_metal4_bridge(void)
         return;
     }
 
-    g_orig_signal_drawable = method_setImplementation(m_sig, (IMP)hooked_signal_drawable);
+    IMP orig = method_getImplementation(m_sig);
+    if (orig != (IMP)hooked_signal_drawable) {
+        atomic_store_explicit(&g_orig_signal_drawable, (uintptr_t)orig, memory_order_release);
+        if (!class_addMethod(q4_class, g_sel_signal_drawable, (IMP)hooked_signal_drawable, method_getTypeEncoding(m_sig))) {
+            method_setImplementation(m_sig, (IMP)hooked_signal_drawable);
+        }
+    }
     gluon_overlay_log("metal4: hooked signalDrawable: on %s", class_getName(q4_class));
 }

@@ -5,13 +5,14 @@
 #import <AppKit/AppKit.h>
 #import <OpenGL/OpenGL.h>
 #import <objc/runtime.h>
+#import <stdatomic.h>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 typedef CGLError (*cgl_flush_fn_t)(CGLContextObj);
 
-static IMP g_orig_flush_buffer = NULL;
+static _Atomic(uintptr_t) g_orig_flush_buffer = 0;
 
 static void hooked_flush_buffer(id self, SEL _cmd)
 {
@@ -23,8 +24,9 @@ static void hooked_flush_buffer(id self, SEL _cmd)
             return;
         }
     }
-    if (g_orig_flush_buffer != NULL) {
-        ((void (*)(id, SEL))g_orig_flush_buffer)(self, _cmd);
+    IMP orig = (IMP)atomic_load_explicit(&g_orig_flush_buffer, memory_order_acquire);
+    if (orig != NULL) {
+        ((void (*)(id, SEL))orig)(self, _cmd);
     }
 }
 
@@ -35,12 +37,19 @@ void gluon_overlay_install_opengl_present(void)
         gluon_overlay_log("opengl: NSOpenGLContext missing; skipping");
         return;
     }
-    Method m = class_getInstanceMethod(cls, @selector(flushBuffer));
+    SEL sel = @selector(flushBuffer);
+    Method m = class_getInstanceMethod(cls, sel);
     if (m == NULL) {
         gluon_overlay_log("opengl: flushBuffer selector missing; skipping");
         return;
     }
-    g_orig_flush_buffer = method_setImplementation(m, (IMP)hooked_flush_buffer);
+    IMP orig = method_getImplementation(m);
+    if (orig != (IMP)hooked_flush_buffer) {
+        atomic_store_explicit(&g_orig_flush_buffer, (uintptr_t)orig, memory_order_release);
+        if (!class_addMethod(cls, sel, (IMP)hooked_flush_buffer, method_getTypeEncoding(m))) {
+            method_setImplementation(m, (IMP)hooked_flush_buffer);
+        }
+    }
     gluon_overlay_log("opengl: hooked -[NSOpenGLContext flushBuffer]");
 }
 

@@ -12,6 +12,12 @@
 
 static atomic_bool g_installed = false;
 
+typedef enum {
+    METAL3_UNAVAILABLE = 0,
+    METAL3_HOOKS_ABSENT = 1,
+    METAL3_HOOKS_PRESENT = 2,
+} metal3_hook_state_t;
+
 @interface GluonOverlayMetalHookTrigger : NSObject
 - (instancetype)steammetalhook_init;
 @end
@@ -23,21 +29,26 @@ static atomic_bool g_installed = false;
 }
 @end
 
-static bool metal3_overlay_hooks_present(void)
+static metal3_hook_state_t metal3_overlay_hooks_present(void)
 {
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
     id<MTLCommandQueue> queue = [dev newCommandQueue];
     id<MTLCommandBuffer> cb = [queue commandBuffer];
     if (cb == nil) {
-        return false;
+        return METAL3_UNAVAILABLE;
     }
     SEL sel = sel_registerName("steamoverlay_presentDrawable:");
-    return class_getInstanceMethod([cb class], sel) != NULL;
+    return class_getInstanceMethod([cb class], sel) != NULL ? METAL3_HOOKS_PRESENT : METAL3_HOOKS_ABSENT;
 }
 
 static void ensure_late_metal3_overlay_hooks(void)
 {
-    if (metal3_overlay_hooks_present()) {
+    metal3_hook_state_t state = metal3_overlay_hooks_present();
+    if (state == METAL3_HOOKS_PRESENT) {
+        return;
+    }
+    if (state == METAL3_UNAVAILABLE) {
+        gluon_overlay_log("metal3: Metal unavailable; late Metal hook skipped");
         return;
     }
     Class nsapp = [NSApplication class];
@@ -58,7 +69,7 @@ static void ensure_late_metal3_overlay_hooks(void)
     GluonOverlayMetalHookTrigger *trigger = [[GluonOverlayMetalHookTrigger alloc] init];
     ((id (*)(id, SEL))imp)(trigger, hook_sel);
     gluon_overlay_log("metal3: triggered late overlay hooks (present=%d)",
-                      metal3_overlay_hooks_present() ? 1 : 0);
+                      metal3_overlay_hooks_present() == METAL3_HOOKS_PRESENT ? 1 : 0);
 }
 
 __attribute__((visibility("default")))
@@ -68,13 +79,15 @@ void gluon_overlay_shim_install(void)
         return;
     }
 
-    ensure_late_metal3_overlay_hooks();
-    gluon_overlay_apply_interposes();
-    gluon_overlay_install_metal4_bridge();
-    gluon_overlay_install_pipeline_variants();
-    gluon_overlay_install_opengl_present();
-    gluon_overlay_install_input_block();
-    gluon_overlay_log("shim installed");
+    @autoreleasepool {
+        ensure_late_metal3_overlay_hooks();
+        gluon_overlay_apply_interposes();
+        gluon_overlay_install_metal4_bridge();
+        gluon_overlay_install_pipeline_variants();
+        gluon_overlay_install_opengl_present();
+        gluon_overlay_install_input_block();
+        gluon_overlay_log("shim installed");
+    }
 }
 
 __attribute__((visibility("default")))
