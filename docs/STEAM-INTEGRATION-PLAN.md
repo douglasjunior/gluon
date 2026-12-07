@@ -142,12 +142,12 @@ machine and is never committed; Gluon's patches only describe changes to it, as 
 
 ## Phase 4: remove the submodule
 
-- [ ] Remove `third_party/NotProton` from `.gitmodules` and `sbom.cdx.json`; update `scripts/runtime-hash.sh` and
+- [x] Remove `third_party/NotProton` from `.gitmodules` and `sbom.cdx.json`; update `scripts/runtime-hash.sh` and
       `scripts/runtime-artifact.sh` inputs and bump `RUNTIME_FORMAT`.
-- [ ] Build Dobby directly from `third_party/dobby` (no symlink into another tree).
-- [ ] Update `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `docs/CONFIGURATION.md`, `docs/BUILDING.md`, `AGENTS.md` and
+- [x] Build Dobby directly from `third_party/dobby` (no symlink into another tree).
+- [x] Update `docs/ARCHITECTURE.md`, `docs/LICENSES.md`, `docs/CONFIGURATION.md`, `docs/BUILDING.md`, `AGENTS.md` and
       `docs/STATUS.md`; keep the README credits accurate in both languages.
-- [ ] Mark ADRs 0008 and 0015 `Superseded by` the phase ADRs.
+- [x] Mark ADRs 0008 and 0015 `Superseded by` the phase ADRs.
 
 ## Delivery
 

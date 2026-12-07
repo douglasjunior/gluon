@@ -4,11 +4,11 @@
 before doing anything else.** Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Summary
-Gluon is an open-source compatibility tool, equivalent to Valve's Proton, that runs single-player
-Windows games on Apple Silicon Macs. It is selectable as "Gluon" in the native macOS Steam client and ships as `Gluon.app`
-in a DMG. It reuses Wine (CodeWeavers' LGPL source, winemac.drv), Proton's lsteamclient and launcher design and
-NotProton's enabler, and ships DXMT, DXVK and vkd3d-proton. D3DMetal is never redistributed;
-users import it (setup app, or `scripts/import-gptk.sh`).
+Gluon is an open-source compatibility tool, equivalent to Valve's Proton, that runs single-player Windows games on
+Apple Silicon Macs. It is selectable as "Gluon" in the native macOS Steam client and ships as `Gluon.app` in a DMG. It
+reuses Wine (CodeWeavers' LGPL source, `winemac.drv`) and Proton's `lsteamclient` and launcher design, ships its own
+`lsteamclient` patches, overlay shim and enabler, and ships DXMT, DXVK and vkd3d-proton. D3DMetal is never
+redistributed; users import it (setup app, or `scripts/import-gptk.sh`).
 
 ## Commands
 - `./scripts/build.sh` — builds everything into `dist/gluon/` (including the Swift launcher from `components/launcher`; there is no Python anywhere in Gluon's own tooling).

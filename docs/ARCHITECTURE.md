@@ -1,6 +1,6 @@
 # Architecture
 
-Gluon is inspired by NotProton, but it is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the source tarball is downloaded at build time (pinned by sha256 in `sbom.cdx.json`); no CrossOver binaries are used or shipped ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). Decisions behind each choice are in [docs/adr](adr/README.md).
+Gluon is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the source tarball is downloaded at build time (pinned by sha256 in `sbom.cdx.json`); no CrossOver binaries are used or shipped ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). Decisions behind each choice are in [docs/adr](adr/README.md).
 
 ## Flow
 ```
@@ -24,11 +24,11 @@ Graphics backend ──> Metal ──> Windows game
 | D3D10/11 | DXVK → Vulkan | DXMT → Metal |
 | D3D12 | vkd3d-proton → Vulkan | D3DMetal → Metal (user-imported GPTK); vkd3d-proton + KosmicKrisp experimental |
 | Fast synchronization | fsync / ntsync (Linux kernel) | msync (Mach semaphores) |
-| Steam bridge | lsteamclient + steam_helper | lsteamclient (Proton code via NotProton) + gluon_bridge.exe |
+| Steam bridge | lsteamclient + steam_helper | lsteamclient (Proton code + Gluon patches) + gluon_bridge.exe |
 | x86 | native | Rosetta 2 (FEX/ARM64EC on the roadmap) |
 | Runtime container | Steam Linux Runtime / pressure-vessel | none (dropped) |
 
-**What Gluon reuses from Proton:** the lsteamclient code (Proton commit `164e0cc`, via NotProton), the launcher design (a Swift rewrite of the `proton` script with only the verbs Steam uses), the compatibility tool manifest format, and the steam_helper idea (`gluon_bridge.exe` registers a live `ActiveProcess` pid; `steam.exe` itself is not built). **Not reused:** Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime.
+**What Gluon reuses from Proton:** the lsteamclient code (Proton commit `164e0cc`, pinned in `sbom.cdx.json` with Gluon's patches in `patches/lsteamclient/`), the launcher design (a Swift rewrite of the `proton` script with only the verbs Steam uses), the compatibility tool manifest format, and the steam_helper idea (`gluon_bridge.exe` registers a live `ActiveProcess` pid; `steam.exe` itself is not built). **Not reused:** Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime.
 
 ## Components (reused vs. rewritten)
 | Component | Role | Origin |
@@ -42,7 +42,7 @@ Graphics backend ──> Metal ──> Windows game
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (opt-in; KosmicKrisp is not staged) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
-| lsteamclient | Steamworks bridge in Wine | Proton code (commit pinned by NotProton's own `fetch.sh`), built locally; `third_party/Proton` is not used by any script |
+| lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
 | Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
@@ -66,7 +66,7 @@ Two Wine bases can be built side by side and selected per game in Steam's compat
 `scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `build-steam.sh` and `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables. `scripts/smoke.sh` and `scripts/import-gptk.sh` accept the target dist (`GLUON_DIST=...`, `--dist <dir>`). `scripts/install-steam.sh --with-wine11` links the second tool.
 
 ## Where macOS Steam looks for tools
-`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf` (confirmed in NotProton `dylib/feats/compat.c`). Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection.
+`~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and `toolmanifest.vdf`. Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` + `codesign -f -s -` deployment (with `--uninstall-enabler`), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection.
 
 ## Source layout
 The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-layout.md)):

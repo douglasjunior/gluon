@@ -57,7 +57,7 @@ Both scripts are thin shims over the native Swift `gluon-setup` ([ADR 0022](adr/
 
 Run it from **your own Terminal**: macOS App Management blocks background tools from modifying `/Applications/Steam.app`.
 
-`Steam.app` ships with the macOS Hardened Runtime, so Steam Play for Windows games is not available on an unmodified bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enabler.dylib`, adapted from NotProton), ad-hoc re-signs `Steam.app` and links the tool into `~/Library/Application Support/Steam/compatibilitytools.d/`. Everything is reversible:
+`Steam.app` ships with the macOS Hardened Runtime, so Steam Play for Windows games is not available on an unmodified bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enabler.dylib`, built from `components/enabler`), ad-hoc re-signs `Steam.app` and links the tool into `~/Library/Application Support/Steam/compatibilitytools.d/`. Everything is reversible:
 
 ```bash
 ./scripts/install-steam.sh --uninstall-enabler   # restore Steam.app
@@ -131,7 +131,7 @@ Manual validation of a build inside the real Steam client. These steps modify fi
 1. **Choose how to register Gluon:**
    - *With the app:* open `Gluon.app` from `/Applications` (never from `/Volumes/...`) and pick **Install into Steam** or **Try it without changing Steam**.
    - *With the script:* `./scripts/install-steam.sh --dry-run`, then `./scripts/install-steam.sh` (see above).
-   - *Manually, without touching `Steam.app`:* `mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"` and `ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon_proton"`. Steam only lists tools for Windows games when the enabler (`dist/gluon/lib/libgluon_enabler.dylib`) enables Steam Play, which is what the first two options install ([ADR 0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md)).
+   - *Manually, without touching `Steam.app`:* `mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"` and `ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon_proton"`. Steam only lists tools for Windows games when the enabler (`dist/gluon/lib/libgluon_enabler.dylib`) enables Steam Play, which is what the first two options install ([ADR 0028](adr/0028-own-enabler.md)).
 2. **DirectX 12 games** need the imported GPTK (above). DirectX 9 and 11 work out of the box; DXVK and vkd3d-proton need KosmicKrisp, which is not staged yet ([STATUS.md](STATUS.md)).
 3. **Optional Wine 11 variant:** `./scripts/build.sh --wine=upstream`, `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh` (expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP), `./scripts/install-steam.sh --with-wine11 --skip-gptk`. Undo with `--uninstall-wine11`. Use it for D3D9/D3D11 games that behave better on stock Wine 11.
 4. **Select Gluon:** restart Steam, right-click a game, **Properties**, **Compatibility**, tick **Force the use of a specific Steam Play compatibility tool**, choose **Gluon** (or **Gluon (Wine 11)**), then **Play**. The choice is per game; delete `compatdata/<appid>/pfx` when switching variants if a prefix misbehaves.

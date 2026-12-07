@@ -8,10 +8,10 @@
 |---|---|---|
 | Wine (CodeWeavers LGPL Wine source 26.3.0, incl. winemac.drv, msync; [ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)) | LGPL-2.1-or-later | Yes. Source offer: we build from CodeWeavers' public tarball `https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz` (sha256 pinned in `sbom.cdx.json`); our only changes are in `patches/wine-cx/`, published in this repo. Only the LGPL source is used; no CrossOver product binaries (which are proprietary) are used or redistributed |
 | Proton launcher script, patches | BSD-3-Clause (Valve) | Yes, with notice (design reused by the Swift `gluon` launcher) |
-| lsteamclient (from Proton, via NotProton) | Steamworks SDK License (Valve) | **No** — fetched and built locally from Valve's source by the user (NotProton's `fetch.sh`); not committed |
+| lsteamclient (from Proton, with Gluon patches in `patches/lsteamclient/`) | Steamworks SDK License (Valve) | **No** — fetched and built locally from Valve's source (`scripts/prepare-lsteamclient.sh`); not committed |
 | gluon_bridge.exe (own code, steam_helper idea) | GPL-3.0-or-later (Gluon) | Yes |
-| Enabler (NotProton `dylib`) | GPL-3.0 (NotProton), uses Dobby (Apache-2.0) and cJSON (MIT) | Yes, GPL-3.0 |
-| Overlay shim (NotProton `overlay-shim/overlay_shim.m`) | GPL-3.0 (NotProton `NOTICE`: bulk of the project is GPLv3; the file has no separate header or Valve-derived code) | Yes, built from source into `lib/libgluon_overlay_shim.dylib` |
+| Enabler (`components/enabler`) | GPL-3.0-or-later (Gluon), uses Dobby (Apache-2.0) | Yes, built from source into `lib/libgluon_enabler.dylib` |
+| Overlay shim (`components/overlay-shim`) | GPL-3.0-or-later (Gluon) | Yes, built from source into `lib/libgluon_overlay_shim.dylib` |
 | Overlay GL fix (`components/overlay-glfix/overlay_glfix.c`) | GPL-3.0-or-later (Gluon's own code) | Yes, built from source into `lib/libgluon_overlay_glfix.dylib` |
 | DXMT | LGPL-2.1-or-later (CodeWeavers) | Yes |
 | DXVK | zlib | Yes |
@@ -27,4 +27,3 @@
 
 ## Rules
 - No proprietary binary may be committed (guarded by `.gitignore`; verify with `git ls-files | grep -Ei 'd3dmetal|crossover'`).
-- NotProton's repository mixes licenses; see its `NOTICE`. Only the parts listed above are reused.
