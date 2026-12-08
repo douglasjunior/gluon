@@ -107,7 +107,7 @@ static size_t rebind_section(const struct section_64 *sec, intptr_t slide, const
 size_t gluon_macho_rebind(const struct mach_header_64 *mh, intptr_t slide, const GluonRebinding *rebindings,
                           size_t count) {
     SymbolTables tables;
-    if (mh == NULL || mh->magic != MH_MAGIC_64 || !find_symbol_tables(mh, slide, &tables)) return 0;
+    if (mh->magic != MH_MAGIC_64 || !find_symbol_tables(mh, slide, &tables)) return 0;
 
     size_t changed = 0;
     const struct load_command *lc = (const void *)(mh + 1);

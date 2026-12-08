@@ -4,10 +4,10 @@
 #import <objc/runtime.h>
 #include <stdbool.h>
 
-/// Installs Metal 4 to Metal 3 present bridging hooks when Metal 4 is available.
+/* Installs Metal 4 to Metal 3 present bridging hooks when Metal 4 is available. */
 void gluon_overlay_install_metal4_bridge(void);
 
-/// Ensures all present selectors on drawable's class are hooked; returns false if hooking failed.
+/* Ensures all present selectors on drawable's class are hooked; returns false if hooking failed. */
 bool gluon_metal4_ensure_drawable_hooked(id drawable);
 
 #endif

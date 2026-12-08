@@ -20,10 +20,10 @@ typedef struct {
     id<MTLSharedEvent> shared_event;
     os_unfair_lock signal_lock;
     uint64_t next_value;
-} bridge_device_t;
+} BridgeDevice;
 
 static os_unfair_lock g_bridge_lock = OS_UNFAIR_LOCK_INIT;
-static bridge_device_t g_devices[GLUON_MAX_BRIDGE_DEVICES];
+static BridgeDevice g_devices[GLUON_MAX_BRIDGE_DEVICES];
 static size_t g_device_count = 0;
 static atomic_bool g_logged_device_full = false;
 
@@ -80,21 +80,21 @@ static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration,
 static IMP make_present_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        if (orig != NULL) hooked_present(self, sel, orig);
+        hooked_present(self, sel, orig);
     });
 }
 
 static IMP make_present_at_time_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self, CFTimeInterval time) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        if (orig != NULL) hooked_present_at_time(self, sel, time, orig);
+        hooked_present_at_time(self, sel, time, orig);
     });
 }
 
 static IMP make_present_after_min_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self, CFTimeInterval duration) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        if (orig != NULL) hooked_present_after_min(self, sel, duration, orig);
+        hooked_present_after_min(self, sel, duration, orig);
     });
 }
 
@@ -111,14 +111,14 @@ bool gluon_metal4_ensure_drawable_hooked(id drawable) {
     return gluon_objc_hook_class(&g_drawable_registry, cls, specs, sizeof(specs) / sizeof(specs[0]));
 }
 
-static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device) {
+static BridgeDevice *get_or_create_bridge_device(id<MTLDevice> device) {
     if (device == nil) return NULL;
     const void *dev_ptr = (__bridge const void *)device;
 
     os_unfair_lock_lock(&g_bridge_lock);
     for (size_t i = 0; i < g_device_count; i++) {
         if (g_devices[i].device_ptr == dev_ptr) {
-            bridge_device_t *found = &g_devices[i];
+            BridgeDevice *found = &g_devices[i];
             os_unfair_lock_unlock(&g_bridge_lock);
             return found;
         }
@@ -138,7 +138,7 @@ static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device) {
     os_unfair_lock_lock(&g_bridge_lock);
     for (size_t i = 0; i < g_device_count; i++) {
         if (g_devices[i].device_ptr == dev_ptr) {
-            bridge_device_t *found = &g_devices[i];
+            BridgeDevice *found = &g_devices[i];
             os_unfair_lock_unlock(&g_bridge_lock);
             return found;
         }
@@ -155,14 +155,14 @@ static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device) {
     g_devices[idx].shared_event = ev;
     g_devices[idx].signal_lock = OS_UNFAIR_LOCK_INIT;
     g_devices[idx].next_value = 0;
-    bridge_device_t *created = &g_devices[idx];
+    BridgeDevice *created = &g_devices[idx];
     os_unfair_lock_unlock(&g_bridge_lock);
     return created;
 }
 
 static void call_orig_signal_drawable(id self, SEL _cmd, id drawable) {
     IMP orig = (IMP)atomic_load_explicit(&g_orig_signal_drawable, memory_order_acquire);
-    if (orig != NULL) ((void (*)(id, SEL, id))orig)(self, _cmd, drawable);
+    ((void (*)(id, SEL, id))orig)(self, _cmd, drawable);
 }
 
 static void hooked_signal_drawable(id self, SEL _cmd, id drawable) {
@@ -172,7 +172,7 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable) {
     }
 
     id<CAMetalDrawable> metal_drawable = (id<CAMetalDrawable>)drawable;
-    bridge_device_t *dev = get_or_create_bridge_device(metal_drawable.texture.device);
+    BridgeDevice *dev = get_or_create_bridge_device(metal_drawable.texture.device);
     if (dev == NULL) {
         call_orig_signal_drawable(self, _cmd, drawable);
         return;
@@ -182,7 +182,7 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable) {
         call_orig_signal_drawable(self, _cmd, drawable);
         return;
     }
-    gluon_overlay_ensure_metal3_hooks_if_needed();
+    (void)gluon_metal3_start_steam_hooks_once();
 
     os_unfair_lock_lock(&dev->signal_lock);
     uint64_t event_val = ++dev->next_value;

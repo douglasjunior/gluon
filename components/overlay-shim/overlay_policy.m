@@ -1,11 +1,9 @@
 #import "overlay_policy.h"
 
-#import <AppKit/NSEvent.h>
-#import <Metal/MTLPixelFormat.h>
 #import <string.h>
 
-bool gluon_overlay_format_supported(uint32_t pixel_format) {
-    switch (pixel_format) {
+bool gluon_overlay_format_supported(MTLPixelFormat format) {
+    switch (format) {
     case MTLPixelFormatRGBA8Unorm:
     case MTLPixelFormatBGRA8Unorm:
     case MTLPixelFormatBGRA8Unorm_sRGB:
@@ -23,11 +21,8 @@ bool gluon_overlay_is_overlay_shader(const char *fn_name) {
     return fn_name != NULL && strncmp(fn_name, prefix, sizeof(prefix) - 1) == 0;
 }
 
-gluon_pipeline_action_t gluon_overlay_select_pipeline_variant(uint32_t pipeline_format, uint32_t target_format,
-                                                              bool is_overlay_pipeline) {
-    if (!is_overlay_pipeline) {
-        return GLUON_PIPELINE_PASSTHROUGH;
-    }
+GluonPipelineAction gluon_overlay_select_pipeline_variant(MTLPixelFormat pipeline_format,
+                                                          MTLPixelFormat target_format) {
     if (pipeline_format == target_format) {
         return GLUON_PIPELINE_PASSTHROUGH;
     }
@@ -37,7 +32,7 @@ gluon_pipeline_action_t gluon_overlay_select_pipeline_variant(uint32_t pipeline_
     return GLUON_PIPELINE_SUBSTITUTE;
 }
 
-const char *gluon_overlay_shader_for_format(uint32_t target_format, const char *orig_fragment_fn) {
+const char *gluon_overlay_shader_for_format(MTLPixelFormat target_format, const char *orig_fragment_fn) {
     if (orig_fragment_fn == NULL) {
         return NULL;
     }
@@ -50,13 +45,13 @@ const char *gluon_overlay_shader_for_format(uint32_t target_format, const char *
     return NULL;
 }
 
-bool gluon_overlay_should_block_event(int overlay_active, uint32_t event_type) {
-    if (overlay_active == 0) {
+bool gluon_overlay_should_block_event(bool overlay_active, NSEventType type) {
+    if (!overlay_active) {
         return false;
     }
     /* Block downs, moves, drags, and scroll; let up events and FlagsChanged through so
      * keys/buttons held when opening the overlay are not left stuck. */
-    switch (event_type) {
+    switch (type) {
     case NSEventTypeLeftMouseDown:
     case NSEventTypeRightMouseDown:
     case NSEventTypeMouseMoved:

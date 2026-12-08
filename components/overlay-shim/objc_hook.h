@@ -10,7 +10,9 @@
 #import <stddef.h>
 #import <stdint.h>
 
-/* Replaces -[cls sel] with hook_imp and stores the previous IMP in *out_orig before the hook can run. A method that
+/* Both functions store the original IMP before the hook is installed, so a hook calls it without checking it.
+ *
+ * Replaces -[cls sel] with hook_imp and stores the previous IMP in *out_orig. A method that
  * cls only inherits is added to cls, so the superclass keeps its own implementation. Returns true when the hook is in
  * place, also when it already was. */
 bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig);
@@ -45,13 +47,9 @@ typedef struct {
 
 #define GLUON_CLASS_HOOK_REGISTRY_INIT(label_) {.lock = OS_UNFAIR_LOCK_INIT, .label = (label_)}
 
-/* Hooks every spec on cls the first time cls is seen and remembers the result. Returns true only when all of them are
- * hooked; on false the caller must treat cls as unhooked. A selector cls inherits from a class already hooked here is
- * left alone, because the ancestor's hook already runs for it.
- *
- * Every method is resolved before anything is changed, so a class missing a selector is never touched. Installing can
- * only fail if another thread adds one of the methods to cls at the same moment; the hooks already installed then
- * stay and keep calling the original, and cls is reported as unhooked. */
+/* Hooks every spec on cls the first time cls is seen and remembers the result: true when cls has all the selectors and
+ * is hooked, false (nothing changed) when one is missing or the registry is full. A selector cls inherits from a class
+ * already hooked here is left alone, because the ancestor's hook already runs for it. */
 bool gluon_objc_hook_class(GluonClassHookRegistry *reg, Class cls, const GluonObjcClassHookSpec *specs, size_t count);
 
 #endif

@@ -17,16 +17,16 @@ static atomic_bool g_nsapp_hooked = false;
 
 static void hooked_nsapp_send_event(id self, SEL _cmd, NSEvent *event) {
     int active = atomic_load_explicit(&g_overlay_active, memory_order_acquire);
-    if (event != nil && gluon_overlay_should_block_event(active, (uint32_t)[event type])) return;
+    if (event != nil && gluon_overlay_should_block_event(active, [event type])) return;
     IMP orig = (IMP)atomic_load_explicit(&g_orig_nsapp_send_event, memory_order_acquire);
-    if (orig != NULL) ((void (*)(id, SEL, NSEvent *))orig)(self, _cmd, event);
+    ((void (*)(id, SEL, NSEvent *))orig)(self, _cmd, event);
 }
 
 static void hooked_wine_send_event(id self, SEL _cmd, NSEvent *event) {
     int active = atomic_load_explicit(&g_overlay_active, memory_order_acquire);
-    if (event != nil && gluon_overlay_should_block_event(active, (uint32_t)[event type])) return;
+    if (event != nil && gluon_overlay_should_block_event(active, [event type])) return;
     IMP orig = (IMP)atomic_load_explicit(&g_orig_wine_send_event, memory_order_acquire);
-    if (orig != NULL) ((void (*)(id, SEL, NSEvent *))orig)(self, _cmd, event);
+    ((void (*)(id, SEL, NSEvent *))orig)(self, _cmd, event);
 }
 
 static void try_hook_wine_application(void) {

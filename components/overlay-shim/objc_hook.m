@@ -1,6 +1,8 @@
 #import "objc_hook.h"
 #import "overlay_log.h"
 
+#import <assert.h>
+
 bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig) {
     Method m = class_getInstanceMethod(cls, sel);
     if (m == NULL) {
@@ -65,7 +67,7 @@ static bool resolve_selectors(const GluonClassHookRegistry *reg, size_t count, C
     return true;
 }
 
-static bool install_hooks(Class cls, const GluonObjcClassHookSpec *specs, size_t count,
+static void install_hooks(Class cls, const GluonObjcClassHookSpec *specs, size_t count,
                           const ResolvedSelector *resolved, GluonClassHookEntry *entry) {
     for (size_t i = 0; i < count; i++) {
         atomic_store_explicit(&entry->orig_imps[i], (uintptr_t)resolved[i].orig, memory_order_release);
@@ -73,23 +75,18 @@ static bool install_hooks(Class cls, const GluonObjcClassHookSpec *specs, size_t
     for (size_t i = 0; i < count; i++) {
         if (resolved[i].covered) continue;
         IMP hook = specs[i].make_imp(specs[i].sel, &entry->orig_imps[i]);
-        if (resolved[i].inherited) {
-            if (!class_addMethod(cls, specs[i].sel, hook, method_getTypeEncoding(resolved[i].method))) {
-                imp_removeBlock(hook);
-                gluon_overlay_log("objc_hook: cannot hook %s (%s was added concurrently)", class_getName(cls),
-                                  sel_getName(specs[i].sel));
-                return false;
-            }
-        } else {
-            IMP replaced = method_setImplementation(resolved[i].method, hook);
-            atomic_store_explicit(&entry->orig_imps[i], (uintptr_t)replaced, memory_order_release);
+        /* An inherited method is added to cls, so the superclass keeps its own implementation. */
+        if (resolved[i].inherited &&
+            class_addMethod(cls, specs[i].sel, hook, method_getTypeEncoding(resolved[i].method))) {
+            continue;
         }
+        IMP replaced = method_setImplementation(class_getInstanceMethod(cls, specs[i].sel), hook);
+        atomic_store_explicit(&entry->orig_imps[i], (uintptr_t)replaced, memory_order_release);
     }
-    return true;
 }
 
 bool gluon_objc_hook_class(GluonClassHookRegistry *reg, Class cls, const GluonObjcClassHookSpec *specs, size_t count) {
-    if (cls == Nil || count == 0 || count > GLUON_MAX_CLASS_HOOK_SELECTORS) return false;
+    assert(count <= GLUON_MAX_CLASS_HOOK_SELECTORS);
     const void *key = (__bridge const void *)cls;
 
     size_t published = atomic_load_explicit(&reg->count, memory_order_acquire);
@@ -110,8 +107,8 @@ bool gluon_objc_hook_class(GluonClassHookRegistry *reg, Class cls, const GluonOb
         GluonClassHookEntry *entry = &reg->entries[n];
         ResolvedSelector resolved[GLUON_MAX_CLASS_HOOK_SELECTORS];
         entry->cls = key;
-        entry->hooked =
-            resolve_selectors(reg, n, cls, specs, count, resolved) && install_hooks(cls, specs, count, resolved, entry);
+        entry->hooked = resolve_selectors(reg, n, cls, specs, count, resolved);
+        if (entry->hooked) install_hooks(cls, specs, count, resolved, entry);
         hooked = entry->hooked;
         atomic_store_explicit(&reg->count, n + 1, memory_order_release);
     }

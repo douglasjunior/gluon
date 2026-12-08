@@ -18,8 +18,8 @@ DYLIB_FLAGS := $(OBJCFLAGS) -dynamiclib -fvisibility=hidden \
 	-Wl,-exported_symbol,_gluon_overlay_shim_set_active \
 	-install_name @rpath/libgluon_overlay_shim.dylib $(FRAMEWORKS)
 
-POLICY_TEST_SRCS := overlay_policy.m metal3_trigger_state.c $(MACHO_REBIND_SRC) tests/overlay_policy_test.m
-OBJC_TEST_SRCS := objc_hook.m metal3_trigger.m metal3_trigger_state.c metal4_bridge.m \
+PURE_TEST_SRCS := overlay_policy.m $(MACHO_REBIND_SRC) tests/overlay_pure_test.m
+OBJC_TEST_SRCS := objc_hook.m metal3_trigger.m metal4_bridge.m \
 	overlay_policy.m opengl_present.m overlay_log.c interpose.c $(MACHO_REBIND_SRC) tests/overlay_objc_test.m
 HOST_DYLIB := $(BUILD_DIR)/$(HOST_ARCH).dylib
 
@@ -37,14 +37,14 @@ $(OUT)/libgluon_overlay_shim.dylib: $(BUILD_DIR)/arm64.dylib $(BUILD_DIR)/x86_64
 	codesign -f -s - $@ >/dev/null 2>&1
 
 # The load test opens the dylib built for this machine's architecture, never the one in dist/.
-test: $(BUILD_DIR)/overlay_policy_test $(BUILD_DIR)/overlay_objc_test $(BUILD_DIR)/overlay_rtld_test $(HOST_DYLIB)
-	$(BUILD_DIR)/overlay_policy_test
+test: $(BUILD_DIR)/overlay_pure_test $(BUILD_DIR)/overlay_objc_test $(BUILD_DIR)/overlay_rtld_test $(HOST_DYLIB)
+	$(BUILD_DIR)/overlay_pure_test
 	$(BUILD_DIR)/overlay_objc_test
 	$(BUILD_DIR)/overlay_rtld_test $(HOST_DYLIB)
 
-$(BUILD_DIR)/overlay_policy_test: $(POLICY_TEST_SRCS) $(INPUTS)
+$(BUILD_DIR)/overlay_pure_test: $(PURE_TEST_SRCS) $(INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang -arch $(HOST_ARCH) $(OBJCFLAGS) $(FRAMEWORKS) -o $@ $(POLICY_TEST_SRCS)
+	clang -arch $(HOST_ARCH) $(OBJCFLAGS) $(FRAMEWORKS) -o $@ $(PURE_TEST_SRCS)
 
 $(BUILD_DIR)/overlay_objc_test: $(OBJC_TEST_SRCS) $(INPUTS)
 	mkdir -p $(BUILD_DIR)

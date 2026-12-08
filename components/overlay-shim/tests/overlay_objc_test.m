@@ -1,5 +1,4 @@
 #import "../metal3_trigger.h"
-#import "../metal3_trigger_state.h"
 #import "../metal4_bridge.h"
 #import "../objc_hook.h"
 #import "../overlay_limits.h"
@@ -286,19 +285,18 @@ static IMP make_hook_a_while_b_is_added(SEL sel, const _Atomic(uintptr_t) *orig_
     return make_hook_a(sel, orig_slot);
 }
 
-static void test_objc_hook_install_race_reports_unhooked(void) {
+static void test_objc_hook_hooks_a_method_added_meanwhile(void) {
     GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
     g_hook_calls = 0;
     const GluonObjcClassHookSpec specs[] = {
         {@selector(methodA), make_hook_a_while_b_is_added},
         {@selector(methodB), make_hook_b},
     };
-    GLUON_ASSERT(!gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
-    GLUON_ASSERT(!gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
-    /* The hook already installed stays and still calls the original; the other library's methodB is kept. */
+    GLUON_ASSERT(gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
+    /* methodB was inherited when resolved but defined by FakeRaceSub when installed: its hook wraps the new one. */
     FakeRaceSub *obj = [[FakeRaceSub alloc] init];
-    GLUON_ASSERT([obj methodA] == 130 && g_hook_calls == 1);
-    GLUON_ASSERT([obj methodB] == 999);
+    GLUON_ASSERT([obj methodA] == 130);
+    GLUON_ASSERT([obj methodB] == 1199 && g_hook_calls == 2);
 }
 
 static void test_metal4_hooks_only_complete_drawables(void) {
@@ -374,7 +372,7 @@ static IMP make_enc_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         uint64_t fmt = 0;
         if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
-            gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, (uint32_t)fmt, true) ==
+            gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, (MTLPixelFormat)fmt) ==
                 GLUON_PIPELINE_SUBSTITUTE) {
             ((void (*)(id, SEL, id))orig)(self, sel, g_variant_pso);
             return;
@@ -449,157 +447,68 @@ static void test_encoder_hook_below_unhooked_override(void) {
     GLUON_ASSERT(g_enc_ring.count == 0);
 }
 
-/* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
+/* --- Metal 3: starting the overlay's hooks late --- */
 
-static int g_replaced_present_calls = 0;
-static int g_replaced_orig_calls = 0;
-static IMP g_replaced_prev_imp = NULL;
-static IMP g_test_hook_orig_imp = NULL;
-static IMP g_test_steam_imp = NULL;
-static GluonMetal3HookMode g_test_mode = GLUON_METAL3_HOOK_NONE;
-static bool g_test_triggered = false;
-static Class g_test_cb_cls = Nil;
-static IMP g_test_init_imp = NULL;
-static SEL g_test_hook_sel = NULL;
+static void test_metal3_skip_reasons(void) {
+    GLUON_ASSERT(gluon_metal3_skip_reason(true, false, false, true) == NULL);
+    GLUON_ASSERT(strcmp(gluon_metal3_skip_reason(false, false, false, true), "no Metal command buffer class") == 0);
+    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, true, false, true), "already installed") != NULL);
+    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, false, true, true), "OpenGL") != NULL);
+    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, false, false, false), "installer") != NULL);
+}
 
-@interface FakeCmdBufExchange : NSObject
+@interface FakeCommandBuffer : NSObject
 - (void)presentDrawable:(id)drawable;
 @end
-@implementation FakeCmdBufExchange
+@implementation FakeCommandBuffer
 - (void)presentDrawable:(id)drawable {
     (void)drawable;
     g_orig_present_calls++;
 }
 @end
 
-static void fake_steamoverlay_exchange_imp(id self, SEL _cmd, id drawable) {
+/* Steam's hook in the swapping style: steamoverlay_presentDrawable: holds what presentDrawable: was. */
+static void fake_steam_present(id self, SEL _cmd, id drawable) {
     (void)_cmd;
     g_overlay_present_calls++;
-    SEL orig_sel = sel_registerName("steamoverlay_presentDrawable:");
-    IMP orig_imp = method_getImplementation(class_getInstanceMethod(object_getClass(self), orig_sel));
-    if (orig_imp != NULL) {
-        ((void (*)(id, SEL, id))orig_imp)(self, orig_sel, drawable);
-    }
+    ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("steamoverlay_presentDrawable:"), drawable);
 }
 
-@interface FakeSteamAppExchange : NSObject
-- (instancetype)init;
+/* Stands in for NSApplication after the overlay swapped its installer with init. */
+@interface FakeSteamApp : NSObject
 - (instancetype)steammetalhook_init;
 @end
-@implementation FakeSteamAppExchange
+@implementation FakeSteamApp
+/* Its own init, as NSApplication has, so that swapping it leaves NSObject's alone. */
 - (instancetype)init {
     return [super init];
 }
 - (instancetype)steammetalhook_init {
-    SEL present_sel = @selector(presentDrawable:);
     SEL overlay_sel = sel_registerName("steamoverlay_presentDrawable:");
-    Method m1 = class_getInstanceMethod([FakeCmdBufExchange class], present_sel);
-    class_addMethod([FakeCmdBufExchange class], overlay_sel, (IMP)fake_steamoverlay_exchange_imp,
-                    method_getTypeEncoding(m1));
-    Method m2 = class_getInstanceMethod([FakeCmdBufExchange class], overlay_sel);
-    method_exchangeImplementations(m1, m2);
-    return self;
+    Method present = class_getInstanceMethod([FakeCommandBuffer class], @selector(presentDrawable:));
+    class_addMethod([FakeCommandBuffer class], overlay_sel, (IMP)fake_steam_present, method_getTypeEncoding(present));
+    method_exchangeImplementations(present, class_getInstanceMethod([FakeCommandBuffer class], overlay_sel));
+    /* Like the real installer, end with the swapped-out init; on the trigger's dummy this returns the dummy. */
+    return [self steammetalhook_init];
 }
 @end
 
-@interface FakeCmdBufReplace : NSObject
-- (void)presentDrawable:(id)drawable;
-@end
-@implementation FakeCmdBufReplace
-- (void)presentDrawable:(id)drawable {
-    (void)drawable;
-    g_replaced_orig_calls++;
-}
-@end
-
-static void fake_steamoverlay_replace_imp(id self, SEL _cmd, id drawable) {
-    g_replaced_present_calls++;
-    GLUON_ASSERT(g_replaced_prev_imp != NULL);
-    ((void (*)(id, SEL, id))g_replaced_prev_imp)(self, _cmd, drawable);
-}
-
-@interface FakeSteamAppReplace : NSObject
-- (instancetype)init;
-- (instancetype)steammetalhook_init;
-@end
-@implementation FakeSteamAppReplace
-- (instancetype)init {
-    return [super init];
-}
-- (instancetype)steammetalhook_init {
-    SEL present_sel = @selector(presentDrawable:);
-    Method m1 = class_getInstanceMethod([FakeCmdBufReplace class], present_sel);
-    g_replaced_prev_imp = method_setImplementation(m1, (IMP)fake_steamoverlay_replace_imp);
-    return self;
-}
-@end
-
-static void test_pre_present_hook(id self, SEL _cmd, id drawable) {
-    bool just_triggered = false;
-    if (!g_test_triggered) {
-        g_test_triggered = true;
-        just_triggered = true;
-        GLUON_ASSERT(gluon_metal3_run_steam_hook_init(g_test_cb_cls, g_test_init_imp, g_test_hook_sel,
-                                                      (IMP)test_pre_present_hook, &g_test_steam_imp, &g_test_mode));
-    }
-    if (g_test_steam_imp != NULL &&
-        gluon_metal3_resolve_dispatch(g_test_mode, just_triggered, _cmd == @selector(presentDrawable:)) ==
-            GLUON_METAL3_FORWARD_TO_STEAM) {
-        ((void (*)(id, SEL, id))g_test_steam_imp)(self, _cmd, drawable);
-        return;
-    }
-    ((void (*)(id, SEL, id))g_test_hook_orig_imp)(self, _cmd, drawable);
-}
-
-static void test_metal3_exchange_mode(void) {
+/* The trigger starts once per process, so this is the one test of the production path. Steam's other style (replace
+ * presentDrawable: and call the IMP it replaced) nests the same way and goes through the same code. */
+static void test_metal3_trigger_starts_steam_hooks_on_the_first_present(void) {
+    Method init = class_getInstanceMethod([FakeSteamApp class], @selector(init));
+    Method installer = class_getInstanceMethod([FakeSteamApp class], sel_registerName("steammetalhook_init"));
+    method_exchangeImplementations(init, installer);
     g_orig_present_calls = 0;
     g_overlay_present_calls = 0;
-    g_test_triggered = false;
-    g_test_steam_imp = NULL;
-    g_test_mode = GLUON_METAL3_HOOK_NONE;
-    g_test_cb_cls = [FakeCmdBufExchange class];
-    g_test_hook_sel = sel_registerName("steammetalhook_init");
+    gluon_metal3_install_trigger([FakeCommandBuffer class], [FakeSteamApp class]);
 
-    Method m_init_ex = class_getInstanceMethod([FakeSteamAppExchange class], @selector(init));
-    Method m_hook_ex = class_getInstanceMethod([FakeSteamAppExchange class], g_test_hook_sel);
-    method_exchangeImplementations(m_init_ex, m_hook_ex);
-    g_test_init_imp = method_getImplementation(class_getInstanceMethod([FakeSteamAppExchange class], @selector(init)));
-
-    Method m_pres_ex = class_getInstanceMethod(g_test_cb_cls, @selector(presentDrawable:));
-    g_test_hook_orig_imp = method_setImplementation(m_pres_ex, (IMP)test_pre_present_hook);
-
-    FakeCmdBufExchange *cb_ex = [[FakeCmdBufExchange alloc] init];
-    [cb_ex presentDrawable:nil];
-    GLUON_ASSERT(g_test_mode == GLUON_METAL3_HOOK_EXCHANGED);
+    FakeCommandBuffer *cb = [[FakeCommandBuffer alloc] init];
+    [cb presentDrawable:nil];
     GLUON_ASSERT(g_overlay_present_calls == 1 && g_orig_present_calls == 1);
-    [cb_ex presentDrawable:nil];
+    [cb presentDrawable:nil];
     GLUON_ASSERT(g_overlay_present_calls == 2 && g_orig_present_calls == 2);
-}
-
-static void test_metal3_replace_mode(void) {
-    g_replaced_present_calls = 0;
-    g_replaced_orig_calls = 0;
-    g_replaced_prev_imp = NULL;
-    g_test_triggered = false;
-    g_test_steam_imp = NULL;
-    g_test_mode = GLUON_METAL3_HOOK_NONE;
-    g_test_cb_cls = [FakeCmdBufReplace class];
-    g_test_hook_sel = sel_registerName("steammetalhook_init");
-
-    Method m_init_rp = class_getInstanceMethod([FakeSteamAppReplace class], @selector(init));
-    Method m_hook_rp = class_getInstanceMethod([FakeSteamAppReplace class], g_test_hook_sel);
-    method_exchangeImplementations(m_init_rp, m_hook_rp);
-    g_test_init_imp = method_getImplementation(class_getInstanceMethod([FakeSteamAppReplace class], @selector(init)));
-
-    Method m_pres_rp = class_getInstanceMethod(g_test_cb_cls, @selector(presentDrawable:));
-    g_test_hook_orig_imp = method_setImplementation(m_pres_rp, (IMP)test_pre_present_hook);
-
-    FakeCmdBufReplace *cb_rp = [[FakeCmdBufReplace alloc] init];
-    [cb_rp presentDrawable:nil];
-    GLUON_ASSERT(g_test_mode == GLUON_METAL3_HOOK_REPLACED);
-    GLUON_ASSERT(g_replaced_present_calls == 1 && g_replaced_orig_calls == 1);
-    [cb_rp presentDrawable:nil];
-    GLUON_ASSERT(g_replaced_present_calls == 2 && g_replaced_orig_calls == 2);
+    GLUON_ASSERT(!gluon_metal3_start_steam_hooks_once());
 }
 
 int main(void) {
@@ -609,12 +518,12 @@ int main(void) {
         GLUON_RUN_TEST(test_objc_hook_registry_full);
         GLUON_RUN_TEST(test_objc_hook_missing_selector_touches_nothing);
         GLUON_RUN_TEST(test_objc_hook_calls_the_imp_it_replaced);
-        GLUON_RUN_TEST(test_objc_hook_install_race_reports_unhooked);
+        GLUON_RUN_TEST(test_objc_hook_hooks_a_method_added_meanwhile);
         GLUON_RUN_TEST(test_metal4_hooks_only_complete_drawables);
         GLUON_RUN_TEST(test_encoder_hooks_substitute_for_tracked_encoders);
         GLUON_RUN_TEST(test_encoder_hook_below_unhooked_override);
-        GLUON_RUN_TEST(test_metal3_exchange_mode);
-        GLUON_RUN_TEST(test_metal3_replace_mode);
+        GLUON_RUN_TEST(test_metal3_skip_reasons);
+        GLUON_RUN_TEST(test_metal3_trigger_starts_steam_hooks_on_the_first_present);
         printf("overlay_objc_test: %d passed\n", g_gluon_tests_run);
     }
     return 0;

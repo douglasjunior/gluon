@@ -16,7 +16,7 @@
 typedef struct {
     const void *replacement;
     const void *replacee;
-} interpose_pair_t;
+} InterposePair;
 
 static os_unfair_lock g_interpose_lock = OS_UNFAIR_LOCK_INIT;
 static GluonRebinding g_entries[GLUON_MAX_INTERPOSE_ENTRIES];
@@ -24,11 +24,14 @@ static size_t g_entry_count = 0;
 static _Atomic(uintptr_t) g_cgl_flush_drawable = 0;
 static atomic_bool g_logged_interpose_full = false;
 
+static bool has_prefix(const char *s, const char *prefix) {
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+/* The overlay and the shim themselves must keep calling the real functions. */
 static bool is_excluded_image(const char *path) {
     if (path == NULL) return true;
-    if (strncmp(path, "/System/Library/", 16) == 0 || strncmp(path, "/usr/lib/", 9) == 0) {
-        return true;
-    }
+    if (has_prefix(path, "/System/Library/") || has_prefix(path, "/usr/lib/")) return true;
     return strstr(path, "gameoverlayrenderer") != NULL || strstr(path, "libgluon_overlay_shim") != NULL;
 }
 
@@ -36,7 +39,8 @@ void gluon_overlay_interpose_on_image(const struct mach_header *mh, intptr_t sli
     Dl_info di;
     if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) return;
     os_unfair_lock_lock(&g_interpose_lock);
-    gluon_macho_rebind((const struct mach_header_64 *)mh, slide, g_entries, g_entry_count);
+    /* Before gluon_overlay_apply_interposes there is nothing to apply. */
+    if (g_entry_count > 0) gluon_macho_rebind((const struct mach_header_64 *)mh, slide, g_entries, g_entry_count);
     os_unfair_lock_unlock(&g_interpose_lock);
 }
 
@@ -51,7 +55,7 @@ static const struct mach_header_64 *find_overlay_header(void) {
     return NULL;
 }
 
-static size_t collect_interpose_entries_locked(const interpose_pair_t *pairs, size_t pair_count) {
+static size_t collect_interpose_entries_locked(const InterposePair *pairs, size_t pair_count) {
     g_entry_count = 0;
     atomic_store_explicit(&g_cgl_flush_drawable, 0, memory_order_release);
 
@@ -85,13 +89,13 @@ void gluon_overlay_apply_interposes(void) {
     unsigned long sec_size = 0;
     const uint8_t *sec_data = getsectiondata(overlay_mh, "__DATA", "__interpose", &sec_size);
     if (sec_data == NULL) sec_data = getsectiondata(overlay_mh, "__DATA_CONST", "__interpose", &sec_size);
-    if (sec_data == NULL || sec_size < sizeof(interpose_pair_t)) {
+    if (sec_data == NULL || sec_size < sizeof(InterposePair)) {
         gluon_overlay_log("interpose: no __interpose section found");
         return;
     }
 
-    const interpose_pair_t *pairs = (const interpose_pair_t *)sec_data;
-    size_t pair_count = sec_size / sizeof(interpose_pair_t);
+    const InterposePair *pairs = (const InterposePair *)sec_data;
+    size_t pair_count = sec_size / sizeof(InterposePair);
 
     os_unfair_lock_lock(&g_interpose_lock);
     size_t applied_count = collect_interpose_entries_locked(pairs, pair_count);

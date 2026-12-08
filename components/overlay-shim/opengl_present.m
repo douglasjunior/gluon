@@ -10,14 +10,14 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
-typedef CGLError (*cgl_flush_fn_t)(CGLContextObj);
+typedef CGLError (*CglFlushFn)(CGLContextObj);
 
 static _Atomic(uintptr_t) g_orig_flush_buffer = 0;
 static atomic_bool g_opengl_present_seen = false;
 
 static void hooked_flush_buffer(id self, SEL _cmd) {
     atomic_store_explicit(&g_opengl_present_seen, true, memory_order_release);
-    cgl_flush_fn_t overlay_flush = (cgl_flush_fn_t)gluon_overlay_get_cgl_flush_drawable();
+    CglFlushFn overlay_flush = (CglFlushFn)gluon_overlay_get_cgl_flush_drawable();
     if (overlay_flush != NULL && [self isKindOfClass:[NSOpenGLContext class]]) {
         CGLContextObj ctx = [(NSOpenGLContext *)self CGLContextObj];
         if (ctx != NULL) {
@@ -26,7 +26,7 @@ static void hooked_flush_buffer(id self, SEL _cmd) {
         }
     }
     IMP orig = (IMP)atomic_load_explicit(&g_orig_flush_buffer, memory_order_acquire);
-    if (orig != NULL) ((void (*)(id, SEL))orig)(self, _cmd);
+    ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
 void gluon_overlay_install_opengl_present(void) {
