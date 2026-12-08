@@ -129,13 +129,13 @@ renders the icon.
 
 ## Native and Swift tests
 
-- Native components: each has a `Makefile`, called by `scripts/build-steam.sh`. `enabler`, `overlay-shim`,
-  `overlay-glfix` and `lsteamclient-compat` include `components/native.mk` (deployment target, warnings, `clang-tidy`)
-  and have `make tidy`, which runs `clang-tidy` with the build flags. Their C and Objective-C code follows
-  `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into `dist/gluon/lib`
-  (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`). `make test` builds and runs
-  the unit tests of `enabler` and `overlay-shim` in `build/<name>`, and `make -C components/enabler probe` builds
-  `anchor_probe` ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)). `steam-shim` builds `gluon_bridge.exe` with MinGW.
+- Native components: each has a `Makefile`, called by `scripts/build-steam.sh`, that includes `components/native.mk`
+  (deployment target, warnings, `clang-tidy`) and has `make tidy`, which runs `clang-tidy` with the build flags. Their C
+  and Objective-C code follows `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into
+  `dist/gluon/lib` (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`, and
+  `steam-shim` builds `gluon_bridge.exe` with MinGW). `make test` builds and runs the unit tests of `enabler`,
+  `overlay-shim` and `steam-shim` in `build/<name>`, and `make -C components/enabler probe` builds `anchor_probe`
+  ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI):
   `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables):

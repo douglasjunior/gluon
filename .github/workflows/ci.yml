@@ -60,6 +60,7 @@ jobs:
         run: |
           make -C components/enabler test
           make -C components/overlay-shim test
+          make -C components/steam-shim test
           make -C components/overlay-glfix all OUT="$RUNNER_TEMP/glfix"
 
       - name: Swift launcher unit tests

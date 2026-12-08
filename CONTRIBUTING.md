@@ -107,7 +107,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks:
 
 - [ ] `./scripts/lint.sh` (commit subjects, tracked files, shell, `clang-tidy`, `clang-format`, `swiftlint`,
   localization, dylib exports).
-- [ ] Native tests: `make -C components/enabler test` and `make -C components/overlay-shim test`.
+- [ ] Native tests: `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`.
 - [ ] Swift tests: `swift test` in `components/launcher` and in `components/app`.
 - [ ] If you touched the runtime: `./scripts/build.sh` and `./scripts/smoke.sh`; if you touched Steam integration or
   rendering, a game run through Steam ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).

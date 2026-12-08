@@ -1,5 +1,7 @@
 /* Live-PID bridge for Steamworks: keeps HKCU\Software\Valve\Steam\ActiveProcess\pid pointing
  * at a real running Wine process while launching the target Windows game. */
+#include "command_line.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -28,26 +30,8 @@ int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
 
-    size_t cap = 4096;
-    wchar_t *cmd = calloc(cap, sizeof(wchar_t));
+    wchar_t *cmd = gluon_command_line(argc - 1, (const wchar_t *const *)(argv + 1));
     if (!cmd) return 1;
-    for (int i = 1; i < argc; i++) {
-        size_t need = wcslen(cmd) + wcslen(argv[i]) + 8;
-        if (need > cap) {
-            cap = need * 2;
-            wchar_t *grown = realloc(cmd, cap * sizeof(wchar_t));
-            if (!grown) {
-                free(cmd);
-                return 1;
-            }
-            cmd = grown;
-        }
-        if (i > 1) wcscat(cmd, L" ");
-        int q = wcschr(argv[i], L' ') != NULL;
-        if (q) wcscat(cmd, L"\"");
-        wcscat(cmd, argv[i]);
-        if (q) wcscat(cmd, L"\"");
-    }
 
     STARTUPINFOW si = {.cb = sizeof(si)};
     PROCESS_INFORMATION pi = {0};

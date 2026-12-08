@@ -141,7 +141,7 @@ main() {
     required_failed=1
   fi
   local component out
-  for component in enabler overlay-shim; do
+  for component in enabler overlay-shim steam-shim; do
     if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
       report PASS "$component unit tests"
     else
