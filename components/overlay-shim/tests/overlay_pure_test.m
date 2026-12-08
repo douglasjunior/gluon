@@ -41,21 +41,15 @@ static void test_is_overlay_shader(void) {
     GLUON_ASSERT(!gluon_overlay_is_overlay_shader("game_ps"));
 }
 
-static void test_select_pipeline_variant(void) {
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm) ==
-                 GLUON_PIPELINE_PASSTHROUGH);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, 999) == GLUON_PIPELINE_PASSTHROUGH);
+static void test_needs_pipeline_variant(void) {
+    GLUON_ASSERT(!gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm));
+    GLUON_ASSERT(!gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, 999));
 
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA8Unorm) ==
-                 GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm_sRGB) ==
-                 GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGB10A2Unorm) ==
-                 GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGR10A2Unorm) ==
-                 GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA16Float) ==
-                 GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA8Unorm));
+    GLUON_ASSERT(gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm_sRGB));
+    GLUON_ASSERT(gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGB10A2Unorm));
+    GLUON_ASSERT(gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGR10A2Unorm));
+    GLUON_ASSERT(gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA16Float));
 }
 
 static void test_shader_for_format(void) {
@@ -235,7 +229,7 @@ static void test_macho_rebind(void) {
 int main(void) {
     GLUON_RUN_TEST(test_format_supported);
     GLUON_RUN_TEST(test_is_overlay_shader);
-    GLUON_RUN_TEST(test_select_pipeline_variant);
+    GLUON_RUN_TEST(test_needs_pipeline_variant);
     GLUON_RUN_TEST(test_shader_for_format);
     GLUON_RUN_TEST(test_should_block_event);
     GLUON_RUN_TEST(test_ptr_ring_eviction_on_full);

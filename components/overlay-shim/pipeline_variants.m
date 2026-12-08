@@ -264,7 +264,7 @@ static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso, IM
 
     uint32_t target_format = 0;
     if (found_idx != SIZE_MAX && lookup_encoder_format((__bridge const void *)self, &target_format) &&
-        gluon_overlay_select_pipeline_variant(orig_format, target_format) == GLUON_PIPELINE_SUBSTITUTE) {
+        gluon_overlay_needs_pipeline_variant(orig_format, target_format)) {
         id<MTLRenderPipelineState> variant = get_or_create_variant(found_idx, target_format);
         if (variant != nil) {
             ((void (*)(id, SEL, id))orig)(self, _cmd, variant);

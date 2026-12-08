@@ -21,15 +21,8 @@ bool gluon_overlay_is_overlay_shader(const char *fn_name) {
     return fn_name != NULL && strncmp(fn_name, prefix, sizeof(prefix) - 1) == 0;
 }
 
-GluonPipelineAction gluon_overlay_select_pipeline_variant(MTLPixelFormat pipeline_format,
-                                                          MTLPixelFormat target_format) {
-    if (pipeline_format == target_format) {
-        return GLUON_PIPELINE_PASSTHROUGH;
-    }
-    if (!gluon_overlay_format_supported(target_format)) {
-        return GLUON_PIPELINE_PASSTHROUGH;
-    }
-    return GLUON_PIPELINE_SUBSTITUTE;
+bool gluon_overlay_needs_pipeline_variant(MTLPixelFormat pipeline_format, MTLPixelFormat target_format) {
+    return pipeline_format != target_format && gluon_overlay_format_supported(target_format);
 }
 
 const char *gluon_overlay_shader_for_format(MTLPixelFormat target_format, const char *orig_fragment_fn) {

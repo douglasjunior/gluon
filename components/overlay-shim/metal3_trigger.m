@@ -45,12 +45,13 @@ static bool steam_hooks_present(void) {
     return class_getInstanceMethod(g_cb_cls, sel_registerName("steamoverlay_presentDrawable:")) != NULL;
 }
 
-const char *gluon_metal3_skip_reason(bool metal_available, bool steam_hooks_present, bool opengl_present_seen,
-                                     bool steam_installer_present) {
-    if (!metal_available) return "no Metal command buffer class";
-    if (steam_hooks_present) return "the overlay's Metal hooks are already installed";
-    if (opengl_present_seen) return "the title presents through OpenGL";
-    if (!steam_installer_present) return "the overlay's installer is not on NSApplication";
+/* Why the overlay's Metal hooks must not be started now, or NULL when they should be. */
+static const char *skip_reason(void) {
+    if (steam_hooks_present()) return "the overlay's Metal hooks are already installed";
+    if (gluon_overlay_opengl_present_seen()) return "the title presents through OpenGL";
+    if (class_getInstanceMethod(g_app_cls, steam_installer_selector()) == NULL) {
+        return "the overlay's installer is not on NSApplication";
+    }
     return NULL;
 }
 
@@ -68,8 +69,7 @@ static void hooked_present_drawable(id self, SEL _cmd, id drawable);
 
 bool gluon_metal3_start_steam_hooks_once(void) {
     if (g_cb_cls == Nil || atomic_exchange(&g_started_or_skipped, true)) return false;
-    const char *skip = gluon_metal3_skip_reason(true, steam_hooks_present(), gluon_overlay_opengl_present_seen(),
-                                                class_getInstanceMethod(g_app_cls, steam_installer_selector()) != NULL);
+    const char *skip = skip_reason();
     if (skip) {
         gluon_overlay_log("metal3: not starting the overlay's Metal hooks: %s", skip);
         return false;
@@ -91,7 +91,7 @@ static void hooked_present_drawable(id self, SEL _cmd, id drawable) {
 
 void gluon_metal3_install_trigger(Class cb_cls, Class app_cls) {
     if (cb_cls == Nil) {
-        gluon_overlay_log("metal3: %s", gluon_metal3_skip_reason(false, false, false, false));
+        gluon_overlay_log("metal3: no Metal command buffer class");
         return;
     }
     g_cb_cls = cb_cls;

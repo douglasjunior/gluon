@@ -3,6 +3,16 @@
 
 #import <assert.h>
 
+/* Makes hook cls's own implementation of the method m resolves to, with *orig_slot already holding the IMP it will
+ * call. A method cls only inherits is added to cls, so the superclass keeps its own; otherwise the slot gets the IMP
+ * actually replaced, which differs only if another thread changed the method meanwhile. */
+static void install_hook(Class cls, Method m, IMP hook, _Atomic(uintptr_t) *orig_slot) {
+    SEL sel = method_getName(m);
+    if (class_addMethod(cls, sel, hook, method_getTypeEncoding(m))) return;
+    IMP replaced = method_setImplementation(class_getInstanceMethod(cls, sel), hook);
+    atomic_store_explicit(orig_slot, (uintptr_t)replaced, memory_order_release);
+}
+
 bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig) {
     Method m = class_getInstanceMethod(cls, sel);
     if (m == NULL) {
@@ -12,9 +22,7 @@ bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t)
     IMP orig = method_getImplementation(m);
     if (orig == hook_imp) return true;
     atomic_store_explicit(out_orig, (uintptr_t)orig, memory_order_release);
-    if (!class_addMethod(cls, sel, hook_imp, method_getTypeEncoding(m))) {
-        method_setImplementation(m, hook_imp);
-    }
+    install_hook(cls, m, hook_imp, out_orig);
     return true;
 }
 
@@ -74,14 +82,8 @@ static void install_hooks(Class cls, const GluonObjcClassHookSpec *specs, size_t
     }
     for (size_t i = 0; i < count; i++) {
         if (resolved[i].covered) continue;
-        IMP hook = specs[i].make_imp(specs[i].sel, &entry->orig_imps[i]);
-        /* An inherited method is added to cls, so the superclass keeps its own implementation. */
-        if (resolved[i].inherited &&
-            class_addMethod(cls, specs[i].sel, hook, method_getTypeEncoding(resolved[i].method))) {
-            continue;
-        }
-        IMP replaced = method_setImplementation(class_getInstanceMethod(cls, specs[i].sel), hook);
-        atomic_store_explicit(&entry->orig_imps[i], (uintptr_t)replaced, memory_order_release);
+        install_hook(cls, resolved[i].method, specs[i].make_imp(specs[i].sel, &entry->orig_imps[i]),
+                     &entry->orig_imps[i]);
     }
 }
 

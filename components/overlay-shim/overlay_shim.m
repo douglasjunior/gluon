@@ -31,14 +31,8 @@ __attribute__((visibility("default"))) void gluon_overlay_shim_install(void) {
     }
 
     @autoreleasepool {
-        /* Install order:
-         * 1. Rebind gameoverlayrenderer __interpose entries (populates CGLFlushDrawable pointer).
-         * 2. Hook -[NSOpenGLContext flushBuffer] using the resolved CGLFlushDrawable pointer.
-         * 3. Hook presentDrawable: to start the overlay's Metal hooks late (skipped for OpenGL titles).
-         * 4. Install the Metal 4 -> Metal 3 signalDrawable: bridge (starts the overlay's Metal hooks on demand).
-         * 5. Install Metal pipeline format variant substitution hooks.
-         * 6. Hook NSApplication/WineApplication sendEvent: for overlay input blocking.
-         * 7. Register the single dyld add-image callback after all hook tables are ready. */
+        /* The interposes come first because the OpenGL hook calls the overlay's CGLFlushDrawable they resolve; the
+         * add-image callback comes last, once every table it reads is ready. */
         gluon_overlay_apply_interposes();
         gluon_overlay_install_opengl_present();
         gluon_metal3_install_trigger(metal_command_buffer_class(), [NSApplication class]);

@@ -13,8 +13,4 @@ void gluon_metal3_install_trigger(Class cb_cls, Class app_cls);
  * true only for the call that started them. */
 bool gluon_metal3_start_steam_hooks_once(void);
 
-/* Why the overlay's Metal hooks must not be started, or NULL when they should be. */
-const char *gluon_metal3_skip_reason(bool metal_available, bool steam_hooks_present, bool opengl_present_seen,
-                                     bool steam_installer_present);
-
 #endif

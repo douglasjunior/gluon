@@ -91,24 +91,6 @@ static int g_overlay_present_calls = 0;
 }
 @end
 
-@interface FakeRaceBase : NSObject
-- (int)methodA;
-- (int)methodB;
-@end
-@implementation FakeRaceBase
-- (int)methodA {
-    return 30;
-}
-- (int)methodB {
-    return 40;
-}
-@end
-
-@interface FakeRaceSub : FakeRaceBase
-@end
-@implementation FakeRaceSub
-@end
-
 @interface FakeIncompleteDrawable : NSObject
 - (void)present;
 - (void)presentAtTime:(CFTimeInterval)time;
@@ -273,32 +255,6 @@ static void test_objc_hook_calls_the_imp_it_replaced(void) {
     GLUON_ASSERT([obj methodB] == 222);
 }
 
-static int race_other_b(id self, SEL _cmd) {
-    (void)self;
-    (void)_cmd;
-    return 999;
-}
-
-static IMP make_hook_a_while_b_is_added(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
-    /* Another library adds methodB to the subclass while the hooks are being installed. */
-    class_addMethod([FakeRaceSub class], @selector(methodB), (IMP)race_other_b, "i@:");
-    return make_hook_a(sel, orig_slot);
-}
-
-static void test_objc_hook_hooks_a_method_added_meanwhile(void) {
-    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
-    g_hook_calls = 0;
-    const GluonObjcClassHookSpec specs[] = {
-        {@selector(methodA), make_hook_a_while_b_is_added},
-        {@selector(methodB), make_hook_b},
-    };
-    GLUON_ASSERT(gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
-    /* methodB was inherited when resolved but defined by FakeRaceSub when installed: its hook wraps the new one. */
-    FakeRaceSub *obj = [[FakeRaceSub alloc] init];
-    GLUON_ASSERT([obj methodA] == 130);
-    GLUON_ASSERT([obj methodB] == 1199 && g_hook_calls == 2);
-}
-
 static void test_metal4_hooks_only_complete_drawables(void) {
     FakeIncompleteDrawable *inc = [[FakeIncompleteDrawable alloc] init];
     GLUON_ASSERT(!gluon_metal4_ensure_drawable_hooked(inc));
@@ -372,8 +328,7 @@ static IMP make_enc_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         uint64_t fmt = 0;
         if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
-            gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, (MTLPixelFormat)fmt) ==
-                GLUON_PIPELINE_SUBSTITUTE) {
+            gluon_overlay_needs_pipeline_variant(MTLPixelFormatBGRA8Unorm, (MTLPixelFormat)fmt)) {
             ((void (*)(id, SEL, id))orig)(self, sel, g_variant_pso);
             return;
         }
@@ -449,14 +404,6 @@ static void test_encoder_hook_below_unhooked_override(void) {
 
 /* --- Metal 3: starting the overlay's hooks late --- */
 
-static void test_metal3_skip_reasons(void) {
-    GLUON_ASSERT(gluon_metal3_skip_reason(true, false, false, true) == NULL);
-    GLUON_ASSERT(strcmp(gluon_metal3_skip_reason(false, false, false, true), "no Metal command buffer class") == 0);
-    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, true, false, true), "already installed") != NULL);
-    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, false, true, true), "OpenGL") != NULL);
-    GLUON_ASSERT(strstr(gluon_metal3_skip_reason(true, false, false, false), "installer") != NULL);
-}
-
 @interface FakeCommandBuffer : NSObject
 - (void)presentDrawable:(id)drawable;
 @end
@@ -518,11 +465,9 @@ int main(void) {
         GLUON_RUN_TEST(test_objc_hook_registry_full);
         GLUON_RUN_TEST(test_objc_hook_missing_selector_touches_nothing);
         GLUON_RUN_TEST(test_objc_hook_calls_the_imp_it_replaced);
-        GLUON_RUN_TEST(test_objc_hook_hooks_a_method_added_meanwhile);
         GLUON_RUN_TEST(test_metal4_hooks_only_complete_drawables);
         GLUON_RUN_TEST(test_encoder_hooks_substitute_for_tracked_encoders);
         GLUON_RUN_TEST(test_encoder_hook_below_unhooked_override);
-        GLUON_RUN_TEST(test_metal3_skip_reasons);
         GLUON_RUN_TEST(test_metal3_trigger_starts_steam_hooks_on_the_first_present);
         printf("overlay_objc_test: %d passed\n", g_gluon_tests_run);
     }

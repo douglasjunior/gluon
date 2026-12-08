@@ -39,7 +39,7 @@ void gluon_overlay_interpose_on_image(const struct mach_header *mh, intptr_t sli
     Dl_info di;
     if (dladdr(mh, &di) == 0 || is_excluded_image(di.dli_fname)) return;
     os_unfair_lock_lock(&g_interpose_lock);
-    /* Before gluon_overlay_apply_interposes there is nothing to apply. */
+    /* Nothing to walk the image for when the overlay resolved no interposes. */
     if (g_entry_count > 0) gluon_macho_rebind((const struct mach_header_64 *)mh, slide, g_entries, g_entry_count);
     os_unfair_lock_unlock(&g_interpose_lock);
 }
@@ -107,9 +107,11 @@ void gluon_overlay_apply_interposes(void) {
 
     uint32_t image_count = _dyld_image_count();
     for (uint32_t i = 0; i < image_count; i++) {
-        if (is_excluded_image(_dyld_get_image_name(i))) continue;
-        gluon_macho_rebind((const struct mach_header_64 *)_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i),
-                           g_entries, g_entry_count);
+        /* Another thread may unload image i meanwhile; dyld then returns NULL for it. */
+        const struct mach_header *mh = _dyld_get_image_header(i);
+        if (mh == NULL || is_excluded_image(_dyld_get_image_name(i))) continue;
+        gluon_macho_rebind((const struct mach_header_64 *)mh, _dyld_get_image_vmaddr_slide(i), g_entries,
+                           g_entry_count);
     }
     os_unfair_lock_unlock(&g_interpose_lock);
     gluon_overlay_log("interpose: applied %zu entries", applied_count);
