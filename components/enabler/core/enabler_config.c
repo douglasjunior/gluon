@@ -152,15 +152,12 @@ bool enabler_config_is_disabled(const EnablerConfig *cfg, const char *feature_na
     size_t flen = strlen(feature_name);
     const char *p = cfg->disable_list;
     while (*p) {
-        while (*p == ',' || isspace((unsigned char)*p))
-            p++;
+        while (*p == ',' || isspace((unsigned char)*p)) p++;
         if (!*p) break;
         const char *end = p;
-        while (*end && *end != ',')
-            end++;
+        while (*end && *end != ',') end++;
         size_t len = (size_t)(end - p);
-        while (len > 0 && isspace((unsigned char)p[len - 1]))
-            len--;
+        while (len > 0 && isspace((unsigned char)p[len - 1])) len--;
         if (len == flen && strncmp(p, feature_name, flen) == 0) {
             return true;
         }

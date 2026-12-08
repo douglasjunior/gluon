@@ -31,14 +31,12 @@ static size_t match_platform_gate_before(const char *buf, size_t end_idx) {
 
     size_t i = end_idx - 3;
     size_t fn_end = i;
-    while (i > 0 && is_ident_char(buf[i - 1]))
-        i--;
+    while (i > 0 && is_ident_char(buf[i - 1])) i--;
     if (i == fn_end || i == 0 || buf[i - 1] != '.') return SIZE_MAX;
     i--; /* skip '.' */
 
     size_t mod_end = i;
-    while (i > 0 && is_ident_char(buf[i - 1]))
-        i--;
+    while (i > 0 && is_ident_char(buf[i - 1])) i--;
     if (i == mod_end || i < 3) return SIZE_MAX;
 
     if (buf[i - 3] == '(' && buf[i - 2] == '0' && buf[i - 1] == ',') {
@@ -164,7 +162,6 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
     *out = NULL;
     *out_len = 0;
     *anchors_patched = 0;
-    if (!db->validated) return true;
 
     SpanList spans = {0};
     bool ok = collect_all_anchors(input, input_len, db, &spans, anchors_patched);
@@ -187,7 +184,7 @@ void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db) {
 }
 
 WebpatchOutcome webpatch_tracker_on_file(WebpatchTracker *t, int file_index, uint32_t anchors_patched) {
-    if (t->outcome != WEBPATCH_PENDING || file_index < 0) return WEBPATCH_PENDING;
+    if (t->outcome != WEBPATCH_PENDING) return WEBPATCH_PENDING;
     t->patched_anchors |= anchors_patched;
     t->opened_files |= (uint32_t)1U << file_index;
     if ((t->patched_anchors & t->required_anchors) == t->required_anchors) {

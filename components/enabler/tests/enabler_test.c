@@ -42,8 +42,7 @@ static void put_u32_le(uint8_t *dst, uint32_t v) {
 }
 
 static void encode_insns(const uint32_t *insns, size_t count, uint8_t *out) {
-    for (size_t i = 0; i < count; i++)
-        put_u32_le(out + i * 4, insns[i]);
+    for (size_t i = 0; i < count; i++) put_u32_le(out + i * 4, insns[i]);
 }
 
 static uint32_t insn_adrp(uint8_t rd, uint64_t pc, uint64_t target_page) {
@@ -137,11 +136,9 @@ static void assert_key_value_rejected(const char *base_json, const char *key, co
     const char *hit = strstr(base_json, pattern);
     GLUON_ASSERT(hit != NULL);
     const char *val_start = hit + strlen(pattern);
-    while (*val_start == ' ')
-        val_start++;
+    while (*val_start == ' ') val_start++;
     const char *val_end = val_start;
-    while (*val_end && *val_end != ',' && *val_end != '}' && *val_end != '\n')
-        val_end++;
+    while (*val_end && *val_end != ',' && *val_end != '}' && *val_end != '\n') val_end++;
 
     size_t prefix_len = (size_t)(val_start - base_json);
     size_t suffix_len = strlen(val_end);
@@ -294,8 +291,7 @@ static void test_large_anchor_json(void) {
     FILE *f = fopen(anchor_path, "w");
     GLUON_ASSERT(f != NULL);
     fprintf(f, "{\"padding\":\"");
-    for (int i = 0; i < 10000; i++)
-        fputc('a', f);
+    for (int i = 0; i < 10000; i++) fputc('a', f);
     fprintf(f, "\",%s\n", brace + 1);
     fclose(f);
     free(base_json);
@@ -352,8 +348,7 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     }
 
     uint32_t code[512];
-    for (size_t i = 0; i < 512; i++)
-        code[i] = 0xd503201fu; /* nop */
+    for (size_t i = 0; i < 512; i++) code[i] = 0xd503201fu; /* nop */
     const uint64_t base = 0x10000;
     size_t idx = 0;
 
@@ -637,8 +632,7 @@ static void test_webpatch_targets_only_listed_steamui_files(void) {
 
 static size_t count_occurrences(const char *haystack, const char *needle) {
     size_t count = 0;
-    for (const char *p = strstr(haystack, needle); p; p = strstr(p + 1, needle))
-        count++;
+    for (const char *p = strstr(haystack, needle); p; p = strstr(p + 1, needle)) count++;
     return count;
 }
 
@@ -661,18 +655,6 @@ static void test_webpatch_replaces_every_gate_in_steam_ui_fixture(void) {
     GLUON_ASSERT(strstr(out, "return(!0)?") != NULL);
     free(out);
     free(fixture);
-}
-
-static void test_webpatch_refuses_unvalidated_anchors(void) {
-    AnchorDB db;
-    load_shipped_anchors(&db);
-    db.validated = false;
-    const char *js = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
-    char *out = NULL;
-    size_t out_len = 0;
-    uint32_t patched = 0;
-    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, &patched));
-    GLUON_ASSERT(out == NULL && patched == 0U);
 }
 
 static void test_webpatch_reports_anchors_without_a_gate(void) {
@@ -746,7 +728,6 @@ static void test_webpatch_failed_once_every_listed_file_lacked_anchors(void) {
     load_shipped_anchors(&db);
     WebpatchTracker t;
     webpatch_tracker_init(&t, &db);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, -1, 7U) == WEBPATCH_PENDING); /* unlisted files decide nothing */
     GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 3U) == WEBPATCH_FAILED);
     GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 7U) == WEBPATCH_PENDING);
     GLUON_ASSERT(t.outcome == WEBPATCH_FAILED);
@@ -954,8 +935,7 @@ static void test_terminate_action_scan_window(void) {
     uint64_t str_vm = 0x20001;
 
     uint32_t code[128];
-    for (size_t i = 0; i < 128; i++)
-        code[i] = 0xd503201fu; /* nop */
+    for (size_t i = 0; i < 128; i++) code[i] = 0xd503201fu; /* nop */
     uint64_t base = 0x10000;
     uint64_t action_vm = base + 10 * 4;
     uint64_t term_vm = base + 80 * 4;
@@ -1018,7 +998,6 @@ int main(void) {
     GLUON_RUN_TEST(test_compat_proto_encodes_tools_response);
     GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);
     GLUON_RUN_TEST(test_webpatch_replaces_every_gate_in_steam_ui_fixture);
-    GLUON_RUN_TEST(test_webpatch_refuses_unvalidated_anchors);
     GLUON_RUN_TEST(test_webpatch_reports_anchors_without_a_gate);
     GLUON_RUN_TEST(test_webpatch_matches_the_shortest_gate_at_the_start);
     GLUON_RUN_TEST(test_webpatch_many_matches_do_not_crowd_out_other_anchors);

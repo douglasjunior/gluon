@@ -108,8 +108,8 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset, l->map_node_val_offset,
            l->mapping_name_offset, l->specify_priority);
     printf("Notification vtable, in ThreadedBroadcastNotification 0x%llx:\n", (u64)w->broadcast_vm);
-    printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_byte_size_slot=%u vtable_serialize_slot=%u\n",
-           l->vtable_dtor_slot, l->vtable_type_name_slot, l->vtable_byte_size_slot, l->vtable_serialize_slot);
+    printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_serialize_slot=%u\n", l->vtable_dtor_slot,
+           l->vtable_type_name_slot, l->vtable_serialize_slot);
     printf("libc++ std::string, in any code reading a message target name:\n");
     printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
 }

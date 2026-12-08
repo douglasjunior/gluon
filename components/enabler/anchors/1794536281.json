@@ -60,7 +60,6 @@
         "mapping_name_offset": 0,
         "specify_priority": 250,
         "vtable_type_name_slot": 2,
-        "vtable_byte_size_slot": 9,
         "vtable_serialize_slot": 12,
         "vtable_dtor_slot": 1,
         "cpp_string_sso_flag_offset": 23

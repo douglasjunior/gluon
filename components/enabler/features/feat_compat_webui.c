@@ -43,13 +43,9 @@ static const CompatWebuiUnverifiedLayout *layout(void) {
     return &g_compat_webui.ctx->db->compat_webui.unverified_layout;
 }
 
-/* NotifyStateChanged carries an empty protobuf message. Steam calls its type name, size and serializer; the other
- * methods return 0. */
+/* NotifyStateChanged carries an empty protobuf message. Steam calls its type name and serializer; every other method
+ * returns 0, which for ByteSize is also the right answer. */
 static uintptr_t empty_message_zero(void *self) {
-    (void)self;
-    return 0;
-}
-static size_t empty_message_byte_size(void *self) {
     (void)self;
     return 0;
 }
@@ -64,10 +60,10 @@ static const char *empty_message_type_name(void *self) {
 }
 
 static void build_empty_message_vtable(void) {
-    for (size_t i = 0; i < ANCHOR_EMPTY_MSG_VTABLE_SLOTS; i++)
+    for (size_t i = 0; i < ANCHOR_EMPTY_MSG_VTABLE_SLOTS; i++) {
         g_compat_webui.empty_message_vtable[i] = (void *)empty_message_zero;
+    }
     g_compat_webui.empty_message_vtable[layout()->vtable_type_name_slot] = (void *)empty_message_type_name;
-    g_compat_webui.empty_message_vtable[layout()->vtable_byte_size_slot] = (void *)empty_message_byte_size;
     g_compat_webui.empty_message_vtable[layout()->vtable_serialize_slot] = (void *)empty_message_serialize;
 }
 

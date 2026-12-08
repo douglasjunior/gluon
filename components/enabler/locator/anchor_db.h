@@ -66,7 +66,6 @@ typedef struct {
 
     int32_t specify_priority;
     uint32_t vtable_type_name_slot;
-    uint32_t vtable_byte_size_slot;
     uint32_t vtable_serialize_slot;
     uint32_t vtable_dtor_slot;
     uint32_t cpp_string_sso_flag_offset;
@@ -130,8 +129,8 @@ typedef struct {
     char webpatch_replacement[ANCHOR_STR_MAX];
 } AnchorDB;
 
-/* Parses an anchor file into a zeroed AnchorDB. Returns true only when every key of the schema is present and
- * every value is in range; otherwise writes the first problem, naming its key, to err (if non-NULL). */
+/* Parses an anchor file into out. Returns true only when every key of the schema is present and every value is in
+ * range; otherwise out is zeroed and the first problem, naming its key, is written to err (if non-NULL). */
 bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_t err_cap);
 
 /* anchor_db_parse_json on the contents of the file at path. */

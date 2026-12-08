@@ -16,7 +16,7 @@ enum {
 
 static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
                                    const CompatEnableAnchor *anchor) {
-    if (!sc || xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {
+    if (xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {
         return 0;
     }
     uint64_t limit = xref_pc + anchor->flag_scan_window;
@@ -37,7 +37,7 @@ static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint6
 
 static bool find_ctor_cset_site(const MachoImage *sc, uint64_t func_vm, uint32_t flag_offset, uint32_t ctor_scan_back,
                                 uint64_t *out_pc, uint8_t *out_rt) {
-    if (!sc || func_vm <= sc->text_vmaddr + CTOR_CSET_PATTERN_BYTES) return false;
+    if (func_vm <= sc->text_vmaddr + CTOR_CSET_PATTERN_BYTES) return false;
     uint64_t min_start = sc->text_vmaddr + CTOR_CSET_PATTERN_BYTES;
     uint64_t scan_start = func_vm > sc->text_vmaddr + ctor_scan_back ? func_vm - ctor_scan_back : min_start;
     uint64_t match_pc = 0;
@@ -278,7 +278,7 @@ const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAn
         }
     }
 
-    return "anchor not found";
+    return "kill branch not found";
 }
 
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx) {

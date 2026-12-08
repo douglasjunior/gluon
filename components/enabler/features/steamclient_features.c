@@ -51,13 +51,13 @@ static FeatureOutcome run(const SteamclientFeature *f, const EnablerConfig *cfg,
 
 void steamclient_features_install(const EnablerConfig *cfg, SteamclientCtx *ctx) {
     FeatureOutcome outcomes[FEATURE_COUNT];
-    for (size_t i = 0; i < FEATURE_COUNT; i++)
-        outcomes[i] = run(k_features[i], cfg, ctx, outcomes, i);
+    for (size_t i = 0; i < FEATURE_COUNT; i++) outcomes[i] = run(k_features[i], cfg, ctx, outcomes, i);
 }
 
 void steamclient_features_refuse(const EnablerConfig *cfg, const char *reason) {
     for (size_t i = 0; i < FEATURE_COUNT; i++) {
-        if (!enabler_report_if_disabled(cfg, k_features[i]->name))
+        if (!enabler_report_if_disabled(cfg, k_features[i]->name)) {
             enabler_report_failed(cfg, k_features[i]->name, reason);
+        }
     }
 }

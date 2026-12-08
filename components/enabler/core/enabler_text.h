@@ -10,8 +10,7 @@ typedef struct {
 } TextCursor;
 
 static inline void text_skip_ws(TextCursor *c) {
-    while (*c->p && isspace((unsigned char)*c->p))
-        c->p++;
+    while (*c->p && isspace((unsigned char)*c->p)) c->p++;
 }
 
 static inline bool text_parse_quoted_string(TextCursor *c, char *out, size_t out_size) {

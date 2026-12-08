@@ -12,8 +12,8 @@ typedef struct {
     bool is_active;
 } CompatToolEntry;
 
-/* Decode the CompatManager requests Gluon answers; false when the message is malformed. A tool name longer than
- * tool_size - 1 bytes is truncated. */
+/* Decode the CompatManager requests Gluon answers; false when the message is malformed. tool must have room for at
+ * least the terminating NUL; a longer name is truncated to tool_size - 1 bytes. */
 bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t *appid);
 bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *appid, char *tool, size_t tool_size);
 

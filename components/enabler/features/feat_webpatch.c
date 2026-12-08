@@ -94,17 +94,23 @@ static int serve_patched(const char *path, int fd) {
     uint32_t anchors_patched = 0;
     bool applied = webpatch_apply(text, len, g_webpatch.db, &patched, &patched_len, &anchors_patched);
     free(text);
-    int patched_fd = patched ? open_patched_copy(fd, patched, patched_len) : -1;
-    bool served = !patched || patched_fd >= 0;
+    /* Running out of memory or failing to write the copy says nothing about the anchors: serve the original and leave
+     * the outcome open. */
+    if (!applied) {
+        gluon_log_error("webpatch: out of memory patching %s", path);
+        return fd;
+    }
+    if (!patched) {
+        record_outcome(file_index, 0);
+        return fd;
+    }
+    int patched_fd = open_patched_copy(fd, patched, patched_len);
     free(patched);
-    /* Running out of memory or failing to write the copy says nothing about the anchors: serve the original and
-     * leave the outcome open. */
-    if (!applied || !served) {
-        gluon_log_error("webpatch: could not patch %s", path);
+    if (patched_fd < 0) {
+        gluon_log_error("webpatch: could not write the patched copy of %s", path);
         return fd;
     }
     record_outcome(file_index, anchors_patched);
-    if (patched_fd < 0) return fd;
     close(fd);
     return patched_fd;
 }

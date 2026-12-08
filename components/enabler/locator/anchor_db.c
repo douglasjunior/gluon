@@ -50,6 +50,13 @@ typedef struct Field {
 #define STR(k, member)         {.key = (k), .kind = FIELD_STRING, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
 #define STR_LIST(k, member, count_member, max)                                                                         \
     {.key = (k), .kind = FIELD_STRING_LIST, .offset = DB(member), .capacity = (max), .count_offset = DB(count_member)}
+#define EXACT_INT(k, member, value) {.key = (k), .kind = FIELD_EXACT_INT, .offset = DB(member), .exact_int = (value)}
+#define EXACT_STR(k, member, value)                                                                                    \
+    {.key = (k),                                                                                                       \
+     .kind = FIELD_EXACT_STRING,                                                                                       \
+     .offset = DB(member),                                                                                             \
+     .capacity = MEMBER_SIZE(member),                                                                                  \
+     .exact_string = (value)}
 #define FIELD_COUNT(table) (sizeof(table) / sizeof((table)[0]))
 #define OBJECT(k, table)   {.key = (k), .kind = FIELD_OBJECT, .fields = (table), .field_count = FIELD_COUNT(table)}
 
@@ -91,7 +98,6 @@ static const Field k_unverified_layout[] = {
     U32_OR_ZERO("mapping_name_offset", LAYOUT(mapping_name_offset)),
     I32("specify_priority", LAYOUT(specify_priority)),
     U32("vtable_type_name_slot", LAYOUT(vtable_type_name_slot)),
-    U32("vtable_byte_size_slot", LAYOUT(vtable_byte_size_slot)),
     U32("vtable_serialize_slot", LAYOUT(vtable_serialize_slot)),
     U32("vtable_dtor_slot", LAYOUT(vtable_dtor_slot)),
     U32("cpp_string_sso_flag_offset", LAYOUT(cpp_string_sso_flag_offset)),
@@ -146,16 +152,9 @@ static const Field k_webpatch[] = {
 };
 
 static const Field k_root[] = {
-    {.key = "schema_version",
-     .kind = FIELD_EXACT_INT,
-     .offset = DB(schema_version),
-     .exact_int = ANCHOR_SCHEMA_VERSION},
+    EXACT_INT("schema_version", schema_version, ANCHOR_SCHEMA_VERSION),
     STR("steam_build", steam_build),
-    {.key = "arch",
-     .kind = FIELD_EXACT_STRING,
-     .offset = DB(arch),
-     .capacity = MEMBER_SIZE(arch),
-     .exact_string = "arm64"},
+    EXACT_STR("arch", arch, "arm64"),
     OBJECT("anchors", k_anchors),
     OBJECT("webpatch", k_webpatch),
 };
@@ -323,8 +322,7 @@ static bool parse_object(Parser *p, const Field *fields, size_t count, const cha
                 return malformed(p, path);
             }
             size_t i = 0;
-            while (i < count && strcmp(fields[i].key, key) != 0)
-                i++;
+            while (i < count && strcmp(fields[i].key, key) != 0) i++;
             char child[ANCHOR_PATH_MAX];
             join_path(child, path, key);
             bool ok = i < count ? parse_field(p, &fields[i], child) : skip_value(p);
@@ -368,7 +366,6 @@ static bool check_vtable_slots(Parser *p, const CompatWebuiUnverifiedLayout *ul,
         uint32_t slot;
     } slots[] = {
         {"vtable_type_name_slot", ul->vtable_type_name_slot},
-        {"vtable_byte_size_slot", ul->vtable_byte_size_slot},
         {"vtable_serialize_slot", ul->vtable_serialize_slot},
         {"vtable_dtor_slot", ul->vtable_dtor_slot},
     };
@@ -432,7 +429,9 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
     set_error(err, err_cap, "%s", "");
     memset(out, 0, sizeof(*out));
     Parser p = {.cursor = {.p = json_text}, .db = (uint8_t *)out, .err = err, .err_cap = err_cap};
-    return parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui);
+    if (parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui)) return true;
+    memset(out, 0, sizeof(*out));
+    return false;
 }
 
 bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap) {

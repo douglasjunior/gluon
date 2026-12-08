@@ -84,7 +84,6 @@ size_t compat_webui_layout_tools(const void *compat_mgr, uint32_t tools_vec_offs
             .display_name = display[0] != '\0' ? display : name,
             .is_default = strcmp(name, default_tool) == 0,
             .is_active = strcmp(name, active) == 0,
-            /* Gluon's tools are current and meant for these games. */
         };
         n++;
     }
