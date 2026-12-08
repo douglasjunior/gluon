@@ -58,7 +58,8 @@ security issues privately as described in [SECURITY.md](SECURITY.md).
   fails without it, or says why one is impossible.
 - **Keep logic apart from effects.** Decisions are pure functions with unit tests; file, process and Steam access stay
   at the edges. In the Swift app, `Domain/` holds no I/O and no localized text, `System/` does not call `Steam/`, the UI
-  does not touch the file system, and environment variable names come from `EnvKey`/`AppEnvKey`.
+  does not touch the file system, and environment variable names come from `EnvKey`/`AppEnvKey`. The app (`GluonCore`)
+  handles paths as `URL`; the launcher (`GluonKit`) as strings, because it hands them to Wine and the environment.
 - **Steam build data lives in the anchor files** (`components/enabler/anchors/`), never in C code
   ([ADR 0035](docs/adr/0035-steam-build-data-and-repository-checks.md)).
 - **One place per fact.** A rule, list, path or constant is defined once and used from there.

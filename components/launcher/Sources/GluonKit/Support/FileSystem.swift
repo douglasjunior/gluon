@@ -1,9 +1,10 @@
 import Foundation
 
-/// File and path helpers on POSIX path strings, the form the launcher hands to Wine, Steam and the environment.
-/// dirname, basename, join and realpath follow POSIX exactly (a trailing slash, "//", links resolved only as far
-/// as the path exists), which prefix migration and Steam path handling rely on. The file predicates are public for
-/// the app's `URL` helpers; everything else is internal to the launcher.
+/// File and path helpers on path strings, the form the launcher hands to Wine, Steam and the environment. The path
+/// functions work on the text the way Python's os.path does, which prefix migration and Steam path handling were
+/// written against: basename("a/b/") is "", dirname("c.exe") is "", a leading "//" is kept, and realpath resolves
+/// links only as far as the path exists. The file predicates are public for the app's `URL` helpers; everything else
+/// is internal to the launcher.
 public enum FileSystem {
     // MARK: Predicates
 
@@ -17,7 +18,7 @@ public enum FileSystem {
         statInfo(path, follow: follow).map { ($0.st_mode & S_IFMT) == type } ?? false
     }
 
-    public static func exists(_ path: String) -> Bool { statInfo(path) != nil }
+    static func exists(_ path: String) -> Bool { statInfo(path) != nil }
     public static func entryExists(_ path: String) -> Bool { statInfo(path, follow: false) != nil }
     public static func isDir(_ path: String) -> Bool { hasType(path, S_IFDIR) }
     public static func isFile(_ path: String) -> Bool { hasType(path, S_IFREG) }

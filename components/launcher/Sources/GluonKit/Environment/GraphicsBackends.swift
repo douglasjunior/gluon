@@ -1,7 +1,7 @@
 import Foundation
 
 /// A graphics backend a Direct3D generation can be routed to (the values of GLUON_D3D9 / GLUON_D3D11 / GLUON_D3D12).
-enum Backend: String, CaseIterable {
+enum Backend: String {
     case wined3d
     case dxmt
     case d3dmetal
@@ -27,22 +27,20 @@ struct Backends: Equatable {
     var summary: String { "\(d3d9.rawValue),\(d3d11.rawValue),\(d3d12.rawValue)" }
 
     /// What the user (or a quirk) asked for: each variable if set to a backend its generation supports
-    /// (case-insensitive), else Gluon's default. Any other value gets a notice and the default.
+    /// (case-insensitive), else Gluon's default. Any other value gets a notice and the default; an empty one counts
+    /// as unset.
     static func requested(env: [String: String]) -> (backends: Backends, notices: [String]) {
-        var backends = Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d)
         var notices: [String] = []
-        for generation in Direct3DGeneration.all {
-            var choice = generation.defaultBackend
-            if let raw = env[generation.envKey] {
-                if let backend = Backend(rawValue: raw.lowercased()), generation.supported.contains(backend) {
-                    choice = backend
-                } else {
-                    notices.append("gluon: \(generation.envKey)=\(raw) is not a \(generation.name) backend, "
-                                   + "using \(choice.rawValue)\n")
-                }
+        func choice(_ generation: Direct3DGeneration) -> Backend {
+            guard let raw = env.nonEmpty(generation.envKey) else { return generation.defaultBackend }
+            if let backend = Backend(rawValue: raw.lowercased()), generation.supported.contains(backend) {
+                return backend
             }
-            backends[keyPath: generation.keyPath] = choice
+            notices.append("gluon: \(generation.envKey)=\(raw) is not a \(generation.name) backend, "
+                           + "using \(generation.defaultBackend.rawValue)\n")
+            return generation.defaultBackend
         }
+        let backends = Backends(d3d9: choice(.d3d9), d3d11: choice(.d3d11), d3d12: choice(.d3d12))
         return (backends, notices)
     }
 }
@@ -57,15 +55,15 @@ struct Direct3DGeneration {
     /// Tried in order when the requested backend cannot run here; the last one always can.
     let fallbacks: [Backend]
 
-    static let all = [
-        Direct3DGeneration(name: "D3D9", envKey: EnvKey.d3d9, keyPath: \.d3d9, supported: [.wined3d, .dxvk],
-                           defaultBackend: .wined3d, fallbacks: [.wined3d]),
-        Direct3DGeneration(name: "D3D11", envKey: EnvKey.d3d11, keyPath: \.d3d11,
-                           supported: [.dxmt, .d3dmetal, .dxvk, .wined3d], defaultBackend: .dxmt, fallbacks: [.dxmt]),
-        Direct3DGeneration(name: "D3D12", envKey: EnvKey.d3d12, keyPath: \.d3d12,
-                           supported: [.d3dmetal, .vkd3d, .wined3d], defaultBackend: .d3dmetal,
-                           fallbacks: [.vkd3d, .wined3d]),
-    ]
+    static let d3d9 = Direct3DGeneration(name: "D3D9", envKey: EnvKey.d3d9, keyPath: \.d3d9,
+                                         supported: [.wined3d, .dxvk], defaultBackend: .wined3d, fallbacks: [.wined3d])
+    static let d3d11 = Direct3DGeneration(name: "D3D11", envKey: EnvKey.d3d11, keyPath: \.d3d11,
+                                          supported: [.dxmt, .d3dmetal, .dxvk, .wined3d], defaultBackend: .dxmt,
+                                          fallbacks: [.dxmt])
+    static let d3d12 = Direct3DGeneration(name: "D3D12", envKey: EnvKey.d3d12, keyPath: \.d3d12,
+                                          supported: [.d3dmetal, .vkd3d, .wined3d], defaultBackend: .d3dmetal,
+                                          fallbacks: [.vkd3d, .wined3d])
+    static let all = [d3d9, d3d11, d3d12]
 }
 
 /// Pure decision of which backends can actually run, given what the installation provides.

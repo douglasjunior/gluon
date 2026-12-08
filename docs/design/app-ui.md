@@ -89,8 +89,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 ### 3.1 Welcome (hero)
 - **Content:** centred app icon (96 pt); title **Play your Windows games on your Mac**; subtitle "Steam games run
   through Gluon. Setup takes a couple of minutes."; one blue button **Set up** (`arrow.down.circle` icon); small
-  metadata line "Needs Steam and about 2 GB of free space"
- ; hint line "Nothing changes in Steam until you choose."
+  metadata line "Needs Steam and about 2 GB of free space"; hint line "Nothing changes in Steam until you choose."
 - **Primary:** Set up. No Back. No stepper.
 - **Backend:** `SystemCheck.quick()` in background on appear.
 

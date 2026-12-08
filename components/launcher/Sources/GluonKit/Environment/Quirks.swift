@@ -26,7 +26,7 @@ enum Quirks {
 
     /// The quirk's environment entries that should be set: only those the user has not exported.
     static func envDefaults(for appId: String, env: [String: String]) -> [String: String] {
-        (table[appId]?.env ?? [:]).filter { env[$0.key] == nil }
+        (table[appId]?.env ?? [:]).filter { env.nonEmpty($0.key) == nil }
     }
 
     /// Candidate programs (full paths, best first) that replace `program`, per the app's exe_replace rules.
@@ -57,7 +57,7 @@ enum Quirks {
     static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) {
         if isDisabled(env: env) { return }
         for (key, value) in envDefaults(for: Context.appId(env), env: env) { env[key] = value }
-        if let program = args.first, env[EnvKey.d3d11] == nil, FileSystem.isFile(program) {
+        if let program = args.first, env.nonEmpty(EnvKey.d3d11) == nil, FileSystem.isFile(program) {
             let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
             if !reason.isEmpty {
                 env[EnvKey.d3d11] = Backend.d3dmetal.rawValue

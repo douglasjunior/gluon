@@ -16,6 +16,9 @@ final class BackendSelectionTests: XCTestCase {
         XCTAssertEqual(Backends.requested(env: [:]).backends, Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: .d3dmetal))
         XCTAssertEqual(Backends.requested(env: ["GLUON_D3D11": "DXVK"]).backends.d3d11, .dxvk)
         XCTAssertTrue(Backends.requested(env: ["GLUON_D3D11": "DXVK"]).notices.isEmpty)
+        let empty = Backends.requested(env: ["GLUON_D3D11": ""])
+        XCTAssertEqual(empty.backends.d3d11, .dxmt)
+        XCTAssertTrue(empty.notices.isEmpty)
     }
 
     func testUnknownOrMismatchedRequestsGetTheDefaultAndANotice() {
