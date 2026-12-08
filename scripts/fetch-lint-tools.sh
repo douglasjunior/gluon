@@ -1,5 +1,5 @@
 #!/bin/bash
-# Downloads and SHA-256-verifies pinned lint tools (clang-tidy, shellcheck, swiftlint) for macOS arm64.
+# Downloads and SHA-256-verifies pinned lint tools (clang-tidy, clang-format, shellcheck, swiftlint) for macOS arm64.
 # Usage: ./scripts/fetch-lint-tools.sh <dest_dir>
 set -euo pipefail
 
@@ -20,10 +20,11 @@ readonly SWIFTLINT_SHA256="c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851
 
 usage() {
   comment_block <<'EOF'
-Downloads and SHA-256-verifies pinned lint tools (clang-tidy, shellcheck, swiftlint).
+Downloads and SHA-256-verifies pinned lint tools (clang-tidy, clang-format, shellcheck, swiftlint).
 
 Usage: ./scripts/fetch-lint-tools.sh <dest_dir> [tool...]
-  tool: clang-tidy, shellcheck, or swiftlint (defaults to all three)
+  tool: clang-tidy, clang-format, shellcheck, or swiftlint (defaults to all; both clang tools come from one LLVM
+  release)
 EOF
 }
 
@@ -36,24 +37,32 @@ fetch_and_verify() {
   fi
 }
 
-install_clang_tidy() {
+# clang-tidy and clang-format come from the same LLVM release; clang-tidy also needs the compiler's own headers.
+install_llvm_tools() {
   local dest="$1" tmp="$2"
   local llvm_major="${LLVM_VERSION%%.*}"
-  local llvm_ver_re="LLVM version ${LLVM_VERSION//./\\.}"
-  if [[ ! -x "$dest/bin/clang-tidy" ]] || ! grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version 2>/dev/null || true); then
-    log "Fetching LLVM $LLVM_VERSION (clang-tidy)"
+  local llvm_ver_re="version ${LLVM_VERSION//./\\.}"
+  local tool current=1
+  for tool in clang-tidy clang-format; do
+    grep -q "$llvm_ver_re" < <("$dest/bin/$tool" --version 2>/dev/null || true) || current=0
+  done
+  if [[ "$current" == 0 ]]; then
+    log "Fetching LLVM $LLVM_VERSION (clang-tidy, clang-format)"
     fetch_and_verify "$LLVM_URL" "$LLVM_SHA256" "$tmp/llvm.tar.xz"
     mkdir -p "$tmp/llvm"
     tar -xJf "$tmp/llvm.tar.xz" -C "$tmp/llvm" --strip-components=1 \
       "LLVM-${LLVM_VERSION}-macOS-ARM64/bin/clang-tidy" \
+      "LLVM-${LLVM_VERSION}-macOS-ARM64/bin/clang-format" \
       "LLVM-${LLVM_VERSION}-macOS-ARM64/lib/clang/${llvm_major}/include"
     rm -rf "${dest:?}/lib"
     mkdir -p "$dest/lib/clang/${llvm_major}"
-    cp -f "$tmp/llvm/bin/clang-tidy" "$dest/bin/clang-tidy"
-    chmod +x "$dest/bin/clang-tidy"
+    cp -f "$tmp/llvm/bin/clang-tidy" "$tmp/llvm/bin/clang-format" "$dest/bin/"
+    chmod +x "$dest/bin/clang-tidy" "$dest/bin/clang-format"
     cp -Rf "$tmp/llvm/lib/clang/${llvm_major}/include" "$dest/lib/clang/${llvm_major}/"
   fi
-  grep -q "$llvm_ver_re" < <("$dest/bin/clang-tidy" --version) || die "unexpected clang-tidy version"
+  for tool in clang-tidy clang-format; do
+    grep -q "$llvm_ver_re" < <("$dest/bin/$tool" --version) || die "unexpected $tool version"
+  done
 }
 
 install_shellcheck() {
@@ -94,14 +103,14 @@ main() {
   shift
   local tools=("$@")
   if [[ ${#tools[@]} -eq 0 ]]; then
-    tools=(clang-tidy shellcheck swiftlint)
+    tools=(clang-tidy shellcheck swiftlint)  # clang-tidy brings clang-format
   fi
 
   local tool
   for tool in "${tools[@]}"; do
     case "$tool" in
-      clang-tidy | shellcheck | swiftlint) ;;
-      *) bad_usage "unknown tool: $tool (expected clang-tidy, shellcheck, or swiftlint)" ;;
+      clang-tidy | clang-format | shellcheck | swiftlint) ;;
+      *) bad_usage "unknown tool: $tool (expected clang-tidy, clang-format, shellcheck, or swiftlint)" ;;
     esac
   done
 
@@ -111,7 +120,7 @@ main() {
 
   for tool in "${tools[@]}"; do
     case "$tool" in
-      clang-tidy) install_clang_tidy "$dest" "$_LINT_TOOLS_TMP" ;;
+      clang-tidy | clang-format) install_llvm_tools "$dest" "$_LINT_TOOLS_TMP" ;;
       shellcheck) install_shellcheck "$dest" "$_LINT_TOOLS_TMP" ;;
       swiftlint) install_swiftlint "$dest" "$_LINT_TOOLS_TMP" ;;
     esac

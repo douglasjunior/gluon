@@ -8,7 +8,7 @@
 #include <string.h>
 
 #define MAX_REPORTED_IFACES 128
-#define MAX_IFACE_NAME_LEN 128
+#define MAX_IFACE_NAME_LEN  128
 
 static pthread_mutex_t g_iface_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_reported[MAX_REPORTED_IFACES][MAX_IFACE_NAME_LEN];

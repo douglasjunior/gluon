@@ -22,7 +22,7 @@ usage() {
 Static checks run locally, by smoke.sh and in CI.
 
 Usage: ./scripts/lint.sh [--strict] [--no-commits] [--commits-only] [--help]
-  --strict        fail when clang-tidy, swiftlint or shellcheck cannot be fetched (default in CI)
+  --strict        fail when a pinned linter cannot be fetched (default in CI)
   --no-commits    skip the commit subject check
   --commits-only  check only commit subjects, or the PR title when GLUON_LINT_PR_TITLE is set
 
@@ -131,6 +131,22 @@ check_native() {
   if [[ "$ok" == 1 ]]; then pass "clang-tidy"; else fail "clang-tidy" "see the output above"; fi
 }
 
+# One C and Objective-C style (.clang-format) for every native component.
+check_format() {
+  local clang_format
+  clang_format="$(lint_tool clang-format)"
+  if [[ -z "$clang_format" ]]; then
+    skip_or_fail "clang-format" "pinned clang-format unavailable on this machine"
+    return
+  fi
+  if git ls-files -z -- 'components/*.c' 'components/*.h' 'components/*.m' |
+     xargs -0 "$clang_format" --dry-run --Werror; then
+    pass "clang-format"
+  else
+    fail "clang-format" "run $clang_format -i on the files above"
+  fi
+}
+
 # Code injected into Steam and games must not export symbols that could collide with the host's.
 check_dylib_exports() {
   local lib=dist/gluon/lib shim_exports
@@ -178,6 +194,7 @@ main() {
     check_shell
     check_localization
     check_native
+    check_format
     check_dylib_exports
     check_swift
   fi
