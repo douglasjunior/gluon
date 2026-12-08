@@ -9,8 +9,10 @@ case .invalid(let message):
     exit(2)
 case .renderIcon(let path):
     MainActor.assumeIsolated { IconWriter.write(to: path) }
+#if DEBUG
 case .renderSnapshots(let directory):
     MainActor.assumeIsolated { SnapshotRunner.run(dir: directory) }
+#endif
 case .runApp:
     GluonApp.main()
 }

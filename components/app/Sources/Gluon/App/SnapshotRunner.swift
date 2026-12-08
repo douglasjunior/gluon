@@ -1,6 +1,8 @@
 import SwiftUI
 import GluonCore
 
+// Debug builds only: the screens rendered for design review are not part of the shipped app.
+#if DEBUG
 /// Hidden debug helper: `--snapshot <dir>` renders each screen to a PNG.
 /// Headless: no Dock icon, no visible window, always exits (a watchdog ends the process if rendering stalls).
 @MainActor
@@ -58,3 +60,4 @@ enum SnapshotRunner {
         while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
     }
 }
+#endif

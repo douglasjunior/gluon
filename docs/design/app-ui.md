@@ -374,10 +374,10 @@ Plain-language pass over every screen. Rules: no jargon in primary text (enabler
 prefix, msync, shim, GPTK); technical wording lives only under **Details** (`DetailsBox`); sentence case; every error
 says what happened and what to do, next to a button that does it.
 
-- **Snapshots / CLI.** `--snapshot <dir>` is fully headless (`NSApplication` policy `.prohibited`, off-screen window, no
-  Dock icon, 180 s watchdog) and always exits. It writes one PNG per screen and state (40 scenes: errors, needs-action
-  rows, DirectX 12 postponed, App Management help, Restore/Uninstall preview and confirmation, Move to Applications,
-  empty "Your games", Steam not found...). Render in a language with `-AppleLanguages "(pt-BR)"`; use
+- **Snapshots / CLI.** `--snapshot <dir>` (debug builds only) is fully headless (`NSApplication` policy `.prohibited`,
+  off-screen window, no Dock icon, 180 s watchdog) and always exits. It writes one PNG per screen and state (40 scenes:
+  errors, needs-action rows, DirectX 12 postponed, App Management help, Restore/Uninstall preview and confirmation, Move
+  to Applications, empty "Your games", Steam not found...). Render in a language with `-AppleLanguages "(pt-BR)"`; use
   `GLUON_APP_SUPPORT` / `GLUON_STEAM_SUPPORT` so nothing real is read. `--help`/`-h` print usage; unknown `--options`
   print usage and exit 2 instead of opening the UI.
 - **Check Mac.** Rows are two lines (title, then detail) so long translations never clip. Rosetta is shown as "Rosetta

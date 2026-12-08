@@ -1,6 +1,7 @@
 import SwiftUI
 import GluonCore
 
+#if DEBUG
 /// The model states `--snapshot` renders, one PNG per scene. Used to review every screen without clicking through.
 @MainActor
 enum SnapshotScenes {
@@ -260,3 +261,4 @@ enum SnapshotScenes {
         ("16b-move-failed", { $0.moveNeeded = true; $0.moveFailed = true }),
     ]
 }
+#endif
