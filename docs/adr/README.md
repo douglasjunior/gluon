@@ -40,7 +40,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
 | [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0035 | 2026-12-06 |
-| [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Accepted | 2026-12-06 |
+| [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Amended by 0035 | 2026-12-06 |
 | [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035 | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Superseded by 0035 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Superseded by 0035 | 2026-12-07 |
