@@ -18,7 +18,7 @@ same validation as the original.
 | Overlay shim (`libgluon_overlay_shim.dylib`) | NotProton `overlay-shim/overlay_shim.m` | ~1,000 lines | `components/overlay-shim` |
 | lsteamclient macOS changes | NotProton's three replacement files and `serialized005.patch`, assembled by parsing NotProton's `fetch.sh` | ~3,700 lines | Gluon's patch series on Proton's `lsteamclient`, pinned in `sbom.cdx.json` |
 
-Not affected: `gluon_bridge.exe`, `overlay-glfix`, `lsteamclient-compat`, the launcher, the app and Dobby (already
+Not affected: `gluon_bridge.exe`, `overlay-glfix`, `lsteamclient`, the launcher, the app and Dobby (already
 Gluon's own submodule).
 
 ## How the new code is written

@@ -125,7 +125,7 @@ check_native() {
     skip_or_fail "clang-tidy" "pinned clang-tidy unavailable on this machine"
     return
   fi
-  for component in enabler overlay-shim overlay-glfix lsteamclient-compat steam-shim; do
+  for component in enabler overlay-shim overlay-glfix lsteamclient steam-shim; do
     make -s -C "components/$component" tidy CLANG_TIDY="$clang_tidy" || ok=0
   done
   if [[ "$ok" == 1 ]]; then pass "clang-tidy"; else fail "clang-tidy" "see the output above"; fi

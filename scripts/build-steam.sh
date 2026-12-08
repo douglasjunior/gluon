@@ -74,52 +74,11 @@ build_lsteamclient_pe() {
   cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamclient.dll"
 }
 
-lsteamclient_unix_stamp() {
-  local commit="$1" cxxflags="$2"
-  {
-    printf 'commit=%s\nflags=%s\n' "$commit" "${cxxflags//$ROOT/<root>}"
-    # Relative paths: the stamp must not change when the checkout moves.
-    (cd "$ROOT" && shasum -a 256 patches/lsteamclient/*.patch components/lsteamclient-compat/*.c \
-      components/lsteamclient-compat/Makefile components/native.mk components/shared/*.h)
-  } | shasum -a 256 | cut -d' ' -f1
-}
-
-# 2b. lsteamclient.so (x86_64 Unix side). Rebuilds whenever inputs or output sha256 change.
+# 2b. lsteamclient.so (x86_64 Unix side): components/lsteamclient/Makefile.
 build_lsteamclient_unix() {
-  local lsc_tree lsc_obj cpps objs commit cxxflags input_stamp out_so cached_stamp out_sha
-  lsc_tree="$("$ROOT/scripts/prepare-lsteamclient.sh" --print-tree)"
-  commit="$("$ROOT/scripts/deps.sh" get proton-lsteamclient version)"
-  lsc_obj="$ROOT/build/lsteamclient-unix-$(basename "$WINE_BUILD")"
-  out_so="$OUT/wine/x86_64-unix/lsteamclient.so"
-  cxxflags="-arch x86_64 -mmacosx-version-min=$MIN_MACOS -I$WINE_BUILD/dlls/lsteamclient -I$WINE_SRC/dlls/lsteamclient -I$WINE_BUILD/include -I$WINE_SRC/include -D__WINESRC__ -DSTEAM_API_EXPORTS -Dprivate=public -Dprotected=public -DWINE_UNIX_LIB -DWINE_NO_INLINE_STRING -Wno-pragma-pack -fPIC -fasynchronous-unwind-tables -O2"
-  input_stamp="$(lsteamclient_unix_stamp "$commit" "$cxxflags")"
-
-  if [[ -f "$out_so" && -f "$lsc_obj/.gluon-stamp" ]]; then
-    cached_stamp="$(cat "$lsc_obj/.gluon-stamp" 2>/dev/null || true)"
-    out_sha="$(sha256_file "$out_so")"
-    if [[ "$cached_stamp" == "${input_stamp}+${out_sha}" ]]; then
-      return 0
-    fi
-  fi
-
   log "lsteamclient (unix x86_64)"
-  rm -rf "$lsc_obj"
-  mkdir -p "$lsc_obj"
-  [[ -f "$lsc_tree/.gluon-cpp-sources.txt" ]] || die "missing $lsc_tree/.gluon-cpp-sources.txt (run prepare-lsteamclient.sh)"
-  cpps="$(cat "$lsc_tree/.gluon-cpp-sources.txt")"
-  # CXXFLAGS and LSC_OBJ are read by the `sh -c` children of xargs below.
-  export CXXFLAGS="$cxxflags"
-  export LSC_OBJ="$lsc_obj" WINE_SRC
-  echo "$cpps" | xargs -P "$JOBS" -n 1 sh -c 'clang++ $CXXFLAGS -c -o "$LSC_OBJ/$1.o" "$WINE_SRC/dlls/lsteamclient/$1"' _
-  local compat_obj_dir="$lsc_obj/compat"
-  make -C "$ROOT/components/lsteamclient-compat" all \
-    BUILD_DIR="$compat_obj_dir" WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" >/dev/null
-  objs="$(echo "$cpps" | sed "s|^|$lsc_obj/|; s|\$|.o|" | tr '\n' ' ')$compat_obj_dir/gluon_compat.o $compat_obj_dir/gluon_status_report.o"
-  # shellcheck disable=SC2086 # $objs is a space-separated file list
-  clang++ -arch x86_64 -mmacosx-version-min="$MIN_MACOS" -dynamiclib -install_name @rpath/lsteamclient.so \
-    -Wl,-rpath,@loader_path/ -o "$out_so" \
-    $objs "$WINE_BUILD/dlls/ntdll/ntdll.so" -Wl,-undefined,dynamic_lookup
-  printf '%s+%s\n' "$input_stamp" "$(sha256_file "$out_so")" >"$lsc_obj/.gluon-stamp"
+  make -C "$ROOT/components/lsteamclient" -j"$JOBS" all \
+    WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" OUT="$OUT/wine/x86_64-unix" >/dev/null
 }
 
 build_lsteamclient() {

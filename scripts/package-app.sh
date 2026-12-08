@@ -202,7 +202,7 @@ write_source_offer() {
   echo
   echo "lsteamclient (compiled binaries in Gluon.app/Contents/Resources/runtime/lib/wine/):"
   echo "  Built from ValveSoftware/Proton lsteamclient (proton-lsteamclient above) with Gluon's patches in"
-  echo "  patches/lsteamclient/ and helpers in components/lsteamclient-compat/. Distributed under the Steamworks SDK"
+  echo "  patches/lsteamclient/ and helpers in components/lsteamclient/. Distributed under the Steamworks SDK"
   echo "  License shipped with that source plus LGPL-2.1-or-later for Wine-derived files (see LICENSES.md and"
   echo "  docs/adr/0033-lsteamclient-redistribution-and-licensing.md)."
   echo

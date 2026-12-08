@@ -133,7 +133,7 @@ renders the icon.
 - Native components: each has a `Makefile`, called by `scripts/build-steam.sh`, that includes `components/native.mk`
   (deployment target, warnings, `clang-tidy`) and has `make tidy`, which runs `clang-tidy` with the build flags. Their C
   and Objective-C code follows `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into
-  `dist/gluon/lib` (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`, and
+  `dist/gluon/lib` (`lsteamclient` builds objects that `build-steam.sh` links into `lsteamclient.so`, and
   `steam-shim` builds `gluon_bridge.exe` with MinGW). `make test` builds and runs the unit tests of `enabler`,
   `overlay-shim` and `steam-shim` in `build/<name>`, and `make -C components/enabler probe` builds `anchor_probe`
   ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
@@ -177,7 +177,7 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
   `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
   `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
-  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`, `manifests/`, the
+  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
   workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`
   to print the exact hashed manifest.
