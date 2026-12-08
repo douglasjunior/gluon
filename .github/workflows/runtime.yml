@@ -77,7 +77,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew install $(./scripts/check-build-tools.sh --list)
+          brew install mingw-w64 bison flex pkgconf cmake zstd
           ./scripts/check-build-tools.sh
 
       - name: Cache downloaded source tarballs

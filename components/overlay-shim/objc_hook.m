@@ -3,9 +3,9 @@
 
 #import <assert.h>
 
-/* Makes hook cls's own implementation of the method m resolves to, with *orig_slot already holding the IMP it will
- * call. A method cls only inherits is added to cls, so the superclass keeps its own; otherwise the slot gets the IMP
- * actually replaced, which differs only if another thread changed the method meanwhile. */
+/* Installs hook as cls's own implementation of m's selector; *orig_slot already holds the IMP the hook calls. A method
+ * cls only inherits is added to cls, so the superclass keeps its own. Otherwise cls's method is replaced and the slot
+ * gets the IMP actually replaced, which differs only if another thread changed the method meanwhile. */
 static void install_hook(Class cls, Method m, IMP hook, _Atomic(uintptr_t) *orig_slot) {
     SEL sel = method_getName(m);
     if (class_addMethod(cls, sel, hook, method_getTypeEncoding(m))) return;
@@ -29,8 +29,7 @@ bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t)
 typedef struct {
     Method method;
     IMP orig;
-    bool inherited; /* cls does not define the method itself */
-    bool covered;   /* an ancestor's hook already runs for cls */
+    bool covered; /* an ancestor's hook already runs for cls */
 } ResolvedSelector;
 
 static const GluonClassHookEntry *find_entry(const GluonClassHookRegistry *reg, size_t count, const void *cls) {
@@ -68,7 +67,6 @@ static bool resolve_selectors(const GluonClassHookRegistry *reg, size_t count, C
         out[i] = (ResolvedSelector){
             .method = m,
             .orig = ancestor_orig != NULL ? ancestor_orig : method_getImplementation(m),
-            .inherited = inherited,
             .covered = ancestor_orig != NULL,
         };
     }

@@ -70,8 +70,8 @@ jobs:
       # zstd unpacks the runtime; mingw-w64 provides the PE `strip` that stage-runtime.sh uses to shrink the DLLs.
       - name: Install tools to unpack and stage the runtime
         run: |
-          brew install $(./scripts/check-build-tools.sh --list zstd mingw-w64)
-          ./scripts/check-build-tools.sh zstd mingw-w64
+          brew install zstd mingw-w64
+          ./scripts/check-build-tools.sh
 
       - name: Run Swift unit tests
         run: |

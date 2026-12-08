@@ -1,53 +1,20 @@
 #!/bin/bash
-# Checks that the Homebrew build tools CI installed are the pinned versions, so a toolchain change that would alter
-# the shipped Wine DLLs and runtime is a deliberate edit here, not a side effect of a Homebrew update.
+# Checks that the MinGW toolchain CI installed is the pinned version. MinGW compiles the Wine DLLs CI builds and strips
+# the DLLs the release ships, so its version changes shipped bytes; Homebrew cannot install an older one, so a new
+# release must be a deliberate edit here. The script is a runtime-hash input, so that edit also rebuilds the runtime.
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-# formula and version as `brew list --versions` prints it (a _N suffix is Homebrew's revision).
-readonly PINS="
-mingw-w64 14.0.0_3
-bison 3.8.2
-flex 2.7.17
-pkgconf 3.0.11
-cmake 4.5.1
-zstd 1.6.0
-"
-
-usage() {
-  comment_block <<'USAGE'
-Checks that the Homebrew build tools CI installed are the pinned versions.
-
-Usage: ./scripts/check-build-tools.sh [--list] [formula...]
-  --list     print the formulae (all, or the ones named) for `brew install`
-  formula... check only these (default: all)
-To update a tool, install the new version and put what `brew list --versions <formula>` prints here.
-USAGE
-}
+# As `brew list --versions mingw-w64` prints it (the _N suffix is Homebrew's revision).
+readonly MINGW_PIN="14.0.0_3"
 
 main() {
-  local list=0 wanted=() formula version installed failed=0
-  for arg in "$@"; do
-    case "$arg" in
-      --list) list=1 ;;
-      -h | --help) usage; exit 0 ;;
-      -*) unknown_argument "$arg" ;;
-      *) wanted+=("$arg") ;;
-    esac
-  done
-  while read -r formula version; do
-    [[ -n "$formula" ]] || continue
-    if [[ ${#wanted[@]} -gt 0 && " ${wanted[*]} " != *" $formula "* ]]; then continue; fi
-    if [[ "$list" == 1 ]]; then echo "$formula"; continue; fi
-    installed="$(brew list --versions "$formula" 2>/dev/null | awk '{print $2}')"
-    if [[ "$installed" != "$version" ]]; then
-      echo "check-build-tools.sh: $formula is '${installed:-not installed}', pinned $version" >&2
-      failed=1
-    fi
-  done <<< "$PINS"
-  exit "$failed"
+  [[ $# -eq 0 ]] || bad_usage "usage: $0 (no arguments)"
+  local installed
+  installed="$(brew list --versions mingw-w64 2>/dev/null | awk '{print $2}')"
+  [[ "$installed" == "$MINGW_PIN" ]] || die "mingw-w64 is '${installed:-not installed}', pinned $MINGW_PIN"
 }
 
 main "$@"
