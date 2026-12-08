@@ -26,12 +26,12 @@ public final class Ops {
 
     // MARK: Filesystem
 
-    func makedirs(_ path: String) throws {
+    func createDirectories(_ path: String) throws {
         if dryRun {
             if !FileSystem.isDir(path) { actions.append("mkdir -p \(path)") }
             return
         }
-        try FileSystem.makedirs(path)
+        try FileSystem.createDirectories(path)
     }
 
     func mkdir(_ path: String) throws { try perform("mkdir \(path)") { try FileSystem.mkdir(path) } }
@@ -41,8 +41,8 @@ public final class Ops {
         try perform("rename \(src) \(dst)") { try FileSystem.rename(src, dst) }
     }
     func rmdir(_ path: String) throws { try perform("rmdir \(path)") { try FileSystem.rmdir(path) } }
-    func copy2(_ src: String, _ dst: String) throws {
-        try perform("copy \(src) \(dst)") { try FileSystem.copy2(src, dst) }
+    func copyFile(_ src: String, _ dst: String) throws {
+        try perform("copy \(src) \(dst)") { try FileSystem.copyFile(src, dst) }
     }
     func symlink(_ target: String, _ path: String) throws {
         try perform("symlink \(path) -> \(target)") { try FileSystem.symlink(target, path) }

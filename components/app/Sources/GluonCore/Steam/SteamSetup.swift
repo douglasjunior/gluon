@@ -85,11 +85,11 @@ public struct SteamSetup {
         let destination = target ?? runtime
         do {
             try fileManager.createDirectory(at: toolsDir, withIntermediateDirectories: true)
-            if FileSystem.readlink(link(id).path) != destination.path {
-                if FileSystem.lexists(link(id).path) { try fileManager.removeItem(at: link(id)) }
+            if link(id).symlinkDestination != destination.path {
+                if link(id).entryExists { try fileManager.removeItem(at: link(id)) }
                 try fileManager.createSymbolicLink(atPath: link(id).path, withDestinationPath: destination.path)
             }
-            if FileSystem.isLink(link(legacy).path) {
+            if link(legacy).isSymlink {
                 try fileManager.removeItem(at: link(legacy))
                 return true
             }
@@ -106,7 +106,7 @@ public struct SteamSetup {
     /// Removes the given tool links (only symlinks; whatever else sits there is left alone).
     public func removeToolLinks(_ ids: [String]) throws {
         do {
-            for id in ids where FileSystem.isLink(link(id).path) { try FileManager.default.removeItem(at: link(id)) }
+            for id in ids where link(id).isSymlink { try FileManager.default.removeItem(at: link(id)) }
         } catch { throw SetupError(wrapping: error) }
     }
 
@@ -131,10 +131,10 @@ public struct SteamSetup {
     /// matched by both filename and SHA-256 content, leaving directories and any user files untouched.
     public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
         let fileManager = FileManager.default
-        guard FileSystem.isDir(legacySignaturesDir.path) else { return }
+        guard legacySignaturesDir.isExistingDirectory else { return }
         for (name, expectedHash) in expectedHashes {
             let fileURL = legacySignaturesDir.appendingPathComponent(name)
-            guard FileSystem.isFile(fileURL.path), let data = try? Data(contentsOf: fileURL) else { continue }
+            guard fileURL.isRegularFile, let data = try? Data(contentsOf: fileURL) else { continue }
             if AnchorSync.sha256Hex(data) == expectedHash {
                 try? fileManager.removeItem(at: fileURL)
             }
@@ -154,7 +154,7 @@ public struct SteamSetup {
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
-        guard FileSystem.isFile(enablerSource.path), await canTryOut() else {
+        guard enablerSource.isRegularFile, await canTryOut() else {
             return .init(launched: false, mapping: mapping)
         }
         if !dryRun {

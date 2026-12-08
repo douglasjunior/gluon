@@ -13,10 +13,10 @@ enum D3D12Detector {
         if hint(FileSystem.basename(FileSystem.dirname(exe))) { return "exe directory name" }
         let root = gameRoot(exe)
         var seen = 0
-        let baseDepth = root.rstrip("/").filter { $0 == "/" }.count
+        let baseDepth = root.removingTrailing("/").filter { $0 == "/" }.count
         var stack = [root]
         while let top = stack.popLast() {
-            guard let entries = try? FileSystem.listdir(top) else { continue }
+            guard let entries = try? FileSystem.directoryEntries(top) else { continue }
             var dirs: [String] = [], files: [String] = []
             for name in entries {
                 if FileSystem.isDir(FileSystem.join(top, name)) { dirs.append(name) } else { files.append(name) }
@@ -25,7 +25,7 @@ enum D3D12Detector {
             if depth >= maxDepth { dirs = [] }
             for name in dirs + files {
                 seen += 1
-                if hint(name) { return "\(FileSystem.relpath(top, start: root))/\(name)" }
+                if hint(name) { return "\(FileSystem.relativePath(top, from: root))/\(name)" }
             }
             if let iniReason = unrealIniReason(directory: top, root: root, files: files) { return iniReason }
             if seen > maxEntries { break }
@@ -41,7 +41,7 @@ enum D3D12Detector {
         for name in files where name.lowercased().hasSuffix(".ini") {
             let iniPath = FileSystem.join(directory, name)
             if let bytes = FileSystem.readBytes(iniPath, limit: maxIniBytes), matchesUEDx12(bytes) {
-                return "\(FileSystem.relpath(directory, start: root))/\(name) sets DefaultGraphicsRHI_DX12"
+                return "\(FileSystem.relativePath(directory, from: root))/\(name) sets DefaultGraphicsRHI_DX12"
             }
         }
         return nil
@@ -54,45 +54,41 @@ enum D3D12Detector {
         let appId = Context.appId(env)
         let root = gameRoot(exe)
         guard let rootMtime = FileSystem.mtime(root), let exeMtime = FileSystem.mtime(exe) else { return "" }
-        let absoluteExe = FileSystem.abspath(exe)
-        let key = CacheKey(exe: absoluteExe, rootMtime: rootMtime, exeMtime: exeMtime)
+        let absoluteExe = FileSystem.absolutePath(exe)
+        var entry = CacheEntry(exe: absoluteExe, rootMtime: rootMtime, exeMtime: exeMtime, reason: "")
         let cache = FileSystem.join(ctx.cacheDir, "d3d12", (appId.isEmpty ? "default" : appId) + ".json")
-        if let reason = readCache(cache, key: key) { return reason }
-        let reason = scan(exe: exe)
+        if let reason = readCache(cache, matching: entry) { return reason }
+        entry.reason = scan(exe: exe)
         if ops.dryRun {
             ops.note("write \(cache)")
-            return reason
+        } else {
+            writeCache(cache, entry: entry)
         }
-        writeCache(cache, key: key, reason: reason)
-        return reason
+        return entry.reason
     }
 
-    private struct CacheKey {
+    /// The cache file: the scan result for one exe, valid while the exe path and both mtimes are unchanged.
+    private struct CacheEntry: Codable, Equatable {
         var exe: String
         var rootMtime: Double
         var exeMtime: Double
+        var reason: String
     }
 
-    private static func readCache(_ path: String, key: CacheKey) -> String? {
+    private static func readCache(_ path: String, matching key: CacheEntry) -> String? {
         guard let bytes = FileSystem.readBytes(path),
-              let object = try? JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any],
-              let stored = object["key"] as? [Any], stored.count == 3,
-              stored[0] as? String == key.exe,
-              (stored[1] as? NSNumber)?.doubleValue == key.rootMtime,
-              (stored[2] as? NSNumber)?.doubleValue == key.exeMtime
+              let stored = try? JSONDecoder().decode(CacheEntry.self, from: Data(bytes)),
+              stored.exe == key.exe, stored.rootMtime == key.rootMtime, stored.exeMtime == key.exeMtime
         else { return nil }
-        return object["reason"] as? String ?? ""
+        return stored.reason
     }
 
     /// A cache that cannot be written only costs a rescan next time.
-    private static func writeCache(_ path: String, key: CacheKey, reason: String) {
-        do {
-            try FileSystem.makedirs(FileSystem.dirname(path))
-            let text = "{\"key\": [\(JSONText.quote(key.exe)), \(key.rootMtime), \(key.exeMtime)], "
-                + "\"reason\": \(JSONText.quote(reason))}"
-            try Data(text.utf8).write(to: URL(fileURLWithPath: path))
-        } catch {
-            return
-        }
+    private static func writeCache(_ path: String, entry: CacheEntry) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(entry) else { return }
+        try? FileSystem.createDirectories(FileSystem.dirname(path))
+        try? data.write(to: URL(fileURLWithPath: path))
     }
 }

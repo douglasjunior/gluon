@@ -32,7 +32,7 @@ extension SteamSetup {
     private func editMapping(renames: [String: String], setDefault: String?,
                              unsetDefault: String?) throws -> MapOutcome {
         if steamRunning() { return .skippedSteamRunning }
-        guard FileSystem.isFile(configFile.path) else { return .skippedNoConfig }
+        guard configFile.isRegularFile else { return .skippedNoConfig }
         let options = SteamCompatMap.Options(config: configFile.path, backupDir: paths.backupsDir.path,
                                              renames: renames, setDefault: setDefault, unsetDefault: unsetDefault)
         do {

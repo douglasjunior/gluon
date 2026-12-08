@@ -2,7 +2,7 @@ import Foundation
 
 extension String {
     /// Strips every trailing occurrence of a single character.
-    func rstrip(_ character: Character) -> String {
+    func removingTrailing(_ character: Character) -> String {
         var s = self
         while s.last == character { s.removeLast() }
         return s

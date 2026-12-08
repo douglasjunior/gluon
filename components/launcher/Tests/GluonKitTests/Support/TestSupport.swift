@@ -31,9 +31,9 @@ func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: WineVari
 func snapshot(_ root: String) -> [String] {
     var out: [String] = []
     func walk(_ dir: String) {
-        for name in (try! FileSystem.listdir(dir)).sorted() {
+        for name in (try! FileSystem.directoryEntries(dir)).sorted() {
             let p = FileSystem.join(dir, name)
-            let rel = FileSystem.relpath(p, start: root)
+            let rel = FileSystem.relativePath(p, from: root)
             if FileSystem.isLink(p) { out.append("l \(rel) -> \(FileSystem.readlink(p)!)") }
             else if FileSystem.isDir(p) { out.append("d \(rel)"); walk(p) }
             else { out.append("f \(rel) = \(String(decoding: FileSystem.readBytes(p) ?? [], as: UTF8.self))") }

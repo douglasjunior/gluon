@@ -50,7 +50,7 @@ enum EnvBuilder {
         let appId = Context.appId(env)
         let cache = FileSystem.join(ctx.cacheDir, "dxmt", appId.isEmpty ? "default" : appId)
         do {
-            try ops.makedirs(cache)
+            try ops.createDirectories(cache)
             env[EnvKey.dxmtShaderCachePath] = cache
         } catch {
             // The cache is an optimisation: run without it.

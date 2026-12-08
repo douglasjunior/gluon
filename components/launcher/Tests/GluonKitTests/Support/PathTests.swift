@@ -14,10 +14,10 @@ final class PathTests: XCTestCase {
         XCTAssertEqual(FileSystem.join("", "bin", "x"), "bin/x")
         XCTAssertEqual(FileSystem.join("a/", "b"), "a/b")
         XCTAssertEqual(FileSystem.join("a", "/b"), "/b")
-        XCTAssertEqual(FileSystem.normpath("/a/./b/../c//d"), "/a/c/d")
-        XCTAssertEqual(FileSystem.normpath("../a"), "../a")
-        XCTAssertEqual(FileSystem.relpath("/p/AppData/Roaming", start: "/p"), "AppData/Roaming")
-        XCTAssertEqual(FileSystem.relpath("/p/Documents", start: "/p/Local Settings"), "../Documents")
+        XCTAssertEqual(FileSystem.normalized("/a/./b/../c//d"), "/a/c/d")
+        XCTAssertEqual(FileSystem.normalized("../a"), "../a")
+        XCTAssertEqual(FileSystem.relativePath("/p/AppData/Roaming", from: "/p"), "AppData/Roaming")
+        XCTAssertEqual(FileSystem.relativePath("/p/Documents", from: "/p/Local Settings"), "../Documents")
     }
 
     func testRealpathResolvesSymlinksAndMissingTails() {
@@ -27,15 +27,10 @@ final class PathTests: XCTestCase {
         XCTAssertEqual(FileSystem.realpath(FileSystem.join(tmp, "l/../real")), FileSystem.join(tmp, "real"))
     }
 
-    func testByteSearchAndRstrip() {
+    func testByteSearchAndTrailingTrim() {
         XCTAssertTrue(Array("a SteamClientDll64 b".utf8).containsUTF8("SteamClientDll64"))
         XCTAssertFalse(Array("Steam".utf8).containsUTF8("SteamClientDll64"))
         XCTAssertTrue(Array<UInt8>().containsUTF8(""))
-        XCTAssertEqual("/a//".rstrip("/"), "/a")
-    }
-
-    func testJSONQuoteIsAscii() {
-        XCTAssertEqual(JSONText.quote("a\"b\\c\n"), #""a\"b\\c\n""#)
-        XCTAssertEqual(JSONText.quote("\u{E9}"), "\"\\u00e9\"")
+        XCTAssertEqual("/a//".removingTrailing("/"), "/a")
     }
 }

@@ -46,9 +46,9 @@ public enum SteamCompatMap {
         let (newText, changes) = try edit(text: text, renames: options.renames, setDefault: options.setDefault,
                                           unsetDefault: options.unsetDefault, config: options.config)
         if changes.isEmpty { return Result(changes: [], backup: nil) }
-        try FileSystem.makedirs(options.backupDir)
+        try FileSystem.createDirectories(options.backupDir)
         let backup = FileSystem.join(options.backupDir, "config.vdf.\(stamp ?? Ops.currentStamp())")
-        try FileSystem.copy2(options.config, backup)
+        try FileSystem.copyFile(options.config, backup)
         try Data(newText.utf8).write(to: URL(fileURLWithPath: options.config))
         return Result(changes: changes, backup: backup)
     }

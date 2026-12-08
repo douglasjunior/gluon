@@ -5,9 +5,9 @@ import Foundation
 extension ProfileLayout {
     /// Moves entries of src that dst lacks into dst; whatever conflicts goes to trash.
     func mergeMissing(_ src: String, _ dst: String, _ trash: String) throws {
-        for name in try FileSystem.listdir(src).sorted() {
+        for name in try FileSystem.directoryEntries(src).sorted() {
             let source = FileSystem.join(src, name), destination = FileSystem.join(dst, name)
-            if !FileSystem.lexists(destination) {
+            if !FileSystem.entryExists(destination) {
                 try ops.move(source, destination)
             } else if isRealDir(source) && isRealDir(destination) {
                 try mergeMissing(source, destination, FileSystem.join(trash, name))
@@ -15,7 +15,7 @@ extension ProfileLayout {
                         FileSystem.readlink(source) == FileSystem.readlink(destination) {
                 try ops.unlink(source)
             } else {
-                try ops.makedirs(trash)
+                try ops.createDirectories(trash)
                 try ops.move(source, FileSystem.join(trash, name))
             }
         }
@@ -25,12 +25,12 @@ extension ProfileLayout {
     /// Merges src into dst. Missing entries are moved; on a file conflict the newer mtime stays in dst and the
     /// other copy goes to trash. Empty source directories are removed.
     func mergeNewer(_ src: String, _ dst: String, _ trash: String) throws {
-        for name in try FileSystem.listdir(src).sorted() {
+        for name in try FileSystem.directoryEntries(src).sorted() {
             let source = FileSystem.join(src, name)
             let destination = FileSystem.join(dst, name)
             let backup = FileSystem.join(trash, name)
             let bothFiles = isRealFile(source) && isRealFile(destination)
-            if !FileSystem.lexists(destination) {
+            if !FileSystem.entryExists(destination) {
                 try ops.move(source, destination)
             } else if isRealDir(source) && isRealDir(destination) {
                 try mergeNewer(source, destination, backup)
@@ -38,7 +38,7 @@ extension ProfileLayout {
                         && FileSystem.readBytes(source) == FileSystem.readBytes(destination) {
                 try ops.unlink(source)                         // identical duplicate
             } else {
-                try ops.makedirs(trash)
+                try ops.createDirectories(trash)
                 if bothFiles, let sourceTime = FileSystem.mtime(source, follow: false),
                    let destinationTime = FileSystem.mtime(destination, follow: false), sourceTime > destinationTime {
                     try ops.move(destination, backup)

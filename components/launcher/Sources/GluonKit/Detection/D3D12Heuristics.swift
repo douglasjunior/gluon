@@ -36,12 +36,12 @@ extension D3D12Detector {
 
     /// The Steam install directory (steamapps/common/<game>) that contains exe, else the exe's own directory.
     static func gameRoot(_ exe: String) -> String {
-        let parts = FileSystem.abspath(exe).components(separatedBy: "/")
+        let parts = FileSystem.absolutePath(exe).components(separatedBy: "/")
         let lower = parts.map { $0.lowercased() }
         let insideSteamLibrary = lower.dropLast(2).contains("common") && lower.contains("steamapps")
         if insideSteamLibrary, let common = lower.lastIndex(of: "common"), common + 1 < parts.count - 1 {
             return parts[...(common + 1)].joined(separator: "/")
         }
-        return FileSystem.dirname(FileSystem.abspath(exe))
+        return FileSystem.dirname(FileSystem.absolutePath(exe))
     }
 }

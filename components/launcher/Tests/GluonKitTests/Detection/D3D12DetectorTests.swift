@@ -18,10 +18,12 @@ final class D3D12DetectorTests: XCTestCase {
                        "Engine/Binaries/d3d12core.dll")
         let cache = FileSystem.join(home, "Library/Caches/gluon/d3d12/9.json")
         XCTAssertTrue(FileSystem.isFile(cache))
-        // the cache is valid JSON with the detection reason and a 3-element key
+        // the cache records the reason with what it is valid for
         let obj = try! JSONSerialization.jsonObject(with: Data(FileSystem.readBytes(cache)!)) as! [String: Any]
         XCTAssertEqual(obj["reason"] as? String, "Engine/Binaries/d3d12core.dll")
-        XCTAssertEqual((obj["key"] as! [Any]).count, 3)
+        XCTAssertEqual(obj["exe"] as? String, exe)
+        XCTAssertNotNil(obj["rootMtime"] as? Double)
+        XCTAssertNotNil(obj["exeMtime"] as? Double)
         // a poisoned cache with the right key is trusted (proves the cached path is used)
         var poisoned = String(decoding: FileSystem.readBytes(cache)!, as: UTF8.self)
         poisoned = poisoned.replacingOccurrences(of: "Engine/Binaries/d3d12core.dll", with: "cached")

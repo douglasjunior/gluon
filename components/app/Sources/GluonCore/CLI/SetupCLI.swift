@@ -1,5 +1,4 @@
 import Foundation
-import GluonKit
 
 /// Command line front end of the setup steps, the code behind `scripts/install-steam.sh` and `scripts/import-gptk.sh`
 /// (thin shims around `gluon-setup`). `GLUON_ROOT` is the directory above the shim: a staged runtime (it has
@@ -78,7 +77,7 @@ public struct SetupCLI {
 
     func resolveDir(_ path: String) -> URL? {
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        return FileSystem.isDir(url.path) ? url : nil
+        return url.isExistingDirectory ? url : nil
     }
 
     // MARK: install-steam

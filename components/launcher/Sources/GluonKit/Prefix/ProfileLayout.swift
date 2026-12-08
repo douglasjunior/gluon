@@ -59,19 +59,19 @@ struct ProfileLayout {
                 // Old layout: swap, steamuser's data becomes the real profile.
                 try ops.unlink(real)
                 try ops.rename(steam, real)
-            } else if !FileSystem.lexists(real) {
+            } else if !FileSystem.entryExists(real) {
                 guard steamIsRealDir() else { return false }   // fresh prefix: Wine creates it
                 try ops.rename(steam, real)
             } else if steamIsRealDir() {
                 let trash = FileSystem.join(backupRoot(prefix, stamp: stamp), Self.steamuserName)
                 try mergeMissing(steam, real, trash)
                 if FileSystem.isDir(steam) {                           // could not be emptied: keep the rest as backup
-                    try ops.makedirs(FileSystem.dirname(trash))
+                    try ops.createDirectories(FileSystem.dirname(trash))
                     try ops.move(steam, trash + ".rest")
                 }
             }
             if FileSystem.isLink(steam) && FileSystem.readlink(steam) != primary { try ops.unlink(steam) }
-            if !FileSystem.lexists(steam) { try ops.symlink(primary, steam) }
+            if !FileSystem.entryExists(steam) { try ops.symlink(primary, steam) }
             return true
         } catch {
             ops.stderr("gluon: could not link steamuser to \(primary): \(error)\n")
@@ -92,7 +92,7 @@ struct ProfileLayout {
                 let trash = FileSystem.join(backupRoot(prefix, stamp: stamp), name)
                 try mergeMissing(path, FileSystem.join(users, primary), trash)
                 if FileSystem.isDir(path) {
-                    try ops.makedirs(FileSystem.dirname(trash))
+                    try ops.createDirectories(FileSystem.dirname(trash))
                     try ops.move(path, trash + ".rest")
                 }
                 try ops.symlink(primary, path)
@@ -114,10 +114,10 @@ struct ProfileLayout {
         if !FileSystem.isDir(steam) || FileSystem.isLink(steam) { return }
         let root = FileSystem.realpath(prefix)
         for parent in [steam, FileSystem.join(steam, "AppData")] {
-            guard let names = try? FileSystem.listdir(parent) else { continue }
+            guard let names = try? FileSystem.directoryEntries(parent) else { continue }
             for name in names { replaceEscapingLink(FileSystem.join(parent, name), prefixRoot: root) }
         }
-        for relative in Self.shellDirs { try? ops.makedirs(FileSystem.join(steam, relative)) }
+        for relative in Self.shellDirs { try? ops.createDirectories(FileSystem.join(steam, relative)) }
     }
 
     private func replaceEscapingLink(_ path: String, prefixRoot root: String) {
@@ -158,21 +158,21 @@ struct ProfileLayout {
     }
 
     private func mapLegacyPath(_ path: String, to modern: String, backup: String) throws {
-        let link = FileSystem.relpath(modern, start: FileSystem.dirname(path))
+        let link = FileSystem.relativePath(modern, from: FileSystem.dirname(path))
         if FileSystem.isLink(path) {
             if FileSystem.readlink(path) == link { return }
             if FileSystem.realpath(path) == FileSystem.realpath(modern) { return }
             try ops.unlink(path)
         } else if FileSystem.isDir(path) {
             if FileSystem.isLink(modern) { return }
-            try ops.makedirs(modern)
+            try ops.createDirectories(modern)
             try mergeNewer(path, modern, backup)
             if FileSystem.isDir(path) { return }                       // could not be emptied: keep it
-        } else if FileSystem.lexists(path) {
+        } else if FileSystem.entryExists(path) {
             return
         }
-        try ops.makedirs(modern)
-        try ops.makedirs(FileSystem.dirname(path))
+        try ops.createDirectories(modern)
+        try ops.createDirectories(FileSystem.dirname(path))
         try ops.symlink(link, path)
     }
 }

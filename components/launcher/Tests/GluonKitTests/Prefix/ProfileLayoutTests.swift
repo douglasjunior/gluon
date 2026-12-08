@@ -57,7 +57,7 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(users(), "crossover", "same.txt"))!, as: UTF8.self), "from crossover")
         XCTAssertTrue(FileSystem.exists(FileSystem.join(users(), "crossover", "only-steam.txt")))
         // the losing copy is in the backup directory, not deleted
-        let backups = try! FileSystem.listdir(FileSystem.join(tmp, "pfx", "gluon-profile-backup"))
+        let backups = try! FileSystem.directoryEntries(FileSystem.join(tmp, "pfx", "gluon-profile-backup"))
         XCTAssertEqual(backups.count, 1)
         let conflict = FileSystem.join(tmp, "pfx", "gluon-profile-backup", backups[0], "steamuser", "same.txt")
         XCTAssertEqual(String(decoding: FileSystem.readBytes(conflict)!, as: UTF8.self), "from steamuser")
@@ -82,7 +82,7 @@ final class ProfileLayoutTests: XCTestCase {
         layout().ensureRealShellDirs(FileSystem.join(tmp, "pfx"))
         XCTAssertFalse(FileSystem.isLink(FileSystem.join(profile, "Documents")))
         XCTAssertTrue(FileSystem.isDir(FileSystem.join(profile, "Documents")))
-        XCTAssertEqual(try! FileSystem.listdir(FileSystem.join(profile, "Documents")), [])
+        XCTAssertEqual(try! FileSystem.directoryEntries(FileSystem.join(profile, "Documents")), [])
         XCTAssertTrue(FileSystem.exists(FileSystem.join(machome, "Documents", "precious.txt")))   // target never touched
         XCTAssertTrue(FileSystem.isLink(FileSystem.join(profile, "Alias")))
         for d in ["Saved Games", "AppData/Local", "AppData/Roaming"] { XCTAssertTrue(FileSystem.isDir(FileSystem.join(profile, d))) }
@@ -111,7 +111,7 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertEqual(read(FileSystem.join(profile, "AppData", "Roaming", "app.cfg")), "cfg")
         // the losers went to the backup dir, nothing was deleted
         let b = FileSystem.join(tmp, "pfx", "gluon-profile-backup")
-        let stamp = try! FileSystem.listdir(b)[0]
+        let stamp = try! FileSystem.directoryEntries(b)[0]
         XCTAssertEqual(read(FileSystem.join(b, stamp, "My Documents", "newer.txt")), "modern older")
         XCTAssertEqual(read(FileSystem.join(b, stamp, "My Documents", "older.txt")), "legacy older")
     }

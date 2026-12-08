@@ -45,7 +45,7 @@ enum PrefixSetup {
 
     /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry.
     static func prepare(_ req: Request, ops: Ops) throws {
-        try ops.makedirs(req.prefix)
+        try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         }
@@ -74,7 +74,7 @@ enum PrefixSetup {
                 if !FileSystem.isDir(source) || !FileSystem.isDir(destination) { continue }
                 for name in names {
                     let file = FileSystem.join(source, name + ".dll")
-                    if FileSystem.exists(file) { try ops.copy2(file, FileSystem.join(destination, name + ".dll")) }
+                    if FileSystem.exists(file) { try ops.copyFile(file, FileSystem.join(destination, name + ".dll")) }
                 }
             }
         }

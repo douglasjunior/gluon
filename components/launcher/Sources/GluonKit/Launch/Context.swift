@@ -62,9 +62,11 @@ public struct Context {
     }
 
     private static func home(env: [String: String], override: String?) -> String {
-        if let home = override { return home.rstrip("/") }
-        if let home = env[EnvKey.home] { return home.rstrip("/") }
-        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir { return String(cString: dir).rstrip("/") }
+        if let home = override { return home.removingTrailing("/") }
+        if let home = env[EnvKey.home] { return home.removingTrailing("/") }
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return String(cString: dir).removingTrailing("/")
+        }
         return ""
     }
 
