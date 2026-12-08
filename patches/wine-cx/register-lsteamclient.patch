@@ -1,3 +1,7 @@
+What: registers dlls/lsteamclient in configure and configure.ac.
+Why: scripts/prepare-lsteamclient.sh copies Proton's lsteamclient into dlls/lsteamclient; with both files patched,
+Wine's configure generates its makefile without running autoconf.
+
 --- a/configure
 +++ b/configure
 @@ -1225,6 +1225,7 @@
@@ -26,16 +30,3 @@
  WINE_CONFIG_MAKEFILE(dlls/lz32)
  WINE_CONFIG_MAKEFILE(dlls/lz32/tests)
  WINE_CONFIG_MAKEFILE(dlls/lzexpand.dll16)
---- a/dlls/win32u/vulkan.c
-+++ b/dlls/win32u/vulkan.c
-@@ -32,6 +32,10 @@
- #define WIN32_NO_STATUS
- #include "win32u_private.h"
- #include "ntuser_private.h"
-+
-+#ifndef SONAME_LIBVULKAN
-+#define SONAME_LIBVULKAN "libvulkan.1.dylib" /* Gluon: loader staged by KosmicKrisp / Vulkan-Loader */
-+#endif
- 
- WINE_DEFAULT_DEBUG_CHANNEL(vulkan);
- 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fetches Valve's pinned Proton lsteamclient source (via sbom.cdx.json / scripts/deps.sh),
 # caches the extracted tree by commit, applies patches/lsteamclient/*.patch, and installs it
-# into Wine's dlls/lsteamclient/ so configure (patches/wine-cx/gluon-build.patch) generates
+# into Wine's dlls/lsteamclient/ so configure (patches/wine-cx/register-lsteamclient.patch) generates
 # its Makefile. Called by scripts/build.sh right after the Wine source is extracted.
 #
 # Usage: scripts/prepare-lsteamclient.sh [--print-tree]

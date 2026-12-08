@@ -41,7 +41,7 @@ build system and the Steam Linux Runtime.
 | Component | Role | Origin |
 |---|---|---|
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
-| Gluon build patch | Registers `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed) and defines a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c` | `patches/wine-cx/gluon-build.patch` |
+| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c` | `patches/wine-cx/register-lsteamclient.patch`, `patches/wine-cx/vulkan-loader-name.patch` |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
 | x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |

@@ -1,3 +1,8 @@
+What: registers dlls/lsteamclient in configure and configure.ac (as wine-cx/register-lsteamclient.patch does for the
+CodeWeavers base).
+Why: scripts/prepare-lsteamclient.sh copies Proton's lsteamclient into dlls/lsteamclient; with both files patched,
+Wine's configure generates its makefile without running autoconf.
+
 --- a/configure
 +++ b/configure
 @@ -1223,6 +1223,7 @@

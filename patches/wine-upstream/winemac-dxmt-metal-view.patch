@@ -1,3 +1,8 @@
+What: exports from winemac.drv the macdrv_functions table DXMT's winemetal.so looks up, with a no-op
+init_display_devices slot.
+Why: winemetal.so finds the window's Metal view through that table and a legacy struct macdrv_win_data layout. Wine 11
+keeps the view in a client surface instead, so without this DXMT cannot present on the Wine 11 variant.
+
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
 index 9420e17..c5a50a1 100644
 --- a/dlls/winemac.drv/window.c
