@@ -18,6 +18,25 @@ apply to agents exactly as to people.
 - `./scripts/smoke.sh`: the runtime checks on a built `dist/gluon`.
 - `./scripts/package-app.sh --version X.Y.Z`: the DMG ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## Skills
+
+`.agents/skills/` (also at `.claude/skills`) holds task guides; each names the docs that own its facts.
+
+- `agent-workflow`: planning, fixing, committing, reviewing or reporting a change.
+- `build-and-deps`: build scripts, Makefiles, dependencies, cached steps, runtime inputs, packaging.
+- `code-comments`: writing or reviewing comments, doc comments and script headers.
+- `docs-writing`: editing any doc, ADR or STATUS.md, and finding which doc owns a fact.
+- `game-compatibility`: debugging a game, adding a quirk, a launcher variable or an in-game setting.
+- `lsteamclient-patches`: adding or rebasing an lsteamclient patch, a missing Steamworks interface.
+- `native-components`: any C or Objective-C under `components/`.
+- `overlay-shim`: overlay hooks, or an overlay that is missing, blank, slow or leaves input stuck.
+- `setup-flows`: SteamSetup, SetupFlow, the setup CLI, Restore Steam and Uninstall.
+- `skill-authoring`: creating, editing or reviewing a skill.
+- `steam-enabler`: enabler code, anchor files, a Steam update that broke a feature.
+- `steam-validation`: collecting evidence inside the real Steam client.
+- `swift-layering`: where Swift code goes, owning types, strings and Swift tests.
+- `tests-best-practices`: what a change must test and how.
+
 ## Rules for agents
 
 - **Ask the user before installing or uninstalling anything on the host, using `sudo`, or touching anything outside this
