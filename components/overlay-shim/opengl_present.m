@@ -1,0 +1,45 @@
+#import "opengl_present.h"
+#import "interpose.h"
+#import "objc_hook.h"
+#import "overlay_log.h"
+
+#import <AppKit/AppKit.h>
+#import <OpenGL/OpenGL.h>
+#import <stdatomic.h>
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+typedef CGLError (*CglFlushFn)(CGLContextObj);
+
+static _Atomic(uintptr_t) g_orig_flush_buffer = 0;
+static atomic_bool g_opengl_present_seen = false;
+
+static void hooked_flush_buffer(id self, SEL _cmd) {
+    atomic_store_explicit(&g_opengl_present_seen, true, memory_order_release);
+    CglFlushFn overlay_flush = (CglFlushFn)gluon_overlay_get_cgl_flush_drawable();
+    if (overlay_flush != NULL) {
+        CGLContextObj ctx = [(NSOpenGLContext *)self CGLContextObj];
+        if (ctx != NULL) {
+            overlay_flush(ctx);
+            return;
+        }
+    }
+    IMP orig = (IMP)atomic_load_explicit(&g_orig_flush_buffer, memory_order_acquire);
+    ((void (*)(id, SEL))orig)(self, _cmd);
+}
+
+void gluon_overlay_install_opengl_present(void) {
+    if (!gluon_objc_hook_method([NSOpenGLContext class], @selector(flushBuffer), (IMP)hooked_flush_buffer,
+                                &g_orig_flush_buffer)) {
+        gluon_overlay_log("opengl: NSOpenGLContext flushBuffer missing; skipping");
+        return;
+    }
+    gluon_overlay_log("opengl: hooked -[NSOpenGLContext flushBuffer]");
+}
+
+bool gluon_overlay_opengl_present_seen(void) {
+    return atomic_load_explicit(&g_opengl_present_seen, memory_order_acquire);
+}
+
+#pragma clang diagnostic pop

@@ -1,0 +1,74 @@
+include ../native.mk
+
+DIST ?= $(ROOT)/dist/gluon
+OUT ?= $(DIST)/lib
+BUILD_DIR ?= $(ROOT)/build/enabler
+DOBBY_LIB ?= $(ROOT)/build/dobby-arm64/libdobby.a
+
+CFLAGS := -arch arm64 -mmacosx-version-min=$(MIN_MACOS) -std=c11 -O2 $(WARNINGS) \
+	-I. -I$(ROOT)/components/shared -I$(ROOT)/third_party/dobby/include
+DYLIB_FLAGS := $(CFLAGS) -dynamiclib -fvisibility=hidden -Wl,-exported_symbols_list,/dev/null \
+	-install_name @rpath/libgluon_enabler.dylib
+TEST_FLAGS := $(CFLAGS) -DGLUON_ENABLER_DIR='"$(CURDIR)"' -DGLUON_TEST_TMP='"$(BUILD_DIR)"'
+
+# Side-effect-free code: linked into the dylib, the probe tool and the unit tests.
+PURE_SRCS := \
+	core/enabler_config.c \
+	core/enabler_io.c \
+	core/enabler_process.c \
+	core/enabler_status.c \
+	locator/anchor_db.c \
+	locator/macho_scan.c \
+	locator/steamclient_locate.c \
+	features/compat_proto.c \
+	features/env_filter.c \
+	features/terminate_policy.c \
+	features/compat_webui_layout.c \
+	features/webpatch_rules.c
+
+# Hooks and process-level wiring: only in the dylib.
+RUNTIME_SRCS := \
+	core/enabler_report.c \
+	core/enabler_hooks.c \
+	core/enabler_init.c \
+	core/enabler_log.c \
+	features/feat_compat_enable.c \
+	features/feat_compat_webui.c \
+	features/feat_oslist_override.c \
+	features/feat_spawn_filter.c \
+	features/feat_terminate.c \
+	features/feat_webpatch.c \
+	features/steamclient_features.c
+
+HEADERS := $(wildcard core/*.h locator/*.h features/*.h) $(SHARED_HEADERS)
+PURE_INPUTS := $(PURE_SRCS) $(HEADERS) $(MAKE_DEPS)
+
+.PHONY: all probe test tidy clean
+
+all: $(OUT)/libgluon_enabler.dylib
+	mkdir -p $(DIST)/share/gluon/anchors
+	cp -f anchors/*.json $(DIST)/share/gluon/anchors/
+
+$(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(RUNTIME_SRCS) $(DOBBY_LIB)
+	mkdir -p $(OUT)
+	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
+	codesign -f -s - $@ >/dev/null 2>&1
+
+probe: $(BUILD_DIR)/anchor_probe
+
+$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_INPUTS)
+	mkdir -p $(BUILD_DIR)
+	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
+
+test: $(BUILD_DIR)/enabler_test
+	$(BUILD_DIR)/enabler_test
+
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS)
+	mkdir -p $(BUILD_DIR)
+	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS)
+
+tidy:
+	$(call tidy,$(PURE_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
+
+clean:
+	rm -rf $(BUILD_DIR)

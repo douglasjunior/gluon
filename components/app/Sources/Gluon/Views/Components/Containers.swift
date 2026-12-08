@@ -19,8 +19,8 @@ struct Modal<Content: View>: View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
             content.padding(24).frame(width: width)
-                .background(RoundedRectangle(cornerRadius: 14).fill(T.bgSurface))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(T.borderSubtle))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bgSurface))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.borderSubtle))
         }
     }
 }
@@ -32,15 +32,15 @@ struct Banner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).foregroundColor(T.blue)
+            Image(systemName: icon).foregroundColor(Theme.blue)
             VStack(alignment: .leading, spacing: 4) {
-                Text(text).foregroundColor(T.text1)
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in Text(line).foregroundColor(T.text1) }
+                Text(text).foregroundColor(Theme.text1)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in Text(line).foregroundColor(Theme.text1) }
             }.font(.system(size: 13))
             Spacer()
         }
-        .padding(14).background(RoundedRectangle(cornerRadius: 10).fill(T.blue.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.blue.opacity(0.45)))
+        .padding(14).background(RoundedRectangle(cornerRadius: 10).fill(Theme.blue.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.blue.opacity(0.45)))
     }
 }
 
@@ -51,10 +51,10 @@ struct DetailsBox<Content: View>: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $open) {
-            content.font(.system(size: 12)).foregroundColor(T.text2)
+            content.font(.system(size: 12)).foregroundColor(Theme.text2)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
         } label: {
-            Text("Details").font(.system(size: 12)).foregroundColor(T.text2)
+            Text("Details").font(.system(size: 12)).foregroundColor(Theme.text2)
         }
     }
 }
@@ -66,10 +66,10 @@ struct LogView: View {
     var body: some View {
         ScrollView {
             Text(verbatim: text.isEmpty ? " " : text).font(.system(size: 11, design: .monospaced))
-                .foregroundColor(T.text2)
+                .foregroundColor(Theme.text2)
                 .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(10)
         }
-        .frame(height: 90).background(RoundedRectangle(cornerRadius: 8).fill(T.bgSurface))
+        .frame(height: 90).background(RoundedRectangle(cornerRadius: 8).fill(Theme.bgSurface))
     }
 }
 
@@ -98,10 +98,10 @@ struct SegmentBar: View {
     }
 
     private func color(forSegment index: Int) -> Color {
-        if index < done { return T.blue }
-        if index == done && failed { return T.danger }
-        if index == done && running { return T.blue.opacity(pulse ? 0.9 : 0.35) }
-        return T.bgRaised
+        if index < done { return Theme.blue }
+        if index == done && failed { return Theme.danger }
+        if index == done && running { return Theme.blue.opacity(pulse ? 0.9 : 0.35) }
+        return Theme.bgRaised
     }
 }
 
@@ -118,13 +118,13 @@ struct ConfirmDialog: View {
     var body: some View {
         Modal(width: 460) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.system(size: 18, weight: .bold)).foregroundColor(T.text1)
-                Text(message).font(.system(size: 13)).foregroundColor(T.text2)
+                Text(title).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                Text(message).font(.system(size: 13)).foregroundColor(Theme.text2)
                 HStack {
                     Spacer()
                     Button(cancel, action: onCancel).buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     if destructive {
-                        Button(confirm, action: onConfirm).buttonStyle(FilledButton(color: T.danger))
+                        Button(confirm, action: onConfirm).buttonStyle(FilledButton(color: Theme.danger))
                     } else {
                         Button(confirm, action: onConfirm).buttonStyle(FilledButton())
                             .keyboardShortcut(.defaultAction)

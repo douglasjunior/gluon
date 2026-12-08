@@ -16,9 +16,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version for manual DMG build (e.g. 0.1.0)
-        required: false
-        default: 0.1.0
+        description: Release tag to build the DMG for and upload it to (e.g. v0.1.0)
+        required: true
 
 permissions:
   contents: write
@@ -46,7 +45,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SIGN: ${{ secrets.CSC_LINK != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
 
@@ -69,7 +68,9 @@ jobs:
       # Only the app is built here: no Rosetta and no bison/flex/cmake (those are for the runtime build).
       # zstd unpacks the runtime; mingw-w64 provides the PE `strip` that stage-runtime.sh uses to shrink the DLLs.
       - name: Install tools to unpack and stage the runtime
-        run: brew install zstd mingw-w64
+        run: |
+          brew install zstd mingw-w64
+          ./scripts/check-build-tools.sh
 
       - name: Run Swift unit tests
         run: |
@@ -129,7 +130,7 @@ jobs:
 
       - name: Upload DMG workflow artifact
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Gluon-${{ steps.version.outputs.version }}
           path: |

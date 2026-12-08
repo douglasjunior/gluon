@@ -17,7 +17,7 @@ extension AppModel {
             if let found = SteamLocator.found(installs).first, selectedSteam == nil { selectedSteam = found.path }
             steamChecked = true
             state.lastCheck = Date()
-            try? state.save(paths)
+            saveState()
         }
     }
 
@@ -29,7 +29,9 @@ extension AppModel {
             if !installed { add("Rosetta install failed or cancelled") }
             var item = await SystemCheck(paths: paths).rosetta()
             if !installed && item.status != .ok {
-                item.detail = L("The install did not finish. Press Install again and enter your Mac password when asked.")
+                item.detail = L(
+                    "The install did not finish. Press Install again and enter your Mac password when asked."
+                )
             }
             update(item)
         }

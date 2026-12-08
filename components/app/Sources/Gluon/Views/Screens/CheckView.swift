@@ -40,7 +40,7 @@ struct CheckView: View {
         return model.logLines.joined(separator: "\n")
     }
 
-    private static func title(_ id: CheckItem.ID) -> String {
+    private static func title(_ id: CheckItem.Kind) -> String {
         switch id {
         case .chip: return L("Apple chip")
         case .macos: return L("macOS version")

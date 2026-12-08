@@ -3,22 +3,14 @@ import Foundation
 /// Everything the launcher reads from the process: the runtime root, the environment, the login name, the
 /// Wine variant and the GPTK location.
 public struct Context {
-    /// Wine variants shipped in `share/gluon/variant`.
-    enum Variant {
-        /// CodeWeavers base (also the default when the file is missing).
-        static let codeWeavers = "cx"
-        /// WineHQ Wine 11: no msync, no D3DMetal.
-        static let upstream = "upstream"
-    }
-
     let root: String
     let env: [String: String]
-    let variant: String
+    let variant: WineVariant
     let gptk: String
     let login: String
     private let homeOverride: String?
 
-    var lib: String { FS.join(root, "lib") }
+    var lib: String { FileSystem.join(root, "lib") }
 
     /// The home directory: $HOME (trailing slashes stripped), else the passwd entry.
     var home: String { Context.home(env: env, override: homeOverride) }
@@ -28,7 +20,12 @@ public struct Context {
 
     // MARK: Well-known locations
 
-    var appSupportDir: String { expand("Library/Application Support/gluon") }
+    /// The status file the enabler and lsteamclient write, in Gluon's app-support folder.
+    public static let steamStatusFileName = "steam-status.jsonl"
+
+    /// Gluon's own files (settings, status file, an imported GPTK): $GLUON_APP_SUPPORT, else
+    /// ~/Library/Application Support/gluon.
+    var appSupportDir: String { Context.appSupportDir(env: env, home: home) }
     var cacheDir: String { expand("Library/Caches/gluon") }
     var macSteamDir: String { expand("Library/Application Support/Steam") }
 
@@ -39,24 +36,25 @@ public struct Context {
         self.init(root: root, env: env, variant: nil, gptk: nil, login: nil, homeOverride: nil)
     }
 
-    init(root: String, env: [String: String], variant: String?, gptk: String? = nil, login: String? = nil,
+    init(root: String, env: [String: String], variant: WineVariant?, gptk: String? = nil, login: String? = nil,
          homeOverride: String? = nil) {
         self.root = root
         self.env = env
         self.homeOverride = homeOverride
         self.variant = variant ?? Context.wineVariant(root)
         self.login = login ?? Context.loginName(env)
-        self.gptk = gptk ?? Context.gptkDir(
-            root: root, env: env, home: Context.home(env: env, override: homeOverride))
+        let appSupport = Context.appSupportDir(env: env, home: Context.home(env: env, override: homeOverride))
+        self.gptk = gptk ?? GptkLocation.path(runtime: root, env: env, appSupport: appSupport)
     }
 
     // MARK: Detection
 
-    /// share/gluon/variant: "cx" (CodeWeavers base, also the default) or "upstream".
-    static func wineVariant(_ root: String) -> String {
-        guard let bytes = FS.readBytes(FS.join(root, "share", "gluon", "variant")) else { return Variant.codeWeavers }
-        let text = (String(bytes: bytes, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? Variant.codeWeavers : text
+    /// share/gluon/variant, written by the build: "cx" or "upstream". A missing or unreadable file means the
+    /// CodeWeavers base, the only variant Gluon.app ships.
+    public static func wineVariant(_ root: String) -> WineVariant {
+        guard let bytes = FileSystem.readBytes(FileSystem.join(root, "share", "gluon", "variant")),
+              let text = String(bytes: bytes, encoding: .utf8) else { return .codeWeavers }
+        return WineVariant(rawValue: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? .codeWeavers
     }
 
     /// The login name: LOGNAME, USER, LNAME, USERNAME, then the passwd entry.
@@ -69,18 +67,17 @@ public struct Context {
     }
 
     private static func home(env: [String: String], override: String?) -> String {
-        if let home = override { return home.rstrip("/") }
-        if let home = env[EnvKey.home] { return home.rstrip("/") }
-        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir { return String(cString: dir).rstrip("/") }
+        if let home = override { return home.removingTrailing("/") }
+        if let home = env[EnvKey.home] { return home.removingTrailing("/") }
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return String(cString: dir).removingTrailing("/")
+        }
         return ""
     }
 
-    /// Where the user's own Game Porting Toolkit lives: $GLUON_GPTK_DIR, else lib/gptk inside the tree, else
-    /// ~/Library/Application Support/gluon/gptk. Falls back to lib/gptk (possibly absent).
-    private static func gptkDir(root: String, env: [String: String], home: String) -> String {
-        let bundled = FS.join(root, "lib", "gptk")
-        let candidates = [env[EnvKey.gptkDir] ?? "", bundled, home + "/Library/Application Support/gluon/gptk"]
-        return candidates.first { !$0.isEmpty && FS.isDir($0) } ?? bundled
+    /// Gluon's own files: $GLUON_APP_SUPPORT, else ~/Library/Application Support/gluon.
+    public static func appSupportDir(env: [String: String], home: String) -> String {
+        env.nonEmpty(EnvKey.appSupport) ?? home + "/Library/Application Support/gluon"
     }
 
     /// The SteamAppId / SteamGameId of the environment ("" when neither is set to something non-empty).

@@ -2,7 +2,7 @@
 /// prefix actions the launcher WOULD perform.
 enum DryRunReport {
     /// Environment keys worth showing, by prefix.
-    private static let shownPrefixes = ["GLUON_", "WINE", "DXMT_", "DYLD_", "STEAM_", "NOTPROTON_", "VK_", "MTL_"]
+    private static let shownPrefixes = ["GLUON_", "WINE", "DXMT_", "DYLD_", "STEAM_", "VK_", "MTL_"]
 
     static func render(env: [String: String], cmd: [String], cwd: String?, log: String?, actions: [String]) -> String {
         var lines = ["== env =="]
@@ -13,8 +13,7 @@ enum DryRunReport {
         }
         lines.append("== cmd ==")
         lines += cmd
-        let shownCwd = cwd?.isEmpty == false ? cwd! : "(inherit)"
-        lines += ["== cwd ==", shownCwd, "== log ==", log ?? "(none)", "== actions =="]
+        lines += ["== cwd ==", cwd ?? "(inherit)", "== log ==", log ?? "(none)", "== actions =="]
         lines += actions
         return lines.joined(separator: "\n") + "\n"
     }

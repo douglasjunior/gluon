@@ -1,4 +1,5 @@
 import XCTest
+import GluonKit
 @testable import GluonCore
 
 final class CoreTests: XCTestCase {
@@ -72,8 +73,8 @@ final class CoreTests: XCTestCase {
         try s.save(p)
         XCTAssertEqual(SetupState.load(p), s)
         XCTAssertEqual(SetupState.load(Paths(home: tmp())), SetupState())
-        var a = AppSettings(); a.msync = false; try a.save(p)
-        XCTAssertFalse(AppSettings.load(p).msync)
+        var a = GluonSettings(); a.msync = false; try a.save(p)
+        XCTAssertFalse(GluonSettings.load(p).msync)
     }
 
     func testAppLocation() {
@@ -93,7 +94,7 @@ final class CoreTests: XCTestCase {
         let d = tmp()
         for n in ["Game_Porting_Toolkit_3.0.dmg", "Game_Porting_Toolkit_4.0.dmg", "other.dmg", "notes.txt"] { FileManager.default.createFile(atPath: d.appendingPathComponent(n).path, contents: Data()) }
         XCTAssertEqual(GptkImporter.findDownloaded(in: d)?.lastPathComponent, "Game_Porting_Toolkit_4.0.dmg")
-        XCTAssertFalse(GptkImporter(runtime: d, paths: Paths(home: d)).isImported())
+        XCTAssertFalse(GptkImporter(runtime: d, paths: Paths(home: d)).isImported(env: [:]))
     }
 
     func testProcessRunnerStreamingAndTimeout() async throws {
@@ -112,8 +113,9 @@ final class CoreTests: XCTestCase {
 
     func testSystemCheck() {
         let sc = SystemCheck(paths: Paths(home: tmp()), useSpotlight: false)
-        XCTAssertEqual(sc.macOS(OperatingSystemVersion(majorVersion: 12, minorVersion: 0, patchVersion: 0)).status, .failed)
-        XCTAssertEqual(sc.macOS(OperatingSystemVersion(majorVersion: 14, minorVersion: 5, patchVersion: 0)).status, .ok)
+        let macOS = sc.macOS(OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0))
+        XCTAssertEqual(macOS.status, .ok)
+        XCTAssertEqual(macOS.detail, "macOS 15.5")
         var big = sc; big.requiredBytes = Int64.max
         XCTAssertEqual(big.space().status, .failed)
     }

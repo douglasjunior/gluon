@@ -25,7 +25,7 @@ extension AppModel {
     func continueFromConnect() {
         let found = SteamLocator.found(steamInstalls)
         if found.count > 1 && !steamPicked {
-            showSteamChoice = true
+            presented = .steamChoice
             return
         }
         if choice == .install {
@@ -41,17 +41,20 @@ extension AppModel {
         guard steamPath != nil else { return }
         launchCompat(setDefault: setDefault) { [weak self] result in
             guard let self else { return }
+            guard result.launched else {
+                compatNote = result.failure != nil
+                    ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
+                        + "reason; you can also go back and choose Install into Steam.")
+                    : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
+                return
+            }
             state.steamMode = .compatibility
             state.steamAppPath = steamPath
             state.setupComplete = true
             state.defaultForWindowsGames = setDefault
-            try? state.save(paths)
-            if result.launched {
-                route = .home
-                refreshHome()
-            } else {
-                compatNote = L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
-            }
+            saveState()
+            route = .home
+            refreshHome()
         }
     }
 
@@ -76,19 +79,19 @@ extension AppModel {
                 return
             }
             afterQuitConfirm = action
-            quitPrompt = prompt
+            presented = .quitPrompt(prompt)
         }
     }
 
     func acceptQuitPrompt() {
-        quitPrompt = nil
+        presented = nil
         let action = afterQuitConfirm
         afterQuitConfirm = nil
         action?()
     }
 
     func cancelQuitPrompt() {
-        quitPrompt = nil
+        presented = nil
         afterQuitConfirm = nil
     }
 
@@ -102,11 +105,17 @@ extension AppModel {
                     self.compatNote = Self.steamStillOpenMessage
                     return
                 }
-                let result = await self.makeSetup(runtime: runtime, app: app, dryRun: self.dryRun)
-                    .launchCompat(setDefault: setDefault)
-                if case .failed(let why) = result.mapping { self.add("config.vdf: \(why)") }
-                done(result)
+                done(await self.openSteamWithGluon(runtime: runtime, app: app, setDefault: setDefault))
             }
         }
+    }
+
+    /// Try-out mode's launch, with what went wrong in the log.
+    func openSteamWithGluon(runtime: URL, app: String, setDefault: Bool) async -> CompatLaunchResult {
+        if dryRun { add("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam with it") }
+        let result = await makeSetup(runtime: runtime, app: app).launchCompat(setDefault: setDefault)
+        if let failure = result.failure { add("Steam setup: \(failure)") }
+        if case .failed(let why) = result.mapping { add("config.vdf: \(why)") }
+        return result
     }
 }

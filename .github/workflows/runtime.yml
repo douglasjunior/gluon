@@ -7,21 +7,6 @@ name: Runtime
 on:
   push:
     branches: [main]
-    # Keep in sync with the inputs listed in scripts/runtime-hash.sh. A false positive only costs a hash check.
-    paths:
-      - sbom.cdx.json
-      - third_party/**
-      - patches/wine-cx/**
-      - components/overlay-glfix/**
-      - components/lsteamclient-compat/**
-      - components/steam-shim/**
-      - manifests/**
-      - scripts/build*.sh
-      - scripts/stage-graphics.sh
-      - scripts/prepare-lsteamclient.sh
-      - scripts/deps.sh
-      - scripts/runtime-*.sh
-      - scripts/lib/common.sh
   workflow_dispatch:
   # Called by release.yml, so the build-if-missing logic lives in one place.
   workflow_call:
@@ -45,7 +30,7 @@ jobs:
       short: ${{ steps.hash.outputs.short }}
       exists: ${{ steps.hash.outputs.exists }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
 
@@ -80,7 +65,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
 
@@ -91,10 +76,12 @@ jobs:
           fi
 
       - name: Install build dependencies
-        run: brew install mingw-w64 bison flex pkg-config cmake zstd
+        run: |
+          brew install mingw-w64 bison flex pkgconf cmake zstd
+          ./scripts/check-build-tools.sh
 
       - name: Cache downloaded source tarballs
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: build/dl
           key: dl-${{ hashFiles('sbom.cdx.json') }}

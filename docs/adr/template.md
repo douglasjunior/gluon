@@ -1,6 +1,6 @@
 # NNNN — Short title of the decision
 
-- Status: Proposed | Accepted | Superseded by NNNN (link to the new ADR)
+- Status: Proposed | Accepted | Amended by NNNN (link to the new ADR) | Superseded by NNNN (link to the new ADR)
 - Date: YYYY-MM-DD
 
 ## Context and Problem Statement
@@ -24,5 +24,5 @@ Chosen option: "Option N", because (justification: the deciding forces, facts an
 
 ## More Information
 
-Links to commits, docs, issues and upstream projects. If this ADR replaces an earlier one, say so here and mark
-the earlier one `Superseded by` (only its status line and links may be edited).
+Links to commits, docs, issues and upstream projects. If this ADR replaces an earlier one, say so here and mark the
+earlier one `Superseded by` (only its status line and links may be edited).

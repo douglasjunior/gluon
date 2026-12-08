@@ -21,37 +21,37 @@ public enum SteamCompatMap {
         }
     }
 
-    public struct Failure: Error { public let message: String }
+    public struct Failure: LocalizedError {
+        public let message: String
+        public var errorDescription: String? { message }
+    }
     public struct Result { public var changes: [String]; public var backup: String? }
 
+    /// Where config.vdf is, relative to Steam's Application Support folder.
+    public static let configPath = "config/config.vdf"
+    /// The block of config.vdf that maps app ids to compatibility tools.
+    public static let mappingBlock = "CompatToolMapping"
     /// App id of the global Steam Play default and the priority Steam gives a tool picked there.
-    private static let globalDefaultAppId = "0"
+    public static let globalDefaultAppID = "0"
     private static let globalDefaultPriority = "75"
-    private static let blockName = "\"CompatToolMapping\""
+    private static let blockName = "\"\(mappingBlock)\""
 
     // MARK: Effects
 
-    /// Reads, edits, backs up and writes config.vdf. Returns no changes when there was nothing to do.
-    public static func run(_ options: Options, steamRunning: Bool, stamp: String? = nil) throws -> Result {
-        if steamRunning {
-            throw Failure(message: "steam-compat-map: Steam is running; quit it first "
-                          + "(it rewrites config.vdf on exit).")
-        }
-        guard let bytes = FS.readBytes(options.config), let text = String(bytes: bytes, encoding: .utf8) else {
-            throw Failure(message: "steam-compat-map: cannot read \(options.config)")
+    /// Reads, edits, backs up and writes config.vdf. Returns no changes when there was nothing to do. The caller makes
+    /// sure Steam is not running: it rewrites config.vdf on exit.
+    public static func run(_ options: Options, stamp: String? = nil) throws -> Result {
+        guard let bytes = FileSystem.readBytes(options.config), let text = String(bytes: bytes, encoding: .utf8) else {
+            throw Failure(message: "cannot read \(options.config)")
         }
         let (newText, changes) = try edit(text: text, renames: options.renames, setDefault: options.setDefault,
                                           unsetDefault: options.unsetDefault, config: options.config)
         if changes.isEmpty { return Result(changes: [], backup: nil) }
-        try FS.makedirs(options.backupDir)
-        let backup = FS.join(options.backupDir, "config.vdf.\(stamp ?? Ops.currentStamp())")
-        try FS.copy2(options.config, backup)
+        try FileSystem.createDirectories(options.backupDir)
+        let backup = FileSystem.join(options.backupDir, "config.vdf.\(stamp ?? Ops.currentStamp())")
+        try FileSystem.copyFile(options.config, backup)
         try Data(newText.utf8).write(to: URL(fileURLWithPath: options.config))
         return Result(changes: changes, backup: backup)
-    }
-
-    public static func steamIsRunning() -> Bool {
-        Spawn.run(["/usr/bin/pgrep", "-x", "steam_osx"], env: [:], quiet: true) == 0
     }
 
     // MARK: Pure edit
@@ -61,16 +61,16 @@ public enum SteamCompatMap {
                      config: String) throws -> (text: String, changes: [String]) {
         var lines = text.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { trimmed($0) == blockName }) else {
-            throw Failure(message: "steam-compat-map: no CompatToolMapping block in \(config)")
+            throw Failure(message: "no \(mappingBlock) block in \(config)")
         }
         guard let end = closingBrace(lines, from: start + 1, upTo: lines.count) else {
-            throw Failure(message: "steam-compat-map: unterminated CompatToolMapping block in \(config)")
+            throw Failure(message: "unterminated \(mappingBlock) block in \(config)")
         }
         let indent = leadingTabs(lines[start])
         let wantedDefault = setDefault.flatMap { $0.isEmpty ? nil : $0 }
 
-        var changes = renameTools(&lines, from: start + 2, to: end, indent: indent, renames: renames,
-                                  setDefault: wantedDefault)
+        var changes = renameTools(&lines, in: (start + 2)..<max(start + 2, end), indent: indent,
+                                  options: RenameOptions(renames: renames, setDefault: wantedDefault))
         if let tool = wantedDefault {
             if !changes.hasGlobalDefault {
                 insertGlobalDefault(&lines, at: start + 2, indent: indent, tool: tool)
@@ -83,24 +83,33 @@ public enum SteamCompatMap {
         return (lines.joined(separator: "\n"), changes.descriptions)
     }
 
+    private struct RenameOptions {
+        let renames: [String: String]
+        let setDefault: String?
+    }
+
     private struct Changes {
         var descriptions: [String] = []
         var hasGlobalDefault = false
     }
 
     /// Renames every mapped tool named in `renames`; the global default entry takes `setDefault` when given.
-    private static func renameTools(_ lines: inout [String], from first: Int, to end: Int, indent: Int,
-                                    renames: [String: String], setDefault: String?) -> Changes {
+    private static func renameTools(_ lines: inout [String], in range: Range<Int>, indent: Int,
+                                    options: RenameOptions) -> Changes {
         var changes = Changes()
         var currentApp: String?
-        for index in first..<max(first, end) {
+        for index in range {
             if let id = appId(lines[index]), leadingTabs(lines[index]) == indent + 1 {
                 currentApp = id
-                changes.hasGlobalDefault = changes.hasGlobalDefault || id == globalDefaultAppId
+                changes.hasGlobalDefault = changes.hasGlobalDefault || id == globalDefaultAppID
             }
             guard let (prefix, old) = nameLine(lines[index]), let app = currentApp else { continue }
             let new: String
-            if app == globalDefaultAppId, let tool = setDefault { new = tool } else { new = renames[old] ?? old }
+            if app == globalDefaultAppID, let tool = options.setDefault {
+                new = tool
+            } else {
+                new = options.renames[old] ?? old
+            }
             if new != old {
                 lines[index] = "\(prefix)\"\(new)\""
                 changes.descriptions.append("app \(app): \(old) -> \(new)")
@@ -111,7 +120,7 @@ public enum SteamCompatMap {
 
     private static func insertGlobalDefault(_ lines: inout [String], at index: Int, indent: Int, tool: String) {
         let outer = String(repeating: "\t", count: indent) + "\t"
-        let block = [outer + "\"\(globalDefaultAppId)\"", outer + "{", outer + "\t\"name\"\t\t\"\(tool)\"",
+        let block = [outer + "\"\(globalDefaultAppID)\"", outer + "{", outer + "\t\"name\"\t\t\"\(tool)\"",
                      outer + "\t\"config\"\t\t\"\"", outer + "\t\"priority\"\t\t\"\(globalDefaultPriority)\"",
                      outer + "}"]
         lines.insert(contentsOf: block, at: index)
@@ -121,7 +130,7 @@ public enum SteamCompatMap {
     /// Returns whether it removed anything.
     static func removeDefaultBlock(_ lines: inout [String], from: Int, to: Int, indent: Int, tool: String) -> Bool {
         guard let zero = (from..<to).first(where: {
-                  appId(lines[$0]) == globalDefaultAppId && leadingTabs(lines[$0]) == indent + 1 }),
+                  appId(lines[$0]) == globalDefaultAppID && leadingTabs(lines[$0]) == indent + 1 }),
               zero + 1 < to, trimmed(lines[zero + 1]) == "{",
               let close = closingBrace(lines, from: zero + 1, upTo: to) else { return false }
         var name: String?

@@ -1,0 +1,42 @@
+What: Check steamclient64.dll before steamclient.dll and return vtables directly on 64-bit.
+Why: 64-bit Windows games load steamclient64.dll, and their vtables must not go through the 32-bit in-DLL
+relocation path.
+
+diff -ruN a/steamclient_main.c b/steamclient_main.c
+--- a/steamclient_main.c
++++ b/steamclient_main.c
+@@ -150,14 +150,14 @@
+ 
+     if (!alloc_base)
+     {
++        static const WCHAR steamclient64W[] = {'s','t','e','a','m','c','l','i','e','n','t','6','4','.','d','l','l',0};
+         static const WCHAR steamclientW[] = {'s','t','e','a','m','c','l','i','e','n','t','.','d','l','l',0};
+         const IMAGE_SECTION_HEADER *sec;
+         const IMAGE_NT_HEADERS *nt;
+         HMODULE mod;
+ 
+-        if (!(mod = GetModuleHandleW(steamclientW)))
++        if (!(mod = GetModuleHandleW(steamclient64W)) && !(mod = GetModuleHandleW(steamclientW)))
+         {
+-            /* That is steamclient64.dll for x64 but no known use cases on x64.*/
+             WARN("Module not found, err %lu.\n", GetLastError());
+             alloc_base = error_ptr;
+             return NULL;
+@@ -236,6 +236,9 @@
+ 
+ void *alloc_vtable(void *vtable, unsigned int method_count, const char *iface_version)
+ {
++#if defined(__x86_64__) || defined(__aarch64__)
++    return vtable;
++#else
+     static const char *iface_names[] =
+     {
+         "SteamUser",
+@@ -263,6 +266,7 @@
+ 
+     memcpy(ret, vtable, method_count * sizeof(void *));
+     return ret;
++#endif
+ }
+ 
+ struct steamclient_interface

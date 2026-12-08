@@ -1,0 +1,70 @@
+What: Load the overlay libraries from STEAM_DYLD_INSERT_LIBRARIES and GLUON_OVERLAY_SHIM on macOS.
+Why: on macOS Steam does not inject its overlay into the game; lsteamclient loads it, plus Gluon's overlay shim
+that adapts it to D3DMetal and OpenGL presents (ADR 0027).
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -734,6 +734,54 @@
+     else if (val && (!s || strcmp( s, val ))) setenv( name, val, 1 );
+ }
+ 
++#ifdef __APPLE__
++static void gluon_load_overlay_libraries( void )
++{
++    static bool loaded = false;
++    const char *inserts = getenv( "STEAM_DYLD_INSERT_LIBRARIES" );
++    const char *shim = getenv( "GLUON_OVERLAY_SHIM" );
++    void *handle;
++    void (*install)( void );
++    char *list, *cursor, *path;
++
++    if (loaded)
++        return;
++    loaded = true;
++
++    list = (inserts && *inserts) ? strdup( inserts ) : NULL;
++    if (list)
++    {
++        cursor = list;
++        while ((path = strsep( &cursor, ":" )))
++        {
++            if (!*path) continue;
++            if (!dlopen( path, RTLD_NOW | RTLD_GLOBAL ))
++                WARN( "unable to load %s: %s\n", debugstr_a(path), dlerror() );
++            else
++                TRACE( "Loaded %s\n", debugstr_a(path) );
++        }
++        free( list );
++    }
++
++    if (shim && *shim)
++    {
++        if ((handle = dlopen( shim, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD )))
++        {
++            TRACE( "overlay shim already loaded\n" );
++            dlclose( handle );
++        }
++        else if (!dlopen( shim, RTLD_NOW | RTLD_GLOBAL ))
++        {
++            WARN( "unable to load overlay shim %s: %s\n", debugstr_a(shim), dlerror() );
++        }
++    }
++
++    install = (void (*)( void ))dlsym( RTLD_DEFAULT, "gluon_overlay_shim_install" );
++    if (install)
++        install();
++}
++#endif /* __APPLE__ */
++
+ template< typename Params >
+ static NTSTATUS steamclient_init( Params *params, bool wow64 )
+ {
+@@ -748,6 +796,7 @@
+     if (steamclient) return 0;
+ 
+ #ifdef __APPLE__
++    gluon_load_overlay_libraries();
+     if (getenv( "STEAM_COMPAT_CLIENT_INSTALL_PATH" ))
+         snprintf( path, PATH_MAX, "%s/steamclient.dylib", getenv( "STEAM_COMPAT_CLIENT_INSTALL_PATH" ) );
+     else

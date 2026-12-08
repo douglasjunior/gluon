@@ -1,33 +1,51 @@
 # Gluon — agent instructions
 
-**Read `docs/STATUS.md` (current state, known issues, backlog, user actions) and skim `docs/adr/` (why decisions were taken)
-before doing anything else.** Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Gluon runs single-player Windows games from the macOS Steam client on Apple Silicon. It appears as "Gluon" in Steam's
+compatibility tools and ships as `Gluon.app` in a DMG. It builds on Wine (CodeWeavers' LGPL source), Proton's
+`lsteamclient`, DXMT, DXVK and vkd3d-proton, with its own launcher, setup app and Steam integration. D3DMetal is never
+redistributed; users import Apple's Game Porting Toolkit themselves.
 
-## Summary
-Gluon is an open-source compatibility tool, equivalent to Valve's Proton, that runs single-player
-Windows games on Apple Silicon Macs. It is selectable as "Gluon" in the native macOS Steam client and ships as `Gluon.app`
-in a DMG. It reuses Wine (CodeWeavers' LGPL source, winemac.drv), Proton's lsteamclient and launcher design and
-NotProton's enabler, and ships DXMT, DXVK and vkd3d-proton. D3DMetal is never redistributed;
-users import it (setup app, or `scripts/import-gptk.sh`).
+Before changing anything, read [docs/STATUS.md](docs/STATUS.md) (current state, known issues, user actions),
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the ADRs in [docs/adr](docs/adr/README.md) that cover the area.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the conventions, how to write code here and the pull request checklist; they
+apply to agents exactly as to people.
 
 ## Commands
-- `./scripts/build.sh` — builds everything into `dist/gluon/` (including the Swift launcher from `components/launcher`; there is no Python anywhere in Gluon's own tooling).
-- `./scripts/smoke.sh` — runs all tests, prints PASS/FAIL/SKIP per item.
-- `./scripts/import-gptk.sh <path>` — imports the user's own GPTK.
-- `./scripts/package-app.sh --version X.Y.Z` — builds the DMG (ad hoc by default; `GLUON_SIGN_IDENTITY`/`--sign` and `APPLE_*` sign and notarize it, see [docs/RELEASING.md](docs/RELEASING.md)).
-- Logs of long builds go to `build/logs/`. See [docs/BUILDING.md](docs/BUILDING.md).
 
-## Conventions
-- Everything (docs, code comments, commit messages, script output) is in English. Exception: README.pt-BR.md (user-facing Portuguese translation of README.md) and the app's pt-BR localization. Keep README.pt-BR.md in sync when README.md changes.
-- Pin every dependency: git dependencies as submodules under `third_party/`, archives in `sbom.cdx.json` (read only through `scripts/deps.sh`).
-- One commit per milestone or significant sub-deliverable.
-- Use **Conventional Commits** in English (`type(scope): imperative summary`, e.g., `feat(wine): ...`, `fix(dxmt): ...`, `docs(status): ...`, `build: ...`, `test(smoke): ...`). Allowed types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Keep subject line ≤ 72 chars, lowercase, no trailing period.
-- Never commit proprietary binaries (D3DMetal, CrossOver, Steam). `git ls-files | grep -Ei 'd3dmetal|crossover'` must be empty.
-- Do not use "Proton", "Steam", "Mac" or "Apple" in artifact names. **One documented exception:** the hidden internal compat-tool ids `gluon_proton` and `gluon_proton_wine11` (the `compatibilitytools.d` link names and the keys in `manifests/*.vdf`); see [ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md). Visible display names stay "Gluon" / "Gluon (Wine 11)".
-- **ASK THE USER before installing/uninstalling anything on the host (Homebrew, etc.) or touching anything outside this repo (including Steam.app).** Never use sudo without asking. Record pending requests in `docs/STATUS.md` under "User actions" and continue with the rest. If an experimental backend does not work, document the diagnosis instead of retrying indefinitely.
-- Update `docs/STATUS.md` after every significant change and before stopping, then commit.
+- `./scripts/build.sh`: builds everything into `dist/gluon/` (logs in `build/logs/`).
+- `./scripts/lint.sh`, `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`, and
+  `swift test` in `components/launcher` and `components/app`: the checks CI runs.
+- `./scripts/smoke.sh`: the runtime checks on a built `dist/gluon`.
+- `./scripts/package-app.sh --version X.Y.Z`: the DMG ([docs/RELEASING.md](docs/RELEASING.md)).
 
-## Architecture Decision Records
-`docs/adr/` records why each significant decision was taken. Read the relevant ADRs before changing a core choice. Any change to
-a significant decision needs a new ADR (copy `docs/adr/template.md`, next number, add it to `docs/adr/README.md`) and the old one
-marked `Superseded by NNNN`. Never rewrite an accepted ADR; only its status and links may change.
+## Skills
+
+`.agents/skills/` (also at `.claude/skills`) holds task guides; each names the docs that own its facts.
+
+- `agent-workflow`: planning, fixing, committing, reviewing or reporting a change.
+- `build-and-deps`: build scripts, Makefiles, dependencies, cached steps, runtime inputs, packaging.
+- `code-comments`: writing or reviewing comments, doc comments and script headers.
+- `docs-writing`: editing any doc, ADR or STATUS.md, and finding which doc owns a fact.
+- `game-compatibility`: debugging a game, adding a quirk, a launcher variable or an in-game setting.
+- `lsteamclient-patches`: adding or rebasing an lsteamclient patch, a missing Steamworks interface.
+- `native-components`: any C or Objective-C under `components/`.
+- `overlay-shim`: overlay hooks, or an overlay that is missing, blank, slow or leaves input stuck.
+- `setup-flows`: SteamSetup, SetupFlow, the setup CLI, Restore Steam and Uninstall.
+- `skill-authoring`: creating, editing or reviewing a skill.
+- `steam-enabler`: enabler code, anchor files, a Steam update that broke a feature.
+- `steam-validation`: collecting evidence inside the real Steam client.
+- `swift-layering`: where Swift code goes, owning types, strings and Swift tests.
+- `tests-best-practices`: what a change must test and how.
+
+## Rules for agents
+
+- **Ask the user before installing or uninstalling anything on the host, using `sudo`, or touching anything outside this
+  repository, including `Steam.app`.** Record pending requests in `docs/STATUS.md` under "User actions" and go on with
+  the rest.
+- Test games only through Steam, never by running the launcher or Wine directly, and leave Steam as you found it
+  ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)). Do not attach debuggers to Steam or
+  games.
+- Never merge pull requests or push to `main`.
+- Report only what you verified; list what was not validated.
+- Keep `docs/STATUS.md` current when the state of the project changes. A changed decision needs a new ADR; never rewrite
+  an accepted one.

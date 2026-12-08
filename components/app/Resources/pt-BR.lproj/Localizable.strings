@@ -3,6 +3,8 @@
 "Gluon's own files are missing. Download Gluon again and replace this copy." = "Os arquivos do próprio Gluon não foram encontrados. Baixe o Gluon de novo e substitua esta cópia.";
 "That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here." = "Esse arquivo não é o Game Porting Toolkit. Baixe-o de novo na página da Apple e solte-o aqui.";
 "Gluon could not open that file. Download it again from Apple and try once more." = "O Gluon não conseguiu abrir esse arquivo. Baixe-o de novo na Apple e tente mais uma vez.";
+"Gluon could not set itself up in Steam, so it did not open Steam. Show details has the reason; you can also go back and choose Install into Steam." = "O Gluon não conseguiu se configurar no Steam, por isso não abriu o Steam. O motivo está em Mostrar detalhes; você também pode voltar e escolher Instalar no Steam.";
+"Gluon could not set itself up in Steam, so Steam opened without it. Try again, or use Install into Steam." = "O Gluon não conseguiu se configurar no Steam, por isso o Steam abriu sem ele. Tente de novo ou use Instalar no Steam.";
 "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam." = "O Gluon não conseguiu abrir o Steam. Abra o Steam você mesmo ou volte e escolha Instalar no Steam.";
 "Setting up Gluon" = "Configurando o Gluon";
 "Quit Steam" = "Fechar o Steam";
@@ -200,7 +202,6 @@
 "Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again." = "Só %lld GB livres. O Gluon precisa de cerca de %lld GB. Libere espaço e verifique de novo.";
 "%lld GB free (about %lld GB needed)." = "%lld GB livres (cerca de %lld GB necessários).";
 "macOS %@" = "macOS %@";
-"macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again." = "O macOS %@ é antigo demais. Atualize para o macOS 13 ou mais novo nos Ajustes do Sistema e verifique de novo.";
 "Made by Douglas Nassif Roma Junior" = "Feito por Douglas Nassif Roma Junior";
 "Star Gluon on GitHub" = "Dê uma estrela ao Gluon no GitHub";
 "About" = "Sobre";
@@ -210,3 +211,19 @@
 "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause." = "O Steam já está aberto. Ele precisa ser reiniciado para o Gluon ser registrado e definido como padrão. O Gluon vai fechá-lo e abri-lo de novo. Downloads em andamento serão pausados.";
 "Quit and reopen" = "Fechar e abrir de novo";
 "That file does not contain Apple's original toolkit, so Gluon did not import it. Download it again from Apple's page." = "Esse arquivo não contém o toolkit original da Apple, então o Gluon não o importou. Baixe de novo na página da Apple.";
+"Steam compatibility" = "Compatibilidade do Steam";
+"App %@" = "App %@";
+"Unknown game" = "Jogo desconhecido";
+"%@ (missing %@)" = "%@ (falta %@)";
+"Stopped working: %@." = "Parou de funcionar: %@.";
+"Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed." = "Versão instalada do Steam: %@ (o Gluon foi validado na versão %@). É preciso atualizar o Gluon.";
+"Installed Steam build: %@ (not validated with this version of Gluon). A Gluon update is needed." = "Versão instalada do Steam: %@ (não validada com esta versão do Gluon). É preciso atualizar o Gluon.";
+"Steam build %@ is supported by this version of Gluon, but a compatibility check failed. Restart Steam or check the logs for details." = "A versão %@ do Steam é compatível com esta versão do Gluon, mas uma verificação de compatibilidade falhou. Reinicie o Steam ou consulte os registros para mais detalhes.";
+"Installed Steam build could not be identified (Gluon was validated on %@). Restart Steam or check the logs for details." = "Não foi possível identificar a versão instalada do Steam (o Gluon foi validado na versão %@). Reinicie o Steam ou consulte os registros para mais detalhes.";
+"Installed Steam build could not be identified. Restart Steam or check the logs for details." = "Não foi possível identificar a versão instalada do Steam. Reinicie o Steam ou consulte os registros para mais detalhes.";
+"Steam Play enablement" = "Ativação do Steam Play";
+"Windows-only game install gate" = "Instalação de jogos só para Windows";
+"Compatibility picker routes" = "Seletor de compatibilidade";
+"Compatibility UI panels" = "Painéis de compatibilidade";
+"Child process environment filter" = "Filtro de ambiente para processos filhos";
+"Stop button process termination" = "Botão Parar (encerramento de processo)";

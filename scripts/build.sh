@@ -19,7 +19,7 @@ readonly JOBS
 VARIANT=cx
 CLEAN=0
 # Set by select_variant.
-DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA=""
+DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA="" WINE_STAMP=""
 
 usage() {
   comment_block <<'EOF'
@@ -57,7 +57,7 @@ select_variant() {
     WINE_BUILD="$BUILD/wine-cx"
     PATCH_DIR="$ROOT/patches/wine-cx"
     WINE_DEP=wine-cx
-    WINE_TARBALL="$BUILD/dl/wine-cx-26.3.0.tar.gz"
+    WINE_TARBALL="$BUILD/dl/wine-cx-$("$DEPS" get wine-cx version).tar.gz"
     TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
   else
     DIST="$ROOT/dist/gluon-wine11"
@@ -65,10 +65,11 @@ select_variant() {
     WINE_BUILD="$BUILD/wine-upstream"
     PATCH_DIR="$ROOT/patches/wine-upstream"
     WINE_DEP=wine-upstream
-    WINE_TARBALL="$BUILD/dl/wine-11.0.tar.xz"
+    WINE_TARBALL="$BUILD/dl/wine-$("$DEPS" get wine-upstream version).tar.xz"
     TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
   fi
   WINE_TARBALL_SHA="$("$DEPS" get "$WINE_DEP" sha256)"
+  WINE_STAMP="$DIST/.gluon-wine-stamp"
   export DIST WINE_SRC WINE_BUILD VARIANT
 }
 
@@ -82,19 +83,54 @@ check_prerequisites() {
   require_tool patch "missing tool: patch"
 }
 
+# Stamps hash file contents by relative path, so they do not change when the checkout moves.
+source_stamp() {
+  local id="$1" sha="$2" patch_dir="$3" patches_sha
+  patches_sha="$(cd "$patch_dir" && shasum -a 256 ./*.patch | shasum -a 256 | cut -d' ' -f1)"
+  printf '%s+%s+%s\n' "$id" "$sha" "$patches_sha"
+}
+
+lsteamclient_source_stamp() {
+  local ver sha
+  ver="$("$DEPS" get proton-lsteamclient version)"
+  sha="$("$DEPS" get proton-lsteamclient sha256)"
+  source_stamp "$ver" "$sha" "$ROOT/patches/lsteamclient"
+}
+
+# Includes the deployment target: Wine built for another macOS is rebuilt from a fresh tree.
+wine_source_stamp() {
+  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET" "$WINE_TARBALL_SHA" "$PATCH_DIR"
+}
+
+sync_lsteamclient_source() {
+  [[ -d "$WINE_SRC" ]] || return 0
+  local stamp stamp_file
+  stamp="$(lsteamclient_source_stamp)"
+  stamp_file="$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+  if [[ "$(cat "$stamp_file" 2>/dev/null || true)" == "$stamp" ]]; then
+    return 0
+  fi
+  run_logged "$LOGS/lsteamclient-prepare.log" \
+    "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
+    "$ROOT/scripts/prepare-lsteamclient.sh"
+  printf '%s\n' "$stamp" >"$stamp_file"
+  # The copied sources keep their archive times, so make cannot see they changed: drop what was built from them.
+  rm -rf "$BUILD/lsteamclient-unix-$(basename "$WINE_BUILD")"
+  rm -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" \
+        "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
+}
+
 # Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
 # The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
 # binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
 prepare_wine_source() {
-  local stamp p
-  stamp="$(cat "$PATCH_DIR"/*.patch | shasum -a 256 | cut -d' ' -f1)"
-  stamp="$WINE_TARBALL_SHA+$stamp"
-  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null)" == "$stamp" ]]; then
-    return 0
+  local stamp="$1" p
+  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+    return 0 # same pins: keep the tree and build/, so make resumes an interrupted build
   fi
   "$DEPS" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
   log "Extracting Wine source and applying patches/wine-$VARIANT/"
-  rm -rf "$WINE_SRC" "$WINE_BUILD"
+  rm -rf "$WINE_SRC" "$WINE_BUILD" "$DIST/bin/wine" "$WINE_STAMP"
   mkdir -p "$WINE_SRC"
   if [[ "$VARIANT" == cx ]]; then
     tar -xzf "$WINE_TARBALL" -C "$WINE_SRC" --strip-components=2 sources/wine
@@ -104,10 +140,8 @@ prepare_wine_source() {
   for p in "$PATCH_DIR"/*.patch; do
     patch -p1 -d "$WINE_SRC" -s <"$p" || die "patch failed: $p"
   done
-  run_logged "$LOGS/lsteamclient-prepare.log" \
-    "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
-    "$ROOT/scripts/prepare-lsteamclient.sh"
-  echo "$stamp" >"$WINE_SRC/.gluon-stamp"
+  sync_lsteamclient_source
+  printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
 build_gnutls() {
@@ -128,9 +162,16 @@ configure_wine() {
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
 }
 
+# Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
+# patched), and $DIST holds a Wine installed from them (written after `make install`). A changed tarball or patch
+# gives a fresh tree; a build that failed or was interrupted resumes on the same tree.
 build_wine() {
-  [[ ! -x "$DIST/bin/wine" ]] || return 0
-  prepare_wine_source
+  local stamp
+  stamp="$(wine_source_stamp)"
+  if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$stamp" ]]; then
+    return 0
+  fi
+  prepare_wine_source "$stamp"
   build_gnutls
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
@@ -139,22 +180,20 @@ build_wine() {
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
   run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
+  printf '%s\n' "$stamp" >"$WINE_STAMP"
   cd "$ROOT"
 }
 
 # Graphics backends, Steam integration and the test samples.
 stage_components() {
-  local script
-  for script in stage-graphics.sh build-steam.sh build-samples.sh; do
-    if [[ -x "$ROOT/scripts/$script" ]]; then
-      "$ROOT/scripts/$script"
-    fi
-  done
+  "$ROOT/scripts/stage-graphics.sh"
+  "$ROOT/scripts/build-steam.sh"
+  "$ROOT/scripts/build-samples.sh"
 }
 
 # The Swift launcher is built from source on every run: it is not part of the prebuilt-runtime hash.
 install_launcher_and_manifests() {
-  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/steam-compat-map
+  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/gluon-setup
   install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
   install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
   mkdir -p "$DIST/share/gluon"
@@ -164,11 +203,18 @@ install_launcher_and_manifests() {
 main() {
   parse_args "$@"
   select_variant
-  [[ "$CLEAN" == 0 ]] || rm -rf "$WINE_BUILD" "$DIST"
+  if [[ "$CLEAN" == 1 ]]; then
+    rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/lsteamclient-unix-*
+    rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+  fi
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
+  # Everything built below, Wine included, targets Gluon's minimum macOS (components/native.mk).
+  MACOSX_DEPLOYMENT_TARGET="$(min_macos)"
+  export MACOSX_DEPLOYMENT_TARGET
   build_wine
+  sync_lsteamclient_source
   stage_components
   install_launcher_and_manifests
   log "Done: $DIST (wine variant: $VARIANT)"

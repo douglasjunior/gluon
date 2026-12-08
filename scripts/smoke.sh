@@ -11,8 +11,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
-VARIANT="$(cat "$DIST/share/gluon/variant" 2>/dev/null || echo cx)"
-readonly VARIANT
 readonly SAMPLES="$ROOT/tests/samples/bin"
 if [[ "$(basename "$DIST")" == gluon ]]; then
   PFX="$ROOT/build/smoke-prefix"
@@ -32,7 +30,8 @@ run_check() {
     report SKIP "$name" "$skip"
     return
   fi
-  tmp="$(mktemp /tmp/gluon-smoke.XXXXXX)"
+  mkdir -p "$ROOT/build"
+  tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke.XXXXXX")"
   if "$@" >"$tmp" 2>&1; then
     report PASS "$name"
   else
@@ -51,22 +50,16 @@ gluon() {
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
-gptk_skip() {
-  local d
-  for d in "${GLUON_GPTK_DIR:-}" "$DIST/lib/gptk" "$HOME/Library/Application Support/gluon/gptk"; do
-    if [[ -n "$d" && -d "$d" ]]; then
-      echo ""
-      return
-    fi
-  done
-  echo 'GPTK not imported (see scripts/import-gptk.sh)'
-}
-
+# D3DMetal needs the imported toolkit and the CodeWeavers variant; the launcher's own dry run says whether it
+# would use it, so this script does not repeat its rules.
 d3dmetal_skip() {
-  if [[ "$VARIANT" == upstream ]]; then
-    echo "unsupported on the upstream Wine 11 variant (needs the CodeWeavers %gs model)"
-  else
-    gptk_skip
+  local resolved
+  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$DIST/gluon" run /usr/bin/true 2>&1 |
+    sed -n 's/^GLUON_RESOLVED=//p')"
+  if [[ -z "$resolved" ]]; then
+    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $DIST/gluon run /usr/bin/true)"
+  elif [[ "$resolved" != *,d3dmetal ]]; then
+    echo "the launcher would not use D3DMetal (GPTK not imported, or the Wine 11 variant)"
   fi
 }
 
@@ -84,6 +77,35 @@ vk_skip() {
   fi
 }
 
+check_missing_interface() {
+  local status_tmp stderr_tmp rc=0 stderr_count json_count
+  mkdir -p "$ROOT/build"
+  status_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-status.XXXXXX")"
+  stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
+  rm -f "$status_tmp"
+  if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
+      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
+    tail -n 5 "$stderr_tmp"
+    rc=1
+  fi
+  stderr_count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$stderr_tmp" || true)"
+  json_count="$(wc -l <"$status_tmp" 2>/dev/null | tr -d ' ' || echo 0)"
+  if [[ "$rc" == 0 && "$stderr_count" != 1 ]]; then
+    echo "expected 1 stderr missing-interface line, got $stderr_count"
+    rc=1
+  fi
+  if [[ "$rc" == 0 && "$json_count" != 1 ]]; then
+    echo "expected 1 JSONL line in status file, got $json_count"
+    rc=1
+  fi
+  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_tmp" >/dev/null 2>&1; then
+    echo "unexpected JSONL payload: $(cat "$status_tmp" 2>/dev/null || true)"
+    rc=1
+  fi
+  rm -f "$status_tmp" "$stderr_tmp"
+  return "$rc"
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -92,12 +114,35 @@ main() {
   mkdir -p "$PFX"
   export WINEDEBUG=-all
 
-  run_check "wine cmd /c ver" 1 "" gluon wined3d wined3d wined3d cmd /c ver
-  run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
-  run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
-  run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
-  run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
-  run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  run_check "wine cmd /c ver" 1 "" \
+    gluon wined3d wined3d wined3d cmd /c ver
+  run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
+  run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
+    gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
+  run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" \
+    gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
+  run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" \
+    gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
+  run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
+    gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
+    report PASS "lsteamclient missing-interface report"
+  else
+    report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
+    required_failed=1
+  fi
+  local component out
+  for component in enabler overlay-shim steam-shim; do
+    if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
+      report PASS "$component unit tests"
+    else
+      # The test runner prints "FAIL <test> (file:line)"; make's own error line comes after it.
+      report FAIL "$component unit tests" "$(grep -m1 '^FAIL' <<< "$out" || tail -n 1 <<< "$out")"
+      required_failed=1
+    fi
+  done
+  run_check "repo lint" 1 "" "$ROOT/scripts/lint.sh" --no-commits
 
   exit "$required_failed"
 }

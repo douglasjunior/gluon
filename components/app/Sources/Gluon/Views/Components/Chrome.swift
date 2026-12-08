@@ -14,7 +14,7 @@ struct WindowConfigurator: NSViewRepresentable {
             [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
                 .forEach { window.standardWindowButton($0)?.isHidden = true }
             window.isMovableByWindowBackground = true
-            window.backgroundColor = NSColor(T.bgWindow)
+            window.backgroundColor = NSColor(Theme.bgWindow)
             window.appearance = NSAppearance(named: .darkAqua)
         }
         return view
@@ -29,10 +29,10 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 10) {
             AppIconView().frame(width: 28, height: 28)
-            Text("Gluon").font(.system(size: 15, weight: .bold)).foregroundColor(T.text1)
-            Text(verbatim: "v" + model.version).font(.system(size: 11)).foregroundColor(T.text2)
+            Text("Gluon").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.text1)
+            Text(verbatim: "v" + model.version).font(.system(size: 11)).foregroundColor(Theme.text2)
             Spacer()
-            Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
+            Button { model.presented = .settings } label: { Image(systemName: "gearshape") }
                 .buttonStyle(RoundIcon()).accessibilityLabel(Text("Settings")).keyboardShortcut(",")
                 .help(Text("Settings"))
             Button { NSApp.keyWindow?.miniaturize(nil) } label: { Image(systemName: "minus") }
@@ -61,14 +61,14 @@ struct Stepper: View {
                     Text(Self.names[index])
                 }
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(index < current ? T.green : (index == current ? .white : T.text3))
+                .foregroundColor(index < current ? Theme.green : (index == current ? .white : Theme.text3))
                 .padding(.vertical, 5).padding(.horizontal, 12)
-                .background(Capsule().fill(index == current ? T.blue : Color.clear))
+                .background(Capsule().fill(index == current ? Theme.blue : Color.clear))
                 .overlay(Capsule().strokeBorder(border(forStep: index), lineWidth: 1))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(accessibilityLabel(forStep: index))
                 if index < Self.names.count - 1 {
-                    Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.text3)
+                    Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(Theme.text3)
                 }
             }
         }
@@ -76,7 +76,7 @@ struct Stepper: View {
 
     private func border(forStep index: Int) -> Color {
         if index == current { return .clear }
-        return index < current ? T.green.opacity(0.5) : T.borderSubtle
+        return index < current ? Theme.green.opacity(0.5) : Theme.borderSubtle
     }
 
     private func accessibilityLabel(forStep index: Int) -> Text {

@@ -14,6 +14,7 @@ _GLUON_COMMON_SH=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS_DIR="$ROOT/build/logs"
+# shellcheck disable=SC2034 # LOGS_DIR is read by the scripts that source this file.
 readonly ROOT LOGS_DIR
 
 # Prefix of die() messages (a script may set its own name) and whether log() writes to stderr (for scripts whose
@@ -67,6 +68,15 @@ comment_block() {
 # cpu_count: number of logical CPUs, for make -j.
 cpu_count() { sysctl -n hw.ncpu; }
 
+# min_macos: the macOS deployment target of all native code, defined once in components/native.mk.
+min_macos() { make -s --no-print-directory -f "$ROOT/components/native.mk" print-MIN_MACOS; }
+
+# default_version: the version of app builds made without --version (development builds).
+default_version() { echo 0.1.0; }
+
+# proprietary_graphics_files <dir>: prints the D3DMetal / GPTK files under dir, which Gluon must never ship.
+proprietary_graphics_files() { find "$1" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print; }
+
 # sha256_file <file>: hex SHA-256 of the file.
 sha256_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
@@ -77,6 +87,10 @@ absolute_path() {
     *) printf '%s\n' "$2/$1" ;;
   esac
 }
+
+# SBOM components shipped in the prebuilt runtime, read by runtime-hash.sh and runtime-artifact.sh.
+# shellcheck disable=SC2034 # read by the scripts that source this file
+readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby)
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
 use_homebrew_bison_flex() {

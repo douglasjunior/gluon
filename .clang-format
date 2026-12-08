@@ -1,0 +1,18 @@
+# C and Objective-C style for the native components; ./scripts/lint.sh checks it with the pinned clang-format.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ObjCBlockIndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+IndentCaseLabels: false
+PointerAlignment: Right
+AlignAfterOpenBracket: Align
+AlignConsecutiveMacros: Consecutive
+# Include order is the author's: Windows and Wine headers depend on it (windef.h before winbase.h).
+SortIncludes: Never
+IncludeBlocks: Preserve

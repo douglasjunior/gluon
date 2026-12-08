@@ -2,7 +2,6 @@ import Foundation
 
 /// The "Check your Mac" probes. Each returns a `CheckItem` ready for the UI.
 public struct SystemCheck {
-    private static let minimumMacOSMajorVersion = 13
     private static let bytesPerGB: Int64 = 1_000_000_000
 
     public var paths: Paths
@@ -32,29 +31,16 @@ public struct SystemCheck {
         return CheckItem(id: .chip, status: ok ? .ok : .failed, detail: detail)
     }
 
+    /// Always passes: the app is built for Gluon's minimum macOS (`LSMinimumSystemVersion`), so macOS does not open it
+    /// on an older one. The row shows which version this Mac runs.
     public func macOS(_ version: OperatingSystemVersion = SystemCheck.macOSVersion()) -> CheckItem {
-        let label = "\(version.majorVersion).\(version.minorVersion)"
-        if version.majorVersion < Self.minimumMacOSMajorVersion {
-            return CheckItem(id: .macos, status: .failed,
-                             detail: L("macOS %@ is too old. Update to macOS 13 or newer in System Settings, then check again.", label))
-        }
-        return CheckItem(id: .macos, status: .ok, detail: L("macOS %@", label))
+        CheckItem(id: .macos, status: .ok, detail: L("macOS %@", "\(version.majorVersion).\(version.minorVersion)"))
     }
 
     public func rosetta() async -> CheckItem {
         let ok = await Rosetta.isInstalled()
         let detail = ok ? L("Installed.") : L("Not installed yet. Gluon needs it to run Windows games.")
         return CheckItem(id: .rosetta, status: ok ? .ok : .needsAction, detail: detail)
-    }
-
-    public func steam() async -> (CheckItem, [SteamInstall]) {
-        let all = await SteamLocator.locate(home: paths.home, applicationDirs: applicationDirs,
-                                            useSpotlight: useSpotlight)
-        if let found = SteamLocator.found(all).first {
-            return (CheckItem(id: .steam, status: .ok, detail: L("Found at %@", found.path)), all)
-        }
-        let detail = L("Steam is not installed. Download it, install it, then press Check again.")
-        return (CheckItem(id: .steam, status: .needsAction, detail: detail), all)
     }
 
     public func space(at url: URL? = nil) -> CheckItem {
@@ -64,11 +50,12 @@ public struct SystemCheck {
         let freeGB = free / Self.bytesPerGB
         let neededGB = requiredBytes / Self.bytesPerGB
         if free >= requiredBytes {
-            return CheckItem(id: .space, status: .ok, detail: L("%lld GB free (about %lld GB needed).", freeGB, neededGB))
+            return CheckItem(id: .space, status: .ok,
+                             detail: L("%lld GB free (about %lld GB needed).", freeGB, neededGB))
         }
-        return CheckItem(id: .space, status: .failed,
-                         detail: L("Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again.",
-                                   freeGB, neededGB))
+        let low = L("Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again.",
+                    freeGB, neededGB)
+        return CheckItem(id: .space, status: .failed, detail: low)
     }
 
     /// The synchronous probes; Rosetta and Steam are checked asynchronously afterwards.

@@ -45,5 +45,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: "Setup problems: `~/Library/Logs/Gluon/setup.log`. Game runs: `~/Library/Application Support/gluon/last-run.log` (use the launch option `GLUON_LOG=1 %command%`)."
+      description: "Setup problems: `~/Library/Logs/Gluon/setup.log`. Game runs: `~/Library/Application Support/gluon/last-run.log` (use the launch option `/usr/bin/env GLUON_LOG=1 %command%`)."
       render: text

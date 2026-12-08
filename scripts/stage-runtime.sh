@@ -37,7 +37,7 @@ What it does (all reproducible, nothing is installed on the host):
   2. makes every Mach-O relocatable: no absolute install names / dependencies outside /usr/lib and /System
      (rewritten to @rpath / @loader_path), duplicate dylib copies become symlinks; fails if anything is left;
   3. always builds the native Swift launcher from source (scripts/install-launcher.sh) and installs `gluon` and
-     scripts/steam-compat-map, overwriting any launcher in the source tree (the launcher is not part of the prebuilt
+     scripts/gluon-setup, overwriting any launcher in the source tree (the launcher is not part of the prebuilt
      runtime), plus the Steam/GPTK helper scripts under scripts/ (they take the runtime location from their own path);
   4. strips Mach-O (strip -S/-x) and PE debug info (mingw strip --strip-debug, if available), ad-hoc re-signs;
   5. writes share/gluon/staged (marker: GPTK is then imported to ~/Library/Application Support/gluon/gptk) and the
@@ -88,11 +88,10 @@ copy_tree() {
   mkdir -p "$OUT"
   rsync -a "${excludes[@]}" "$SRC/" "$OUT/"
   # D3DMetal must never ship: fail loudly if anything of it slipped in.
-  [[ -z "$(find "$OUT" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print | head -1)" ]] || die "D3DMetal files found in the staged runtime"
+  [[ -z "$(proprietary_graphics_files "$OUT")" ]] || die "D3DMetal files found in the staged runtime"
   # The vkd3d-proton installer script is not needed at runtime.
   rm -f "$OUT/lib/vkd3d-proton/setup_vkd3d_proton.sh"
   # The launcher is never taken from $SRC: always rebuilt from components/launcher (replaces a fetched runtime's copy).
-  rm -f "$OUT/gluon" "$OUT/scripts/steam-compat-map" "$OUT/scripts/gluon-setup"
   "$ROOT/scripts/install-launcher.sh" "$OUT"
   mkdir -p "$OUT/scripts"
   local script
@@ -232,8 +231,8 @@ audit_runtime() {
     id="$(otool -D "$f" 2>/dev/null | sed -n 2p)"
     case "$id" in /*) echo "ERROR: absolute install name in $f: $id"; fail=1 ;; esac
   done <"$MACHO_LIST"
-  for f in "$OUT/gluon" "$OUT/scripts/steam-compat-map" "$OUT/scripts/gluon-setup"; do
-    if strings -a "$f" | grep -q -e '/Users/' -e '/opt/homebrew'; then echo "NOTE: $f embeds a host path (check)"; fi
+  for f in "$OUT/gluon" "$OUT/scripts/gluon-setup"; do
+    if grep -q -e '/Users/' -e '/opt/homebrew' < <(strings -a "$f"); then echo "NOTE: $f embeds a host path (check)"; fi
   done
   for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/gluon-setup.sh"; do
     if grep -n -e '/Users/' -e '/opt/homebrew' -e 'dist/gluon/' "$f" | grep -v -e '^[0-9]*:#' >/dev/null; then

@@ -4,6 +4,8 @@ import GluonKit
 public struct CompatLaunchResult {
     public var launched: Bool
     public var mapping: SteamSetup.MapOutcome
+    /// Why Steam was not opened, when a setup step failed.
+    public var failure: String?
 }
 
 /// The one native component behind every way Gluon attaches itself to Steam (ADR 0022). Each public step is a small,
@@ -14,10 +16,7 @@ public struct CompatLaunchResult {
 public struct SteamSetup {
     public static let defaultSteamApp = "/Applications/Steam.app"
     public static let toolID = "gluon_proton"
-    public static let legacyToolID = "gluon"
     public static let wine11ToolID = "gluon_proton_wine11"
-    public static let legacyWine11ToolID = "gluon-wine11"
-    public static let legacyRenames = [legacyToolID: toolID, legacyWine11ToolID: wine11ToolID]
 
     public var runtime: URL
     public var paths: Paths
@@ -46,7 +45,7 @@ public struct SteamSetup {
                 throw SetupError("codesign failed: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
         }
-        steamRunning = { SteamCompatMap.steamIsRunning() }
+        steamRunning = { SteamProcess.isRunning() }
         openApp = { app, env in
             let envArguments = env.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
             let result = try? await ProcessRunner.run("/usr/bin/open", ["-n", app] + envArguments, timeout: 15)
@@ -61,15 +60,14 @@ public struct SteamSetup {
 
     // MARK: Locations
 
-    public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
-    public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
-    public var signaturesDestination: URL {
-        paths.home.appendingPathComponent("Library/Application Support/notproton/signatures/macos.arm64")
-    }
+    /// Steam's folder of compatibility tools, relative to its Application Support folder.
+    public static let toolsFolder = "compatibilitytools.d"
+    public var toolsDir: URL { paths.steamSupport.appendingPathComponent(Self.toolsFolder) }
+    public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
+    public var anchorsDestination: URL { paths.installedAnchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
-    var legacyPlistBackup: URL { appURL.appendingPathComponent("Contents/Info.plist.before-gluon") }
     public var enablerDestination: URL { appURL.appendingPathComponent("Contents/MacOS/libgluon_enabler.dylib") }
     public var enablerSource: URL { runtime.appendingPathComponent("lib/libgluon_enabler.dylib") }
     public func link(_ id: String) -> URL { toolsDir.appendingPathComponent(id) }
@@ -84,11 +82,11 @@ public struct SteamSetup {
         let destination = target ?? runtime
         do {
             try fileManager.createDirectory(at: toolsDir, withIntermediateDirectories: true)
-            if FS.readlink(link(id).path) != destination.path {
-                if FS.lexists(link(id).path) { try fileManager.removeItem(at: link(id)) }
+            if link(id).symlinkDestination != destination.path {
+                if link(id).entryExists { try fileManager.removeItem(at: link(id)) }
                 try fileManager.createSymbolicLink(atPath: link(id).path, withDestinationPath: destination.path)
             }
-            if FS.isLink(link(legacy).path) {
+            if link(legacy).isSymlink {
                 try fileManager.removeItem(at: link(legacy))
                 return true
             }
@@ -105,25 +103,18 @@ public struct SteamSetup {
     /// Removes the given tool links (only symlinks; whatever else sits there is left alone).
     public func removeToolLinks(_ ids: [String]) throws {
         do {
-            for id in ids where FS.isLink(link(id).path) { try FileManager.default.removeItem(at: link(id)) }
+            for id in ids where link(id).isSymlink { try FileManager.default.removeItem(at: link(id)) }
         } catch { throw SetupError(wrapping: error) }
     }
 
-    // MARK: Step: enabler signature files
+    // MARK: Step: enabler anchor database
 
-    public func copySignatures() throws {
-        let fileManager = FileManager.default
-        let source = runtime.appendingPathComponent("share/signatures/macos.arm64")
-        guard FS.isDir(source.path) else { return }
+    public func copyAnchors() throws {
+        let source = Paths.runtimeAnchorsDir(runtime)
         do {
-            try fileManager.createDirectory(at: signaturesDestination, withIntermediateDirectories: true)
-            let files = try fileManager.contentsOfDirectory(atPath: source.path).sorted()
-            for file in files where file.hasSuffix(".json") {
-                let destination = signaturesDestination.appendingPathComponent(file)
-                if FS.lexists(destination.path) { try fileManager.removeItem(at: destination) }
-                try fileManager.copyItem(at: source.appendingPathComponent(file), to: destination)
-            }
+            try AnchorSync.sync(from: source, to: anchorsDestination)
         } catch { throw SetupError(wrapping: error) }
+        cleanupLegacySignatures()
     }
 
     // MARK: Compat launch mode ("Open Steam without modifying it")
@@ -133,20 +124,25 @@ public struct SteamSetup {
     /// accepts the injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
     public func canTryOut() async -> Bool { !(await hardenedRuntime(steamApp)) }
 
-    /// Registers the tool, copies the enabler signatures, optionally makes Gluon the global default (config.vdf; only
+    /// Registers the tool, copies the enabler anchors, optionally makes Gluon the global default (config.vdf; only
     /// possible while Steam is closed, otherwise reported as `.skippedSteamRunning`) and starts Steam with the enabler
     /// injected via DYLD_INSERT_LIBRARIES. Steam.app is not modified. The caller closes Steam first (`SteamControl`).
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
-        guard FS.isFile(enablerSource.path), await canTryOut() else { return .init(launched: false, mapping: mapping) }
-        if !dryRun {
-            // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
-            _ = try? registerTool()
-            try? copySignatures()
-            do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
+        guard enablerSource.isRegularFile, await canTryOut() else {
+            return .init(launched: false, mapping: mapping)
         }
         if dryRun { return .init(launched: true, mapping: mapping) }
+        // Steam scans compatibilitytools.d at startup, so everything is in place before it starts; without the tool
+        // link or the anchors, Steam would open without Gluon.
+        do {
+            try registerTool()
+            try copyAnchors()
+        } catch {
+            return .init(launched: false, mapping: mapping, failure: "\(error)")
+        }
+        do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         let launched = await openApp(steamApp, [Self.injectionVariable: enablerSource.path])
         return .init(launched: launched, mapping: mapping)
     }

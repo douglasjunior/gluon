@@ -1,6 +1,6 @@
 # 0011 — License: GPL-3.0-or-later, bundled components keep theirs
 
-- Status: Accepted
+- Status: Amended by [0033](0033-lsteamclient-redistribution-and-licensing.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement

@@ -1,5 +1,6 @@
 import SwiftUI
 import GluonCore
+import GluonKit
 
 /// The single view model of the app. State lives here; the behavior is split by screen into the `AppModel+*.swift`
 /// extensions. Everything that touches Steam goes through `SteamControl` or `SteamSetup` in GluonCore.
@@ -12,14 +13,13 @@ final class AppModel: ObservableObject {
     let paths = Paths()
     let log = AppLog()
     let runtime: URL? = Paths.runtimeDir()
-    let dryRun: Bool = CommandLine.arguments.contains("--dry-run")
-        || ProcessInfo.processInfo.environment["GLUON_DRY_RUN"] == "1"
+    let dryRun: Bool = CommandLine.arguments.contains("--dry-run") || AppEnvKey.isDryRun()
 
     // MARK: Navigation and persisted state
 
     @Published var route: Route = .welcome
     @Published var state = SetupState()
-    @Published var settings = AppSettings()
+    @Published var settings = GluonSettings()
 
     // MARK: Check your Mac
 
@@ -31,11 +31,9 @@ final class AppModel: ObservableObject {
 
     // MARK: DirectX 12
 
+    /// Also shown on Home, so it is not part of the import screen's state.
     @Published var gptkImported = false
-    @Published var gptkSource: String?
-    @Published var gptkBusy = false
-    @Published var gptkError: String?
-    @Published var gptkFound: URL?
+    @Published var gptkImport = GptkImportState()
 
     // MARK: Connect / preview
 
@@ -49,24 +47,20 @@ final class AppModel: ObservableObject {
 
     // MARK: Progress
 
-    @Published var tasks: [TaskRow] = []
+    @Published var progress = ProgressState()
     @Published var logLines: [String] = []
     @Published var showDetails = false
-    @Published var failed = false
-    @Published var jobTitle = ""
 
-    // MARK: Overlays
+    // MARK: Dialogs and disclosures
 
-    @Published var showSettings = false
-    @Published var showSteamChoice = false
-    /// Set while the "Steam is open, quit it?" dialog is up; `confirmSteamClosed` stores what to do after "Quit".
-    @Published var quitPrompt: QuitPrompt?
-    @Published var showPostpone = false
-    @Published var showCancel = false
-    @Published var showRemoveConfirm = false
+    /// The dialog or sheet in front of the screen, if any; only one is ever up.
+    @Published var presented: Presented?
+    /// The "details" disclosures of the DirectX 12 and preview screens.
     @Published var showDirectXDetails = false
     @Published var showPreviewDetails = false
-    @Published var showAppManagement = false
+
+    // MARK: Move to Applications
+
     @Published var moveNeeded = AppLocation.isUnstable()
     @Published var moveFailed = false
 
@@ -74,7 +68,8 @@ final class AppModel: ObservableObject {
 
     /// True while the "Use Gluon for all Windows games" change is being applied (the toggle is disabled meanwhile).
     @Published var defaultBusy = false
-    @Published var defaultNote: String?
+    /// A problem with Steam or the default choice, shown on Home under the Steam controls.
+    @Published var homeNote: String?
     @Published var games: [GameEntry] = []
     @Published var steamRunning = false
     /// Whether config.vdf currently makes Gluon the global default (`nil`: no config.vdf). Compared with the saved
@@ -82,6 +77,7 @@ final class AppModel: ObservableObject {
     @Published var configDefault: Bool?
     /// True once the search for Steam has finished, so "Steam not found" is never shown while still looking.
     @Published var steamChecked = false
+    @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
@@ -90,7 +86,7 @@ final class AppModel: ObservableObject {
     // MARK: Derived state
 
     var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
     /// The Steam.app the user picked, or the first one found.
@@ -101,28 +97,25 @@ final class AppModel: ObservableObject {
 
     var steamAvailable: Bool {
         if steamPath != nil { return true }
-        if let saved = state.steamAppPath { return FileManager.default.fileExists(atPath: saved) }
+        if let saved = state.steamAppPath { return SteamLocator.exists(at: saved) }
         return false
     }
 
-    var modalOpen: Bool {
-        showSettings || showSteamChoice || quitPrompt != nil || showPostpone || showCancel || showRemoveConfirm
-            || showAppManagement
-    }
+    var modalOpen: Bool { presented != nil }
 
     var requiredOK: Bool {
-        checks.count == CheckItem.ID.allCases.count && checks.allSatisfy { !$0.required || $0.status == .ok }
+        checks.count == CheckItem.Kind.allCases.count && checks.allSatisfy { !$0.required || $0.status == .ok }
     }
 
     // MARK: Lifecycle and navigation
 
     func bootstrap() {
         state = SetupState.load(paths)
-        settings = AppSettings.load(paths)
+        settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
-        if route == .home { refreshHome() }
+        if route == .home { syncHome() }
         Task {
             steamInstalls = await SteamLocator.locate(home: paths.home)
             steamChecked = true
@@ -134,7 +127,7 @@ final class AppModel: ObservableObject {
         withAnimation(.easeInOut(duration: 0.15)) { route = destination }
         switch destination {
         case .check: runChecks()
-        case .directx: gptkFound = GptkImporter.findDownloaded(in: paths.downloads)
+        case .directx: gptkImport.found = GptkImporter.findDownloaded(in: paths.downloads)
         case .connect: Task { await refreshTryOut() }
         default: break
         }
@@ -151,13 +144,23 @@ final class AppModel: ObservableObject {
         { [weak self] line in Task { @MainActor in self?.add(line) } }
     }
 
-    func makeSetup(runtime: URL, app: String, dryRun: Bool = false) -> SteamSetup {
+    /// The setup steps for this runtime and Steam.app, in a dry run when the app is in one.
+    func makeSetup(runtime: URL, app: String) -> SteamSetup {
         SteamSetup(runtime: runtime, paths: paths, steamApp: app, dryRun: dryRun)
     }
 
     // MARK: Settings and app lifecycle
 
-    func saveSettings() { try? settings.save(paths) }
+    func saveSettings() {
+        guard !dryRun else { return }
+        do { try settings.save(paths) } catch { add("Could not save the settings: \(error)") }
+    }
+
+    /// Saves the setup state, except in a dry run, which only shows what would happen.
+    func saveState() {
+        guard !dryRun else { return }
+        do { try state.save(paths) } catch { add("Could not save the setup state: \(error)") }
+    }
 
     func moveToApplications() {
         Task {

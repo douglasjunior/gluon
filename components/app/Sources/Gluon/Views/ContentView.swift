@@ -20,7 +20,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            T.bgWindow.ignoresSafeArea()
+            Theme.bgWindow.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar()
                 if let step = stepIndex { Stepper(current: step).padding(.bottom, 12) }
@@ -38,7 +38,7 @@ struct ContentView: View {
         // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale
         // info.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if model.route == .home { model.refreshHome() }
+            if model.route == .home { model.syncHome() }
         }
     }
 
@@ -55,37 +55,52 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var overlays: some View {
-        if model.showSteamChoice { SteamChoiceDialog() }
-        if let prompt = model.quitPrompt { quitDialog(prompt) }
-        if model.showPostpone {
-            ConfirmDialog(title: "Do this later?",
-                          message: "DirectX 12 games won't start until you add it. You can add it any time from the Gluon window.",
-                          confirm: "Do this later", cancel: "Cancel",
-                          onConfirm: { model.postponeGptk() }, onCancel: { model.showPostpone = false })
+        if model.presented == .steamChoice { SteamChoiceDialog() }
+        if case .quitPrompt(let prompt) = model.presented { quitDialog(prompt) }
+        if model.presented == .postpone {
+            ConfirmDialog(
+                title: "Do this later?",
+                message: """
+                DirectX 12 games won't start until you add it. \
+                You can add it any time from the Gluon window.
+                """,
+                confirm: "Do this later", cancel: "Cancel",
+                onConfirm: { model.postponeGptk() }, onCancel: { model.presented = nil }
+            )
         }
-        if model.showCancel {
+        if model.presented == .cancel {
             ConfirmDialog(title: "Undo the steps so far?",
                           message: "Gluon will stop and put back what it already changed.",
                           confirm: "Undo and stop", cancel: "Keep going", destructive: true,
-                          onConfirm: { model.cancelJob() }, onCancel: { model.showCancel = false })
+                          onConfirm: { model.cancelJob() }, onCancel: { model.presented = nil })
         }
-        if model.showRemoveConfirm { removeDialog }
-        if model.showSettings { SettingsView() }
-        if model.showAppManagement { AppManagementDialog() }
+        if model.presented == .removeConfirm { removeDialog }
+        if model.presented == .settings { SettingsView() }
+        if model.presented == .appManagement { AppManagementDialog() }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {
         switch prompt {
         case .install:
-            ConfirmDialog(title: "Quit Steam now?",
-                          message: "Steam is open. Gluon will close it and open it again when finished. Downloads in progress will pause.",
-                          confirm: "Quit Steam",
-                          onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() })
+            ConfirmDialog(
+                title: "Quit Steam now?",
+                message: """
+                Steam is open. Gluon will close it and open it again when finished. \
+                Downloads in progress will pause.
+                """,
+                confirm: "Quit Steam",
+                onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() }
+            )
         case .openSteam:
-            ConfirmDialog(title: "Restart Steam to use Gluon?",
-                          message: "Steam is already open. It has to be restarted for Gluon to be registered and set as the default. Gluon will close it and open it again. Downloads in progress will pause.",
-                          confirm: "Quit and reopen",
-                          onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() })
+            ConfirmDialog(
+                title: "Restart Steam to use Gluon?",
+                message: """
+                Steam is already open. It has to be restarted for Gluon to be registered and set as the default. \
+                Gluon will close it and open it again. Downloads in progress will pause.
+                """,
+                confirm: "Quit and reopen",
+                onConfirm: { model.acceptQuitPrompt() }, onCancel: { model.cancelQuitPrompt() }
+            )
         }
     }
 
@@ -94,10 +109,16 @@ struct ContentView: View {
         return ConfirmDialog(
             title: restoring ? "Restore Steam?" : "Uninstall Gluon?",
             message: restoring
-                ? "Steam will close and open again. Gluon is taken out of Steam and Steam goes back to how it was. Your games and saves are not deleted."
-                : "Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.",
+                ? """
+                Steam will close and open again. Gluon is taken out of Steam and Steam goes back to how it was. \
+                Your games and saves are not deleted.
+                """
+                : """
+                Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the \
+                DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.
+                """,
             confirm: restoring ? "Restore Steam" : "Uninstall Gluon", destructive: true,
-            onConfirm: { model.showRemoveConfirm = false; model.startJob() },
-            onCancel: { model.showRemoveConfirm = false })
+            onConfirm: { model.presented = nil; model.startJob() },
+            onCancel: { model.presented = nil })
     }
 }

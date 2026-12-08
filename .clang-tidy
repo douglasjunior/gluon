@@ -1,0 +1,19 @@
+Checks: >
+  -*,
+  bugprone-branch-clone,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-macro-parentheses,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memset-usage,
+  bugprone-too-small-loop-variable,
+  bugprone-unused-return-value,
+  readability-function-size
+WarningsAsErrors: '*'
+CheckOptions:
+  - key: readability-function-size.LineThreshold
+    value: '60'
+  - key: readability-function-size.BranchThreshold
+    value: '25'
+  - key: readability-function-size.ParameterThreshold
+    value: '8'

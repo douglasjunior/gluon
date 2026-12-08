@@ -1,6 +1,7 @@
 # 0017 — SwiftUI setup app distributed as a DMG with the runtime bundled
 
-- Status: Accepted (supersedes [0016](0016-cli-setup-wizard.md))
+- Status: Accepted (supersedes [0016](0016-cli-setup-wizard.md)); amended by
+  [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-11-30
 
 ## Context and Problem Statement
@@ -18,7 +19,7 @@ from Steam, with no Homebrew, Python, cmake or Xcode on their Mac.
 
 Chosen option: "SwiftUI `Gluon.app` in a DMG". The app (`components/app`, macOS 13+, English and Brazilian Portuguese) is a
 step-by-step wizard: check the Mac (Apple Silicon, macOS, Rosetta, Steam, disk space), DirectX 12 (import GPTK, see
-[0007](0007-d3dmetal-is-never-redistributed.md)), connect to Steam ("Install into Steam", or "Try it without changing Steam"),
+[0032](0032-gptk-import-only-no-redistribution.md)), connect to Steam ("Install into Steam", or "Try it without changing Steam"),
 then a Home screen. Every Steam change is reversible (Restore Steam, Uninstall) and backed up first.
 
 The runtime lives in `Gluon.app/Contents/Resources/runtime` (`scripts/stage-runtime.sh` makes it relocatable and strips

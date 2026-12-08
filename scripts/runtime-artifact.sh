@@ -14,8 +14,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 DIE_PREFIX="runtime-artifact.sh"
 LOG_TO_STDERR=1
 
-# Names of the SBOM components that go into the runtime (same set as scripts/runtime-hash.sh).
-readonly RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls notproton dobby)
+# Uses GLUON_RUNTIME_COMPONENTS from scripts/lib/common.sh.
 
 HASH="${RUNTIME_HASH:-}"
 
@@ -59,7 +58,7 @@ die_cleaning() {
 }
 
 # is_hash <value>: 0 if it looks like a full SHA-256 in hex.
-is_hash() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{64}$'; }
+is_hash() { grep -Eq '^[0-9a-f]{64}$' <<< "$1"; }
 
 # load_hash: sets HASH (RUNTIME_HASH or scripts/runtime-hash.sh) and validates it.
 load_hash() {
@@ -74,7 +73,7 @@ base_of() { printf 'gluon-runtime-%s' "$1"; }
 runtime_exists() {
   local h="$1" assets
   assets="$(gh_ release view "$(tag_of "$h")" --json assets --jq '.assets[].name' 2>/dev/null)" || return 1
-  printf '%s\n' "$assets" | grep -qx "$(base_of "$h").tar.zst" && printf '%s\n' "$assets" | grep -qx "$(base_of "$h").tar.zst.sha256"
+  grep -qx "$(base_of "$h").tar.zst" <<< "$assets" && grep -qx "$(base_of "$h").tar.zst.sha256" <<< "$assets"
 }
 
 # write_runtime_sbom <out dir> <base name>: CycloneDX SBOM of the runtime, i.e. the components that went into it plus
@@ -83,7 +82,7 @@ write_runtime_sbom() {
   local out="$1" base="$2"
   jq --arg h "$HASH" --arg v "$(printf '%s' "$HASH" | cut -c1-12)" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --arg sha "$(cut -d' ' -f1 <"$out/$base.tar.zst.sha256")" --arg fmt "$(grep -m1 '^RUNTIME_FORMAT=' "$ROOT/scripts/runtime-hash.sh" | cut -d= -f2)" \
-    --argjson names "$(printf '%s\n' "${RUNTIME_COMPONENTS[@]}" | jq -R . | jq -s .)" '
+    --argjson names "$(printf '%s\n' "${GLUON_RUNTIME_COMPONENTS[@]}" | jq -R . | jq -s .)" '
     { bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
       metadata: { timestamp: $t,
         component: { type: "application", "bom-ref": "gluon-runtime", name: "gluon-runtime", version: $v,
@@ -106,12 +105,13 @@ pack_runtime() {
   out="$(cd "$out" && pwd)"
   tarball="$out/$base.tar.zst"
   log "Packing $src -> $tarball"
-  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed). The Swift launcher
-  # (gluon, scripts/steam-compat-map) is not part of the runtime hash, so it is not packed either.
+  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed); the D3DMetal patterns
+  # are those of proprietary_graphics_files in scripts/lib/common.sh. The Swift launcher
+  # (gluon, scripts/gluon-setup) is not part of the runtime hash, so it is not packed either.
   COPYFILE_DISABLE=1 tar -C "$(dirname "$src")" --exclude='gluon/lib/gptk' --exclude='*[dD]3[dD][mM]etal*' \
     --exclude='*/libd3dshared*' --exclude='.DS_Store' --exclude='gluon/gluon' --exclude='gluon/scripts' \
     -cf - gluon | zstd -q -T0 -10 -f -o "$tarball"
-  if tar -tf "$tarball" | grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk'; then
+  if grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk' < <(tar -tf "$tarball"); then
     rm -f "$tarball"
     die "proprietary graphics files found in the pack"
   fi
@@ -126,7 +126,8 @@ fetch_runtime() {
   require_tool zstd
   is_hash "$h" || die "bad hash '$h'"
   base="$(base_of "$h")"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gluon-runtime.XXXXXX")"
+  mkdir -p "$ROOT/build"
+  tmp="$(mktemp -d "${TMPDIR:-$ROOT/build}/gluon-runtime.XXXXXX")"
   dl="$tmp/dl"
   mkdir -p "$dl"
   if [[ -n "$from" ]]; then

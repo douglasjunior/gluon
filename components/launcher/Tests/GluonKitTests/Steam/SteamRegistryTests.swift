@@ -28,11 +28,11 @@ final class SteamRegistryTests: XCTestCase {
         let tmp = makeTemp()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
         let ctx = makeContext(tmp)
-        let prefix = FS.join(tmp, "pfx")
+        let prefix = FileSystem.join(tmp, "pfx")
         let ops = Ops(dryRun: true, stderr: { _ in })
         SteamRegistry.ensureActiveProcess(wine: ["w"], env: [:], prefix: prefix, ops: ops)
         XCTAssertEqual(ops.actions.count, 5)
-        write(FS.join(prefix, "user.reg"), "\"SteamClientDll64\"=\"x\"")
+        write(FileSystem.join(prefix, "user.reg"), "\"SteamClientDll64\"=\"x\"")
         let skipped = Ops(dryRun: true, stderr: { _ in })
         SteamRegistry.ensureActiveProcess(wine: ["w"], env: [:], prefix: prefix, ops: skipped)
         XCTAssertTrue(skipped.actions.isEmpty)

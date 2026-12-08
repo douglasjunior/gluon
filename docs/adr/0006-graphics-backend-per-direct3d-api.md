@@ -20,7 +20,7 @@ Chosen option: "DXMT for D3D10/11, D3DMetal (user-imported GPTK) for D3D12, wine
 `GLUON_D3D9`, `GLUON_D3D11` and `GLUON_D3D12` ([CONFIGURATION.md](../CONFIGURATION.md)).
 
 - DXMT translates D3D to Metal in one hop with a persistent shader cache; DXVK over a Vulkan layer takes two hops.
-- D3DMetal is the only working D3D12 path today, and cannot be redistributed ([0007](0007-d3dmetal-is-never-redistributed.md)).
+- D3DMetal is the only working D3D12 path today, and cannot be redistributed ([0032](0032-gptk-import-only-no-redistribution.md)).
 - wined3d (OpenGL) is the only working D3D9 path. DXVK D3D9 over MoltenVK was prototyped and rendered in grayscale
   (user-verified; `MVK_CONFIG_*` and DXVK options did not fix it), so it is parked as experimental.
 - vkd3d-proton and DXVK are still shipped as opt-in alternatives; a free D3D12 path (vkd3d-proton on KosmicKrisp) is on

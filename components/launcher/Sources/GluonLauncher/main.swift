@@ -6,4 +6,4 @@ let env = ProcessInfo.processInfo.environment
 // the runtime root is the real directory that contains it.
 let exe = Bundle.main.executablePath ?? CommandLine.arguments[0]
 let ctx = Context(root: Launcher.runtimeRoot(executable: exe), env: env)
-exit(Launcher.main(argv: CommandLine.arguments, ctx: ctx, ops: Ops(dryRun: env["GLUON_DRY_RUN"] == "1")))
+exit(Launcher.main(argv: CommandLine.arguments, ctx: ctx, ops: Ops(dryRun: env.isOn(EnvKey.dryRun))))

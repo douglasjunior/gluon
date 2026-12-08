@@ -1,48 +1,43 @@
 /* Live-PID bridge for Steamworks: keeps HKCU\Software\Valve\Steam\ActiveProcess\pid pointing
  * at a real running Wine process while launching the target Windows game. */
-#include <windows.h>
+#include "command_line.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <windows.h>
 
-static void write_active_process(void)
-{
+static void set_string(HKEY key, const wchar_t *name, const wchar_t *value) {
+    RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
+}
+
+static void write_active_process(void) {
     HKEY key = NULL;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess",
-                        0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL) != ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, NULL, 0, KEY_SET_VALUE, NULL,
+                        &key, NULL) != ERROR_SUCCESS) {
         return;
+    }
     DWORD pid = GetCurrentProcessId(), user = 1;
-    const wchar_t *dll64 = L"C:\\windows\\system32\\lsteamclient.dll";
-    const wchar_t *dll32 = L"C:\\windows\\syswow64\\lsteamclient.dll";
-    const wchar_t *univ = L"Public";
     RegSetValueExW(key, L"pid", 0, REG_DWORD, (const BYTE *)&pid, sizeof(pid));
     RegSetValueExW(key, L"ActiveUser", 0, REG_DWORD, (const BYTE *)&user, sizeof(user));
-    RegSetValueExW(key, L"SteamClientDll64", 0, REG_SZ, (const BYTE *)dll64, (DWORD)((wcslen(dll64) + 1) * sizeof(wchar_t)));
-    RegSetValueExW(key, L"SteamClientDll", 0, REG_SZ, (const BYTE *)dll32, (DWORD)((wcslen(dll32) + 1) * sizeof(wchar_t)));
-    RegSetValueExW(key, L"Universe", 0, REG_SZ, (const BYTE *)univ, (DWORD)((wcslen(univ) + 1) * sizeof(wchar_t)));
+    set_string(key, L"SteamClientDll64", L"C:\\windows\\system32\\lsteamclient.dll");
+    set_string(key, L"SteamClientDll", L"C:\\windows\\syswow64\\lsteamclient.dll");
+    set_string(key, L"Universe", L"Public");
     RegCloseKey(key);
 }
 
-int wmain(int argc, wchar_t **argv)
-{
+int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
 
-    size_t cap = 4096;
-    wchar_t *cmd = calloc(cap, sizeof(wchar_t));
-    for (int i = 1; i < argc; i++) {
-        size_t need = wcslen(cmd) + wcslen(argv[i]) + 8;
-        if (need > cap) { cap = need * 2; cmd = realloc(cmd, cap * sizeof(wchar_t)); }
-        if (i > 1) wcscat(cmd, L" ");
-        int q = wcschr(argv[i], L' ') != NULL;
-        if (q) wcscat(cmd, L"\"");
-        wcscat(cmd, argv[i]);
-        if (q) wcscat(cmd, L"\"");
-    }
+    wchar_t *cmd = gluon_command_line(argc - 1, (const wchar_t *const *)(argv + 1));
+    if (!cmd) return 1;
 
-    STARTUPINFOW si = { .cb = sizeof(si) };
+    STARTUPINFOW si = {.cb = sizeof(si)};
     PROCESS_INFORMATION pi = {0};
-    if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+    BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    free(cmd);
+    if (!ok) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }

@@ -7,8 +7,10 @@ enum LaunchCommand: Equatable {
     case invalid(String)
     /// Hidden: render the 1024 px app icon to this file, then exit.
     case renderIcon(path: String)
-    /// Hidden: render every screen to PNG files in this folder, then exit.
+    #if DEBUG
+    /// Debug builds: render every screen to PNG files in this folder, then exit.
     case renderSnapshots(directory: String)
+    #endif
     case runApp
 
     static let usage = """
@@ -16,14 +18,19 @@ enum LaunchCommand: Equatable {
 
     Usage: Gluon [options]
       --dry-run          Do not change Steam or any file (testing).
-      --snapshot <dir>   Hidden: render every screen to PNG files in <dir> without opening a window, then exit.
       --icon <png>       Hidden: render the 1024 px app icon to <png>, then exit.
       -h, --help         Show this text and exit.
 
     Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_APP_RUNTIME, GLUON_GPTK_DIR redirect Gluon's folders.
     """
 
-    private static let knownOptions: Set<String> = ["--dry-run", "--snapshot", "--icon", "--help", "-h"]
+    private static let knownOptions: Set<String> = {
+        var options: Set<String> = ["--dry-run", "--icon", "--help", "-h"]
+        #if DEBUG
+        options.insert("--snapshot")   // `--snapshot <dir>`: render every screen to PNG files in <dir>, then exit
+        #endif
+        return options
+    }()
 
     /// `arguments` is the full `CommandLine.arguments` (program name first).
     static func parse(_ arguments: [String]) -> LaunchCommand {
@@ -35,10 +42,12 @@ enum LaunchCommand: Equatable {
             guard index + 1 < arguments.count else { return .invalid("Gluon: --icon needs a file path") }
             return .renderIcon(path: arguments[index + 1])
         }
+        #if DEBUG
         if let index = arguments.firstIndex(of: "--snapshot") {
             guard index + 1 < arguments.count else { return .invalid("Gluon: --snapshot needs a folder") }
             return .renderSnapshots(directory: arguments[index + 1])
         }
+        #endif
         return .runApp
     }
 }

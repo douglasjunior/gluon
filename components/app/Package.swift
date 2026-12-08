@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Gluon",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS("15.0")],
     products: [
         .executable(name: "Gluon", targets: ["Gluon"]),
         // Command-line front end of the setup steps (the app calls GluonCore directly; scripts/install-steam.sh and
@@ -17,7 +17,7 @@ let package = Package(
     targets: [
         // Action layer: no UI code, fully testable.
         .target(name: "GluonCore", dependencies: [.product(name: "GluonKit", package: "launcher")]),
-        .executableTarget(name: "Gluon", dependencies: ["GluonCore"]),
+        .executableTarget(name: "Gluon", dependencies: ["GluonCore", .product(name: "GluonKit", package: "launcher")]),
         .executableTarget(name: "GluonSetupCLI", dependencies: ["GluonCore"]),
         .testTarget(name: "GluonCoreTests", dependencies: ["GluonCore"]),
     ]

@@ -10,18 +10,19 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 readonly OUT="$ROOT/tests/samples/bin"
 readonly CC=x86_64-w64-mingw32-gcc
 # <sample name>:<comma-separated import libraries>
-readonly SAMPLES=(d3d9:d3d9 d3d11:d3d11,dxgi d3d12:d3d12,dxgi,dxguid)
+readonly SAMPLES=("d3d9:d3d9" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:")
 
 build_sample() {
   local name="$1" libs="$2" lib
-  local link_flags=()
-  local lib_names
-  IFS=, read -r -a lib_names <<<"$libs"
-  for lib in "${lib_names[@]}"; do
-    link_flags+=("-l$lib")
-  done
+  local link_flags=() lib_names=()
+  if [[ -n "$libs" ]]; then
+    IFS=, read -r -a lib_names <<<"$libs"
+    for lib in "${lib_names[@]}"; do
+      link_flags+=("-l$lib")
+    done
+  fi
   log "$name"
-  "$CC" -O1 -Wall -o "$OUT/${name}_test.exe" "$ROOT/tests/samples/${name}_test.c" "${link_flags[@]}" -luuid
+  "$CC" -O1 -Wall -o "$OUT/${name}_test.exe" "$ROOT/tests/samples/${name}_test.c" ${link_flags[@]+"${link_flags[@]}"} -luuid
 }
 
 main() {

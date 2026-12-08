@@ -7,15 +7,15 @@ final class QuirksTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
     func testExeReplaceKeepsArgsAndCwd() {
-        let g = FS.join(tmp, "Witcher3")
-        write(FS.join(g, "REDprelauncher.exe")); write(FS.join(g, "bin/x64_dx12/witcher3.exe"))
+        let g = FileSystem.join(tmp, "Witcher3")
+        write(FileSystem.join(g, "REDprelauncher.exe")); write(FileSystem.join(g, "bin/x64_dx12/witcher3.exe"))
         var msg = ""
-        let launcher = FS.join(g, "REDprelauncher.exe")
-        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], stderr: { msg += $0 })
-        XCTAssertEqual(r.args, [FS.join(g, "bin/x64_dx12/witcher3.exe"), "-a", "b c"])
-        XCTAssertEqual(r.cwd, FS.join(g, "bin/x64_dx12"))
+        let launcher = FileSystem.join(g, "REDprelauncher.exe")
+        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], stderr: { msg += $0 })!
+        XCTAssertEqual(r.args, [FileSystem.join(g, "bin/x64_dx12/witcher3.exe"), "-a", "b c"])
+        XCTAssertEqual(r.cwd, FileSystem.join(g, "bin/x64_dx12"))
         XCTAssertTrue(msg.hasPrefix("gluon: exe_replace "))
-        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], stderr: { _ in }).cwd)
+        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], stderr: { _ in }))
     }
 
     func testReplacementCandidatesAreRelativeToTheProgramAndCaseInsensitive() {
@@ -35,12 +35,13 @@ final class QuirksTests: XCTestCase {
     func testNoQuirksSwitch() {
         XCTAssertTrue(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": "1"]))
         XCTAssertFalse(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": ""]))
+        XCTAssertFalse(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": "0"]))   // a switch is on unless set to 0
         XCTAssertFalse(Quirks.isDisabled(env: [:]))
     }
 
     func testAutomaticD3D12DetectionSetsD3DMetalUnlessExported() {
-        let exe = FS.join(tmp, "steam/steamapps/common/G/g.exe")
-        write(exe); write(FS.join(tmp, "steam/steamapps/common/G/Engine/d3d12core.dll"))
+        let exe = FileSystem.join(tmp, "steam/steamapps/common/G/g.exe")
+        write(exe); write(FileSystem.join(tmp, "steam/steamapps/common/G/Engine/d3d12core.dll"))
         let c = makeContext(tmp, ["SteamAppId": "7"])
         var msgs: [String] = []
         let ops = Ops(dryRun: true, stderr: { msgs.append($0) })

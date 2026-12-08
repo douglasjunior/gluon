@@ -1,0 +1,11 @@
+What: Define NOMINMAX before the Wine headers in unixlib.cpp.
+Why: Wine's windef.h min/max macros break std::max in collapse_path when building on macOS.
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -1,3 +1,4 @@
++#define NOMINMAX
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "unix_private.h"

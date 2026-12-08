@@ -1,5 +1,4 @@
 import Foundation
-import GluonKit
 
 /// Command line front end of the setup steps, the code behind `scripts/install-steam.sh` and `scripts/import-gptk.sh`
 /// (thin shims around `gluon-setup`). `GLUON_ROOT` is the directory above the shim: a staged runtime (it has
@@ -50,7 +49,7 @@ public struct SetupCLI {
     public func defaultRuntime() -> URL {
         let root = rootDirectory
         if FileManager.default.isExecutableFile(atPath: root.appendingPathComponent("bin/wine").path) { return root }
-        if let runtime = env["GLUON_RUNTIME"], !runtime.isEmpty { return URL(fileURLWithPath: runtime) }
+        if let runtime = env[AppEnvKey.runtime], !runtime.isEmpty { return URL(fileURLWithPath: runtime) }
         return root.appendingPathComponent("dist/gluon")
     }
 
@@ -73,12 +72,12 @@ public struct SetupCLI {
     }
 
     private var rootDirectory: URL {
-        URL(fileURLWithPath: env["GLUON_ROOT"] ?? FileManager.default.currentDirectoryPath)
+        URL(fileURLWithPath: env[AppEnvKey.root] ?? FileManager.default.currentDirectoryPath)
     }
 
     func resolveDir(_ path: String) -> URL? {
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        return FS.isDir(url.path) ? url : nil
+        return url.isExistingDirectory ? url : nil
     }
 
     // MARK: install-steam
@@ -138,12 +137,13 @@ public struct SetupCLI {
         flow.openGptkPage = { await GptkImporter.openDownloadPage(log: out, command: "./scripts/import-gptk.sh") }
         do {
             if options.uninstallWine11 {
-                try flow.uninstallWine11(onLine: out)
+                try await flow.uninstallWine11(onLine: out)
             } else if options.uninstallEnabler {
                 try await flow.uninstall(onLine: out)
             } else {
                 try await flow.install(skipGptk: options.skipGptk, withWine11: options.withWine11,
                                        setDefault: options.setDefault, onLine: out)
+                if !options.dryRun { out("==> Undo with --uninstall-enabler (and --uninstall-wine11 for Wine 11).") }
             }
             return ExitCode.success
         } catch {

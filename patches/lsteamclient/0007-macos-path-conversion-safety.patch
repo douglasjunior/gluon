@@ -1,0 +1,74 @@
+What: Fix buffer ownership, bounds and array deletion in the path conversion helpers.
+Why: games crashed or leaked on null inputs, non-file:// URLs and long multibyte paths; buffers allocated by
+Wine's ntdll were freed with the wrong allocator.
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -1008,16 +1008,11 @@
+ static char *get_unix_file_name( const WCHAR *path )
+ {
+     NTSTATUS status;
+-    ULONG size = 256;
+-    char *buffer;
++    char *buffer = NULL;
+ 
+     status = ntdll_get_unix_file_name( path, &buffer, FILE_OPEN_IF );
+ 
+-    if (status && status != STATUS_NO_SUCH_FILE)
+-    {
+-        free( buffer );
+-        return NULL;
+-    }
++    if (status && status != STATUS_NO_SUCH_FILE) return NULL;
+     return buffer;
+ }
+ 
+@@ -1066,11 +1061,7 @@
+ 
+     if (is_url)
+     {
+-        if (strncmp( src, file_prot, 7 ) != 0)
+-        {
+-            strcpy( dst, src );
+-            goto done;
+-        }
++        if (strncmp( src, file_prot, 7 ) != 0) return strdup( src );
+ 
+         src += 7;
+         memcpy( dst, file_prot, sizeof(file_prot) );
+@@ -1091,7 +1082,7 @@
+         r = ntdll_umbstowcs( src, file_part_len, srcW + 4, PATH_MAX - 4 - 1 );
+         if (r)
+         {
+-            srcW[4 + file_part_len] = 0;
++            srcW[4 + r] = 0;
+             if (is_url) url_unescape( srcW + 4 );
+             collapse_path( srcW, 4 );
+             unix_path = get_unix_file_name( srcW );
+@@ -1122,7 +1113,7 @@
+         const char *s;
+         char *d;
+ 
+-        for (s = src, d = dst; *s; ++s, ++d)
++        for (s = src, d = dst; *s && d < buffer + sizeof(buffer) - 1; ++s, ++d)
+         {
+             if (*s == '\\') *d = '/';
+             else *d = *s;
+@@ -1196,13 +1187,15 @@
+     ptr32< const char * > *ptr = src_array, *end = src_array;
+     const char **array, **ret;
+ 
++    if (!ptr) return NULL;
+     while (*end) end++;
+     array = new const char *[end - ptr + 1];
+     for (end = ptr; *end; end++) array[end - ptr] = *end;
++    array[end - ptr] = NULL;
+ 
+     ret = steamclient_dos_to_unix_path_array( array );
+ 
+-    delete array;
++    delete[] array;
+     return ret;
+ }
+ 

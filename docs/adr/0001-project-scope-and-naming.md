@@ -24,7 +24,7 @@ already exists. Gluon is a compatibility tool for **single-player Windows games 
 "Gluon" in the **native macOS Steam client**, with **no dependency on CrossOver**.
 
 - Out of scope: anti-cheat (EAC, BattlEye, VAC) and multiplayer.
-- Everything is open source, except the one thing that cannot be (D3DMetal, see [0007](0007-d3dmetal-is-never-redistributed.md)).
+- Everything is open source, except the one thing that cannot be (D3DMetal, see [0032](0032-gptk-import-only-no-redistribution.md)).
 - Naming: artifact names never contain "Proton", "Steam", "Mac" or "Apple" (third-party trademarks); the project,
   repository, binaries and directories are `gluon`, and the name shown in Steam's picker is "Gluon". The single
   documented exception is the hidden internal tool id, see [0013](0013-internal-tool-id-gluon-proton.md).

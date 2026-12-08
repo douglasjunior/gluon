@@ -26,22 +26,26 @@ public final class Ops {
 
     // MARK: Filesystem
 
-    func makedirs(_ path: String) throws {
+    func createDirectories(_ path: String) throws {
         if dryRun {
-            if !FS.isDir(path) { actions.append("mkdir -p \(path)") }
+            if !FileSystem.isDir(path) { actions.append("mkdir -p \(path)") }
             return
         }
-        try FS.makedirs(path)
+        try FileSystem.createDirectories(path)
     }
 
-    func mkdir(_ path: String) throws { try perform("mkdir \(path)") { try FS.mkdir(path) } }
-    func move(_ src: String, _ dst: String) throws { try perform("mv \(src) \(dst)") { try FS.move(src, dst) } }
-    func unlink(_ path: String) throws { try perform("unlink \(path)") { try FS.unlink(path) } }
-    func rename(_ src: String, _ dst: String) throws { try perform("rename \(src) \(dst)") { try FS.rename(src, dst) } }
-    func rmdir(_ path: String) throws { try perform("rmdir \(path)") { try FS.rmdir(path) } }
-    func copy2(_ src: String, _ dst: String) throws { try perform("copy \(src) \(dst)") { try FS.copy2(src, dst) } }
+    func mkdir(_ path: String) throws { try perform("mkdir \(path)") { try FileSystem.mkdir(path) } }
+    func move(_ src: String, _ dst: String) throws { try perform("mv \(src) \(dst)") { try FileSystem.move(src, dst) } }
+    func unlink(_ path: String) throws { try perform("unlink \(path)") { try FileSystem.unlink(path) } }
+    func rename(_ src: String, _ dst: String) throws {
+        try perform("rename \(src) \(dst)") { try FileSystem.rename(src, dst) }
+    }
+    func rmdir(_ path: String) throws { try perform("rmdir \(path)") { try FileSystem.rmdir(path) } }
+    func copyFile(_ src: String, _ dst: String) throws {
+        try perform("copy \(src) \(dst)") { try FileSystem.copyFile(src, dst) }
+    }
     func symlink(_ target: String, _ path: String) throws {
-        try perform("symlink \(path) -> \(target)") { try FS.symlink(target, path) }
+        try perform("symlink \(path) -> \(target)") { try FileSystem.symlink(target, path) }
     }
 
     private func perform(_ description: String, _ action: () throws -> Void) throws {

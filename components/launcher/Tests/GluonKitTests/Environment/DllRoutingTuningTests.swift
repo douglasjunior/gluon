@@ -3,18 +3,18 @@ import XCTest
 
 final class DllRoutingTuningTests: XCTestCase {
     func testDxmtAndD3DMetalRouting() {
-        let dxmt = DllRouting.make(backends: Backends(d3d9: "wined3d", d3d11: "dxmt", d3d12: "wined3d"),
+        let dxmt = DllRouting.make(backends: Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: .wined3d),
                                    lib: "/L", gptk: "/G")
         XCTAssertEqual(dxmt.dllPath, ["/L/dxmt"])
         XCTAssertEqual(dxmt.overrides, ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b", "d3d9=b"])
-        let metal = DllRouting.make(backends: Backends(d3d9: "dxvk", d3d11: "d3dmetal", d3d12: "d3dmetal"),
+        let metal = DllRouting.make(backends: Backends(d3d9: .dxvk, d3d11: .d3dmetal, d3d12: .d3dmetal),
                                     lib: "/L", gptk: "/G")
         XCTAssertEqual(metal.dllPath, ["/G/wine", "/G/wine"])
         XCTAssertEqual(metal.overrides, ["d3d11=b", "dxgi=b", "d3d9=n,b", "d3d12=b", "d3d12core=b"])
     }
 
     func testDxvkAndVkd3dRouting() {
-        let routing = DllRouting.make(backends: Backends(d3d9: "wined3d", d3d11: "dxvk", d3d12: "vkd3d"),
+        let routing = DllRouting.make(backends: Backends(d3d9: .wined3d, d3d11: .dxvk, d3d12: .vkd3d),
                                       lib: "/L", gptk: "/G")
         XCTAssertEqual(routing.dllPath, ["/L/wined3d"])
         XCTAssertEqual(routing.overrides,
@@ -34,25 +34,27 @@ final class DllRoutingTuningTests: XCTestCase {
     }
 
     func testMsyncOnlyOnTheCodeWeaversBase() {
-        func tuned(_ variant: String, _ env: [String: String] = [:]) -> [String: String] {
+        func tuned(_ variant: WineVariant, _ env: [String: String] = [:]) -> [String: String] {
             var e = env
             Tuning.applyDefaults(variant: variant, to: &e)
             return e
         }
-        XCTAssertEqual(tuned("cx")["WINEMSYNC"], "1")
-        XCTAssertEqual(tuned("cx")["DXMT_LOG_LEVEL"], "error")
-        XCTAssertNil(tuned("upstream")["WINEMSYNC"])
-        XCTAssertNil(tuned("cx", ["GLUON_MSYNC": "0"])["WINEMSYNC"])
-        XCTAssertEqual(tuned("cx", ["WINEMSYNC": "0"])["WINEMSYNC"], "0")
-        XCTAssertEqual(tuned("cx", ["DXMT_LOG_LEVEL": "info"])["DXMT_LOG_LEVEL"], "info")
+        XCTAssertEqual(tuned(.codeWeavers)["WINEMSYNC"], "1")
+        XCTAssertEqual(tuned(.codeWeavers)["DXMT_LOG_LEVEL"], "error")
+        XCTAssertNil(tuned(.upstream)["WINEMSYNC"])
+        XCTAssertNil(tuned(.codeWeavers, ["GLUON_MSYNC": "0"])["WINEMSYNC"])
+        XCTAssertEqual(tuned(.codeWeavers, ["WINEMSYNC": "0"])["WINEMSYNC"], "0")
+        XCTAssertEqual(tuned(.codeWeavers, ["DXMT_LOG_LEVEL": "info"])["DXMT_LOG_LEVEL"], "info")
     }
 
     func testSettingsAreOnlyDefaults() {
         var env = ["GLUON_MSYNC": "1"]
-        LauncherSettings(overlayShim: false, msync: false, verboseLogging: true).applyDefaults(to: &env)
+        var settings = GluonSettings()
+        settings.overlayShim = false; settings.msync = false; settings.verboseLogging = true
+        settings.applyDefaults(to: &env)
         XCTAssertEqual(env, ["GLUON_MSYNC": "1", "GLUON_NO_OVERLAY_SHIM": "1", "GLUON_LOG": "1"])
         var untouched: [String: String] = [:]
-        LauncherSettings().applyDefaults(to: &untouched)
+        GluonSettings().applyDefaults(to: &untouched)
         XCTAssertTrue(untouched.isEmpty)
     }
 }

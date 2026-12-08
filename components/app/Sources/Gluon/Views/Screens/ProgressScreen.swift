@@ -8,24 +8,26 @@ struct ProgressScreen: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var doneCount: Int { model.tasks.filter { $0.status == .done }.count }
+    private var doneCount: Int { model.progress.rows.filter { $0.status == .done }.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                ScreenTitle(title: LocalizedStringKey(model.jobTitle),
-                            subtitle: model.failed ? "This did not finish. Nothing is broken: you can try again."
-                                                   : "You can keep using your Mac. Steam will reopen when done.")
+                ScreenTitle(title: LocalizedStringKey(model.progress.title),
+                            subtitle: model.progress.failed
+                                ? "This did not finish. Nothing is broken: you can try again."
+                                : "You can keep using your Mac. Steam will reopen when done.")
                 Spacer()
-                if !model.failed {
-                    Text(verbatim: L("Step %lld of %lld", min(doneCount + 1, model.tasks.count), model.tasks.count))
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(T.text2).padding(.top, 8)
+                if !model.progress.failed {
+                    let rows = model.progress.rows
+                    Text(verbatim: L("Step %lld of %lld", min(doneCount + 1, rows.count), rows.count))
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.text2).padding(.top, 8)
                 }
             }
-            SegmentBar(total: model.tasks.count, done: doneCount,
-                       running: model.tasks.contains { $0.status == .running },
-                       failed: model.failed, animate: !reduceMotion)
-            RowListCard(items: model.tasks) { task in
+            SegmentBar(total: model.progress.rows.count, done: doneCount,
+                       running: model.progress.rows.contains { $0.status == .running },
+                       failed: model.progress.failed, animate: !reduceMotion)
+            RowListCard(items: model.progress.rows) { task in
                 TaskRowView(kind: Self.kind(task.status), title: task.title,
                             detail: task.status == .done || task.status == .waiting ? "" : task.detail,
                             trailing: task.seconds.map { L("%lld s", $0) })
@@ -37,7 +39,7 @@ struct ProgressScreen: View {
             Footer {
                 Button("Show details") { model.showDetails.toggle() }.buttonStyle(TextAction())
             } trailing: {
-                if model.failed { failedActions } else { cancelButton }
+                if model.progress.failed { failedActions } else { cancelButton }
             }
         }
     }
@@ -55,7 +57,7 @@ struct ProgressScreen: View {
     }
 
     private var cancelButton: some View {
-        Button(model.enablerRunning ? "Please wait…" : "Cancel") { model.showCancel = true }
+        Button(model.enablerRunning ? "Please wait…" : "Cancel") { model.presented = .cancel }
             .buttonStyle(OutlineButton()).disabled(model.enablerRunning).keyboardShortcut(.cancelAction)
     }
 

@@ -41,8 +41,10 @@ build_gnutls_lib() (
 build_x86_64_gnutls() {
   "$DEPS" fetch nettle "$DL/$NETTLE.tar.gz" >/dev/null
   "$DEPS" fetch gnutls "$DL/$GNUTLS.tar.xz" >/dev/null
-  export CC="clang -arch x86_64" CXX="clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET=15.0
-  export CFLAGS="-O2 -mmacosx-version-min=15.0" LDFLAGS="-mmacosx-version-min=15.0"
+  local min
+  min="$(min_macos)"
+  export CC="clang -arch x86_64" CXX="clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET="$min"
+  export CFLAGS="-O2 -mmacosx-version-min=$min" LDFLAGS="-mmacosx-version-min=$min"
   rm -rf "$SRC_DIR"
   mkdir -p "$SRC_DIR"
   tar -C "$SRC_DIR" -xf "$DL/$NETTLE.tar.gz"
@@ -77,10 +79,14 @@ make_relocatable() {
 
 main() {
   mkdir -p "$DL" "$LOGS" "$PFX" "$OUT/lib"
-  if [[ -f "$PFX/lib/libgnutls.30.dylib" ]]; then
+  local stamp
+  stamp="$NETTLE+$GNUTLS+macos$(min_macos)"
+  if [[ -f "$PFX/lib/libgnutls.30.dylib" && "$(cat "$PFX/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
     echo "gnutls already built"
   else
+    rm -rf "$PFX" && mkdir -p "$PFX"
     build_x86_64_gnutls
+    printf '%s\n' "$stamp" >"$PFX/.gluon-stamp"
   fi
   copy_libs
   make_relocatable

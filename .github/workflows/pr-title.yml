@@ -1,0 +1,28 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: Validate PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+
+      - name: Check Conventional Commit PR title
+        env:
+          GLUON_LINT_PR_TITLE: ${{ github.event.pull_request.title }}
+          GLUON_LINT_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: ./scripts/lint.sh --commits-only

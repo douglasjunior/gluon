@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 readonly REPO_URL="https://github.com/douglasjunior/gluon"
 readonly STAGED_RUNTIME="build/runtime-stage/runtime"
 
-VERSION="0.1.0"
+VERSION="$(default_version)"
 SKIP_BUILD=0
 REUSE_STAGE=0
 VERIFY=1
@@ -38,12 +38,12 @@ Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 
 Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
                                 [--sign <identity>] [--no-notarize] [-- <extra scripts/stage-runtime.sh flags, e.g. --no-strip>]
-  --version      version for Info.plist, volume name and file name (default 0.1.0)
+  --version      version for Info.plist, volume name and file name (default: default_version in scripts/lib/common.sh)
   --skip-build   do not run build.sh: use dist/gluon as it is (for example a prebuilt runtime fetched with
                  scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
   --reuse-stage  skip build.sh AND stage-runtime.sh: reuse build/runtime-stage/runtime as it is (stage flags ignored)
   --compression  DMG image format: ulmo = LZMA (default; macOS 10.15+, smallest), ulfo = LZFSE (10.11+, fastest to
-                 mount), udzo = zlib (any macOS). The app requires macOS 13+, so all three are readable.
+                 mount), udzo = zlib (any macOS). Gluon requires macOS 15, so all three are readable.
   --no-verify    skip the post-build checks (hdiutil verify, mount, structure, codesign)
   --sign         codesign identity (Developer ID Application name or SHA-1). Default: env GLUON_SIGN_IDENTITY; if that is
                  empty too and APPLE_TEAM_ID is set, the "Developer ID Application: ... (<team>)" identity found in the
@@ -85,7 +85,7 @@ parse_args() {
     ulmo | ulfo | udzo) ;;
     *) bad_usage "invalid --compression: $COMPRESSION" ;;
   esac
-  FMT="$(echo "$COMPRESSION" | tr a-z A-Z)"
+  FMT="$(tr '[:lower:]' '[:upper:]' <<< "$COMPRESSION")"
 }
 
 # Signing mode: ad hoc by default; Developer ID when an identity is given or found (never prints credentials).
@@ -132,12 +132,11 @@ collect_source_state() {
 stamp() { touch -t "$(date -u -r "$EPOCH" +%Y%m%d%H%M.%S)" "$@"; }
 
 # run_teed <log file> <failure message> <command...>: runs the command with its output in the log file and the last
-# lines on the terminal. (With pipefail a failing command already ends the script here; the message is a fallback.)
+# lines on the terminal.
 run_teed() {
   local logfile="$1" failure="$2"
   shift 2
-  "$@" 2>&1 | tee "$logfile" | tail -5
-  [[ "${PIPESTATUS[0]}" == 0 ]] || die "$failure"
+  if ! "$@" 2>&1 | tee "$logfile" | tail -5; then die "$failure"; fi
 }
 
 # 1. Build + stage.
@@ -194,12 +193,17 @@ write_source_offer() {
   echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
   echo
   echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant). lsteamclient (Valve's
-  # source) is built locally, see LICENSES.md.
+  # Components that are not shipped in the app are left out: wine-upstream (optional variant).
   for dep in $(jq -r '.components[].name' sbom.cdx.json); do
     case "$dep" in wine-cx | wine-upstream) continue ;; esac
     print_component_offer "$dep"
   done
+  echo
+  echo "lsteamclient (compiled binaries in Gluon.app/Contents/Resources/runtime/lib/wine/):"
+  echo "  Built from ValveSoftware/Proton lsteamclient (proton-lsteamclient above) with Gluon's patches in"
+  echo "  patches/lsteamclient/ and helpers in components/lsteamclient/. Distributed under the Steamworks SDK"
+  echo "  License shipped with that source plus LGPL-2.1-or-later for Wine-derived files (see LICENSES.md and"
+  echo "  docs/adr/0033-lsteamclient-redistribution-and-licensing.md)."
   echo
   echo "Components with their own source offers: Wine's LGPL libraries (including DXMT and vkd3d-proton) may be"
   echo "relinked/replaced: they are separate dynamic libraries / DLLs inside Gluon.app/Contents/Resources/runtime/."
@@ -232,7 +236,7 @@ build_app() {
 audit_app() {
   local bad
   log "Auditing for D3DMetal / GPTK files"
-  bad="$(find "$APP" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print)"
+  bad="$(proprietary_graphics_files "$APP")"
   [[ -z "$bad" ]] || { echo "$bad" >&2; die "D3DMetal/GPTK files found inside Gluon.app"; }
   [[ ! -e "$APP/Contents/Resources/runtime/lib/gptk" ]] || die "lib/gptk found inside Gluon.app"
 }
@@ -355,11 +359,11 @@ verify_developer_id() {
   log "Developer ID checks on the mounted app"
   csinfo="$(codesign -dv "$MNT/Gluon.app" 2>&1)"
   if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
-    echo "$csinfo" | grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" || die "app TeamIdentifier is not $APPLE_TEAM_ID"
+    grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" <<< "$csinfo" || die "app TeamIdentifier is not $APPLE_TEAM_ID"
   else
-    echo "$csinfo" | grep -Eq '^TeamIdentifier=[A-Z0-9]+$' || die "app has no TeamIdentifier"
+    grep -Eq '^TeamIdentifier=[A-Z0-9]+$' <<< "$csinfo" || die "app has no TeamIdentifier"
   fi
-  echo "$csinfo" | grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' || die "app lacks the hardened runtime flag"
+  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<< "$csinfo" || die "app lacks the hardened runtime flag"
 }
 
 # 6. Verification: the image is sound, mounts, has the expected structure and its app is correctly signed.
@@ -378,7 +382,7 @@ verify_dmg() {
     [[ -e "$MNT/$p" ]] || die "missing in the DMG: $p"
   done
   [[ "$(readlink "$MNT/Applications")" == /Applications ]] || die "Applications symlink missing in the DMG"
-  [[ -z "$(find "$MNT" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print | head -1)" ]] || die "D3DMetal files in the DMG"
+  [[ -z "$(proprietary_graphics_files "$MNT")" ]] || die "D3DMetal files in the DMG"
   log "codesign --verify --deep --strict on the mounted app"
   codesign --verify --deep --strict "$MNT/Gluon.app" || die "codesign verification failed"
   if [[ "$DEVID" == 1 ]]; then

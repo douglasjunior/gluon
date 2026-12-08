@@ -1,0 +1,18 @@
+What: Add an __APPLE__ manual_convert_nNativeKeyCode that returns 0.
+Why: the conversion uses an X11 keysym table, which macOS does not have.
+
+diff -ruN a/unix_steam_input_manual.cpp b/unix_steam_input_manual.cpp
+--- a/unix_steam_input_manual.cpp
++++ b/unix_steam_input_manual.cpp
+@@ -192,6 +192,11 @@
+         return vk_to_xkeysym[win_vk];
+     return 0;
+ }
++#elif defined(__APPLE__)
++uint32_t manual_convert_nNativeKeyCode( uint32_t win_vk )
++{
++    return 0;
++}
+ #else
+ #error You must implement VK<->Native keysym conversion for this platform.
+ #endif

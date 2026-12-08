@@ -24,7 +24,7 @@ readonly RUNTIME="${GLUON_RUNTIME_STAGE:-$ROOT/build/runtime-stage/runtime}"
 readonly OUT="$ROOT/build/app"
 readonly APP="$OUT/Gluon.app"
 
-VERSION="0.1.0"
+VERSION="$(default_version)"
 WITH_RUNTIME=1
 OUTER_ONLY=0
 
@@ -60,7 +60,7 @@ build_binary() {
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp "$bin" "$APP/Contents/MacOS/Gluon"
-  sed "s/@VERSION@/$VERSION/g" Resources/Info.plist >"$APP/Contents/Info.plist"
+  sed -e "s/@VERSION@/$VERSION/g" -e "s/@MIN_MACOS@/$(min_macos)/g" Resources/Info.plist >"$APP/Contents/Info.plist"
 }
 
 # Localizations: pt-BR is the hand-written source; en.lproj is generated from its keys (English keys = English text).
@@ -91,7 +91,7 @@ build_icon() {
 }
 
 # is_macho_file <file>: true for Mach-O files, whatever their mode or extension.
-is_macho_file() { file -b "$1" | grep -q 'Mach-O'; }
+is_macho_file() { grep -q 'Mach-O' < <(file -b "$1"); }
 
 # Ad hoc: sign inner Mach-O files first, then the bundle. The runtime keeps its own layout.
 sign_runtime_ad_hoc() {

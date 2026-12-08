@@ -1,20 +1,23 @@
 /// Names of the environment variables the launcher reads or sets.
-enum EnvKey {
+public enum EnvKey {
     // Gluon's own switches
-    static let d3d9 = "GLUON_D3D9"
-    static let d3d11 = "GLUON_D3D11"
-    static let d3d12 = "GLUON_D3D12"
-    static let resolvedBackends = "GLUON_RESOLVED"
-    static let arch = "GLUON_ARCH"
-    static let log = "GLUON_LOG"
-    static let logFile = "GLUON_LOG_FILE"
-    static let msync = "GLUON_MSYNC"
-    static let noOverlayShim = "GLUON_NO_OVERLAY_SHIM"
-    static let overlayGlFix = "GLUON_OVERLAY_GLFIX"
-    static let noQuirks = "GLUON_NO_QUIRKS"
-    static let gptkDir = "GLUON_GPTK_DIR"
-    static let appSupport = "GLUON_APP_SUPPORT"
-    static let steamPath = "GLUON_STEAM_PATH"
+    public static let d3d9 = "GLUON_D3D9"
+    public static let d3d11 = "GLUON_D3D11"
+    public static let d3d12 = "GLUON_D3D12"
+    public static let resolvedBackends = "GLUON_RESOLVED"
+    public static let arch = "GLUON_ARCH"
+    public static let log = "GLUON_LOG"
+    public static let logFile = "GLUON_LOG_FILE"
+    public static let msync = "GLUON_MSYNC"
+    public static let noOverlayShim = "GLUON_NO_OVERLAY_SHIM"
+    public static let overlayShim = "GLUON_OVERLAY_SHIM"
+    public static let overlayGlFix = "GLUON_OVERLAY_GLFIX"
+    public static let noQuirks = "GLUON_NO_QUIRKS"
+    public static let gptkDir = "GLUON_GPTK_DIR"
+    public static let appSupport = "GLUON_APP_SUPPORT"
+    public static let steamPath = "GLUON_STEAM_PATH"
+    public static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
+    public static let dryRun = "GLUON_DRY_RUN"
 
     // Wine
     static let wineDebug = "WINEDEBUG"
@@ -38,16 +41,23 @@ enum EnvKey {
     static let steamCompatDataPath = "STEAM_COMPAT_DATA_PATH"
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
-    static let notprotonOverlayShim = "NOTPROTON_OVERLAY_SHIM"
 
     // Process
     static let home = "HOME"
 }
 
+/// Gluon's own variables (GLUON_*): empty counts as unset, and a switch is on unless set to "0". Other software's
+/// variables (WINE*, DXMT_*, DYLD_*) keep their meaning: Gluon leaves any that is set alone, even when empty.
 extension Dictionary where Key == String, Value == String {
     /// The value when it is set to something non-empty, else nil.
-    func nonEmpty(_ key: String) -> String? {
+    public func nonEmpty(_ key: String) -> String? {
         guard let value = self[key], !value.isEmpty else { return nil }
         return value
+    }
+
+    /// A GLUON_* switch: on when set to anything but "0", else `defaultValue`.
+    public func isOn(_ key: String, default defaultValue: Bool = false) -> Bool {
+        guard let value = nonEmpty(key) else { return defaultValue }
+        return value != "0"
     }
 }

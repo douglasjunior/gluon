@@ -48,7 +48,7 @@ get_field() {
     url) v="$(printf '%s' "$c" | jq -r '[.externalReferences[]? | select(.type == "distribution" or .type == "vcs") | .url][0] // empty')" ;;
     sha256) v="$(printf '%s' "$c" | jq -r '[.hashes[]? | select(.alg == "SHA-256") | .content][0] // empty')" ;;
     version) v="$(printf '%s' "$c" | jq -r '.version // empty')" ;;
-    license) v="$(printf '%s' "$c" | jq -r '[.licenses[]? | (.license.id // .expression)] | join(" ")')" ;;
+    license) v="$(printf '%s' "$c" | jq -r '[.licenses[]? | (.license.id // .license.name // .expression)] | join(" ")')" ;;
     file)
       v="$(printf '%s' "$c" | jq -r '[.externalReferences[]? | select(.type == "distribution") | .url][0] // empty')"
       v="$(basename "$v" | sed 's/%2B/+/g')"
@@ -90,7 +90,7 @@ check_component() {
     archive)
       sha="$(component_query "$name" '[.hashes[]? | select(.alg == "SHA-256") | .content][0] // ""')"
       [[ -n "$url" ]] || { echo "FAIL: $name: no distribution URL" >&2; bad=1; }
-      printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || { echo "FAIL: $name: missing or malformed SHA-256" >&2; bad=1; }
+      grep -Eq '^[0-9a-f]{64}$' <<< "$sha" || { echo "FAIL: $name: missing or malformed SHA-256" >&2; bad=1; }
       [[ -n "$ver" ]] || { echo "FAIL: $name: no version" >&2; bad=1; }
       ;;
     submodule)

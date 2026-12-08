@@ -1,5 +1,4 @@
 import Foundation
-import GluonKit
 
 /// Step: install / uninstall the enabler in Steam.app (reversible).
 extension SteamSetup {
@@ -11,18 +10,18 @@ extension SteamSetup {
     public func installEnabler() async throws {
         let fileManager = FileManager.default
         do {
-            try copySignatures()
+            try copyAnchors()
             try fileManager.createDirectory(at: plistBackup.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
             try migrateLegacyPlistBackup()
             // The backup must be the Info.plist Steam currently ships. If the live plist carries no injection (first
             // install, or Steam updated itself and replaced it), it is pristine and replaces any older backup, so a
             // later uninstall never rolls Steam's Info.plist back to a previous version.
-            if !Self.hasInjection(plist) || !FS.isFile(plistBackup.path) {
-                if FS.lexists(plistBackup.path) { try fileManager.removeItem(at: plistBackup) }
+            if !Self.hasInjection(plist) || !plistBackup.isRegularFile {
+                if plistBackup.entryExists { try fileManager.removeItem(at: plistBackup) }
                 try fileManager.copyItem(at: plist, to: plistBackup)
             }
-            if FS.lexists(enablerDestination.path) { try fileManager.removeItem(at: enablerDestination) }
+            if enablerDestination.entryExists { try fileManager.removeItem(at: enablerDestination) }
             try fileManager.copyItem(at: enablerSource, to: enablerDestination)
             try Self.editLSEnvironment(plist) { $0[Self.injectionVariable] = enablerDestination.path }
             try await codesign(steamApp)
@@ -34,13 +33,13 @@ extension SteamSetup {
     public func uninstallEnabler() async throws {
         let fileManager = FileManager.default
         do {
-            if FS.isFile(plistBackup.path) {
-                if FS.lexists(plist.path) { try fileManager.removeItem(at: plist) }
+            if plistBackup.isRegularFile {
+                if plist.entryExists { try fileManager.removeItem(at: plist) }
                 try fileManager.moveItem(at: plistBackup, to: plist)
             } else if Self.hasInjection(plist) {
-                try? Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
+                try Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
             }
-            if FS.lexists(enablerDestination.path) { try fileManager.removeItem(at: enablerDestination) }
+            if enablerDestination.entryExists { try fileManager.removeItem(at: enablerDestination) }
             try await codesign(steamApp)
         } catch { throw SetupError(wrapping: error) }
     }
@@ -67,15 +66,5 @@ extension SteamSetup {
         root["LSEnvironment"] = environment
         // In place: keeps the inode.
         try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0).write(to: url)
-    }
-
-    /// Older installs kept the backup inside Steam.app; it moves to Gluon's own folder (or is dropped if one exists).
-    private func migrateLegacyPlistBackup() throws {
-        guard FS.lexists(legacyPlistBackup.path) else { return }
-        if FS.isFile(plistBackup.path) {
-            try FileManager.default.removeItem(at: legacyPlistBackup)
-        } else {
-            try FileManager.default.moveItem(at: legacyPlistBackup, to: plistBackup)
-        }
     }
 }

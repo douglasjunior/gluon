@@ -15,6 +15,18 @@ enum QuitPrompt {
     case install, openSteam
 }
 
+/// The dialogs and sheets that can cover the current screen.
+enum Presented: Equatable {
+    case settings
+    case steamChoice
+    /// "Steam is open, quit it?"; `confirmSteamClosed` stores what to do after "Quit".
+    case quitPrompt(QuitPrompt)
+    case postpone
+    case cancel
+    case removeConfirm
+    case appManagement
+}
+
 enum TaskStatus {
     case waiting, running, done, failed
 }
@@ -52,4 +64,21 @@ extension Array where Element == TaskRow {
         self[index].detail = detail
         return true
     }
+}
+
+/// The DirectX 12 screen's import of the Game Porting Toolkit.
+struct GptkImportState {
+    /// A toolkit disk image found in Downloads, offered for import.
+    var found: URL?
+    var busy = false
+    var error: String?
+    /// The file the toolkit was imported from.
+    var source: String?
+}
+
+/// The progress screen of an install, restore or uninstall.
+struct ProgressState {
+    var title = ""
+    var rows: [TaskRow] = []
+    var failed = false
 }

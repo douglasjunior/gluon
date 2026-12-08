@@ -8,7 +8,7 @@
 # Inputs (derived from what build.sh, build-gnutls.sh, stage-graphics.sh, build-steam.sh, build-samples.sh and
 # prepare-lsteamclient.sh read):
 #   - the SBOM components used by the cx build (scripts/deps.sh hash): Wine CX source, DXMT, DXVK, vkd3d-proton,
-#     nettle, GnuTLS and the NotProton/Dobby submodule commits. wine-upstream is the other variant.
+#     nettle, GnuTLS, proton-lsteamclient and the Dobby submodule commit. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts and their shared library
 #     (scripts/lib/common.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
 #     the submodule gitlinks.
@@ -25,18 +25,18 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # scripts/runtime-artifact.sh reads this line with grep, so it must stay a plain `RUNTIME_FORMAT=<n>` assignment.
-RUNTIME_FORMAT=1
+RUNTIME_FORMAT=2
 readonly RUNTIME_FORMAT
 
-readonly COMPONENTS="wine-cx dxmt dxvk vkd3d-proton nettle gnutls notproton dobby"
 readonly INPUT_PATHS="
-scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh
+scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
 scripts/lib/common.sh
-patches/wine-cx
-components/overlay-glfix components/lsteamclient-compat components/steam-shim
+patches/wine-cx patches/lsteamclient
+components/native.mk components/enabler components/overlay-shim components/overlay-glfix components/lsteamclient
+components/steam-shim components/shared
 manifests
-third_party/NotProton third_party/dobby
+third_party/dobby
 "
 TAB="$(printf '\t')"
 readonly TAB
@@ -54,8 +54,7 @@ EOF
 # working-tree content (equals the committed blob in CI); gitlinks (submodules) by their commit.
 manifest() {
   echo "gluon-runtime-format $RUNTIME_FORMAT"
-  # shellcheck disable=SC2086 # COMPONENTS is a space-separated list
-  echo "components $("$ROOT/scripts/deps.sh" hash $COMPONENTS)"
+  echo "components $("$ROOT/scripts/deps.sh" hash "${GLUON_RUNTIME_COMPONENTS[@]}")"
   local p entries mode sha path meta
   for p in $INPUT_PATHS; do
     entries="$(git ls-files -s -- "$p")"

@@ -1,24 +1,22 @@
 import Foundation
+import GluonKit
 
 /// Reads the games mapped to Gluon from Steam's config.vdf and appmanifests.
 public struct SteamLibrary {
-    public static let toolIDs: Set<String> = ["gluon_proton", "gluon_proton_wine11"]
-
-    /// App id under which config.vdf stores the compat tool used for every game without its own choice.
-    private static let globalDefaultAppID = "0"
+    public static let toolIDs: Set<String> = [SteamSetup.toolID, SteamSetup.wine11ToolID]
 
     public var steamSupport: URL
 
     public init(steamSupport: URL) { self.steamSupport = steamSupport }
 
-    private var configFile: URL { steamSupport.appendingPathComponent("config/config.vdf") }
+    private var configFile: URL { steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
 
     /// What config.vdf currently says about "Gluon for every Windows game" (compat tool of app "0"): `true` when it
     /// points to Gluon, `false` when it is unset or another tool's, `nil` when there is no readable config.vdf yet.
     public func globalDefaultIsGluon() -> Bool? {
         guard let text = try? String(contentsOf: configFile, encoding: .utf8) else { return nil }
-        guard let mapping = VDF.find("CompatToolMapping", in: VDF.parse(text)),
-              case .dict(let entry)? = mapping.first(where: { $0.0 == Self.globalDefaultAppID })?.1,
+        guard let mapping = VDF.find(SteamCompatMap.mappingBlock, in: VDF.parse(text)),
+              case .dict(let entry)? = mapping.first(where: { $0.0 == SteamCompatMap.globalDefaultAppID })?.1,
               let toolName = VDF.string("name", entry) else { return false }
         return Self.toolIDs.contains(toolName)
     }
@@ -26,7 +24,7 @@ public struct SteamLibrary {
     /// The installed games that run with Gluon, most recently played first.
     public func games() -> [GameEntry] {
         guard let text = try? String(contentsOf: configFile, encoding: .utf8),
-              let mapping = VDF.find("CompatToolMapping", in: VDF.parse(text)) else { return [] }
+              let mapping = VDF.find(SteamCompatMap.mappingBlock, in: VDF.parse(text)) else { return [] }
         let compat = compatMappedAppIDs(in: mapping)
         let libraries = libraryFolders()
         var gluonIDs = compat.gluon
@@ -40,7 +38,8 @@ public struct SteamLibrary {
 
     /// Whether Gluon is registered: the tool link exists.
     public func toolLinked() -> Bool {
-        let link = steamSupport.appendingPathComponent("compatibilitytools.d/gluon_proton").path
+        let link = steamSupport.appendingPathComponent(SteamSetup.toolsFolder)
+            .appendingPathComponent(SteamSetup.toolID).path
         return (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) != nil
     }
 
@@ -74,9 +73,10 @@ public struct SteamLibrary {
         var result = CompatMapped()
         for (appID, value) in mapping {
             guard case .dict(let entry) = value, let toolName = VDF.string("name", entry) else { continue }
+            let isGlobalDefault = appID == SteamCompatMap.globalDefaultAppID
             if Self.toolIDs.contains(toolName) {
-                if appID == Self.globalDefaultAppID { result.globalDefault = true } else { result.gluon.insert(appID) }
-            } else if appID != Self.globalDefaultAppID {
+                if isGlobalDefault { result.globalDefault = true } else { result.gluon.insert(appID) }
+            } else if !isGlobalDefault {
                 result.otherTools.insert(appID)
             }
         }
@@ -104,7 +104,7 @@ public struct SteamLibrary {
 
     /// A numeric compatdata folder name that no other tool claims.
     private func isGluonCandidate(_ id: String, excluding otherTools: Set<String>) -> Bool {
-        !id.isEmpty && id != Self.globalDefaultAppID && id.allSatisfy(\.isNumber) && !otherTools.contains(id)
+        !id.isEmpty && id != SteamCompatMap.globalDefaultAppID && id.allSatisfy(\.isNumber) && !otherTools.contains(id)
     }
 
     /// The game's entry from its appmanifest, or nil when it is not installed (or is a tool/runtime app).

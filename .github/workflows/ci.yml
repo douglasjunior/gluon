@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -18,9 +19,21 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+          fetch-depth: 0
+
+      - name: Cache pinned lint tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/lint-tools
+          key: lint-tools-${{ runner.os }}-${{ hashFiles('scripts/fetch-lint-tools.sh') }}
+
+      - name: Install pinned lint tools
+        run: |
+          set -euo pipefail
+          ./scripts/fetch-lint-tools.sh "$RUNNER_TEMP/lint-tools"
 
       - name: Validate dependency pins (SBOM + submodules)
         env:
@@ -36,15 +49,18 @@ jobs:
           "$RUNNER_TEMP/cdx/cyclonedx" validate --input-file sbom.cdx.json --input-format json --input-version v1_6 --fail-on-errors
           ./scripts/deps.sh check
 
-      - name: Repo and script lint
+      - name: Repo and code lint
+        env:
+          GLUON_LINT_TOOLS_DIR: ${{ runner.temp }}/lint-tools
+          GLUON_LINT_COMMIT_RANGE: ${{ github.event_name == 'push' && 'HEAD~1..HEAD' || '' }}
+        run: ./scripts/lint.sh --strict ${{ github.event_name == 'pull_request' && '--no-commits' || '' }}
+
+      - name: Native unit tests
         run: |
-          set -euo pipefail
-          if git ls-files | grep -Ei 'd3dmetal|crossover'; then
-            echo "::error::Proprietary binary reference found in git index"
-            exit 1
-          fi
-          bash -n scripts/*.sh scripts/lib/*.sh components/app/build-app.sh
-          plutil -lint components/app/Resources/pt-BR.lproj/Localizable.strings
+          make -C components/enabler test
+          make -C components/overlay-shim test
+          make -C components/steam-shim test
+          make -C components/overlay-glfix all OUT="$RUNNER_TEMP/glfix"
 
       - name: Swift launcher unit tests
         run: cd components/launcher && swift test

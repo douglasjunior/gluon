@@ -1,28 +1,57 @@
 import Foundation
+import GluonKit
 
 /// Filesystem locations. Everything derives from `home`, so tests and scratch runs can redirect it.
 public struct Paths {
+    private static let stateFileName = "app-state.json"
+    private static let anchorsFolderName = "anchors"
     /// Entries of `appSupport` that "Uninstall Gluon" deletes (Steam backups are kept).
-    public static let userDataNames = ["app-state.json", "settings.json", "gptk"]
+    public static let userDataNames = [stateFileName, GluonSettings.fileName, GptkLocation.appSupportFolder,
+                                       anchorsFolderName, Context.steamStatusFileName]
 
     public var home: URL
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
 
+    /// An empty value counts as unset, as in the launcher.
     private static func override(_ variable: String) -> URL? {
-        ProcessInfo.processInfo.environment[variable].map { URL(fileURLWithPath: $0) }
+        guard let value = ProcessInfo.processInfo.environment[variable], !value.isEmpty else { return nil }
+        return URL(fileURLWithPath: value)
     }
 
+    /// The same folder the launcher uses (`Context.appSupportDir`).
     public var appSupport: URL {
-        Self.override("GLUON_APP_SUPPORT") ?? home.appendingPathComponent("Library/Application Support/gluon")
+        URL(fileURLWithPath: Context.appSupportDir(env: ProcessInfo.processInfo.environment, home: home.path))
     }
-    public var stateFile: URL { appSupport.appendingPathComponent("app-state.json") }
-    public var settingsFile: URL { appSupport.appendingPathComponent("settings.json") }
-    public var gptkDir: URL { Self.override("GLUON_GPTK_DIR") ?? appSupport.appendingPathComponent("gptk") }
+    public var stateFile: URL { appSupport.appendingPathComponent(Self.stateFileName) }
+    public var settingsFile: URL { appSupport.appendingPathComponent(GluonSettings.fileName) }
+    public var steamStatusFile: URL {
+        Self.override(AppEnvKey.steamStatusFile) ?? appSupport.appendingPathComponent(Context.steamStatusFileName)
+    }
+    /// Where the app copies the anchor files for the enabler in Steam to read.
+    public var installedAnchorsDir: URL {
+        Self.override(AppEnvKey.enablerAnchorsDir) ?? appSupport.appendingPathComponent(Self.anchorsFolderName)
+    }
+    /// The anchor files this Gluon ships, which name the Steam builds it was validated on (the override, or the
+    /// runtime's copy; the installed copy when there is no runtime).
+    public func shippedAnchorsDir(
+        runtime: URL?,
+        env: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        if let override = env[AppEnvKey.enablerAnchorsDir], !override.isEmpty {
+            return URL(fileURLWithPath: override)
+        }
+        if let runtime { return Self.runtimeAnchorsDir(runtime) }
+        return installedAnchorsDir
+    }
+    /// The anchor files inside a runtime.
+    public static func runtimeAnchorsDir(_ runtime: URL) -> URL {
+        runtime.appendingPathComponent("share/gluon/anchors")
+    }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
     public var steamSupport: URL {
-        Self.override("GLUON_STEAM_SUPPORT") ?? home.appendingPathComponent("Library/Application Support/Steam")
+        Self.override(AppEnvKey.steamSupport) ?? home.appendingPathComponent("Library/Application Support/Steam")
     }
     public var downloads: URL { home.appendingPathComponent("Downloads") }
 
@@ -36,7 +65,7 @@ public struct Paths {
     /// Runtime dir: `GLUON_APP_RUNTIME` (development) or `Gluon.app/Contents/Resources/runtime`.
     public static func runtimeDir(bundle: Bundle = .main,
                                   env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
-        if let override = env["GLUON_APP_RUNTIME"] { return URL(fileURLWithPath: override) }
+        if let override = env[AppEnvKey.appRuntime], !override.isEmpty { return URL(fileURLWithPath: override) }
         let bundled = bundle.resourceURL?.appendingPathComponent("runtime")
         if let bundled, FileManager.default.fileExists(atPath: bundled.path) { return bundled }
         return nil

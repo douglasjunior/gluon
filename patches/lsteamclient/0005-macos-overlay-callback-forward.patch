@@ -1,0 +1,45 @@
+What: Forward GameOverlayActivated_t (callback 331) to gluon_overlay_shim_set_active on macOS.
+Why: the shim blocks game input while the overlay is open and needs to know when it opens and closes.
+
+diff -ruN a/unixlib.cpp b/unixlib.cpp
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -349,6 +349,27 @@
+     return 0;
+ }
+ 
++#ifdef __APPLE__
++static pthread_once_t gluon_overlay_cb_once = PTHREAD_ONCE_INIT;
++static void (*gluon_overlay_set_active)( int ) = NULL;
++
++static void gluon_resolve_overlay_set_active( void )
++{
++    gluon_overlay_set_active = (void (*)( int ))dlsym( RTLD_DEFAULT, "gluon_overlay_shim_set_active" );
++}
++
++static void gluon_notify_overlay_active( const u_CallbackMsg_t *u_msg )
++{
++    static const int k_iGameOverlayActivatedCallback = 331; /* GameOverlayActivated_t::k_iCallback */
++
++    if (u_msg->m_iCallback != k_iGameOverlayActivatedCallback || u_msg->m_cubParam < 1)
++        return;
++    pthread_once( &gluon_overlay_cb_once, gluon_resolve_overlay_set_active );
++    if (gluon_overlay_set_active)
++        gluon_overlay_set_active( *(const uint8_t *)u_msg->m_pubParam );
++}
++#endif /* __APPLE__ */
++
+ template< typename Params >
+ static NTSTATUS steamclient_callback_message_receive( Params *params, bool wow64 )
+ {
+@@ -357,6 +378,10 @@
+ 
+     if (!u_msg) return 0;
+ 
++#ifdef __APPLE__
++    gluon_notify_overlay_active( u_msg );
++#endif
++
+     convert_callback_utow( u_msg->m_iCallback, (void *)u_msg->m_pubParam,
+                            u_msg->m_cubParam, (void *)w_msg->m_pubParam,
+                            w_msg->m_cubParam, false );

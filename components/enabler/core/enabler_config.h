@@ -1,0 +1,24 @@
+#ifndef GLUON_ENABLER_CONFIG_H
+#define GLUON_ENABLER_CONFIG_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct {
+    char app_support[512];
+    char status_file[512];
+    char anchors_dir[512];
+    char steam_support[512];
+    char compat_tools_dir[512];
+    char steam_build[64];
+    char disable_list[256];
+    char log_setting[512];
+} EnablerConfig;
+
+void enabler_config_load(EnablerConfig *cfg, const char *exec_path);
+bool enabler_config_is_disabled(const EnablerConfig *cfg, const char *feature_name);
+
+/* Pure helper for parsing Steam build version from steam_client_osx.manifest text. */
+bool enabler_parse_manifest_build(const char *text, char *out_build, size_t out_size);
+
+#endif

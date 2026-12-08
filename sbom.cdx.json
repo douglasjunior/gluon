@@ -256,32 +256,34 @@
     },
     {
       "type": "library",
-      "bom-ref": "notproton",
-      "name": "notproton",
-      "version": "2f9cad4da992abaa67641200e5098d37c9e79bb9",
-      "description": "NotProton: Steam enabler, overlay shim and lsteamclient fetch",
-      "purl": "pkg:github/NotProtonNot/NotProton@2f9cad4da992abaa67641200e5098d37c9e79bb9",
+      "bom-ref": "proton-lsteamclient",
+      "name": "proton-lsteamclient",
+      "version": "164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca",
+      "description": "Valve Proton lsteamclient source (fetched and built locally, never committed)",
+      "purl": "pkg:github/ValveSoftware/Proton@164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "136aa6600501e279dba0b1efaee9f81e837d043a296f4286e1d3f966ca1e007a"
+        }
+      ],
       "licenses": [
         {
           "license": {
-            "id": "GPL-3.0-only"
+            "name": "LicenseRef-Valve-Steamworks-SDK"
           }
         }
       ],
       "externalReferences": [
         {
-          "type": "vcs",
-          "url": "https://github.com/NotProtonNot/NotProton.git"
+          "type": "distribution",
+          "url": "https://codeload.github.com/ValveSoftware/Proton/tar.gz/164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca"
         }
       ],
       "properties": [
         {
           "name": "gluon:kind",
-          "value": "submodule"
-        },
-        {
-          "name": "gluon:path",
-          "value": "third_party/NotProton"
+          "value": "archive"
         }
       ]
     },
@@ -290,7 +292,7 @@
       "bom-ref": "dobby",
       "name": "dobby",
       "version": "5dfc8546954ce3b3198132ab13fddb89ee92cdd7",
-      "description": "Dobby inline hook library, built for NotProton (linked at third_party/NotProton/vendor/dobby)",
+      "description": "Dobby inline hook library, built directly for Gluon's enabler (components/enabler)",
       "purl": "pkg:github/jmpews/Dobby@5dfc8546954ce3b3198132ab13fddb89ee92cdd7",
       "licenses": [
         {

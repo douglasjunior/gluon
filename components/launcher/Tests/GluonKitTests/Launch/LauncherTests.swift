@@ -19,13 +19,13 @@ final class LauncherTests: XCTestCase {
     }
 
     func testDryRunNeverTouchesTheFilesystem() {
-        let prefix = FS.join(tmp, "cd/pfx")
-        let c = makeContext(tmp, ["SteamAppId": "5", "STEAM_COMPAT_DATA_PATH": FS.join(tmp, "cd")])
+        let prefix = FileSystem.join(tmp, "cd/pfx")
+        let c = makeContext(tmp, ["SteamAppId": "5", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
         let ops = Ops(dryRun: true, stderr: { _ in })
         let rc = Launcher.main(argv: ["gluon", "run", "/nonexistent.exe"], ctx: c, ops: ops)
         XCTAssertEqual(rc, 0)
-        XCTAssertFalse(FS.exists(prefix))
-        XCTAssertFalse(FS.exists(FS.join(tmp, "home")))
+        XCTAssertFalse(FileSystem.exists(prefix))
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "home")))
         XCTAssertTrue(ops.actions.contains { $0.hasPrefix("mkdir -p") && $0.hasSuffix("cd/pfx") })
         XCTAssertTrue(ops.actions.contains { $0.contains("wineboot -u") })
     }
@@ -74,5 +74,15 @@ final class LauncherTests: XCTestCase {
             """)
         let withCwd = DryRunReport.render(env: [:], cmd: [], cwd: "/w", log: "/l", actions: [])
         XCTAssertTrue(withCwd.contains("== cwd ==\n/w\n"))
+    }
+
+    func testLastRunLogHonorsGluonAppSupport() {
+        let sup = FileSystem.join(tmp, "custom-support")
+        let c = makeContext(tmp, ["GLUON_APP_SUPPORT": sup])
+        var actions: [String] = []
+        let ops = Ops(dryRun: true, stderr: { _ in })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"], ctx: c, ops: ops), 0)
+        actions = ops.actions
+        XCTAssertTrue(actions.contains { $0 == "mkdir -p \(sup)" })
     }
 }

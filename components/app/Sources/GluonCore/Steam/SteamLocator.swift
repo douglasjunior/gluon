@@ -24,4 +24,8 @@ public enum SteamLocator {
     }
 
     public static func found(_ all: [SteamInstall]) -> [SteamInstall] { all.filter(\.exists) }
+
+    public static func exists(at path: String) -> Bool {
+        FileManager.default.fileExists(atPath: path)
+    }
 }

@@ -1,0 +1,17 @@
+What: defines SONAME_LIBVULKAN as libvulkan.1.dylib in win32u/vulkan.c when configure did not.
+Why: configure sets SONAME_LIBVULKAN only when it finds a Vulkan loader at build time. Gluon builds Wine without one
+and stages the loader (KosmicKrisp / Vulkan-Loader) next to it, so win32u needs the name to load it at run time.
+
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -32,6 +32,10 @@
+ #define WIN32_NO_STATUS
+ #include "win32u_private.h"
+ #include "ntuser_private.h"
++
++#ifndef SONAME_LIBVULKAN
++#define SONAME_LIBVULKAN "libvulkan.1.dylib" /* Gluon: loader staged by KosmicKrisp / Vulkan-Loader */
++#endif
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(vulkan);
+ 

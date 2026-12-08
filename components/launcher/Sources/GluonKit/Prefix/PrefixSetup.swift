@@ -19,15 +19,15 @@ enum PrefixSetup {
     static func backendDlls(for backends: Backends) -> [DllSet] {
         var sets: [DllSet] = []
         switch backends.d3d11 {
-        case Backend.dxmt:
+        case .dxmt:
             sets.append(DllSet(libSubdir: "dxmt", names: ["d3d11", "d3d10core", "dxgi", "winemetal"]))
-        case Backend.dxvk:
+        case .dxvk:
             sets.append(DllSet(libSubdir: "dxvk", names: ["d3d11", "d3d10core", "dxgi"]))
-        default:
+        case .wined3d, .d3dmetal, .vkd3d:
             break
         }
-        if backends.d3d9 == Backend.dxvk { sets.append(DllSet(libSubdir: "dxvk", names: ["d3d9"])) }
-        if backends.d3d12 == Backend.vkd3d {
+        if backends.d3d9 == .dxvk { sets.append(DllSet(libSubdir: "dxvk", names: ["d3d9"])) }
+        if backends.d3d12 == .vkd3d {
             sets.append(DllSet(libSubdir: "vkd3d-proton", names: ["d3d12", "d3d12core"]))
         }
         return sets
@@ -35,37 +35,46 @@ enum PrefixSetup {
 
     // MARK: Effects
 
+    struct Request {
+        let ctx: Context
+        let env: [String: String]
+        let wine: [String]
+        let prefix: String
+        let backends: Backends
+    }
+
     /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry.
-    static func prepare(ctx: Context, env: [String: String], wine: [String], prefix: String, backends: Backends,
-                        ops: Ops) throws {
-        try ops.makedirs(prefix)
-        if !FS.isDir(FS.join(prefix, "drive_c")) { ops.wine(wine + ["wineboot", "-u"], env: env) }
+    static func prepare(_ req: Request, ops: Ops) throws {
+        try ops.createDirectories(req.prefix)
+        if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
+            ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
+        }
 
-        let layout = ProfileLayout(variant: ctx.variant, login: ctx.login, ops: ops)
-        layout.ensureSteamuser(prefix)
-        layout.ensureRealShellDirs(prefix)
-        layout.ensureLegacyUserPaths(prefix)
+        let layout = ProfileLayout(variant: req.ctx.variant, login: req.ctx.login, ops: ops)
+        layout.ensureSteamuser(req.prefix)
+        layout.ensureRealShellDirs(req.prefix)
+        layout.ensureLegacyUserPaths(req.prefix)
 
-        try install(steamClientDlls, lib: ctx.lib, prefix: prefix, ops: ops)
-        SteamRegistry.ensureActiveProcess(wine: wine, env: env, prefix: prefix, ops: ops)
-        SteamRegistry.ensureSteamPath(ctx: ctx, wine: wine, env: env, prefix: prefix, ops: ops)
-        for set in backendDlls(for: backends) { try install(set, lib: ctx.lib, prefix: prefix, ops: ops) }
+        try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
+        SteamRegistry.ensureActiveProcess(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
+        SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
+        for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
     }
 
     private static func install(_ set: DllSet, lib: String, prefix: String, ops: Ops) throws {
-        try installDlls(prefix: prefix, srcdir: FS.join(lib, set.libSubdir), names: set.names, ops: ops)
+        try installDlls(prefix: prefix, srcdir: FileSystem.join(lib, set.libSubdir), names: set.names, ops: ops)
     }
 
     /// Copies native DLLs (DXVK, vkd3d-proton, DXMT, lsteamclient) into the prefix, 64-bit and 32-bit.
     static func installDlls(prefix: String, srcdir: String, names: [String], ops: Ops) throws {
         for (subdir64, subdir32) in architectureLayouts {
             for (subdir, target) in [(subdir64, "system32"), (subdir32, "syswow64")] {
-                let source = FS.join(srcdir, subdir)
-                let destination = FS.join(prefix, "drive_c", "windows", target)
-                if !FS.isDir(source) || !FS.isDir(destination) { continue }
+                let source = FileSystem.join(srcdir, subdir)
+                let destination = FileSystem.join(prefix, "drive_c", "windows", target)
+                if !FileSystem.isDir(source) || !FileSystem.isDir(destination) { continue }
                 for name in names {
-                    let file = FS.join(source, name + ".dll")
-                    if FS.exists(file) { try ops.copy2(file, FS.join(destination, name + ".dll")) }
+                    let file = FileSystem.join(source, name + ".dll")
+                    if FileSystem.exists(file) { try ops.copyFile(file, FileSystem.join(destination, name + ".dll")) }
                 }
             }
         }

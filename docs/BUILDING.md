@@ -1,15 +1,23 @@
 # Building Gluon from source
 
-Most people should install the released `Gluon-x.y.z.dmg` (see the [README](../README.md)). This page is for developers who want to build, test or package Gluon themselves. Project conventions are in [CONTRIBUTING.md](../CONTRIBUTING.md); how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
+Most people should install the released `Gluon-x.y.z.dmg` (see the [README](../README.md)). This page is for developers
+who want to build, test or package Gluon themselves. Project conventions are in [CONTRIBUTING.md](../CONTRIBUTING.md);
+how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Requirements
 
-- An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). The app itself targets macOS 13+ (`components/app/Package.swift`, `LSMinimumSystemVersion` 13.0). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is the stable fallback.
-- Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2; `build.sh` checks `arch -x86_64`).
-- Homebrew packages (the same set CI installs): `mingw-w64 bison flex pkg-config cmake zstd`. `meson` and `ninja` are only needed if you build optional graphics components (such as DXVK or KosmicKrisp) from source.
+- An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). Gluon targets macOS
+  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
+  the stable fallback.
+- Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
+  `build.sh` checks `arch -x86_64`).
+- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that MinGW, which shapes the shipped DLLs, is
+  the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if
+  you build optional graphics components (such as DXVK or KosmicKrisp) from source.
 - The native macOS Steam client, to test through Steam.
 
-The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew `bison`/`flex` are put first on `PATH` automatically (`/opt/homebrew/opt/...`).
+The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew
+`bison`/`flex` are put first on `PATH` automatically (`/opt/homebrew/opt/...`).
 
 ## Build the runtime: `scripts/build.sh`
 
@@ -19,9 +27,13 @@ The build scripts never install host packages: when something is missing they st
 ./scripts/build.sh --clean              # remove the selected variant's build dir and dist first
 ```
 
-Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through `scripts/deps.sh`) and cached in `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
+Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through `scripts/deps.sh`) and cached in
+`build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in
+[ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
-NotProton and Dobby are git submodules (`third_party/NotProton`, `third_party/dobby`). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout; `scripts/build-steam.sh` links Dobby to `third_party/NotProton/vendor/dobby` where NotProton's Makefile expects it. `scripts/deps.sh check` validates the pins (needs `jq`).
+`third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for
+`arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
+existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
 
 ## Test: `scripts/smoke.sh`
 
@@ -30,7 +42,9 @@ NotProton and Dobby are git submodules (`third_party/NotProton`, `third_party/do
 GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh     # test the Wine 11 variant
 ```
 
-Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears only when GPTK is imported, otherwise `SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples are built from `tests/samples/` with mingw-w64 (`scripts/build-samples.sh`).
+Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears only when GPTK is imported, otherwise
+`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples are built from `tests/samples/` with mingw-w64
+(`scripts/build-samples.sh`).
 
 ## Import Apple's Game Porting Toolkit: `scripts/import-gptk.sh`
 
@@ -40,22 +54,34 @@ Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears o
 ./scripts/import-gptk.sh --dist dist/gluon <dmg-or-folder>
 ```
 
-D3DMetal is never redistributed or committed. The toolkit goes to `dist/gluon/lib/gptk/` (repo layout, gitignored) or, for the staged runtime inside `Gluon.app`, to `~/Library/Application Support/gluon/gptk` so the signed bundle is never modified. `GLUON_GPTK_DIR` overrides the destination; the launcher looks in `$GLUON_GPTK_DIR`, `lib/gptk` and the Application Support folder. D3DMetal only works on the default variant, not `dist/gluon-wine11`.
+D3DMetal is never redistributed or committed. The toolkit goes to `dist/gluon/lib/gptk/` (repo layout, gitignored) or,
+for the staged runtime inside `Gluon.app`, to `~/Library/Application Support/gluon/gptk` so the signed bundle is never
+modified. `GLUON_GPTK_DIR` overrides the destination; the launcher looks in `$GLUON_GPTK_DIR`, `lib/gptk` and the
+Application Support folder. D3DMetal only works on the default variant, not `dist/gluon-wine11`.
 
 ## Register in Steam: `scripts/install-steam.sh`
 
-Usage: `./scripts/install-steam.sh [--runtime <dir>] [--dry-run] [--skip-gptk] [--yes] [--set-default] [--with-wine11] [--uninstall-enabler] [--uninstall-wine11]`.
+```text
+./scripts/install-steam.sh [--runtime <dir>] [--dry-run] [--skip-gptk] [--yes] [--set-default] [--with-wine11]
+                           [--uninstall-enabler] [--uninstall-wine11]
+```
 
 ```bash
 ./scripts/install-steam.sh --dry-run                       # preview what will change in Steam
 ./scripts/install-steam.sh --with-wine11 --set-default     # with Steam fully quit (Cmd+Q)
 ```
 
-Both scripts are thin shims over the native Swift `gluon-setup` ([ADR 0022](adr/0022-setup-steps-native-in-swift.md); `components/app`, built on first use or staged by `scripts/install-launcher.sh`); `Gluon.app` calls the same Swift code directly.
+Both scripts are thin shims over the native Swift `gluon-setup` ([ADR 0022](adr/0022-setup-steps-native-in-swift.md);
+`components/app`, built on first use or staged by `scripts/install-launcher.sh`); `Gluon.app` calls the same Swift code
+directly.
 
-Run it from **your own Terminal**: macOS App Management blocks background tools from modifying `/Applications/Steam.app`.
+Run it from **your own Terminal**: macOS App Management blocks background tools from modifying
+`/Applications/Steam.app`.
 
-`Steam.app` ships with the macOS Hardened Runtime, so Steam Play for Windows games is not available on an unmodified bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enabler.dylib`, adapted from NotProton), ad-hoc re-signs `Steam.app` and links the tool into `~/Library/Application Support/Steam/compatibilitytools.d/`. Everything is reversible:
+`Steam.app` ships with the macOS Hardened Runtime, so Steam Play for Windows games is not available on an unmodified
+bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enabler.dylib`, built from
+`components/enabler`), ad-hoc re-signs `Steam.app` and links the tool into
+`~/Library/Application Support/Steam/compatibilitytools.d/`. Everything is reversible:
 
 ```bash
 ./scripts/install-steam.sh --uninstall-enabler   # restore Steam.app
@@ -73,7 +99,8 @@ Run it from **your own Terminal**: macOS App Management blocks background tools 
 | `--uninstall-enabler` | restore `Steam.app` |
 | `--uninstall-wine11` | remove only the Wine 11 links |
 
-Don't want to modify `Steam.app`? Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection. Manual validation steps: [Testing in Steam](#testing-in-steam) below.
+Don't want to modify `Steam.app`? Gluon.app's "Open Steam in compatibility mode" attempts non-modifying injection.
+Manual validation steps: [Testing in Steam](#testing-in-steam) below.
 
 ## Build the app and the DMG
 
@@ -81,7 +108,16 @@ Don't want to modify `Steam.app`? Gluon.app's "Open Steam in compatibility mode"
 ./scripts/package-app.sh --version X.Y.Z   # -> dist/Gluon-<version>.dmg + .sha256
 ```
 
-`package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [--no-verify] [-- <stage-runtime.sh flags>]` runs `build.sh` (incremental), `scripts/stage-runtime.sh` (relocatable runtime in `build/runtime-stage/runtime`), collects the legal files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs `components/app/build-app.sh`, audits that no D3DMetal/GPTK file is included, creates the DMG and verifies it. It never touches Steam. Why it is built this way: [ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md); screen design: [design/app-ui.md](design/app-ui.md).
+```text
+./scripts/package-app.sh [--version X.Y.Z] [--skip-build] [--compression ulmo|ulfo|udzo] [--no-verify]
+                         [-- <stage-runtime.sh flags>]
+```
+
+It runs `build.sh` (incremental), `scripts/stage-runtime.sh` (relocatable runtime in `build/runtime-stage/runtime`),
+collects the legal files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs
+`components/app/build-app.sh`, audits that no D3DMetal/GPTK file is included, creates the DMG and verifies it. It never
+touches Steam. Why it is built this way: [ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md); screen design:
+[design/app-ui.md](design/app-ui.md).
 
 For UI work only, build the app without a runtime:
 
@@ -89,59 +125,132 @@ For UI work only, build the app without a runtime:
 ./components/app/build-app.sh --no-runtime     # -> build/app/Gluon.app (flags: --version X.Y.Z, --sign-outer-only; ad hoc unless `GLUON_SIGN_IDENTITY` is set)
 ```
 
-`build-app.sh` generates `en.lproj` from the keys of `components/app/Resources/pt-BR.lproj/Localizable.strings` and renders the icon.
+`build-app.sh` generates `en.lproj` from the keys of `components/app/Resources/pt-BR.lproj/Localizable.strings` and
+renders the icon.
 
-## Swift packages and tests
+## Native and Swift tests
 
-- `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI): `cd components/app && swift test`
-- `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables): `cd components/launcher && swift test`
-- The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`, `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
+- Native components: each has a `Makefile`, called by `scripts/build-steam.sh`, that includes `components/native.mk`
+  (deployment target, warnings, `clang-tidy`) and has `make tidy`, which runs `clang-tidy` with the build flags. Their C
+  and Objective-C code follows `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into
+  `dist/gluon/lib` (`lsteamclient` links `lsteamclient.so` into `dist/gluon/lib/wine/x86_64-unix`, and
+  `steam-shim` builds `gluon_bridge.exe` with MinGW). `make test` builds and runs the unit tests of `enabler`,
+  `overlay-shim` and `steam-shim` in `build/<name>`, and `make -C components/enabler probe` builds `anchor_probe`
+  ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
+- `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI):
+  `cd components/app && swift test`
+- `components/launcher` (`GluonKit` library and the `gluon` launcher): `cd components/launcher && swift test`
+- The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and
+  `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`). Its unit
+  tests cover env building, quirks, settings and prefix setup.
 
 ## Benchmarks
 
-`./scripts/bench.sh <captain-spirit|little-nightmares|guacamelee|witcher3|appid:relative/exe> [tag]` launches a game exactly like Steam does and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables and rejected ideas: [PERFORMANCE.md](PERFORMANCE.md). The display must be awake while it samples.
+`./scripts/bench.sh <captain-spirit|little-nightmares|guacamelee|witcher3|appid:relative/exe> [tag]` launches a game
+exactly like Steam does and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables and rejected
+ideas: [PERFORMANCE.md](PERFORMANCE.md). The display must be awake while it samples.
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): repo lint (no `d3dmetal`/`crossover` paths in git, `bash -n` on scripts, `plutil -lint` of the pt-BR strings), Swift launcher tests, `Gluon.app` tests and a UI-only app build with `codesign --verify`.
-- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact. With the signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). Signing is optional for everything else.
+- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): SBOM check, `scripts/lint.sh --strict` with
+  the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a UI-only app build with
+  `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes the squash commit subject.
+- `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example
+  `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The
+  workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with
+  `package-app.sh --version <version> --skip-build` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It
+  can also be started by hand (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact.
+  With the signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`)
+  the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad hoc
+  and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md),
+  [RELEASING.md](RELEASING.md)). Signing is optional for everything else.
 
 ### Prebuilt runtime
 
-The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise (about 45 minutes). `runtime.yml` also publishes it on pushes to `main` that touch runtime inputs, so the next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
+The slow part (Wine and friends, `dist/gluon`) is a content-addressed GitHub pre-release `runtime-<hash12>`, where the
+hash is `scripts/runtime-hash.sh` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md)). `release.yml` reuses it
+when the runtime inputs did not change (an app-only release takes minutes) and builds and publishes it first otherwise
+(about 45 minutes). `runtime.yml` also runs on every push to `main` and publishes it when it does not exist yet, so the
+next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
-- **Inputs of the hash:** the SBOM components the default build uses (not `wine-upstream`), the git-tracked build scripts, `patches/wine-cx`, `components/{overlay-glfix,lsteamclient-compat,steam-shim}`, `manifests/`, the submodule gitlinks and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs, workflows, `stage-runtime.sh` and `package-app.sh` are deliberately not inputs.
-- **Force a runtime rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run rebuilds what it needs.
-- **Check locally:** `scripts/runtime-hash.sh` (`--list` shows the hashed manifest), `scripts/runtime-artifact.sh exists`. To try the fast path offline: `scripts/runtime-artifact.sh pack <dir>`, then `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and `package-app.sh --skip-build -- --src <dir>/gluon`.
-- **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's `deps.sh check` says so). That changes the hash, so the merge to `main` builds a new runtime.
-- `package-app.sh --skip-build` skips only `build.sh` (it still stages `dist/gluon`); `--reuse-stage` reuses the stage as it is. Tags `runtime-*` are created with `GITHUB_TOKEN`, which does not trigger other workflows, and `release.yml` ignores `published` events for those tags.
+- **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
+  default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
+  `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
+  `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
+  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
+  `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
+  workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`
+  to print the exact hashed manifest.
+- **Force a runtime rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump
+  `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run
+  rebuilds what it needs.
+- **Check locally:** `scripts/runtime-hash.sh` (`--list` shows the hashed manifest),
+  `scripts/runtime-artifact.sh exists`. To try the fast path offline: `scripts/runtime-artifact.sh pack <dir>`, then
+  `scripts/runtime-artifact.sh fetch <hash> <dir>/gluon --from-dir <dir>` and
+  `package-app.sh --skip-build -- --src <dir>/gluon`.
+- **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's
+  `deps.sh check` says so). That changes the hash, so the merge to `main` builds a new runtime.
+- `package-app.sh --skip-build` skips only `build.sh` (it still stages `dist/gluon`); `--reuse-stage` reuses the stage
+  as it is. Tags `runtime-*` are created with `GITHUB_TOKEN`, which does not trigger other workflows, and `release.yml`
+  ignores `published` events for those tags.
 
 ### Packaging details
 
-- Flow: `build.sh`, `stage-runtime.sh`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh` (ad hoc by default: with `--sign-outer-only` inner Mach-O files that already verify are not re-signed and one outer signature is added; with `GLUON_SIGN_IDENTITY` or `--sign` every Mach-O is signed with the identity, a timestamp, the hardened runtime and `components/app/Runtime.entitlements` or `Gluon.entitlements`, and `--sign-outer-only` is ignored), a D3DMetal/GPTK audit that fails the build, then `hdiutil create`. With an identity the DMG is signed too; with `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` it is notarized (`notarytool --wait`) and stapled, and the `.sha256` is computed after stapling (`--no-notarize` skips this; `GLUON_REQUIRE_SIGNING=1` makes a missing identity or credentials fatal). Only the DMG is notarized.
-- DMG contents (volume `Gluon <version>`): `Gluon.app`, an `Applications` symlink, `Licenses/` and `Read me first.txt` (English and Portuguese). Compression is ULMO (LZMA) by default, about 150 MB from a 700 MB app (ULFO and UDZO are larger); there is no Finder layout because that needs a live Finder.
-- Verification in the script: `hdiutil verify`, a read-only mount, structure, no D3DMetal, `codesign --verify --deep --strict`; for a signed build also the Team ID and hardened-runtime flag, `stapler validate` and `spctl`. A quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and `/AppTranslocation/`.
+- Flow: `build.sh`, `stage-runtime.sh`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from
+  `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh` (ad hoc by default: with `--sign-outer-only`
+  inner Mach-O files that already verify are not re-signed and one outer signature is added; with `GLUON_SIGN_IDENTITY`
+  or `--sign` every Mach-O is signed with the identity, a timestamp, the hardened runtime and
+  `components/app/Runtime.entitlements` or `Gluon.entitlements`, and `--sign-outer-only` is ignored), a D3DMetal/GPTK
+  audit that fails the build, then `hdiutil create`. With an identity the DMG is signed too; with `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` it is notarized (`notarytool --wait`) and stapled, and the `.sha256`
+  is computed after stapling (`--no-notarize` skips this; `GLUON_REQUIRE_SIGNING=1` makes a missing identity or
+  credentials fatal). Only the DMG is notarized.
+- DMG contents (volume `Gluon <version>`): `Gluon.app`, an `Applications` symlink, `Licenses/` and `Read me first.txt`
+  (English and Portuguese). Compression is ULMO (LZMA) by default, about 150 MB from a 700 MB app (ULFO and UDZO are
+  larger); there is no Finder layout because that needs a live Finder.
+- Verification in the script: `hdiutil verify`, a read-only mount, structure, no D3DMetal,
+  `codesign --verify --deep --strict`; for a signed build also the Team ID and hardened-runtime flag, `stapler validate`
+  and `spctl`. A quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID
+  ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and
+  `/AppTranslocation/`.
 
 ## Testing in Steam
 
-Manual validation of a build inside the real Steam client. These steps modify files under your Steam directory, so run them yourself.
+Manual validation of a build inside the real Steam client. These steps modify files under your Steam directory, so run
+them yourself.
 
 1. **Choose how to register Gluon:**
-   - *With the app:* open `Gluon.app` from `/Applications` (never from `/Volumes/...`) and pick **Install into Steam** or **Try it without changing Steam**.
+   - *With the app:* open `Gluon.app` from `/Applications` (never from `/Volumes/...`) and pick **Install into Steam**
+     or **Try it without changing Steam**.
    - *With the script:* `./scripts/install-steam.sh --dry-run`, then `./scripts/install-steam.sh` (see above).
-   - *Manually, without touching `Steam.app`:* `mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"` and `ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon_proton"`. Steam only lists tools for Windows games when the enabler (`dist/gluon/lib/libgluon_enabler.dylib`) enables Steam Play, which is what the first two options install ([ADR 0008](adr/0008-steam-integration-via-notproton-enabler-and-lsteamclient.md)).
-2. **DirectX 12 games** need the imported GPTK (above). DirectX 9 and 11 work out of the box; DXVK and vkd3d-proton need KosmicKrisp, which is not staged yet ([STATUS.md](STATUS.md)).
-3. **Optional Wine 11 variant:** `./scripts/build.sh --wine=upstream`, `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh` (expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP), `./scripts/install-steam.sh --with-wine11 --skip-gptk`. Undo with `--uninstall-wine11`. Use it for D3D9/D3D11 games that behave better on stock Wine 11.
-4. **Select Gluon:** restart Steam, right-click a game, **Properties**, **Compatibility**, tick **Force the use of a specific Steam Play compatibility tool**, choose **Gluon** (or **Gluon (Wine 11)**), then **Play**. The choice is per game; delete `compatdata/<appid>/pfx` when switching variants if a prefix misbehaves.
-5. **Collect logs:** set the launch option `GLUON_LOG=1 %command%` and read `~/Library/Application Support/gluon/last-run.log` ([CONFIGURATION.md](CONFIGURATION.md)). For loaded DLLs use `GLUON_D3D11=dxmt WINEDEBUG=+loaddll %command%`.
+   - *Manually, without touching `Steam.app`:* `mkdir -p "$HOME/Library/Application Support/Steam/compatibilitytools.d"`
+     and `ln -sfn "$PWD/dist/gluon" "$HOME/Library/Application Support/Steam/compatibilitytools.d/gluon_proton"`. Steam
+     only lists tools for Windows games when the enabler (`dist/gluon/lib/libgluon_enabler.dylib`) enables Steam Play,
+     which is what the first two options install ([ADR 0028](adr/0028-own-enabler.md)).
+2. **DirectX 12 games** need the imported GPTK (above). DirectX 9 and 11 work out of the box; DXVK and vkd3d-proton need
+   KosmicKrisp, which is not staged yet ([STATUS.md](STATUS.md)).
+3. **Optional Wine 11 variant:** `./scripts/build.sh --wine=upstream`, `GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh`
+   (expected: ver PASS, D3D11 via DXMT PASS, D3D12 via D3DMetal SKIP),
+   `./scripts/install-steam.sh --with-wine11 --skip-gptk`. Undo with `--uninstall-wine11`. Use it for D3D9/D3D11 games
+   that behave better on stock Wine 11.
+4. **Select Gluon:** restart Steam, right-click a game, **Properties**, **Compatibility**, tick **Force the use of a
+   specific Steam Play compatibility tool**, choose **Gluon** (or **Gluon (Wine 11)**), then **Play**. The choice is per
+   game; delete `compatdata/<appid>/pfx` when switching variants if a prefix misbehaves.
+5. **Collect logs:** set the launch option `/usr/bin/env GLUON_LOG=1 %command%` and read
+   `~/Library/Application Support/gluon/last-run.log` ([CONFIGURATION.md](CONFIGURATION.md)). For loaded DLLs use
+   `/usr/bin/env GLUON_D3D11=dxmt WINEDEBUG=+loaddll %command%`.
 
 ## Logs
 
 - Build logs: `build/logs/`.
-- Game runs: `~/Library/Application Support/gluon/last-run.log` (override with `GLUON_LOG_FILE`; see [CONFIGURATION.md](CONFIGURATION.md)).
+- Game runs: `~/Library/Application Support/gluon/last-run.log` (override with `GLUON_LOG_FILE`; see
+  [CONFIGURATION.md](CONFIGURATION.md)).
 - Setup app: `~/Library/Logs/Gluon/setup.log`.
 - Benchmarks: `build/bench/`.
 
 ## Testing the app's first launch
 
-A DMG downloaded in a browser is quarantined. A Developer ID signed and notarized release (see [RELEASING.md](RELEASING.md)) only asks the user to confirm opening it; an ad-hoc build (the default locally, and releases up to 0.1.5) is rejected by Gatekeeper until the user chooses Open Anyway. For repeat tests without the dialog: `xattr -dr com.apple.quarantine /Applications/Gluon.app`.
+A DMG downloaded in a browser is quarantined. A Developer ID signed and notarized release (see
+[RELEASING.md](RELEASING.md)) only asks the user to confirm opening it; an ad-hoc build (the default locally, and
+releases up to 0.1.5) is rejected by Gatekeeper until the user chooses Open Anyway. For repeat tests without the dialog:
+`xattr -dr com.apple.quarantine /Applications/Gluon.app`.
