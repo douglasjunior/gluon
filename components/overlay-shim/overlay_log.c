@@ -3,8 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-void gluon_overlay_log(const char *fmt, ...)
-{
+void gluon_overlay_log(const char *fmt, ...) {
     va_list args;
 
     fputs("gluon: overlay: ", stderr);

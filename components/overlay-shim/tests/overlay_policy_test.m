@@ -1,23 +1,23 @@
-#include "gluon_test.h"
-#include "../class_hook_table.h"
-#include "../interpose.h"
-#include "../metal3_trigger_state.h"
-#include "../overlay_policy.h"
-#include "../ptr_ring.h"
+#import "../metal3_trigger_state.h"
+#import "../overlay_policy.h"
+#import "../ptr_ring.h"
+#import "gluon_test.h"
+#import "macho_rebind.h"
 
-#include <mach-o/nlist.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <string.h>
+#import <AppKit/NSEvent.h>
+#import <Metal/MTLPixelFormat.h>
+#import <mach-o/nlist.h>
+#import <stddef.h>
+#import <stdio.h>
+#import <string.h>
 
-static void test_format_supported(void)
-{
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_RGBA8_UNORM));
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_BGRA8_UNORM));
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_BGRA8_UNORM_SRGB));
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_RGB10A2_UNORM));
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_BGR10A2_UNORM));
-    GLUON_ASSERT(gluon_overlay_format_supported(GLUON_PIXEL_FORMAT_RGBA16_FLOAT));
+static void test_format_supported(void) {
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatRGBA8Unorm));
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatBGRA8Unorm));
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatBGRA8Unorm_sRGB));
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatRGB10A2Unorm));
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatBGR10A2Unorm));
+    GLUON_ASSERT(gluon_overlay_format_supported(MTLPixelFormatRGBA16Float));
 
     GLUON_ASSERT(!gluon_overlay_format_supported(0));
     GLUON_ASSERT(!gluon_overlay_format_supported(1));
@@ -30,8 +30,7 @@ static void test_format_supported(void)
     GLUON_ASSERT(!gluon_overlay_format_supported(255));
 }
 
-static void test_is_overlay_shader(void)
-{
+static void test_is_overlay_shader(void) {
     GLUON_ASSERT(gluon_overlay_is_overlay_shader("steamoverlay_vs"));
     GLUON_ASSERT(gluon_overlay_is_overlay_shader("steamoverlay_update_ps"));
     GLUON_ASSERT(gluon_overlay_is_overlay_shader("steamoverlay_update_ps_hdr10"));
@@ -42,39 +41,52 @@ static void test_is_overlay_shader(void)
     GLUON_ASSERT(!gluon_overlay_is_overlay_shader("game_ps"));
 }
 
-static void test_select_pipeline_variant(void)
-{
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 115, false) == GLUON_PIPELINE_PASSTHROUGH);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 80, true) == GLUON_PIPELINE_PASSTHROUGH);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 999, true) == GLUON_PIPELINE_PASSTHROUGH);
+static void test_select_pipeline_variant(void) {
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA16Float, false) ==
+                 GLUON_PIPELINE_PASSTHROUGH);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm, true) ==
+                 GLUON_PIPELINE_PASSTHROUGH);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, 999, true) ==
+                 GLUON_PIPELINE_PASSTHROUGH);
 
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 70, true) == GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 81, true) == GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 90, true) == GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 94, true) == GLUON_PIPELINE_SUBSTITUTE);
-    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(80, 115, true) == GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA8Unorm, true) ==
+                 GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGRA8Unorm_sRGB, true) ==
+                 GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGB10A2Unorm, true) ==
+                 GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatBGR10A2Unorm, true) ==
+                 GLUON_PIPELINE_SUBSTITUTE);
+    GLUON_ASSERT(gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, MTLPixelFormatRGBA16Float, true) ==
+                 GLUON_PIPELINE_SUBSTITUTE);
 }
 
-static void test_shader_for_format(void)
-{
-    const char *s1 = gluon_overlay_shader_for_format(81, "steamoverlay_update_ps");
+static void test_shader_for_format(void) {
+    const char *s1 = gluon_overlay_shader_for_format(MTLPixelFormatBGRA8Unorm_sRGB, "steamoverlay_update_ps");
     GLUON_ASSERT(s1 != NULL && strcmp(s1, "steamoverlay_update_ps_hdr10") == 0);
 
-    const char *s2 = gluon_overlay_shader_for_format(115, "steamoverlay_update_ps");
+    const char *s2 = gluon_overlay_shader_for_format(MTLPixelFormatRGBA16Float, "steamoverlay_update_ps");
     GLUON_ASSERT(s2 != NULL && strcmp(s2, "steamoverlay_update_ps_hdr10") == 0);
 
-    GLUON_ASSERT(gluon_overlay_shader_for_format(70, "steamoverlay_update_ps") == NULL);
-    GLUON_ASSERT(gluon_overlay_shader_for_format(80, "steamoverlay_update_ps") == NULL);
-    GLUON_ASSERT(gluon_overlay_shader_for_format(90, "steamoverlay_update_ps") == NULL);
-    GLUON_ASSERT(gluon_overlay_shader_for_format(94, "steamoverlay_update_ps") == NULL);
-    GLUON_ASSERT(gluon_overlay_shader_for_format(115, "steamoverlay_update_ps_hdr10_pq") == NULL);
-    GLUON_ASSERT(gluon_overlay_shader_for_format(115, NULL) == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatRGBA8Unorm, "steamoverlay_update_ps") == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatBGRA8Unorm, "steamoverlay_update_ps") == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatRGB10A2Unorm, "steamoverlay_update_ps") == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatBGR10A2Unorm, "steamoverlay_update_ps") == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatRGBA16Float, "steamoverlay_update_ps_hdr10_pq") == NULL);
+    GLUON_ASSERT(gluon_overlay_shader_for_format(MTLPixelFormatRGBA16Float, NULL) == NULL);
 }
 
-static void test_should_block_event(void)
-{
-    static const uint32_t blocked_types[] = { 1, 3, 5, 6, 7, 10, 22, 25, 27 };
-    static const uint32_t allowed_types[] = { 0, 2, 4, 8, 9, 11, 12, 13, 14, 15, 16, 17, 26, 40 };
+static void test_should_block_event(void) {
+    static const uint32_t blocked_types[] = {
+        NSEventTypeLeftMouseDown,    NSEventTypeRightMouseDown,    NSEventTypeMouseMoved,
+        NSEventTypeLeftMouseDragged, NSEventTypeRightMouseDragged, NSEventTypeKeyDown,
+        NSEventTypeScrollWheel,      NSEventTypeOtherMouseDown,    NSEventTypeOtherMouseDragged,
+    };
+    /* Releases and modifier changes pass, so nothing held when the overlay opens stays stuck. */
+    static const uint32_t allowed_types[] = {
+        NSEventTypeLeftMouseUp, NSEventTypeRightMouseUp, NSEventTypeMouseEntered, NSEventTypeMouseExited,
+        NSEventTypeKeyUp,       NSEventTypeFlagsChanged, NSEventTypeOtherMouseUp, NSEventTypeAppKitDefined,
+    };
 
     for (size_t i = 0; i < sizeof(blocked_types) / sizeof(blocked_types[0]); i++) {
         GLUON_ASSERT(!gluon_overlay_should_block_event(0, blocked_types[i]));
@@ -87,16 +99,7 @@ static void test_should_block_event(void)
     }
 }
 
-static void test_should_trigger_metal3(void)
-{
-    GLUON_ASSERT(gluon_overlay_should_trigger_metal3(false, false));
-    GLUON_ASSERT(!gluon_overlay_should_trigger_metal3(true, false));
-    GLUON_ASSERT(!gluon_overlay_should_trigger_metal3(false, true));
-    GLUON_ASSERT(!gluon_overlay_should_trigger_metal3(true, true));
-}
-
-static void test_ptr_ring_eviction_on_full(void)
-{
+static void test_ptr_ring_eviction_on_full(void) {
     GluonPtrRingEntry storage[3];
     GluonPtrRing ring;
     gluon_ptr_ring_init(&ring, storage, 3);
@@ -106,7 +109,7 @@ static void test_ptr_ring_eviction_on_full(void)
     GLUON_ASSERT(!gluon_ptr_ring_upsert(&ring, &b, 20, 200));
     GLUON_ASSERT(!gluon_ptr_ring_upsert(&ring, &a, 11, 250)); /* update existing, no eviction */
     GLUON_ASSERT(!gluon_ptr_ring_upsert(&ring, &c, 30, 300));
-    GLUON_ASSERT(gluon_ptr_ring_upsert(&ring, &d, 40, 400));  /* ring full -> evicts oldest slot (&a) */
+    GLUON_ASSERT(gluon_ptr_ring_upsert(&ring, &d, 40, 400)); /* ring full -> evicts oldest slot (&a) */
 
     uint64_t val = 0;
     GLUON_ASSERT(!gluon_ptr_ring_lookup(&ring, &a, &val));
@@ -114,8 +117,7 @@ static void test_ptr_ring_eviction_on_full(void)
     GLUON_ASSERT(gluon_ptr_ring_lookup(&ring, &d, &val) && val == 40);
 }
 
-static void test_ptr_ring_ttl_consume(void)
-{
+static void test_ptr_ring_ttl_consume(void) {
     GluonPtrRingEntry storage[3];
     GluonPtrRing ring;
     gluon_ptr_ring_init(&ring, storage, 3);
@@ -125,13 +127,12 @@ static void test_ptr_ring_ttl_consume(void)
     GLUON_ASSERT(!gluon_ptr_ring_upsert(&ring, &d, 40, 400));
 
     uint64_t val = 0;
-    GLUON_ASSERT(!gluon_ptr_ring_consume(&ring, &b, 750, 500, &val)); /* 750 - 200 = 550 > 500 -> evicted */
+    GLUON_ASSERT(!gluon_ptr_ring_consume(&ring, &b, 750, 500, &val));             /* 750 - 200 = 550 > 500 -> evicted */
     GLUON_ASSERT(gluon_ptr_ring_consume(&ring, &d, 800, 500, &val) && val == 40); /* 800 - 400 = 400 <= 500 -> kept */
-    GLUON_ASSERT(!gluon_ptr_ring_lookup(&ring, &d, &val)); /* consumed */
+    GLUON_ASSERT(!gluon_ptr_ring_lookup(&ring, &d, &val));                        /* consumed */
 }
 
-static void test_ptr_ring_zero_evictions_on_reuse(void)
-{
+static void test_ptr_ring_zero_evictions_on_reuse(void) {
     GluonPtrRingEntry enc_storage[64];
     GluonPtrRing enc_ring;
     gluon_ptr_ring_init(&enc_ring, enc_storage, 64);
@@ -146,14 +147,13 @@ static void test_ptr_ring_zero_evictions_on_reuse(void)
     GLUON_ASSERT(enc_ring.count == 0);
 }
 
-static void test_ptr_ring_long_lived_entry_preserved(void)
-{
+static void test_ptr_ring_long_lived_entry_preserved(void) {
     GluonPtrRingEntry enc_storage[64];
     GluonPtrRing enc_ring;
     gluon_ptr_ring_init(&enc_ring, enc_storage, 64);
     int long_lived = 999;
     uint64_t val = 0;
-    GLUON_ASSERT(!gluon_ptr_ring_upsert(&enc_ring, &long_lived, 115, 0));
+    GLUON_ASSERT(!gluon_ptr_ring_upsert(&enc_ring, &long_lived, MTLPixelFormatRGBA16Float, 0));
     for (int i = 0; i < 150; i++) {
         int tmp = i;
         GLUON_ASSERT(!gluon_ptr_ring_upsert(&enc_ring, &tmp, 80, 0));
@@ -163,26 +163,7 @@ static void test_ptr_ring_long_lived_entry_preserved(void)
     GLUON_ASSERT(enc_ring.count == 1);
 }
 
-static void test_class_hook_table(void)
-{
-    GluonClassHookEntry storage[2];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, storage, 2);
-
-    int cls1 = 1, cls2 = 2, cls3 = 3;
-    bool overflow = false;
-    GluonClassHookEntry *e1 = gluon_class_hook_insert(&table, &cls1, &overflow);
-    GLUON_ASSERT(e1 != NULL && !overflow);
-    atomic_store_explicit(&e1->orig_imps[0], (uintptr_t)0x1234, memory_order_release);
-    GLUON_ASSERT(gluon_class_hook_insert(&table, &cls1, &overflow) == e1 && !overflow);
-    GLUON_ASSERT(gluon_class_hook_insert(&table, &cls2, &overflow) != NULL && !overflow);
-    GLUON_ASSERT(gluon_class_hook_insert(&table, &cls3, &overflow) == NULL && overflow);
-    GLUON_ASSERT(atomic_load_explicit(&gluon_class_hook_find_exact(&table, &cls1)->orig_imps[0],
-                                memory_order_acquire) == (uintptr_t)0x1234);
-}
-
-static void test_metal3_state_skip_conditions(void)
-{
+static void test_metal3_state_skip_conditions(void) {
     GluonMetal3State s = GLUON_METAL3_IDLE;
     GLUON_ASSERT(gluon_metal3_state_begin(&s, false, false, false, true) == GLUON_METAL3_ACTION_NOOP);
     GLUON_ASSERT(s == GLUON_METAL3_SKIPPED_UNAVAILABLE);
@@ -200,8 +181,7 @@ static void test_metal3_state_skip_conditions(void)
     GLUON_ASSERT(s == GLUON_METAL3_SKIPPED_UNAVAILABLE);
 }
 
-static void test_metal3_state_reentrant_and_finish(void)
-{
+static void test_metal3_state_reentrant_and_finish(void) {
     GluonMetal3State s = GLUON_METAL3_IDLE;
     GLUON_ASSERT(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_RUN_TRIGGER);
     GLUON_ASSERT(s == GLUON_METAL3_IN_PROGRESS);
@@ -224,38 +204,32 @@ static void test_metal3_state_reentrant_and_finish(void)
     GLUON_ASSERT(gluon_metal3_state_begin(&s, true, false, false, true) == GLUON_METAL3_ACTION_NOOP);
 }
 
-static void test_metal3_classify_hook(void)
-{
+static void test_metal3_classify_hook(void) {
     GLUON_ASSERT(gluon_metal3_classify_hook(false, false) == GLUON_METAL3_HOOK_NONE);
     GLUON_ASSERT(gluon_metal3_classify_hook(false, true) == GLUON_METAL3_HOOK_NONE);
     GLUON_ASSERT(gluon_metal3_classify_hook(true, true) == GLUON_METAL3_HOOK_EXCHANGED);
     GLUON_ASSERT(gluon_metal3_classify_hook(true, false) == GLUON_METAL3_HOOK_REPLACED);
 }
 
-static void test_metal3_resolve_dispatch(void)
-{
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, true) == GLUON_METAL3_CALL_EXCHANGED);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, true) == GLUON_METAL3_CALL_EXCHANGED);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, false) == GLUON_METAL3_CALL_ORIG);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, false) == GLUON_METAL3_CALL_ORIG);
+static void test_metal3_resolve_dispatch(void) {
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, true) ==
+                 GLUON_METAL3_FORWARD_TO_STEAM);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, true) ==
+                 GLUON_METAL3_FORWARD_TO_STEAM);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, true, false) == GLUON_METAL3_CALL_ORIGINAL);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_EXCHANGED, false, false) ==
+                 GLUON_METAL3_CALL_ORIGINAL);
 
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, true, true) == GLUON_METAL3_CALL_EXCHANGED);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, true) == GLUON_METAL3_CALL_ORIG);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, false) == GLUON_METAL3_CALL_ORIG);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, true, true) ==
+                 GLUON_METAL3_FORWARD_TO_STEAM);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, true) == GLUON_METAL3_CALL_ORIGINAL);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_REPLACED, false, false) == GLUON_METAL3_CALL_ORIGINAL);
 
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, true, true) == GLUON_METAL3_CALL_ORIG);
-    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, false, true) == GLUON_METAL3_CALL_ORIG);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, true, true) == GLUON_METAL3_CALL_ORIGINAL);
+    GLUON_ASSERT(gluon_metal3_resolve_dispatch(GLUON_METAL3_HOOK_NONE, false, true) == GLUON_METAL3_CALL_ORIGINAL);
 }
 
-static bool test_write_slot(void **slot, const void *value, void *ctx)
-{
-    (void)ctx;
-    *slot = (void *)value;
-    return true;
-}
-
-static void test_interpose_rebind(void)
-{
+static void test_macho_rebind(void) {
     typedef struct {
         struct mach_header_64 mh;
         struct segment_command_64 data_seg;
@@ -319,8 +293,8 @@ static void test_interpose_rebind(void)
     hdr.dysymtab.indirectsymoff = (uint32_t)offsetof(typeof(linkedit), ind);
     hdr.dysymtab.nindirectsyms = 4;
 
-    GluonInterposeEntry entries[1] = {{"CGLFlushDrawable", replacement_target}};
-    size_t rebound = gluon_overlay_rebind_macho_image(&hdr.mh, 0, entries, 1, test_write_slot, NULL);
+    const GluonRebinding rebindings[] = {{"CGLFlushDrawable", replacement_target}};
+    size_t rebound = gluon_macho_rebind(&hdr.mh, 0, rebindings, 1);
     GLUON_ASSERT(rebound == 1);
     GLUON_ASSERT(got_slots[0] == replacement_target);
     GLUON_ASSERT(got_slots[1] == untouched_target);
@@ -328,41 +302,21 @@ static void test_interpose_rebind(void)
     GLUON_ASSERT(got_slots[3] == orig_target);
 }
 
-static void test_pipeline_tracking_state(void)
-{
-    _Atomic(int) st = GLUON_PIPELINE_TRACKING_INACTIVE;
-    GLUON_ASSERT(!gluon_pipeline_tracking_is_active(&st));
-    GLUON_ASSERT(!gluon_pipeline_tracking_is_active(NULL));
-    GLUON_ASSERT(!gluon_pipeline_tracking_activate(NULL));
-
-    GLUON_ASSERT(gluon_pipeline_tracking_activate(&st));
-    GLUON_ASSERT(atomic_load(&st) == GLUON_PIPELINE_TRACKING_ACTIVE);
-    GLUON_ASSERT(gluon_pipeline_tracking_is_active(&st));
-
-    /* Subsequent overlay PSOs do not re-trigger the transition. */
-    GLUON_ASSERT(!gluon_pipeline_tracking_activate(&st));
-    GLUON_ASSERT(gluon_pipeline_tracking_is_active(&st));
-}
-
-int main(void)
-{
+int main(void) {
     GLUON_RUN_TEST(test_format_supported);
     GLUON_RUN_TEST(test_is_overlay_shader);
     GLUON_RUN_TEST(test_select_pipeline_variant);
     GLUON_RUN_TEST(test_shader_for_format);
     GLUON_RUN_TEST(test_should_block_event);
-    GLUON_RUN_TEST(test_should_trigger_metal3);
     GLUON_RUN_TEST(test_ptr_ring_eviction_on_full);
     GLUON_RUN_TEST(test_ptr_ring_ttl_consume);
     GLUON_RUN_TEST(test_ptr_ring_zero_evictions_on_reuse);
     GLUON_RUN_TEST(test_ptr_ring_long_lived_entry_preserved);
-    GLUON_RUN_TEST(test_class_hook_table);
     GLUON_RUN_TEST(test_metal3_state_skip_conditions);
     GLUON_RUN_TEST(test_metal3_state_reentrant_and_finish);
     GLUON_RUN_TEST(test_metal3_classify_hook);
     GLUON_RUN_TEST(test_metal3_resolve_dispatch);
-    GLUON_RUN_TEST(test_interpose_rebind);
-    GLUON_RUN_TEST(test_pipeline_tracking_state);
+    GLUON_RUN_TEST(test_macho_rebind);
     printf("overlay_policy_test: %d passed\n", g_gluon_tests_run);
     return 0;
 }

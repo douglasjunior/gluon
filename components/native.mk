@@ -6,7 +6,10 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
 MIN_MACOS := 15.0
 WARNINGS := -Wall -Wextra -Werror
 HOST_ARCH := $(shell uname -m)
-SHARED_HEADERS := $(wildcard $(ROOT)/components/shared/*.h)
+SHARED_DIR := $(ROOT)/components/shared
+SHARED_HEADERS := $(wildcard $(SHARED_DIR)/*.h)
+# Shared C code a component compiles in itself.
+MACHO_REBIND_SRC := $(SHARED_DIR)/macho_rebind.c
 
 # Rebuild everything a component produces when its Makefile or these shared settings change.
 MAKE_DEPS := Makefile $(ROOT)/components/native.mk

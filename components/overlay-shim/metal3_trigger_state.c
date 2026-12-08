@@ -1,10 +1,7 @@
 #include "metal3_trigger_state.h"
 
-#include "overlay_policy.h"
-
-GluonMetal3Action gluon_metal3_state_begin(GluonMetal3State *state, bool metal_available,
-                                           bool opengl_present_seen, bool hooks_already_present,
-                                           bool trigger_hook_available) {
+GluonMetal3Action gluon_metal3_state_begin(GluonMetal3State *state, bool metal_available, bool opengl_present_seen,
+                                           bool hooks_already_present, bool trigger_hook_available) {
     if (!state || *state != GLUON_METAL3_IDLE) {
         return GLUON_METAL3_ACTION_NOOP;
     }
@@ -16,7 +13,7 @@ GluonMetal3Action gluon_metal3_state_begin(GluonMetal3State *state, bool metal_a
         *state = GLUON_METAL3_SKIPPED_PRESENT;
         return GLUON_METAL3_ACTION_NOOP;
     }
-    if (!gluon_overlay_should_trigger_metal3(opengl_present_seen, hooks_already_present)) {
+    if (opengl_present_seen) {
         *state = GLUON_METAL3_SKIPPED_OPENGL;
         return GLUON_METAL3_ACTION_NOOP;
     }
@@ -41,10 +38,10 @@ GluonMetal3HookMode gluon_metal3_classify_hook(bool present_imp_changed, bool ov
 GluonMetal3Dispatch gluon_metal3_resolve_dispatch(GluonMetal3HookMode mode, bool just_triggered,
                                                   bool entered_via_present_sel) {
     if (mode == GLUON_METAL3_HOOK_EXCHANGED) {
-        return entered_via_present_sel ? GLUON_METAL3_CALL_EXCHANGED : GLUON_METAL3_CALL_ORIG;
+        return entered_via_present_sel ? GLUON_METAL3_FORWARD_TO_STEAM : GLUON_METAL3_CALL_ORIGINAL;
     }
     if (mode == GLUON_METAL3_HOOK_REPLACED) {
-        return just_triggered ? GLUON_METAL3_CALL_EXCHANGED : GLUON_METAL3_CALL_ORIG;
+        return just_triggered ? GLUON_METAL3_FORWARD_TO_STEAM : GLUON_METAL3_CALL_ORIGINAL;
     }
-    return GLUON_METAL3_CALL_ORIG;
+    return GLUON_METAL3_CALL_ORIGINAL;
 }

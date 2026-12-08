@@ -12,11 +12,6 @@
 #import <stdatomic.h>
 #import <stdint.h>
 
-enum {
-    ENCODER_SLOT_SET_PSO = 0,
-    ENCODER_SLOT_END_ENCODING = 1,
-};
-
 typedef struct {
     const void *device_ptr;
     id<MTLLibrary> library;
@@ -56,28 +51,21 @@ static GluonPtrRingEntry g_encoder_storage[GLUON_ENCODER_RING_SIZE];
 static GluonPtrRing g_encoder_ring;
 static atomic_bool g_logged_encoder_evict = false;
 
-static GluonClassHookEntry g_encoder_hook_storage[GLUON_MAX_HOOKED_CLASSES];
-static GluonClassHookRegistry g_encoder_hook_registry = {
-    .storage = g_encoder_hook_storage,
-    .capacity = GLUON_MAX_HOOKED_CLASSES,
-    .lock = OS_UNFAIR_LOCK_INIT,
-    .label = "pipeline: encoder class table",
-};
+static GluonClassHookRegistry g_encoder_hook_registry = GLUON_CLASS_HOOK_REGISTRY_INIT("pipeline: encoder class table");
 
 static _Atomic(uintptr_t) g_orig_new_lib = 0;
 static _Atomic(uintptr_t) g_orig_new_pso = 0;
 static _Atomic(uintptr_t) g_orig_render_encoder = 0;
-/* Explicit pipeline tracking state: INACTIVE until the first overlay PSO is created.
- * While INACTIVE, hooked_render_encoder performs zero per-encoder work. Measured in
+/* Encoders are tracked only once the first overlay pipeline exists; until then hooked_render_encoder does no
+ * per-encoder work. Measured in
  * gameoverlayrenderer.dylib (arm64; see docs/STEAM-INTEGRATION-SPEC.md): presentDrawable:
  * initializes CMetalDeviceCache (compiling steamoverlay_* and creating all 4 overlay PSOs)
  * before opening any overlay render command encoder, so no overlay encoder is open prior to
- * activation. Any already-open encoder belongs to the game and never binds an overlay PSO. */
-static _Atomic(int) g_tracking_state = GLUON_PIPELINE_TRACKING_INACTIVE;
+ * that point. Any encoder already open belongs to the game and never binds an overlay PSO. */
+static atomic_bool g_overlay_pipeline_seen = false;
 static __thread bool g_compiling_variant = false;
 
-static id<MTLLibrary> find_overlay_library(id<MTLDevice> device)
-{
+static id<MTLLibrary> find_overlay_library(id<MTLDevice> device) {
     const void *dev_ptr = (__bridge const void *)device;
     for (size_t i = 0; i < g_lib_count; i++) {
         if (g_libs[i].device_ptr == dev_ptr) return g_libs[i].library;
@@ -85,13 +73,12 @@ static id<MTLLibrary> find_overlay_library(id<MTLDevice> device)
     return nil;
 }
 
-static id<MTLLibrary> hooked_new_library_with_source(
-    id self, SEL _cmd, NSString *source, MTLCompileOptions *options, NSError *__autoreleasing *error)
-{
+static id<MTLLibrary> hooked_new_library_with_source(id self, SEL _cmd, NSString *source, MTLCompileOptions *options,
+                                                     NSError *__autoreleasing *error) {
     IMP orig = (IMP)atomic_load_explicit(&g_orig_new_lib, memory_order_acquire);
     if (orig == NULL) return nil;
-    id<MTLLibrary> lib = ((id<MTLLibrary>(*)(id, SEL, NSString *, MTLCompileOptions *, NSError *__autoreleasing *))
-        orig)(self, _cmd, source, options, error);
+    id<MTLLibrary> lib = ((id<MTLLibrary> (*)(id, SEL, NSString *, MTLCompileOptions *,
+                                              NSError *__autoreleasing *))orig)(self, _cmd, source, options, error);
     if (lib != nil && source != nil && [source containsString:@"steamoverlay_"]) {
         const void *dev_ptr = (__bridge const void *)self;
         os_unfair_lock_lock(&g_pipe_lock);
@@ -118,13 +105,13 @@ static id<MTLLibrary> hooked_new_library_with_source(
     return lib;
 }
 
-static id<MTLRenderPipelineState> hooked_new_pso(
-    id self, SEL _cmd, MTLRenderPipelineDescriptor *descriptor, NSError *__autoreleasing *error)
-{
+static id<MTLRenderPipelineState> hooked_new_pso(id self, SEL _cmd, MTLRenderPipelineDescriptor *descriptor,
+                                                 NSError *__autoreleasing *error) {
     IMP orig = (IMP)atomic_load_explicit(&g_orig_new_pso, memory_order_acquire);
     if (orig == NULL) return nil;
-    id<MTLRenderPipelineState> pso = ((id<MTLRenderPipelineState>(*)(
-        id, SEL, MTLRenderPipelineDescriptor *, NSError *__autoreleasing *))orig)(self, _cmd, descriptor, error);
+    id<MTLRenderPipelineState> pso =
+        ((id<MTLRenderPipelineState> (*)(id, SEL, MTLRenderPipelineDescriptor *, NSError *__autoreleasing *))orig)(
+            self, _cmd, descriptor, error);
 
     if (g_compiling_variant || pso == nil || descriptor == nil) return pso;
 
@@ -150,12 +137,11 @@ static id<MTLRenderPipelineState> hooked_new_pso(
         gluon_overlay_log_overflow_once(&g_logged_pso_full, "pipeline: overlay PSO table", GLUON_MAX_OVERLAY_PSOS);
     }
     os_unfair_lock_unlock(&g_pipe_lock);
-    (void)gluon_pipeline_tracking_activate(&g_tracking_state);
+    atomic_store_explicit(&g_overlay_pipeline_seen, true, memory_order_release);
     return pso;
 }
 
-static void record_encoder_format(const void *encoder_ptr, uint32_t fmt)
-{
+static void record_encoder_format(const void *encoder_ptr, uint32_t fmt) {
     os_unfair_lock_lock(&g_pipe_lock);
     if (g_encoder_ring.entries == NULL) {
         gluon_ptr_ring_init(&g_encoder_ring, g_encoder_storage, GLUON_ENCODER_RING_SIZE);
@@ -167,8 +153,7 @@ static void record_encoder_format(const void *encoder_ptr, uint32_t fmt)
     }
 }
 
-static bool lookup_encoder_format(const void *encoder_ptr, uint32_t *out_fmt)
-{
+static bool lookup_encoder_format(const void *encoder_ptr, uint32_t *out_fmt) {
     uint64_t val = 0;
     os_unfair_lock_lock(&g_pipe_lock);
     bool found = gluon_ptr_ring_lookup(&g_encoder_ring, encoder_ptr, &val);
@@ -177,9 +162,8 @@ static bool lookup_encoder_format(const void *encoder_ptr, uint32_t *out_fmt)
     return found;
 }
 
-static id<MTLRenderPipelineState> lookup_cached_variant_locked(
-    size_t pso_idx, uint32_t target_format, bool *out_found)
-{
+static id<MTLRenderPipelineState> lookup_cached_variant_locked(size_t pso_idx, uint32_t target_format,
+                                                               bool *out_found) {
     for (size_t i = 0; i < g_variant_count; i++) {
         if (g_variants[i].pso_idx == pso_idx && g_variants[i].target_format == target_format) {
             *out_found = true;
@@ -191,8 +175,7 @@ static id<MTLRenderPipelineState> lookup_cached_variant_locked(
 }
 
 static id<MTLRenderPipelineState> compile_pipeline_variant(overlay_pso_t entry, id<MTLLibrary> lib,
-                                                         uint32_t target_format)
-{
+                                                           uint32_t target_format) {
     MTLRenderPipelineDescriptor *desc = [entry.descriptor copy];
     desc.colorAttachments[0].pixelFormat = (MTLPixelFormat)target_format;
 
@@ -208,16 +191,15 @@ static id<MTLRenderPipelineState> compile_pipeline_variant(overlay_pso_t entry, 
     g_compiling_variant = false;
 
     if (variant == nil) {
-        gluon_overlay_log("pipeline: failed to build variant for format %u (%s)",
-                          target_format, err ? err.localizedDescription.UTF8String : "unknown");
+        gluon_overlay_log("pipeline: failed to build variant for format %u (%s)", target_format,
+                          err ? err.localizedDescription.UTF8String : "unknown");
     } else {
         gluon_overlay_log("pipeline: created variant for format %u (from %u)", target_format, entry.orig_format);
     }
     return variant;
 }
 
-static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t target_format)
-{
+static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t target_format) {
     bool found = false;
     os_unfair_lock_lock(&g_pipe_lock);
     id<MTLRenderPipelineState> cached = lookup_cached_variant_locked(pso_idx, target_format, &found);
@@ -261,8 +243,7 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
     return variant;
 }
 
-static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso, IMP orig)
-{
+static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso, IMP orig) {
     if (pso == nil) {
         ((void (*)(id, SEL, id))orig)(self, _cmd, pso);
         return;
@@ -296,50 +277,45 @@ static void hooked_set_pso(id self, SEL _cmd, id<MTLRenderPipelineState> pso, IM
     ((void (*)(id, SEL, id))orig)(self, _cmd, pso);
 }
 
-static void hooked_end_encoding(id self, SEL _cmd, IMP orig)
-{
+static void hooked_end_encoding(id self, SEL _cmd, IMP orig) {
     os_unfair_lock_lock(&g_pipe_lock);
     gluon_ptr_ring_consume(&g_encoder_ring, (__bridge const void *)self, 0, 0, NULL);
     os_unfair_lock_unlock(&g_pipe_lock);
     ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
-static IMP make_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self, id<MTLRenderPipelineState> pso) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         if (orig != NULL) hooked_set_pso(self, sel, pso, orig);
     });
 }
 
-static IMP make_end_encoding_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_end_encoding_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         if (orig != NULL) hooked_end_encoding(self, sel, orig);
     });
 }
 
-static bool ensure_encoder_hooked(id encoder)
-{
+static bool ensure_encoder_hooked(id encoder) {
     if (encoder == nil) return false;
     Class cls = object_getClass(encoder);
     if (cls == Nil) return false;
 
     const GluonObjcClassHookSpec specs[] = {
-        {@selector(setRenderPipelineState:), make_set_pso_hook, ENCODER_SLOT_SET_PSO},
-        {@selector(endEncoding), make_end_encoding_hook, ENCODER_SLOT_END_ENCODING},
+        {@selector(setRenderPipelineState:), make_set_pso_hook},
+        {@selector(endEncoding), make_end_encoding_hook},
     };
-    return gluon_objc_ensure_class_hooked(&g_encoder_hook_registry, cls, specs, 2);
+    return gluon_objc_hook_class(&g_encoder_hook_registry, cls, specs, sizeof(specs) / sizeof(specs[0]));
 }
 
-static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLRenderPassDescriptor *desc)
-{
+static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLRenderPassDescriptor *desc) {
     IMP orig = (IMP)atomic_load_explicit(&g_orig_render_encoder, memory_order_acquire);
     if (orig == NULL) return nil;
-    id<MTLRenderCommandEncoder> encoder = ((id<MTLRenderCommandEncoder>(*)(
-        id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
-    if (gluon_pipeline_tracking_is_active(&g_tracking_state) && encoder != nil && desc != nil &&
+    id<MTLRenderCommandEncoder> encoder =
+        ((id<MTLRenderCommandEncoder> (*)(id, SEL, MTLRenderPassDescriptor *))orig)(self, _cmd, desc);
+    if (atomic_load_explicit(&g_overlay_pipeline_seen, memory_order_acquire) && encoder != nil && desc != nil &&
         ensure_encoder_hooked(encoder)) {
         id<MTLTexture> tex = desc.colorAttachments[0].texture;
         if (tex != nil) record_encoder_format((__bridge const void *)encoder, (uint32_t)tex.pixelFormat);
@@ -347,8 +323,7 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     return encoder;
 }
 
-void gluon_overlay_install_pipeline_variants(void)
-{
+void gluon_overlay_install_pipeline_variants(void) {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (device == nil) {
         gluon_overlay_log("pipeline: no Metal device; skipping");
@@ -357,15 +332,15 @@ void gluon_overlay_install_pipeline_variants(void)
 
     Class dev_cls = [device class];
     bool ok = true;
-    ok &= gluon_objc_hook_atomic(dev_cls, @selector(newLibraryWithSource:options:error:),
+    ok &= gluon_objc_hook_method(dev_cls, @selector(newLibraryWithSource:options:error:),
                                  (IMP)hooked_new_library_with_source, &g_orig_new_lib);
-    ok &= gluon_objc_hook_atomic(dev_cls, @selector(newRenderPipelineStateWithDescriptor:error:),
-                                 (IMP)hooked_new_pso, &g_orig_new_pso);
+    ok &= gluon_objc_hook_method(dev_cls, @selector(newRenderPipelineStateWithDescriptor:error:), (IMP)hooked_new_pso,
+                                 &g_orig_new_pso);
 
     id<MTLCommandQueue> queue = [device newCommandQueue];
     id<MTLCommandBuffer> cb = [queue commandBuffer];
     if (cb != nil) {
-        ok &= gluon_objc_hook_atomic([cb class], @selector(renderCommandEncoderWithDescriptor:),
+        ok &= gluon_objc_hook_method([cb class], @selector(renderCommandEncoderWithDescriptor:),
                                      (IMP)hooked_render_encoder, &g_orig_render_encoder);
     }
 

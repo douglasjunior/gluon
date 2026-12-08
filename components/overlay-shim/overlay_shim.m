@@ -13,15 +13,12 @@
 static atomic_bool g_installed = false;
 static atomic_bool g_dyld_registered = false;
 
-static void on_dyld_image_added(const struct mach_header *mh, intptr_t slide)
-{
+static void on_dyld_image_added(const struct mach_header *mh, intptr_t slide) {
     gluon_overlay_interpose_on_image(mh, slide);
     gluon_overlay_input_on_image();
 }
 
-__attribute__((visibility("default")))
-void gluon_overlay_shim_install(void)
-{
+__attribute__((visibility("default"))) void gluon_overlay_shim_install(void) {
     if (atomic_exchange(&g_installed, true)) {
         return;
     }
@@ -48,8 +45,6 @@ void gluon_overlay_shim_install(void)
     }
 }
 
-__attribute__((visibility("default")))
-void gluon_overlay_shim_set_active(int active)
-{
+__attribute__((visibility("default"))) void gluon_overlay_shim_set_active(int active) {
     gluon_overlay_set_input_blocked(active);
 }

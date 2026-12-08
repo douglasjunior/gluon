@@ -11,14 +11,12 @@
 // glMapBufferRange(WRITE | UNSYNCHRONIZED) + memcpy + glUnmapBuffer, which does not force a flush. The ring
 // guarantees that a written range is not in flight again before the overlay orphans the buffer.
 // Any failure falls back to the real glBufferSubData. GLUON_OVERLAY_GLFIX=0 disables the hook.
+#include "macho_rebind.h"
+
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
-#include <mach-o/loader.h>
-#include <mach-o/nlist.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 typedef void (*sub_fn)(unsigned, long, long, const void *);
 typedef void *(*map_fn)(unsigned, long, long, unsigned);
@@ -27,11 +25,10 @@ static sub_fn real_sub;
 static map_fn map_range;
 static unmap_fn unmap_buffer;
 
-#define GL_MAP_WRITE_BIT 0x0002
+#define GL_MAP_WRITE_BIT          0x0002
 #define GL_MAP_UNSYNCHRONIZED_BIT 0x0020
 
-static void glfix_sub_data(unsigned target, long offset, long size, const void *data)
-{
+static void glfix_sub_data(unsigned target, long offset, long size, const void *data) {
     if (map_range && unmap_buffer && size > 0 && data) {
         void *p = map_range(target, offset, size, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
         if (p) {
@@ -42,8 +39,7 @@ static void glfix_sub_data(unsigned target, long offset, long size, const void *
     real_sub(target, offset, size, data);
 }
 
-static void *glfix_dlsym(void *handle, const char *name)
-{
+static void *glfix_dlsym(void *handle, const char *name) {
     void *r = dlsym(handle, name);
     if (r && name && !strcmp(name, "glBufferSubData")) {
         if (!real_sub) {
@@ -56,53 +52,15 @@ static void *glfix_dlsym(void *handle, const char *name)
     return r;
 }
 
-static void rebind_dlsym(const struct mach_header_64 *mh, intptr_t slide)
-{
-    const struct load_command *lc = (const void *)(mh + 1);
-    const struct symtab_command *st = NULL;
-    const struct dysymtab_command *dst = NULL;
-    const struct segment_command_64 *link = NULL;
-    for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const void *)((const char *)lc + lc->cmdsize)) {
-        if (lc->cmd == LC_SYMTAB) st = (const void *)lc;
-        else if (lc->cmd == LC_DYSYMTAB) dst = (const void *)lc;
-        else if (lc->cmd == LC_SEGMENT_64 && !strcmp(((const struct segment_command_64 *)lc)->segname, "__LINKEDIT"))
-            link = (const void *)lc;
-    }
-    if (!st || !dst || !link) return;
-    uintptr_t base = slide + link->vmaddr - link->fileoff;
-    const struct nlist_64 *syms = (const void *)(base + st->symoff);
-    const char *strs = (const char *)(base + st->stroff);
-    const uint32_t *ind = (const void *)(base + dst->indirectsymoff);
-    lc = (const void *)(mh + 1);
-    for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const void *)((const char *)lc + lc->cmdsize)) {
-        if (lc->cmd != LC_SEGMENT_64) continue;
-        const struct segment_command_64 *sg = (const void *)lc;
-        const struct section_64 *sec = (const void *)(sg + 1);
-        for (uint32_t j = 0; j < sg->nsects; j++, sec++) {
-            uint32_t t = sec->flags & SECTION_TYPE;
-            if (t != S_LAZY_SYMBOL_POINTERS && t != S_NON_LAZY_SYMBOL_POINTERS) continue;
-            void **p = (void **)(slide + sec->addr);
-            for (uint32_t k = 0; k < sec->size / sizeof(void *); k++) {
-                uint32_t si = ind[sec->reserved1 + k];
-                if (si == INDIRECT_SYMBOL_LOCAL || si == INDIRECT_SYMBOL_ABS) continue;
-                if (strcmp(strs + syms[si].n_un.n_strx, "_dlsym")) continue;
-                long pg = getpagesize();
-                mprotect((void *)((uintptr_t)&p[k] & ~(uintptr_t)(pg - 1)), pg, PROT_READ | PROT_WRITE);
-                p[k] = (void *)glfix_dlsym;
-            }
-        }
-    }
-}
-
-static void on_image(const struct mach_header *mh, intptr_t slide)
-{
+static void on_image(const struct mach_header *mh, intptr_t slide) {
     Dl_info di;
-    if (dladdr(mh, &di) && di.dli_fname && strstr(di.dli_fname, "gameoverlayrenderer"))
-        rebind_dlsym((const struct mach_header_64 *)mh, slide);
+    if (dladdr(mh, &di) && di.dli_fname && strstr(di.dli_fname, "gameoverlayrenderer")) {
+        const GluonRebinding dlsym_rebinding = {"dlsym", (const void *)glfix_dlsym};
+        gluon_macho_rebind((const struct mach_header_64 *)mh, slide, &dlsym_rebinding, 1);
+    }
 }
 
-__attribute__((constructor)) static void glfix_init(void)
-{
+__attribute__((constructor)) static void glfix_init(void) {
     const char *off = getenv("GLUON_OVERLAY_GLFIX");
     if (off && !strcmp(off, "0")) return;
     _dyld_register_func_for_add_image(on_image);

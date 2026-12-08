@@ -1,7 +1,7 @@
 #ifndef GLUON_OBJC_HOOK_H
 #define GLUON_OBJC_HOOK_H
 
-#import "class_hook_table.h"
+#import "overlay_limits.h"
 
 #import <objc/runtime.h>
 #import <os/lock.h>
@@ -10,40 +10,48 @@
 #import <stddef.h>
 #import <stdint.h>
 
+/* Replaces -[cls sel] with hook_imp and stores the previous IMP in *out_orig before the hook can run. A method that
+ * cls only inherits is added to cls, so the superclass keeps its own implementation. Returns true when the hook is in
+ * place, also when it already was. */
+bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig);
+
+/* Per-class hooks for objects whose concrete class is only known at run time (drawables, render encoders): every class
+ * seen gets the same selectors hooked once, each with its own original IMPs. */
+
+enum { GLUON_MAX_CLASS_HOOK_SELECTORS = 4 };
+
+/* Builds the hook for sel. The hook calls the original IMP it loads from *orig_slot. */
 typedef IMP (*GluonObjcMakeHookImp)(SEL sel, const _Atomic(uintptr_t) *orig_slot);
 
 typedef struct {
     SEL sel;
     GluonObjcMakeHookImp make_imp;
-    size_t slot_idx;
 } GluonObjcClassHookSpec;
 
 typedef struct {
-    GluonClassHookTable table;
-    GluonClassHookEntry *storage;
-    size_t capacity;
-    atomic_size_t published_count;
+    const void *cls;
+    bool hooked;
+    _Atomic(uintptr_t) orig_imps[GLUON_MAX_CLASS_HOOK_SELECTORS];
+} GluonClassHookEntry;
+
+/* Entries are appended under lock and published by count, so the per-call lookup needs no lock. */
+typedef struct {
+    GluonClassHookEntry entries[GLUON_MAX_HOOKED_CLASSES];
+    atomic_size_t count;
     atomic_bool logged_full;
     os_unfair_lock lock;
     const char *label;
 } GluonClassHookRegistry;
 
-/* Installs hook_imp on (cls, sel) and stores previous IMP in *out_orig. No-op if already hooked. */
-bool gluon_objc_hook_atomic(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig);
+#define GLUON_CLASS_HOOK_REGISTRY_INIT(label_) {.lock = OS_UNFAIR_LOCK_INIT, .label = (label_)}
 
-/* Prepares and installs all specs for cls, recording the outcome (OK, PARTIAL, or FAILED) in
- * table so every class is decided and logged at most once. Never mutates cls before all selectors
- * and hook IMPs are resolved, chains any concurrent swizzle returned by method_setImplementation,
- * and never frees or overwrites an IMP that may already be live. Callers must treat any non-OK
- * outcome (false return) as unhooked/passthrough-only and must not record state that relies on
- * all slots being hooked. */
-bool gluon_objc_hook_class_slots_all(GluonClassHookTable *table, Class cls,
-                                     const GluonObjcClassHookSpec *specs, size_t count,
-                                     bool *out_overflow);
-
-/* Lock-free fast-path lookup + locked installation + once-only overflow logging for a class
- * hook registry. Returns true iff cls is hooked with GLUON_CLASS_HOOK_OK. */
-bool gluon_objc_ensure_class_hooked(GluonClassHookRegistry *reg, Class cls,
-                                    const GluonObjcClassHookSpec *specs, size_t count);
+/* Hooks every spec on cls the first time cls is seen and remembers the result. Returns true only when all of them are
+ * hooked; on false the caller must treat cls as unhooked. A selector cls inherits from a class already hooked here is
+ * left alone, because the ancestor's hook already runs for it.
+ *
+ * Every method is resolved before anything is changed, so a class missing a selector is never touched. Installing can
+ * only fail if another thread adds one of the methods to cls at the same moment; the hooks already installed then
+ * stay and keep calling the original, and cls is reported as unhooked. */
+bool gluon_objc_hook_class(GluonClassHookRegistry *reg, Class cls, const GluonObjcClassHookSpec *specs, size_t count);
 
 #endif

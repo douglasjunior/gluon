@@ -6,14 +6,16 @@
 #import <objc/runtime.h>
 #import <stdbool.h>
 
-/// Installs the presentDrawable: pre-trigger if Metal 3 overlay hooks are not yet active.
+/* Hooks presentDrawable: so that the first Metal present starts the overlay's Metal hooks (see metal3_trigger.m). */
 void gluon_overlay_install_metal3_trigger(void);
 
-/// Ensures gameoverlayrenderer's Metal 3 hooks are active when Metal presentation is used.
+/* Starts the overlay's Metal hooks now if they are needed and not running yet. */
 void gluon_overlay_ensure_metal3_hooks_if_needed(void);
 
-/// Invokes the late Metal 3 trigger IMP and classifies how Steam hooked presentDrawable:.
-bool gluon_metal3_run_trigger(Class cb_cls, IMP init_imp, SEL hook_sel, IMP hook_imp,
-                              IMP *out_steam_imp, GluonMetal3HookMode *out_mode);
+/* Calls the overlay's hook installer init_imp on a dummy object and reports how it hooked presentDrawable: on cb_cls:
+ * *out_steam_imp is Steam's new IMP, *out_mode how it relates to hook_imp. Returns true when the overlay's hook is
+ * in place. */
+bool gluon_metal3_run_steam_hook_init(Class cb_cls, IMP init_imp, SEL hook_sel, IMP hook_imp, IMP *out_steam_imp,
+                                      GluonMetal3HookMode *out_mode);
 
 #endif

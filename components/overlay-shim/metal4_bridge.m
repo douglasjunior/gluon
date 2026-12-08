@@ -22,12 +22,6 @@ typedef struct {
     uint64_t next_value;
 } bridge_device_t;
 
-enum {
-    DRAWABLE_SLOT_PRESENT = 0,
-    DRAWABLE_SLOT_PRESENT_AT_TIME = 1,
-    DRAWABLE_SLOT_PRESENT_AFTER_MIN = 2,
-};
-
 static os_unfair_lock g_bridge_lock = OS_UNFAIR_LOCK_INIT;
 static bridge_device_t g_devices[GLUON_MAX_BRIDGE_DEVICES];
 static size_t g_device_count = 0;
@@ -37,21 +31,14 @@ static GluonPtrRingEntry g_bridged_storage[GLUON_BRIDGED_RING_SIZE];
 static GluonPtrRing g_bridged_ring;
 static atomic_bool g_logged_bridged_evict = false;
 
-static GluonClassHookEntry g_drawable_storage[GLUON_MAX_HOOKED_CLASSES];
-static GluonClassHookRegistry g_drawable_registry = {
-    .storage = g_drawable_storage,
-    .capacity = GLUON_MAX_HOOKED_CLASSES,
-    .lock = OS_UNFAIR_LOCK_INIT,
-    .label = "metal4: drawable class table",
-};
+static GluonClassHookRegistry g_drawable_registry = GLUON_CLASS_HOOK_REGISTRY_INIT("metal4: drawable class table");
 
 static SEL g_sel_signal_drawable = NULL;
 static SEL g_sel_signal_event = NULL;
 static _Atomic(uintptr_t) g_orig_signal_drawable = 0;
 static atomic_bool g_logged_first_bridge = false;
 
-static void record_bridged_drawable(const void *drawable_ptr)
-{
+static void record_bridged_drawable(const void *drawable_ptr) {
     if (drawable_ptr == NULL) return;
     uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     os_unfair_lock_lock(&g_bridge_lock);
@@ -66,8 +53,7 @@ static void record_bridged_drawable(const void *drawable_ptr)
     }
 }
 
-static bool consume_bridged_drawable(const void *drawable_ptr)
-{
+static bool consume_bridged_drawable(const void *drawable_ptr) {
     if (drawable_ptr == NULL) return false;
     uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     os_unfair_lock_lock(&g_bridge_lock);
@@ -76,64 +62,56 @@ static bool consume_bridged_drawable(const void *drawable_ptr)
     return found;
 }
 
-static void hooked_present(id self, SEL _cmd, IMP orig)
-{
+static void hooked_present(id self, SEL _cmd, IMP orig) {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
     ((void (*)(id, SEL))orig)(self, _cmd);
 }
 
-static void hooked_present_at_time(id self, SEL _cmd, CFTimeInterval time, IMP orig)
-{
+static void hooked_present_at_time(id self, SEL _cmd, CFTimeInterval time, IMP orig) {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
     ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, time);
 }
 
-static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration, IMP orig)
-{
+static void hooked_present_after_min(id self, SEL _cmd, CFTimeInterval duration, IMP orig) {
     if (consume_bridged_drawable((__bridge const void *)self)) return;
     ((void (*)(id, SEL, CFTimeInterval))orig)(self, _cmd, duration);
 }
 
-static IMP make_present_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_present_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         if (orig != NULL) hooked_present(self, sel, orig);
     });
 }
 
-static IMP make_present_at_time_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_present_at_time_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self, CFTimeInterval time) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         if (orig != NULL) hooked_present_at_time(self, sel, time, orig);
     });
 }
 
-static IMP make_present_after_min_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_present_after_min_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^(id self, CFTimeInterval duration) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
         if (orig != NULL) hooked_present_after_min(self, sel, duration, orig);
     });
 }
 
-bool gluon_metal4_ensure_drawable_hooked(id drawable)
-{
+bool gluon_metal4_ensure_drawable_hooked(id drawable) {
     if (drawable == nil) return false;
     Class cls = object_getClass(drawable);
     if (cls == Nil) return false;
 
     const GluonObjcClassHookSpec specs[] = {
-        {@selector(present), make_present_hook, DRAWABLE_SLOT_PRESENT},
-        {@selector(presentAtTime:), make_present_at_time_hook, DRAWABLE_SLOT_PRESENT_AT_TIME},
-        {@selector(presentAfterMinimumDuration:), make_present_after_min_hook, DRAWABLE_SLOT_PRESENT_AFTER_MIN},
+        {@selector(present), make_present_hook},
+        {@selector(presentAtTime:), make_present_at_time_hook},
+        {@selector(presentAfterMinimumDuration:), make_present_after_min_hook},
     };
-    return gluon_objc_ensure_class_hooked(&g_drawable_registry, cls, specs, 3);
+    return gluon_objc_hook_class(&g_drawable_registry, cls, specs, sizeof(specs) / sizeof(specs[0]));
 }
 
-static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
-{
+static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device) {
     if (device == nil) return NULL;
     const void *dev_ptr = (__bridge const void *)device;
 
@@ -149,8 +127,7 @@ static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
     os_unfair_lock_unlock(&g_bridge_lock);
 
     if (full) {
-        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table",
-                                        GLUON_MAX_BRIDGE_DEVICES);
+        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES);
         return NULL;
     }
 
@@ -168,8 +145,7 @@ static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
     }
     if (g_device_count >= GLUON_MAX_BRIDGE_DEVICES) {
         os_unfair_lock_unlock(&g_bridge_lock);
-        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table",
-                                        GLUON_MAX_BRIDGE_DEVICES);
+        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES);
         return NULL;
     }
 
@@ -184,14 +160,12 @@ static bridge_device_t *get_or_create_bridge_device(id<MTLDevice> device)
     return created;
 }
 
-static void call_orig_signal_drawable(id self, SEL _cmd, id drawable)
-{
+static void call_orig_signal_drawable(id self, SEL _cmd, id drawable) {
     IMP orig = (IMP)atomic_load_explicit(&g_orig_signal_drawable, memory_order_acquire);
     if (orig != NULL) ((void (*)(id, SEL, id))orig)(self, _cmd, drawable);
 }
 
-static void hooked_signal_drawable(id self, SEL _cmd, id drawable)
-{
+static void hooked_signal_drawable(id self, SEL _cmd, id drawable) {
     if (drawable == nil || ![drawable conformsToProtocol:@protocol(CAMetalDrawable)]) {
         call_orig_signal_drawable(self, _cmd, drawable);
         return;
@@ -230,8 +204,7 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable)
     call_orig_signal_drawable(self, _cmd, drawable);
 }
 
-static Class find_mtl4_queue_class(void)
-{
+static Class find_mtl4_queue_class(void) {
     SEL sel_new_q4 = sel_registerName("newMTL4CommandQueue");
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (device != nil && [device respondsToSelector:sel_new_q4]) {
@@ -242,8 +215,7 @@ static Class find_mtl4_queue_class(void)
     return objc_getClass("_MTL4CommandQueue");
 }
 
-void gluon_overlay_install_metal4_bridge(void)
-{
+void gluon_overlay_install_metal4_bridge(void) {
     g_sel_signal_drawable = sel_registerName("signalDrawable:");
     g_sel_signal_event = sel_registerName("signalEvent:value:");
 
@@ -253,7 +225,7 @@ void gluon_overlay_install_metal4_bridge(void)
         return;
     }
     if (class_getInstanceMethod(q4_class, g_sel_signal_event) == NULL ||
-        !gluon_objc_hook_atomic(q4_class, g_sel_signal_drawable, (IMP)hooked_signal_drawable,
+        !gluon_objc_hook_method(q4_class, g_sel_signal_drawable, (IMP)hooked_signal_drawable,
                                 &g_orig_signal_drawable)) {
         gluon_overlay_log("metal4: signalDrawable:/signalEvent:value: missing on %s", class_getName(q4_class));
         return;

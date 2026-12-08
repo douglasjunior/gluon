@@ -1,5 +1,3 @@
-#import "gluon_test.h"
-#import "../class_hook_table.h"
 #import "../metal3_trigger.h"
 #import "../metal3_trigger_state.h"
 #import "../metal4_bridge.h"
@@ -7,8 +5,11 @@
 #import "../overlay_limits.h"
 #import "../overlay_policy.h"
 #import "../ptr_ring.h"
+#import "gluon_test.h"
 
 #import <Foundation/Foundation.h>
+#import <Metal/MTLPixelFormat.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
 #import <stdatomic.h>
@@ -18,23 +19,29 @@
 
 static int g_orig_present_calls = 0;
 static int g_overlay_present_calls = 0;
-static int g_base_hook_calls = 0;
 
-/* --- Item 4: 3-level ObjC hierarchy (inherited & overridden methods) --- */
+/* --- Per-class hooks (objc_hook) --- */
 
 @interface FakeBase : NSObject
 - (int)methodA;
 - (int)methodB;
 @end
 @implementation FakeBase
-- (int)methodA { return 10; }
-- (int)methodB { return 20; }
+- (int)methodA {
+    return 10;
+}
+- (int)methodB {
+    return 20;
+}
 @end
 
+/* Overrides methodA (calling super) and inherits methodB. */
 @interface FakeSub : FakeBase
 @end
 @implementation FakeSub
-- (int)methodA { return [super methodA] + 1; }
+- (int)methodA {
+    return [super methodA] + 1;
+}
 @end
 
 @interface FakeGrandSub : FakeSub
@@ -47,78 +54,60 @@ static int g_base_hook_calls = 0;
 - (int)methodB;
 @end
 @implementation FakeBaseRev
-- (int)methodA { return 10; }
-- (int)methodB { return 20; }
+- (int)methodA {
+    return 10;
+}
+- (int)methodB {
+    return 20;
+}
 @end
 
 @interface FakeSubRev : FakeBaseRev
 @end
 @implementation FakeSubRev
-- (int)methodA { return [super methodA] + 1; }
-@end
-
-@interface FakeOverflowA : NSObject
-- (int)methodA;
-@end
-@implementation FakeOverflowA
-- (int)methodA { return 42; }
-@end
-
-@interface FakeOverflowB : NSObject
-- (int)methodA;
-@end
-@implementation FakeOverflowB
-- (int)methodA { return 77; }
-@end
-
-/* --- A (hooked) <- C (overrides setRenderPipelineState:/endEncoding, not hooked) <- B --- */
-
-static int g_enc_c_set_pso_calls = 0;
-static int g_enc_c_end_calls = 0;
-
-@interface FakeEncA : NSObject
-- (void)setRenderPipelineState:(id)pso;
-- (void)endEncoding;
-@end
-@implementation FakeEncA
-- (void)setRenderPipelineState:(id)pso { (void)pso; }
-- (void)endEncoding {}
-@end
-
-@interface FakeEncC : FakeEncA
-@end
-@implementation FakeEncC
-- (void)setRenderPipelineState:(id)pso
-{
-    g_enc_c_set_pso_calls++;
-    [super setRenderPipelineState:pso];
-}
-- (void)endEncoding
-{
-    g_enc_c_end_calls++;
-    [super endEncoding];
+- (int)methodA {
+    return [super methodA] + 1;
 }
 @end
 
-@interface FakeEncB : FakeEncC
-@end
-@implementation FakeEncB
-@end
-
-@interface FakeRollbackTarget : NSObject
+@interface FakeMissingB : NSObject
 - (int)methodA;
 @end
-@implementation FakeRollbackTarget
-- (int)methodA { return 55; }
+@implementation FakeMissingB
+- (int)methodA {
+    return 55;
+}
 @end
 
-@interface FakePrepareTarget : NSObject
+@interface FakeSwizzled : NSObject
 - (int)methodA;
 - (int)methodB;
 @end
-@implementation FakePrepareTarget
-- (int)methodA { return 66; }
-- (int)methodB { return 77; }
+@implementation FakeSwizzled
+- (int)methodA {
+    return 11;
+}
+- (int)methodB {
+    return 22;
+}
+@end
+
+@interface FakeRaceBase : NSObject
+- (int)methodA;
+- (int)methodB;
+@end
+@implementation FakeRaceBase
+- (int)methodA {
+    return 30;
+}
+- (int)methodB {
+    return 40;
+}
+@end
+
+@interface FakeRaceSub : FakeRaceBase
+@end
+@implementation FakeRaceSub
 @end
 
 @interface FakeIncompleteDrawable : NSObject
@@ -126,8 +115,11 @@ static int g_enc_c_end_calls = 0;
 - (void)presentAtTime:(CFTimeInterval)time;
 @end
 @implementation FakeIncompleteDrawable
-- (void)present {}
-- (void)presentAtTime:(CFTimeInterval)time { (void)time; }
+- (void)present {
+}
+- (void)presentAtTime:(CFTimeInterval)time {
+    (void)time;
+}
 @end
 
 @interface FakeCompleteDrawable : NSObject
@@ -136,328 +128,111 @@ static int g_enc_c_end_calls = 0;
 - (void)presentAfterMinimumDuration:(CFTimeInterval)duration;
 @end
 @implementation FakeCompleteDrawable
-- (void)present {}
-- (void)presentAtTime:(CFTimeInterval)time { (void)time; }
-- (void)presentAfterMinimumDuration:(CFTimeInterval)duration { (void)duration; }
+- (void)present {
+}
+- (void)presentAtTime:(CFTimeInterval)time {
+    (void)time;
+}
+- (void)presentAfterMinimumDuration:(CFTimeInterval)duration {
+    (void)duration;
+}
 @end
 
-static int g_prepare_make_a_calls = 0;
-static int g_prepare_make_b_calls = 0;
-static IMP g_prepare_orig_a = NULL;
-static int g_other_swizzler_calls = 0;
+static int g_hook_calls = 0;
 
-static int other_swizzler_method_a(id self, SEL _cmd)
-{
-    g_other_swizzler_calls++;
-    return ((int (*)(id, SEL))g_prepare_orig_a)(self, _cmd) + 1000;
-}
-
-static IMP make_prepare_hook_a(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    g_prepare_make_a_calls++;
+static IMP make_hook_a(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^int(id self) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        g_hook_calls++;
         return ((int (*)(id, SEL))orig)(self, sel) + 100;
     });
 }
 
-static IMP make_prepare_fail_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    (void)sel;
-    (void)orig_slot;
-    g_prepare_make_b_calls++;
-    /* Verify spec 0 was NOT installed on FakePrepareTarget during preparation. */
-    Method m = class_getInstanceMethod([FakePrepareTarget class], @selector(methodA));
-    GLUON_ASSERT(method_getImplementation(m) == g_prepare_orig_a);
-    /* Simulate another swizzler (e.g. Steam overlay) hooking methodA concurrently. */
-    method_setImplementation(m, (IMP)other_swizzler_method_a);
-    return NULL;
-}
-
-static IMP make_null_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    (void)sel;
-    (void)orig_slot;
-    return NULL;
-}
-
-static GluonClassHookEntry g_hier_storage[GLUON_MAX_HOOKED_CLASSES];
-static GluonClassHookTable g_hier_table;
-
-static IMP make_hooked_method_a(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
+static IMP make_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
     return imp_implementationWithBlock(^int(id self) {
         IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        g_base_hook_calls++;
-        return ((int (*)(id, SEL))orig)(self, sel) + 100;
-    });
-}
-
-static IMP make_hooked_method_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    return imp_implementationWithBlock(^int(id self) {
-        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        g_base_hook_calls++;
+        g_hook_calls++;
         return ((int (*)(id, SEL))orig)(self, sel) + 200;
     });
 }
 
-static void hook_hierarchy_class(Class cls)
-{
+static bool hook_ab(GluonClassHookRegistry *reg, Class cls) {
     const GluonObjcClassHookSpec specs[] = {
-        {@selector(methodA), make_hooked_method_a, 0},
-        {@selector(methodB), make_hooked_method_b, 1},
+        {@selector(methodA), make_hook_a},
+        {@selector(methodB), make_hook_b},
     };
-    bool overflow = false;
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&g_hier_table, cls, specs, 2, &overflow));
-    GLUON_ASSERT(!overflow);
+    return gluon_objc_hook_class(reg, cls, specs, 2);
 }
 
-static void test_objc_hook_hierarchy_top_down(void)
-{
-    gluon_class_hook_table_init(&g_hier_table, g_hier_storage, GLUON_MAX_HOOKED_CLASSES);
-    g_base_hook_calls = 0;
-
-    /* Hook Base -> Sub (overrides methodA calling [super methodA], inherits methodB) -> GrandSub. */
-    hook_hierarchy_class([FakeBase class]);
-    hook_hierarchy_class([FakeSub class]);
-    hook_hierarchy_class([FakeGrandSub class]);
+static void test_objc_hook_hierarchy_top_down(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    g_hook_calls = 0;
+    GLUON_ASSERT(hook_ab(&reg, [FakeBase class]));
+    GLUON_ASSERT(hook_ab(&reg, [FakeSub class]));
+    GLUON_ASSERT(hook_ab(&reg, [FakeGrandSub class]));
 
     FakeBase *base = [[FakeBase alloc] init];
     FakeSub *sub = [[FakeSub alloc] init];
     FakeGrandSub *grand = [[FakeGrandSub alloc] init];
-
     GLUON_ASSERT([base methodA] == 110);
     GLUON_ASSERT([base methodB] == 220);
-    /* Sub.methodA -> hook(+100) -> Sub orig -> [super methodA] -> Base hook(+100) -> Base orig(10) = 211. */
+    /* Sub.methodA -> its hook (+100) -> Sub's own (+1) -> [super methodA] -> Base's hook (+100) -> 10. */
     GLUON_ASSERT([sub methodA] == 211);
+    /* methodB is inherited from the hooked Base, so it runs Base's hook once, not a second one of its own. */
     GLUON_ASSERT([sub methodB] == 220);
     GLUON_ASSERT([grand methodA] == 211);
     GLUON_ASSERT([grand methodB] == 220);
-    GLUON_ASSERT(g_base_hook_calls == 8);
+    GLUON_ASSERT(g_hook_calls == 8);
 }
 
-static void test_objc_hook_hierarchy_bottom_up(void)
-{
-    gluon_class_hook_table_init(&g_hier_table, g_hier_storage, GLUON_MAX_HOOKED_CLASSES);
-    g_base_hook_calls = 0;
-    hook_hierarchy_class([FakeSubRev class]);
-    hook_hierarchy_class([FakeBaseRev class]);
+static void test_objc_hook_hierarchy_bottom_up(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    g_hook_calls = 0;
+    GLUON_ASSERT(hook_ab(&reg, [FakeSubRev class]));
+    GLUON_ASSERT(hook_ab(&reg, [FakeBaseRev class]));
 
-    FakeBaseRev *base_rev = [[FakeBaseRev alloc] init];
-    FakeSubRev *sub_rev = [[FakeSubRev alloc] init];
-    GLUON_ASSERT([base_rev methodA] == 110);
-    GLUON_ASSERT([base_rev methodB] == 220);
-    GLUON_ASSERT([sub_rev methodA] == 211);
-    GLUON_ASSERT([sub_rev methodB] == 220);
-    GLUON_ASSERT(g_base_hook_calls == 5);
+    FakeBaseRev *base = [[FakeBaseRev alloc] init];
+    FakeSubRev *sub = [[FakeSubRev alloc] init];
+    GLUON_ASSERT([base methodA] == 110);
+    GLUON_ASSERT([base methodB] == 220);
+    GLUON_ASSERT([sub methodA] == 211);
+    /* The subclass got its own methodB hook before Base was hooked; it calls Base's original, not Base's hook. */
+    GLUON_ASSERT([sub methodB] == 220);
+    GLUON_ASSERT(g_hook_calls == 5);
 }
 
-static void test_objc_hook_table_overflow(void)
-{
-    GluonClassHookEntry small_storage[1];
-    GluonClassHookTable small_table;
-    gluon_class_hook_table_init(&small_table, small_storage, 1);
-    bool overflow = false;
-    const GluonObjcClassHookSpec ov_specs[] = {{@selector(methodA), make_hooked_method_a, 0}};
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&small_table, [FakeOverflowA class], ov_specs, 1, &overflow));
-    GLUON_ASSERT(!overflow);
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&small_table, [FakeOverflowB class], ov_specs, 1, &overflow));
-    GLUON_ASSERT(overflow);
-    FakeOverflowA *oa = [[FakeOverflowA alloc] init];
-    FakeOverflowB *ob = [[FakeOverflowB alloc] init];
-    GLUON_ASSERT([oa methodA] == 142);
-    GLUON_ASSERT([ob methodA] == 77);
-}
-
-/* --- Encoder tracking activation + pre-activation pass-through --- */
-
-static int g_enc_set_pso_calls = 0;
-static int g_enc_end_calls = 0;
-static id g_enc_last_pso = nil;
-
-@interface FakeEncoder : NSObject
-- (void)setRenderPipelineState:(id)pso;
-- (void)endEncoding;
-@end
-@implementation FakeEncoder
-- (void)setRenderPipelineState:(id)pso
-{
-    g_enc_set_pso_calls++;
-    g_enc_last_pso = pso;
-}
-- (void)endEncoding { g_enc_end_calls++; }
-@end
-
-static GluonPtrRingEntry g_enc_ring_storage[4];
-static GluonPtrRing g_enc_ring;
-static GluonClassHookEntry g_enc_hook_storage[4];
-static GluonClassHookTable g_enc_hook_table;
-static id g_variant_pso = nil;
-
-static IMP make_enc_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    return imp_implementationWithBlock(^(id self, id pso) {
-        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        uint64_t fmt = 0;
-        if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
-            gluon_overlay_select_pipeline_variant(80, (uint32_t)fmt, true) == GLUON_PIPELINE_SUBSTITUTE) {
-            ((void (*)(id, SEL, id))orig)(self, sel, g_variant_pso);
-            return;
-        }
-        ((void (*)(id, SEL, id))orig)(self, sel, pso);
-    });
-}
-
-static IMP make_enc_end_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    return imp_implementationWithBlock(^(id self) {
-        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
-        gluon_ptr_ring_consume(&g_enc_ring, (__bridge const void *)self, 0, 0, NULL);
-        ((void (*)(id, SEL))orig)(self, sel);
-    });
-}
-
-static void test_encoder_tracking_activation(void)
-{
-    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
-    gluon_class_hook_table_init(&g_enc_hook_table, g_enc_hook_storage, 4);
-    _Atomic(int) state = GLUON_PIPELINE_TRACKING_INACTIVE;
-
-    NSObject *orig_pso = [[NSObject alloc] init];
-    g_variant_pso = [[NSObject alloc] init];
-    g_enc_set_pso_calls = 0;
-    g_enc_end_calls = 0;
-    g_enc_last_pso = nil;
-
-    /* Pre-activation encoder: INACTIVE -> not recorded, not hooked. */
-    FakeEncoder *pre_enc = [[FakeEncoder alloc] init];
-    GLUON_ASSERT(!gluon_pipeline_tracking_is_active(&state));
-    GLUON_ASSERT(g_enc_ring.count == 0);
-    GLUON_ASSERT(g_enc_hook_table.count == 0);
-
-    /* Overlay PSO created -> ACTIVE (atomic transition). */
-    GLUON_ASSERT(gluon_pipeline_tracking_activate(&state));
-    GLUON_ASSERT(gluon_pipeline_tracking_is_active(&state));
-
-    /* Post-activation encoder: recorded + hooked. */
-    FakeEncoder *post_enc = [[FakeEncoder alloc] init];
-    GLUON_ASSERT(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)post_enc, 115, 0));
-    bool ov = false;
-    const GluonObjcClassHookSpec enc_specs[] = {
-        {@selector(setRenderPipelineState:), make_enc_set_pso_hook, 0},
-        {@selector(endEncoding), make_enc_end_hook, 1},
-    };
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&g_enc_hook_table, [FakeEncoder class], enc_specs, 2, &ov));
-    GLUON_ASSERT(!ov);
-
-    /* Pre-activation encoder runs after class was hooked: ring misses, passes orig_pso through untouched. */
-    [pre_enc setRenderPipelineState:orig_pso];
-    GLUON_ASSERT(g_enc_set_pso_calls == 1 && g_enc_last_pso == orig_pso);
-    [pre_enc endEncoding];
-    GLUON_ASSERT(g_enc_end_calls == 1);
-
-    /* Post-activation encoder: ring hits, substitutes variant, endEncoding consumes ring entry and calls orig. */
-    [post_enc setRenderPipelineState:orig_pso];
-    GLUON_ASSERT(g_enc_set_pso_calls == 2 && g_enc_last_pso == g_variant_pso);
-    [post_enc endEncoding];
-    GLUON_ASSERT(g_enc_end_calls == 2);
-    GLUON_ASSERT(g_enc_ring.count == 0);
-}
-
-static void test_inherited_override_gap(void)
-{
-    GluonClassHookEntry table_storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, table_storage, 4);
-    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
-    g_enc_c_set_pso_calls = 0;
-    g_enc_c_end_calls = 0;
-    g_enc_last_pso = nil;
-    g_variant_pso = [[NSObject alloc] init];
-    NSObject *orig_pso = [[NSObject alloc] init];
-
-    const GluonObjcClassHookSpec specs[] = {
-        {@selector(setRenderPipelineState:), make_enc_set_pso_hook, 0},
-        {@selector(endEncoding), make_enc_end_hook, 1},
-    };
-    bool overflow = false;
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&table, [FakeEncA class], specs, 2, &overflow));
-    GLUON_ASSERT(!overflow);
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&table, [FakeEncB class], specs, 2, &overflow));
-    GLUON_ASSERT(!overflow);
-
-    FakeEncB *b = [[FakeEncB alloc] init];
-    GLUON_ASSERT(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)b, 115, 0));
-    GLUON_ASSERT(g_enc_ring.count == 1);
-    [b setRenderPipelineState:orig_pso];
-    GLUON_ASSERT(g_enc_c_set_pso_calls == 1);
-    [b endEncoding];
-    GLUON_ASSERT(g_enc_c_end_calls == 1);
-    GLUON_ASSERT(g_enc_ring.count == 0);
-}
-
-static void test_partial_failure_remembered(void)
-{
-    GluonClassHookEntry table_storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, table_storage, 4);
-    bool overflow = false;
-    g_base_hook_calls = 0;
-    const GluonObjcClassHookSpec bad_specs[] = {
-        {@selector(methodA), make_hooked_method_a, 0},
-        {@selector(methodB), make_null_hook, 1},
-    };
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&table, [FakeRollbackTarget class], bad_specs, 2, &overflow));
-    GluonClassHookEntry *failed_entry = gluon_class_hook_find_exact(
-        &table, (__bridge const void *)[FakeRollbackTarget class]);
-    GLUON_ASSERT(failed_entry != NULL && failed_entry->outcome == GLUON_CLASS_HOOK_FAILED);
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&table, [FakeRollbackTarget class], bad_specs, 2, &overflow));
-    FakeRollbackTarget *rt = [[FakeRollbackTarget alloc] init];
-    GLUON_ASSERT([rt methodA] == 55);
-    GLUON_ASSERT(g_base_hook_calls == 0);
-}
-
-static size_t count_substr(const char *haystack, const char *needle)
-{
-    size_t count = 0;
-    size_t nlen = strlen(needle);
-    const char *p = haystack;
-    while ((p = strstr(p, needle)) != NULL) {
-        count++;
-        p += nlen;
+static void test_objc_hook_registry_full(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    const GluonObjcClassHookSpec specs[] = {{@selector(methodA), make_hook_a}};
+    Class last = Nil;
+    for (int i = 0; i <= GLUON_MAX_HOOKED_CLASSES; i++) {
+        char name[32];
+        snprintf(name, sizeof(name), "FakeFullSub%d", i);
+        last = objc_allocateClassPair([FakeMissingB class], name, 0);
+        class_addMethod(last, @selector(methodA), imp_implementationWithBlock(^int(id self) {
+                            (void)self;
+                            return 7;
+                        }),
+                        "i@:");
+        objc_registerClassPair(last);
+        GLUON_ASSERT(gluon_objc_hook_class(&reg, last, specs, 1) == (i < GLUON_MAX_HOOKED_CLASSES));
     }
-    return count;
+    /* The class past the limit is left untouched. */
+    GLUON_ASSERT(((int (*)(id, SEL))objc_msgSend)([[last alloc] init], @selector(methodA)) == 7);
 }
 
-static void test_prepare_before_touch_remembered(void)
-{
-    GluonClassHookEntry storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, storage, 4);
-
-    Method m_a = class_getInstanceMethod([FakePrepareTarget class], @selector(methodA));
-    g_prepare_orig_a = method_getImplementation(m_a);
-    g_prepare_make_a_calls = 0;
-    g_prepare_make_b_calls = 0;
-    g_other_swizzler_calls = 0;
-
-    const GluonObjcClassHookSpec prep_specs[] = {
-        {@selector(methodA), make_prepare_hook_a, 0},
-        {@selector(methodB), make_prepare_fail_b, 1},
-    };
+static void test_objc_hook_missing_selector_touches_nothing(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    g_hook_calls = 0;
+    IMP before = method_getImplementation(class_getInstanceMethod([FakeMissingB class], @selector(methodA)));
 
     fflush(stderr);
     int saved_stderr = dup(STDERR_FILENO);
     FILE *tmp = tmpfile();
     GLUON_ASSERT(saved_stderr >= 0 && tmp != NULL);
     dup2(fileno(tmp), STDERR_FILENO);
-
-    bool overflow = false;
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
-    GLUON_ASSERT(!gluon_objc_hook_class_slots_all(&table, [FakePrepareTarget class], prep_specs, 2, &overflow));
-
+    GLUON_ASSERT(!hook_ab(&reg, [FakeMissingB class]));
+    GLUON_ASSERT(!hook_ab(&reg, [FakeMissingB class]));
     fflush(stderr);
     dup2(saved_stderr, STDERR_FILENO);
     close(saved_stderr);
@@ -468,15 +243,65 @@ static void test_prepare_before_touch_remembered(void)
     log_buf[nread] = '\0';
     fclose(tmp);
 
-    GLUON_ASSERT(count_substr(log_buf, "objc_hook: cannot hook FakePrepareTarget") == 1);
-    GLUON_ASSERT(g_prepare_make_a_calls == 1 && g_prepare_make_b_calls == 1);
-    GLUON_ASSERT(method_getImplementation(m_a) == (IMP)other_swizzler_method_a);
-    FakePrepareTarget *pt = [[FakePrepareTarget alloc] init];
-    GLUON_ASSERT([pt methodA] == 1066 && g_other_swizzler_calls == 1);
+    const char *first = strstr(log_buf, "objc_hook: cannot hook FakeMissingB (missing methodB)");
+    GLUON_ASSERT(first != NULL && strstr(first + 1, "objc_hook: cannot hook") == NULL);
+    GLUON_ASSERT(method_getImplementation(class_getInstanceMethod([FakeMissingB class], @selector(methodA))) == before);
+    GLUON_ASSERT([[[FakeMissingB alloc] init] methodA] == 55 && g_hook_calls == 0);
 }
 
-static void test_metal4_incomplete_vs_complete_drawable(void)
-{
+static IMP g_swizzled_orig_a = NULL;
+static int swizzler_a(id self, SEL _cmd) {
+    return ((int (*)(id, SEL))g_swizzled_orig_a)(self, _cmd) + 500;
+}
+
+static IMP make_hook_b_after_swizzling_a(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
+    /* Another library swizzles methodA after it was resolved and before it is replaced. */
+    Method m = class_getInstanceMethod([FakeSwizzled class], @selector(methodA));
+    g_swizzled_orig_a = method_setImplementation(m, (IMP)swizzler_a);
+    return make_hook_b(sel, orig_slot);
+}
+
+static void test_objc_hook_calls_the_imp_it_replaced(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    /* methodB's hook is built first, so methodA's hook replaces the other library's IMP and must call it. */
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(methodB), make_hook_b_after_swizzling_a},
+        {@selector(methodA), make_hook_a},
+    };
+    GLUON_ASSERT(gluon_objc_hook_class(&reg, [FakeSwizzled class], specs, 2));
+    FakeSwizzled *obj = [[FakeSwizzled alloc] init];
+    GLUON_ASSERT([obj methodA] == 611);
+    GLUON_ASSERT([obj methodB] == 222);
+}
+
+static int race_other_b(id self, SEL _cmd) {
+    (void)self;
+    (void)_cmd;
+    return 999;
+}
+
+static IMP make_hook_a_while_b_is_added(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
+    /* Another library adds methodB to the subclass while the hooks are being installed. */
+    class_addMethod([FakeRaceSub class], @selector(methodB), (IMP)race_other_b, "i@:");
+    return make_hook_a(sel, orig_slot);
+}
+
+static void test_objc_hook_install_race_reports_unhooked(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    g_hook_calls = 0;
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(methodA), make_hook_a_while_b_is_added},
+        {@selector(methodB), make_hook_b},
+    };
+    GLUON_ASSERT(!gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
+    GLUON_ASSERT(!gluon_objc_hook_class(&reg, [FakeRaceSub class], specs, 2));
+    /* The hook already installed stays and still calls the original; the other library's methodB is kept. */
+    FakeRaceSub *obj = [[FakeRaceSub alloc] init];
+    GLUON_ASSERT([obj methodA] == 130 && g_hook_calls == 1);
+    GLUON_ASSERT([obj methodB] == 999);
+}
+
+static void test_metal4_hooks_only_complete_drawables(void) {
     FakeIncompleteDrawable *inc = [[FakeIncompleteDrawable alloc] init];
     GLUON_ASSERT(!gluon_metal4_ensure_drawable_hooked(inc));
     GLUON_ASSERT(!gluon_metal4_ensure_drawable_hooked(inc));
@@ -486,134 +311,142 @@ static void test_metal4_incomplete_vs_complete_drawable(void)
     GLUON_ASSERT(gluon_metal4_ensure_drawable_hooked(comp));
 }
 
-@interface FakeConcurrentCommitTarget : NSObject
-- (int)methodA;
-- (int)methodB;
+/* --- Encoder tracking: hooks substitute the variant pipeline only for tracked encoders --- */
+
+static int g_enc_set_pso_calls = 0;
+static int g_enc_end_calls = 0;
+static id g_enc_last_pso = nil;
+
+@interface FakeEncoder : NSObject
+- (void)setRenderPipelineState:(id)pso;
+- (void)endEncoding;
 @end
-@implementation FakeConcurrentCommitTarget
-- (int)methodA { return 11; }
-- (int)methodB { return 22; }
+@implementation FakeEncoder
+- (void)setRenderPipelineState:(id)pso {
+    g_enc_set_pso_calls++;
+    g_enc_last_pso = pso;
+}
+- (void)endEncoding {
+    g_enc_end_calls++;
+}
 @end
 
-static IMP g_concurrent_orig_a = NULL;
-static int g_concurrent_other_calls = 0;
-static int concurrent_other_a(id self, SEL _cmd)
-{
-    g_concurrent_other_calls++;
-    return ((int (*)(id, SEL))g_concurrent_orig_a)(self, _cmd) + 500;
+/* FakeEncA (hooked) <- FakeEncC (overrides both, not hooked) <- FakeEncB */
+static int g_enc_c_set_pso_calls = 0;
+static int g_enc_c_end_calls = 0;
+
+@interface FakeEncA : NSObject
+- (void)setRenderPipelineState:(id)pso;
+- (void)endEncoding;
+@end
+@implementation FakeEncA
+- (void)setRenderPipelineState:(id)pso {
+    (void)pso;
+}
+- (void)endEncoding {
+}
+@end
+
+@interface FakeEncC : FakeEncA
+@end
+@implementation FakeEncC
+- (void)setRenderPipelineState:(id)pso {
+    g_enc_c_set_pso_calls++;
+    [super setRenderPipelineState:pso];
+}
+- (void)endEncoding {
+    g_enc_c_end_calls++;
+    [super endEncoding];
+}
+@end
+
+@interface FakeEncB : FakeEncC
+@end
+@implementation FakeEncB
+@end
+
+static GluonPtrRingEntry g_enc_ring_storage[4];
+static GluonPtrRing g_enc_ring;
+static id g_variant_pso = nil;
+
+static IMP make_enc_set_pso_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
+    return imp_implementationWithBlock(^(id self, id pso) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        uint64_t fmt = 0;
+        if (gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)self, &fmt) &&
+            gluon_overlay_select_pipeline_variant(MTLPixelFormatBGRA8Unorm, (uint32_t)fmt, true) ==
+                GLUON_PIPELINE_SUBSTITUTE) {
+            ((void (*)(id, SEL, id))orig)(self, sel, g_variant_pso);
+            return;
+        }
+        ((void (*)(id, SEL, id))orig)(self, sel, pso);
+    });
 }
 
-static IMP make_concurrent_commit_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    /* Another swizzler modifies methodA after prepare_slots_readonly, before commit. */
-    Method m = class_getInstanceMethod([FakeConcurrentCommitTarget class], @selector(methodA));
-    method_setImplementation(m, (IMP)concurrent_other_a);
-    return make_hooked_method_b(sel, orig_slot);
+static IMP make_enc_end_hook(SEL sel, const _Atomic(uintptr_t) *orig_slot) {
+    return imp_implementationWithBlock(^(id self) {
+        IMP orig = (IMP)atomic_load_explicit(orig_slot, memory_order_acquire);
+        gluon_ptr_ring_consume(&g_enc_ring, (__bridge const void *)self, 0, 0, NULL);
+        ((void (*)(id, SEL))orig)(self, sel);
+    });
 }
 
-@interface FakePartialBase : NSObject
-- (int)methodA;
-- (int)methodB;
-@end
-@implementation FakePartialBase
-- (int)methodA { return 30; }
-- (int)methodB { return 40; }
-@end
-
-@interface FakePartialSub : FakePartialBase
-@end
-@implementation FakePartialSub
-@end
-
-static int g_partial_other_b_calls = 0;
-static int partial_other_b(id self, SEL _cmd)
-{
-    (void)self;
-    (void)_cmd;
-    g_partial_other_b_calls++;
-    return 999;
-}
-
-static IMP make_partial_race_hook_b(SEL sel, const _Atomic(uintptr_t) *orig_slot)
-{
-    /* Simulate another swizzler adding methodB directly onto FakePartialSub before commit. */
-    Method m = class_getInstanceMethod([FakePartialSub class], @selector(methodB));
-    class_addMethod([FakePartialSub class], @selector(methodB), (IMP)partial_other_b, method_getTypeEncoding(m));
-    return make_hooked_method_b(sel, orig_slot);
-}
-
-static void test_commit_race_chaining(void)
-{
-    GluonClassHookEntry storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, storage, 4);
-
-    Method m_a = class_getInstanceMethod([FakeConcurrentCommitTarget class], @selector(methodA));
-    g_concurrent_orig_a = method_getImplementation(m_a);
-    g_concurrent_other_calls = 0;
-    const GluonObjcClassHookSpec conc_specs[] = {
-        {@selector(methodA), make_hooked_method_a, 0},
-        {@selector(methodB), make_concurrent_commit_hook_b, 1},
+static bool hook_encoder(GluonClassHookRegistry *reg, Class cls) {
+    const GluonObjcClassHookSpec specs[] = {
+        {@selector(setRenderPipelineState:), make_enc_set_pso_hook},
+        {@selector(endEncoding), make_enc_end_hook},
     };
-    bool overflow = false;
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&table, [FakeConcurrentCommitTarget class], conc_specs, 2, &overflow));
-    GluonClassHookEntry *ce = gluon_class_hook_find_exact(
-        &table, (__bridge const void *)[FakeConcurrentCommitTarget class]);
-    GLUON_ASSERT(ce != NULL && ce->outcome == GLUON_CLASS_HOOK_OK && ce->installed_mask == 3U);
-    FakeConcurrentCommitTarget *ct = [[FakeConcurrentCommitTarget alloc] init];
-    GLUON_ASSERT([ct methodA] == 611 && g_concurrent_other_calls == 1);
-    GLUON_ASSERT([ct methodB] == 222);
+    return gluon_objc_hook_class(reg, cls, specs, 2);
 }
 
-static void test_partial_subclass_race_chaining(void)
-{
-    GluonClassHookEntry storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, storage, 4);
-    bool overflow = false;
-    g_base_hook_calls = 0;
-    g_partial_other_b_calls = 0;
-    const GluonObjcClassHookSpec part_specs[] = {
-        {@selector(methodA), make_hooked_method_a, 0},
-        {@selector(methodB), make_partial_race_hook_b, 1},
-    };
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&table, [FakePartialSub class], part_specs, 2, &overflow));
-    GluonClassHookEntry *pe = gluon_class_hook_find_exact(&table, (__bridge const void *)[FakePartialSub class]);
-    GLUON_ASSERT(pe != NULL && pe->outcome == GLUON_CLASS_HOOK_OK && pe->installed_mask == 3U);
-    GLUON_ASSERT(atomic_load_explicit(&pe->orig_imps[0], memory_order_acquire) != 0);
-    GLUON_ASSERT(atomic_load_explicit(&pe->orig_imps[1], memory_order_acquire) != 0);
-    FakePartialSub *ps = [[FakePartialSub alloc] init];
-    GLUON_ASSERT([ps methodA] == 130 && g_base_hook_calls == 1);
-    GLUON_ASSERT([ps methodB] == 1199 && g_partial_other_b_calls == 1);
+static void test_encoder_hooks_substitute_for_tracked_encoders(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
+
+    NSObject *orig_pso = [[NSObject alloc] init];
+    g_variant_pso = [[NSObject alloc] init];
+    g_enc_set_pso_calls = 0;
+    g_enc_end_calls = 0;
+    g_enc_last_pso = nil;
+
+    FakeEncoder *pre_enc = [[FakeEncoder alloc] init];
+    FakeEncoder *post_enc = [[FakeEncoder alloc] init];
+    GLUON_ASSERT(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)post_enc, MTLPixelFormatRGBA16Float, 0));
+    GLUON_ASSERT(hook_encoder(&reg, [FakeEncoder class]));
+
+    /* An untracked encoder of the hooked class passes its pipeline through untouched. */
+    [pre_enc setRenderPipelineState:orig_pso];
+    GLUON_ASSERT(g_enc_set_pso_calls == 1 && g_enc_last_pso == orig_pso);
+    [pre_enc endEncoding];
+    GLUON_ASSERT(g_enc_end_calls == 1);
+
+    /* A tracked encoder gets the variant, and endEncoding forgets it. */
+    [post_enc setRenderPipelineState:orig_pso];
+    GLUON_ASSERT(g_enc_set_pso_calls == 2 && g_enc_last_pso == g_variant_pso);
+    [post_enc endEncoding];
+    GLUON_ASSERT(g_enc_end_calls == 2);
+    GLUON_ASSERT(g_enc_ring.count == 0);
 }
 
-static void test_published_lookup_and_registry_helper(void)
-{
-    GluonClassHookEntry storage[4];
-    GluonClassHookTable table;
-    gluon_class_hook_table_init(&table, storage, 4);
-    bool overflow = false;
-    const GluonObjcClassHookSpec specs[] = {{@selector(methodA), make_hooked_method_a, 0}};
-    GLUON_ASSERT(gluon_objc_hook_class_slots_all(&table, [FakePartialSub class], specs, 1, &overflow));
+static void test_encoder_hook_below_unhooked_override(void) {
+    GluonClassHookRegistry reg = GLUON_CLASS_HOOK_REGISTRY_INIT("test");
+    gluon_ptr_ring_init(&g_enc_ring, g_enc_ring_storage, 4);
+    g_enc_c_set_pso_calls = 0;
+    g_enc_c_end_calls = 0;
+    g_variant_pso = [[NSObject alloc] init];
+    NSObject *orig_pso = [[NSObject alloc] init];
 
-    GluonClassHookOutcome out = GLUON_CLASS_HOOK_UNDECIDED;
-    GLUON_ASSERT(gluon_class_hook_lookup_published(storage, table.count,
-                                                   (__bridge const void *)[FakePartialSub class], &out));
-    GLUON_ASSERT(out == GLUON_CLASS_HOOK_OK);
-    GLUON_ASSERT(!gluon_class_hook_lookup_published(storage, table.count,
-                                                    (__bridge const void *)[FakeOverflowB class], &out));
+    GLUON_ASSERT(hook_encoder(&reg, [FakeEncA class]));
+    /* FakeEncB inherits FakeEncC's overrides, which FakeEncA's hooks do not cover: B needs hooks of its own. */
+    GLUON_ASSERT(hook_encoder(&reg, [FakeEncB class]));
 
-    static GluonClassHookEntry reg_storage[1];
-    static GluonClassHookRegistry reg = {
-        .storage = reg_storage,
-        .capacity = 1,
-        .lock = OS_UNFAIR_LOCK_INIT,
-        .label = "test: registry",
-    };
-    const GluonObjcClassHookSpec reg_specs[] = {{@selector(methodA), make_hooked_method_a, 0}};
-    GLUON_ASSERT(gluon_objc_ensure_class_hooked(&reg, [FakeOverflowA class], reg_specs, 1));
-    GLUON_ASSERT(gluon_objc_ensure_class_hooked(&reg, [FakeOverflowA class], reg_specs, 1));
-    GLUON_ASSERT(!gluon_objc_ensure_class_hooked(&reg, [FakeOverflowB class], reg_specs, 1));
+    FakeEncB *b = [[FakeEncB alloc] init];
+    GLUON_ASSERT(!gluon_ptr_ring_upsert(&g_enc_ring, (__bridge const void *)b, MTLPixelFormatRGBA16Float, 0));
+    [b setRenderPipelineState:orig_pso];
+    GLUON_ASSERT(g_enc_c_set_pso_calls == 1);
+    [b endEncoding];
+    GLUON_ASSERT(g_enc_c_end_calls == 1);
+    GLUON_ASSERT(g_enc_ring.count == 0);
 }
 
 /* --- Item 5: Metal 3 exchange vs replace-and-chain --- */
@@ -633,15 +466,13 @@ static SEL g_test_hook_sel = NULL;
 - (void)presentDrawable:(id)drawable;
 @end
 @implementation FakeCmdBufExchange
-- (void)presentDrawable:(id)drawable
-{
+- (void)presentDrawable:(id)drawable {
     (void)drawable;
     g_orig_present_calls++;
 }
 @end
 
-static void fake_steamoverlay_exchange_imp(id self, SEL _cmd, id drawable)
-{
+static void fake_steamoverlay_exchange_imp(id self, SEL _cmd, id drawable) {
     (void)_cmd;
     g_overlay_present_calls++;
     SEL orig_sel = sel_registerName("steamoverlay_presentDrawable:");
@@ -656,9 +487,10 @@ static void fake_steamoverlay_exchange_imp(id self, SEL _cmd, id drawable)
 - (instancetype)steammetalhook_init;
 @end
 @implementation FakeSteamAppExchange
-- (instancetype)init { return [super init]; }
-- (instancetype)steammetalhook_init
-{
+- (instancetype)init {
+    return [super init];
+}
+- (instancetype)steammetalhook_init {
     SEL present_sel = @selector(presentDrawable:);
     SEL overlay_sel = sel_registerName("steamoverlay_presentDrawable:");
     Method m1 = class_getInstanceMethod([FakeCmdBufExchange class], present_sel);
@@ -674,15 +506,13 @@ static void fake_steamoverlay_exchange_imp(id self, SEL _cmd, id drawable)
 - (void)presentDrawable:(id)drawable;
 @end
 @implementation FakeCmdBufReplace
-- (void)presentDrawable:(id)drawable
-{
+- (void)presentDrawable:(id)drawable {
     (void)drawable;
     g_replaced_orig_calls++;
 }
 @end
 
-static void fake_steamoverlay_replace_imp(id self, SEL _cmd, id drawable)
-{
+static void fake_steamoverlay_replace_imp(id self, SEL _cmd, id drawable) {
     g_replaced_present_calls++;
     GLUON_ASSERT(g_replaced_prev_imp != NULL);
     ((void (*)(id, SEL, id))g_replaced_prev_imp)(self, _cmd, drawable);
@@ -693,9 +523,10 @@ static void fake_steamoverlay_replace_imp(id self, SEL _cmd, id drawable)
 - (instancetype)steammetalhook_init;
 @end
 @implementation FakeSteamAppReplace
-- (instancetype)init { return [super init]; }
-- (instancetype)steammetalhook_init
-{
+- (instancetype)init {
+    return [super init];
+}
+- (instancetype)steammetalhook_init {
     SEL present_sel = @selector(presentDrawable:);
     Method m1 = class_getInstanceMethod([FakeCmdBufReplace class], present_sel);
     g_replaced_prev_imp = method_setImplementation(m1, (IMP)fake_steamoverlay_replace_imp);
@@ -703,26 +534,24 @@ static void fake_steamoverlay_replace_imp(id self, SEL _cmd, id drawable)
 }
 @end
 
-static void test_pre_present_hook(id self, SEL _cmd, id drawable)
-{
+static void test_pre_present_hook(id self, SEL _cmd, id drawable) {
     bool just_triggered = false;
     if (!g_test_triggered) {
         g_test_triggered = true;
         just_triggered = true;
-        GLUON_ASSERT(gluon_metal3_run_trigger(g_test_cb_cls, g_test_init_imp, g_test_hook_sel,
-                                        (IMP)test_pre_present_hook, &g_test_steam_imp, &g_test_mode));
+        GLUON_ASSERT(gluon_metal3_run_steam_hook_init(g_test_cb_cls, g_test_init_imp, g_test_hook_sel,
+                                                      (IMP)test_pre_present_hook, &g_test_steam_imp, &g_test_mode));
     }
     if (g_test_steam_imp != NULL &&
         gluon_metal3_resolve_dispatch(g_test_mode, just_triggered, _cmd == @selector(presentDrawable:)) ==
-            GLUON_METAL3_CALL_EXCHANGED) {
+            GLUON_METAL3_FORWARD_TO_STEAM) {
         ((void (*)(id, SEL, id))g_test_steam_imp)(self, _cmd, drawable);
         return;
     }
     ((void (*)(id, SEL, id))g_test_hook_orig_imp)(self, _cmd, drawable);
 }
 
-static void test_metal3_exchange_mode(void)
-{
+static void test_metal3_exchange_mode(void) {
     g_orig_present_calls = 0;
     g_overlay_present_calls = 0;
     g_test_triggered = false;
@@ -747,8 +576,7 @@ static void test_metal3_exchange_mode(void)
     GLUON_ASSERT(g_overlay_present_calls == 2 && g_orig_present_calls == 2);
 }
 
-static void test_metal3_replace_mode(void)
-{
+static void test_metal3_replace_mode(void) {
     g_replaced_present_calls = 0;
     g_replaced_orig_calls = 0;
     g_replaced_prev_imp = NULL;
@@ -774,20 +602,17 @@ static void test_metal3_replace_mode(void)
     GLUON_ASSERT(g_replaced_present_calls == 2 && g_replaced_orig_calls == 2);
 }
 
-int main(void)
-{
+int main(void) {
     @autoreleasepool {
         GLUON_RUN_TEST(test_objc_hook_hierarchy_top_down);
         GLUON_RUN_TEST(test_objc_hook_hierarchy_bottom_up);
-        GLUON_RUN_TEST(test_objc_hook_table_overflow);
-        GLUON_RUN_TEST(test_encoder_tracking_activation);
-        GLUON_RUN_TEST(test_inherited_override_gap);
-        GLUON_RUN_TEST(test_partial_failure_remembered);
-        GLUON_RUN_TEST(test_prepare_before_touch_remembered);
-        GLUON_RUN_TEST(test_metal4_incomplete_vs_complete_drawable);
-        GLUON_RUN_TEST(test_commit_race_chaining);
-        GLUON_RUN_TEST(test_partial_subclass_race_chaining);
-        GLUON_RUN_TEST(test_published_lookup_and_registry_helper);
+        GLUON_RUN_TEST(test_objc_hook_registry_full);
+        GLUON_RUN_TEST(test_objc_hook_missing_selector_touches_nothing);
+        GLUON_RUN_TEST(test_objc_hook_calls_the_imp_it_replaced);
+        GLUON_RUN_TEST(test_objc_hook_install_race_reports_unhooked);
+        GLUON_RUN_TEST(test_metal4_hooks_only_complete_drawables);
+        GLUON_RUN_TEST(test_encoder_hooks_substitute_for_tracked_encoders);
+        GLUON_RUN_TEST(test_encoder_hook_below_unhooked_override);
         GLUON_RUN_TEST(test_metal3_exchange_mode);
         GLUON_RUN_TEST(test_metal3_replace_mode);
         printf("overlay_objc_test: %d passed\n", g_gluon_tests_run);
