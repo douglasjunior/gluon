@@ -69,6 +69,8 @@ main() {
     "" | -h | --help) usage; exit 2 ;;
   esac
   OUT="$1"
+  # scripts/ holds only what this installs, so a tool Gluon no longer has does not linger in a runtime.
+  rm -rf "$OUT/scripts"
   mkdir -p "$LOGS" "$OUT/scripts"
   [[ -f "$ROOT/components/launcher/Package.swift" ]] || die "components/launcher missing"
   require_tool swift "swift not found (install the Xcode command line tools)"

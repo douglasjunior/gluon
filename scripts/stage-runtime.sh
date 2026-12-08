@@ -88,11 +88,10 @@ copy_tree() {
   mkdir -p "$OUT"
   rsync -a "${excludes[@]}" "$SRC/" "$OUT/"
   # D3DMetal must never ship: fail loudly if anything of it slipped in.
-  [[ -z "$(find "$OUT" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print | head -1)" ]] || die "D3DMetal files found in the staged runtime"
+  [[ -z "$(proprietary_graphics_files "$OUT")" ]] || die "D3DMetal files found in the staged runtime"
   # The vkd3d-proton installer script is not needed at runtime.
   rm -f "$OUT/lib/vkd3d-proton/setup_vkd3d_proton.sh"
   # The launcher is never taken from $SRC: always rebuilt from components/launcher (replaces a fetched runtime's copy).
-  rm -f "$OUT/gluon" "$OUT/scripts/gluon-setup"
   "$ROOT/scripts/install-launcher.sh" "$OUT"
   mkdir -p "$OUT/scripts"
   local script

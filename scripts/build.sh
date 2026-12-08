@@ -114,6 +114,8 @@ sync_lsteamclient_source() {
     "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
     "$ROOT/scripts/prepare-lsteamclient.sh"
   printf '%s\n' "$stamp" >"$stamp_file"
+  # The copied sources keep their archive times, so make cannot see they changed: drop what was built from them.
+  rm -rf "$BUILD/lsteamclient-unix-$(basename "$WINE_BUILD")"
   rm -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" \
         "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
 }

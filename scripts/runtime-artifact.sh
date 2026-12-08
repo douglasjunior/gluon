@@ -105,7 +105,8 @@ pack_runtime() {
   out="$(cd "$out" && pwd)"
   tarball="$out/$base.tar.zst"
   log "Packing $src -> $tarball"
-  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed). The Swift launcher
+  # Top-level directory is always "gluon". lib/gptk is the user's own GPTK (never redistributed); the D3DMetal patterns
+  # are those of proprietary_graphics_files in scripts/lib/common.sh. The Swift launcher
   # (gluon, scripts/gluon-setup) is not part of the runtime hash, so it is not packed either.
   COPYFILE_DISABLE=1 tar -C "$(dirname "$src")" --exclude='gluon/lib/gptk' --exclude='*[dD]3[dD][mM]etal*' \
     --exclude='*/libd3dshared*' --exclude='.DS_Store' --exclude='gluon/gluon' --exclude='gluon/scripts' \

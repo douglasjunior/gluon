@@ -43,7 +43,7 @@ Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [
                  scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
   --reuse-stage  skip build.sh AND stage-runtime.sh: reuse build/runtime-stage/runtime as it is (stage flags ignored)
   --compression  DMG image format: ulmo = LZMA (default; macOS 10.15+, smallest), ulfo = LZFSE (10.11+, fastest to
-                 mount), udzo = zlib (any macOS). The app requires macOS 13+, so all three are readable.
+                 mount), udzo = zlib (any macOS). Gluon requires macOS 15, so all three are readable.
   --no-verify    skip the post-build checks (hdiutil verify, mount, structure, codesign)
   --sign         codesign identity (Developer ID Application name or SHA-1). Default: env GLUON_SIGN_IDENTITY; if that is
                  empty too and APPLE_TEAM_ID is set, the "Developer ID Application: ... (<team>)" identity found in the

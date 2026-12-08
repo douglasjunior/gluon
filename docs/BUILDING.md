@@ -133,7 +133,7 @@ renders the icon.
 - Native components: each has a `Makefile`, called by `scripts/build-steam.sh`, that includes `components/native.mk`
   (deployment target, warnings, `clang-tidy`) and has `make tidy`, which runs `clang-tidy` with the build flags. Their C
   and Objective-C code follows `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into
-  `dist/gluon/lib` (`lsteamclient` builds objects that `build-steam.sh` links into `lsteamclient.so`, and
+  `dist/gluon/lib` (`lsteamclient` links `lsteamclient.so` into `dist/gluon/lib/wine/x86_64-unix`, and
   `steam-shim` builds `gluon_bridge.exe` with MinGW). `make test` builds and runs the unit tests of `enabler`,
   `overlay-shim` and `steam-shim` in `build/<name>`, and `make -C components/enabler probe` builds `anchor_probe`
   ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
