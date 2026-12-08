@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 readonly REPO_URL="https://github.com/douglasjunior/gluon"
 readonly STAGED_RUNTIME="build/runtime-stage/runtime"
 
-VERSION="0.1.0"
+VERSION="$(default_version)"
 SKIP_BUILD=0
 REUSE_STAGE=0
 VERIFY=1
@@ -38,7 +38,7 @@ Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 
 Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
                                 [--sign <identity>] [--no-notarize] [-- <extra scripts/stage-runtime.sh flags, e.g. --no-strip>]
-  --version      version for Info.plist, volume name and file name (default 0.1.0)
+  --version      version for Info.plist, volume name and file name (default: default_version in scripts/lib/common.sh)
   --skip-build   do not run build.sh: use dist/gluon as it is (for example a prebuilt runtime fetched with
                  scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
   --reuse-stage  skip build.sh AND stage-runtime.sh: reuse build/runtime-stage/runtime as it is (stage flags ignored)
@@ -132,12 +132,11 @@ collect_source_state() {
 stamp() { touch -t "$(date -u -r "$EPOCH" +%Y%m%d%H%M.%S)" "$@"; }
 
 # run_teed <log file> <failure message> <command...>: runs the command with its output in the log file and the last
-# lines on the terminal. (With pipefail a failing command already ends the script here; the message is a fallback.)
+# lines on the terminal.
 run_teed() {
   local logfile="$1" failure="$2"
   shift 2
-  "$@" 2>&1 | tee "$logfile" | tail -5
-  [[ "${PIPESTATUS[0]}" == 0 ]] || die "$failure"
+  if ! "$@" 2>&1 | tee "$logfile" | tail -5; then die "$failure"; fi
 }
 
 # 1. Build + stage.
@@ -237,7 +236,7 @@ build_app() {
 audit_app() {
   local bad
   log "Auditing for D3DMetal / GPTK files"
-  bad="$(find "$APP" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print)"
+  bad="$(proprietary_graphics_files "$APP")"
   [[ -z "$bad" ]] || { echo "$bad" >&2; die "D3DMetal/GPTK files found inside Gluon.app"; }
   [[ ! -e "$APP/Contents/Resources/runtime/lib/gptk" ]] || die "lib/gptk found inside Gluon.app"
 }
@@ -383,7 +382,7 @@ verify_dmg() {
     [[ -e "$MNT/$p" ]] || die "missing in the DMG: $p"
   done
   [[ "$(readlink "$MNT/Applications")" == /Applications ]] || die "Applications symlink missing in the DMG"
-  [[ -z "$(find "$MNT" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print | head -1)" ]] || die "D3DMetal files in the DMG"
+  [[ -z "$(proprietary_graphics_files "$MNT")" ]] || die "D3DMetal files in the DMG"
   log "codesign --verify --deep --strict on the mounted app"
   codesign --verify --deep --strict "$MNT/Gluon.app" || die "codesign verification failed"
   if [[ "$DEVID" == 1 ]]; then

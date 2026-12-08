@@ -57,7 +57,7 @@ select_variant() {
     WINE_BUILD="$BUILD/wine-cx"
     PATCH_DIR="$ROOT/patches/wine-cx"
     WINE_DEP=wine-cx
-    WINE_TARBALL="$BUILD/dl/wine-cx-26.3.0.tar.gz"
+    WINE_TARBALL="$BUILD/dl/wine-cx-$("$DEPS" get wine-cx version).tar.gz"
     TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
   else
     DIST="$ROOT/dist/gluon-wine11"
@@ -65,7 +65,7 @@ select_variant() {
     WINE_BUILD="$BUILD/wine-upstream"
     PATCH_DIR="$ROOT/patches/wine-upstream"
     WINE_DEP=wine-upstream
-    WINE_TARBALL="$BUILD/dl/wine-11.0.tar.xz"
+    WINE_TARBALL="$BUILD/dl/wine-$("$DEPS" get wine-upstream version).tar.xz"
     TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
   fi
   WINE_TARBALL_SHA="$("$DEPS" get "$WINE_DEP" sha256)"
@@ -184,12 +184,9 @@ build_wine() {
 
 # Graphics backends, Steam integration and the test samples.
 stage_components() {
-  local script
-  for script in stage-graphics.sh build-steam.sh build-samples.sh; do
-    if [[ -x "$ROOT/scripts/$script" ]]; then
-      "$ROOT/scripts/$script"
-    fi
-  done
+  "$ROOT/scripts/stage-graphics.sh"
+  "$ROOT/scripts/build-steam.sh"
+  "$ROOT/scripts/build-samples.sh"
 }
 
 # The Swift launcher is built from source on every run: it is not part of the prebuilt-runtime hash.

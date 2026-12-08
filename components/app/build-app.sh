@@ -24,7 +24,7 @@ readonly RUNTIME="${GLUON_RUNTIME_STAGE:-$ROOT/build/runtime-stage/runtime}"
 readonly OUT="$ROOT/build/app"
 readonly APP="$OUT/Gluon.app"
 
-VERSION="0.1.0"
+VERSION="$(default_version)"
 WITH_RUNTIME=1
 OUTER_ONLY=0
 

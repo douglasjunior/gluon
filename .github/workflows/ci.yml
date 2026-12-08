@@ -34,7 +34,6 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/fetch-lint-tools.sh "$RUNNER_TEMP/lint-tools"
-          echo "$RUNNER_TEMP/lint-tools/bin" >> "$GITHUB_PATH"
 
       - name: Validate dependency pins (SBOM + submodules)
         env:

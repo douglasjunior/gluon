@@ -71,6 +71,12 @@ cpu_count() { sysctl -n hw.ncpu; }
 # min_macos: the macOS deployment target of all native code, defined once in components/native.mk.
 min_macos() { make -s --no-print-directory -f "$ROOT/components/native.mk" print-MIN_MACOS; }
 
+# default_version: the version of app builds made without --version (development builds).
+default_version() { echo 0.1.0; }
+
+# proprietary_graphics_files <dir>: prints the D3DMetal / GPTK files under dir, which Gluon must never ship.
+proprietary_graphics_files() { find "$1" \( -iname '*d3dmetal*' -o -iname 'libd3dshared*' \) -print; }
+
 # sha256_file <file>: hex SHA-256 of the file.
 sha256_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
 

@@ -24,7 +24,6 @@ build_dobby() {
   local dobby_commit stamp
   [[ -f "$dobby_src/CMakeLists.txt" ]] || die "third_party/dobby missing (run: git submodule update --init)"
   dobby_commit="$(git -C "$dobby_src" rev-parse HEAD 2>/dev/null)" || die "cannot read third_party/dobby commit"
-  [[ -n "$dobby_commit" ]] || die "cannot read third_party/dobby commit"
   stamp="${dobby_commit}+macos=${MIN_MACOS}+Release"
   if [[ -f "$dobby_build/libdobby.a" && "$(cat "$dobby_build/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
     return 0
@@ -99,10 +98,7 @@ main() {
   build_enabler
   build_overlay_shim
   build_overlay_glfix
-  if [[ ! -d "$WINE_BUILD" ]]; then
-    warn "$WINE_BUILD missing, skipping lsteamclient/gluon_bridge"
-    return 0
-  fi
+  [[ -d "$WINE_BUILD" ]] || die "$WINE_BUILD is missing: lsteamclient and gluon_bridge need a Wine build (./scripts/build.sh)"
   build_lsteamclient
   build_gluon_bridge
 }

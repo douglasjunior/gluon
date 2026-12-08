@@ -114,8 +114,8 @@ main() {
     esac
   done
 
-  mkdir -p "$dest/bin" "$dest/lib" "$ROOT/build"
-  _LINT_TOOLS_TMP="$(mktemp -d "$ROOT/build/gluon-lint-tools.XXXXXX")"
+  mkdir -p "$dest/bin" "$dest/lib"
+  _LINT_TOOLS_TMP="$(mktemp -d -t gluon-lint-tools)"
   trap 'rm -rf "${_LINT_TOOLS_TMP:-}"' EXIT
 
   for tool in "${tools[@]}"; do
