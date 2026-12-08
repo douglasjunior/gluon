@@ -13,8 +13,9 @@ apply to agents exactly as to people.
 ## Commands
 
 - `./scripts/build.sh`: builds everything into `dist/gluon/` (logs in `build/logs/`).
-- `./scripts/lint.sh`, `make -C components/enabler test`, `make -C components/overlay-shim test`, and `swift test` in
-  `components/launcher` and `components/app`: the checks CI runs.
+- `./scripts/lint.sh`, `make -C components/enabler test`, `make -C components/overlay-shim test`,
+  `make -C components/overlay-glfix`, and `swift test` in `components/launcher` and `components/app`: the checks CI
+  runs.
 - `./scripts/smoke.sh`: the runtime checks on a built `dist/gluon`.
 - `./scripts/package-app.sh --version X.Y.Z`: the DMG ([docs/RELEASING.md](docs/RELEASING.md)).
 

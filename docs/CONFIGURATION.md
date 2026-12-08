@@ -1,16 +1,20 @@
 # Configuration
 
-Gluon works without any configuration. These environment variables are for advanced users and for troubleshooting. They are read by the launcher (`components/launcher/Sources/GluonKit`; run `gluon` without arguments for its built-in usage text).
+Gluon works without any configuration. These environment variables are for advanced users and for troubleshooting. They
+are read by the launcher (`components/launcher/Sources/GluonKit`; run `gluon` without arguments for its built-in usage
+text).
 
 ## How to set them
 
-Set them as Steam launch options: right-click the game in Steam → **Properties → General → Launch Options**, and prefix the variables with `/usr/bin/env` before `%command%` (macOS Steam does not parse bare `VAR=val %command%`):
+Set them as Steam launch options: right-click the game in Steam → **Properties → General → Launch Options**, and prefix
+the variables with `/usr/bin/env` before `%command%` (macOS Steam does not parse bare `VAR=val %command%`):
 
 ```
 /usr/bin/env GLUON_D3D11=dxmt GLUON_LOG=1 %command%
 ```
 
-When testing from a shell, export them before running the launcher or `scripts/bench.sh`. A variable that is already set always wins over Gluon's own defaults.
+When testing from a shell, export them before running the launcher or `scripts/bench.sh`. A variable that is already set
+always wins over Gluon's own defaults.
 
 ## Variables
 
@@ -38,7 +42,8 @@ When testing from a shell, export them before running the launcher or `scripts/b
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
-Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH` (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
+Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
+(default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
 
 ## Examples
 
@@ -63,9 +68,12 @@ over the file.
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 
 Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next
-time a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The same window has **Show logs in Finder**, **Restore Steam** and
+time a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them.
+The same window has **Show logs in Finder**, **Restore Steam** and
 **Uninstall Gluon**.
 
 ## Backends at a glance
 
-See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in [ADR 0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the Wine 11 variant cannot use D3DMetal.
+See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in [ADR
+0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the
+Wine 11 variant cannot use D3DMetal.

@@ -175,7 +175,8 @@ setup step, not an optional extra. The screen's job is to explain clearly how to
 - **Home:** if it was postponed, the DirectX 12 card shows an amber "Needs setup" state with an **Add**
   button (it is a to-do, not an extra).
 - **Backend:** `GptkImporter.importDMG(url)` (`hdiutil attach -readonly -nobrowse`, copy, `hdiutil detach`; the same
-  Swift code as `gluon-setup import-gptk`, [ADR 0022](../adr/0022-setup-steps-native-in-swift.md); destination `~/Library/Application Support/gluon/gptk`),
+  Swift code as `gluon-setup import-gptk`, [ADR 0022](../adr/0022-setup-steps-native-in-swift.md); destination
+  `~/Library/Application Support/gluon/gptk`),
   `NSWorkspace.open` for Apple's page.
 
 ```
@@ -290,7 +291,8 @@ Single screen for every later launch. Two columns, 960 pt window: left 360 pt, r
   - Title **Gluon** (34 pt bold) + version badge (`v<version>`).
   - Status line: "Installed in Steam · Default for Windows games" (or "Installed in Steam" /
     "Compatibility mode, this session only").
-  - Action card 1: icon + **DirectX 12** + subtitle "Ready" or, if postponed, an amber "Needs setup" with an Add button + chevron `›`.
+  - Action card 1: icon + **DirectX 12** + subtitle "Ready" or, if postponed, an amber "Needs setup" with an Add button
+    + chevron `›`.
   - Action card 2: icon + **Steam integration** + subtitle "Install into Steam" + chevron.
   - Big green **Open Steam** button (full width, 52 pt high, dark label, `arrow.up.forward.app`).
   - Line under button: "Gluon was last checked today." (tertiary).
@@ -396,35 +398,43 @@ says what happened and what to do, next to a button that does it.
   nothing is pushed off screen.
   "Try it without changing Steam" is offered only when it can work (`SteamSetup.canTryOut`: Steam.app's main binary is
   not signed with the Hardened Runtime, which makes dyld ignore the injection). Otherwise the screen shows the single
-  "Install into Steam" path with the line that it can be undone any time. The checkbox says it can be changed later on Home.
+  "Install into Steam" path with the line that it can be undone any time. The checkbox says it can be changed later on
+  Home.
 - **Home.** Status line, Steam card, game tags and toggle all derive from the mode (installed / try-out), the default
   choice and `canTryOut`. The "Use Gluon for all Windows games" checkbox edits the global Steam Play default.
   The choice is saved at once, with no dialog. With Steam closed it is written to config.vdf right away. With Steam open
   (config.vdf cannot be edited then) a note under the helper text says "Takes effect the next time you open Steam from
   Gluon." with a "Restart Steam now" link; the note is derived from config.vdf vs. the saved choice
-  (`SteamLibrary.globalDefaultIsGluon`) and disappears once applied. Every "Open Steam" applies the saved choice first, in
-  both modes; in installed mode with Steam open and the choice pending it asks to quit and reopen Steam. In try-out mode a secondary
+  (`SteamLibrary.globalDefaultIsGluon`) and disappears once applied. Every "Open Steam" applies the saved choice first,
+  in
+  both modes; in installed mode with Steam open and the choice pending it asks to quit and reopen Steam. In try-out mode
+  a secondary
   "Install into Steam" sits above "Open Steam". If a try-out Steam.app has become stock again (Steam updated itself),
   the Steam card says so and "Install into Steam" is the primary action.
 - **Preview.** Cards say "Gluon: not set up / ready to use" and "Steam app: untouched / updated / back to the original".
-  The banner explains the change in plain words; the ad hoc signature and registration are under **Details**. Restore and
+  The banner explains the change in plain words; the ad hoc signature and registration are under **Details**. Restore
+  and
   Uninstall ask for confirmation (`ConfirmDialog`, danger button) that states the consequences; **Return** never
   triggers a destructive action.
 - **Progress.** No percentage and no "minutes left" (the duration is unknown). Header shows "Step n of N"; the bar has
   one segment per step and the running segment pulses (static with Reduce Motion). Done/waiting rows show only the
   title; running/failed rows show a detail line. Failure header: "This did not finish. Nothing is broken: you can try
   again."; footer **Try again** (default) and, for installs, **Restore Steam**.
-- **App Management help.** Now a modal (`AppManagementDialog`) with numbered steps and **Open System Settings** (default)
+- **App Management help.** Now a modal (`AppManagementDialog`) with numbered steps and **Open System Settings**
+  (default)
   / **Close**, instead of an inline banner that overflowed 960x600 in Portuguese.
 - **Home.** The heading no longer repeats the version. Cards: "DirectX 12" (Ready / Needs setup / Postponed...) and
-  "Steam connection" (Connected / Not connected). Game cards show a "Runs with Gluon" badge (the generic "Gluon" badge and
+  "Steam connection" (Connected / Not connected). Game cards show a "Runs with Gluon" badge (the generic "Gluon" badge
+  and
   star are gone). Empty list: icon, "No games yet" and what to do. **Open Steam** is disabled with an explanation when
   Steam cannot be found. "Last checked" is hidden when never checked; the disk-usage line is hidden with no games.
 - **Settings.** Sections "In games", "Help", "Remove". Toggles are wired to the launcher through `settings.json` (see
-  [CONFIGURATION.md](../CONFIGURATION.md)): **Steam overlay in games**, **Faster multithreading (recommended)**, **Save detailed logs
+  [CONFIGURATION.md](../CONFIGURATION.md)): **Steam overlay in games**, **Faster multithreading (recommended)**, **Save
+  detailed logs
   for bug reports**, each with a one-line explanation. "Changes apply the next time a game starts." (no Steam restart).
 - **Keyboard and accessibility.** **Return** = primary action, **Esc** = Back / close dialog. Content behind an open
-  dialog is disabled so Return/Esc never reach it. Custom buttons draw a focus ring (`FocusRing`). The gear, minimize and
+  dialog is disabled so Return/Esc never reach it. Custom buttons draw a focus ring (`FocusRing`). The gear, minimize
+  and
   close buttons have tooltips and accessibility labels. `text.tertiary` was lightened to `#8A90A0` for contrast.
 - **App icon.** Original vector mark (`AppIconView` in `ContentView.swift`): a "G" ring, blue to green, whose open end
   releases a glowing particle (a gluon), on a navy tile. `Gluon --icon <png>` renders it at 1024 px (80% tile with a

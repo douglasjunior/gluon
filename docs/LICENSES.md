@@ -2,7 +2,8 @@
 
 ## Gluon itself
 **GPL-3.0-or-later** (see `LICENSE`; reasoning in [ADR 0011](adr/0011-license-gpl-3-or-later.md), amended by
-[ADR 0033](adr/0033-lsteamclient-redistribution-and-licensing.md)). Components are shipped as separate binaries, so their
+[ADR 0033](adr/0033-lsteamclient-redistribution-and-licensing.md)). Components are shipped as separate binaries, so
+their
 own licenses continue to apply to them. The authoritative inventory with versions is `sbom.cdx.json`.
 
 ## Components

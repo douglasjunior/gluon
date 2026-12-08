@@ -2,11 +2,13 @@
 
 What Gluon's Steam integration must do on the macOS Steam client, the facts about Steam it relies on, and how each fact
 was measured. The decision to own this code is [ADR 0025](adr/0025-own-steam-integration.md); the components are the
-enabler ([ADR 0028](adr/0028-own-enabler.md)), the `lsteamclient` patches ([ADR 0026](adr/0026-own-lsteamclient-patches.md))
+enabler ([ADR 0028](adr/0028-own-enabler.md)), the `lsteamclient` patches ([ADR
+0026](adr/0026-own-lsteamclient-patches.md))
 and the overlay shim ([ADR 0027](adr/0027-own-overlay-shim.md)).
 
 Facts were measured on Steam client build 1794536281 (public stable, bootstrapper 6.1), Apple Silicon, macOS 27, on
-2026-12-06, with Gluon registered as `compatibilitytools.d/gluon_proton` ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)).
+2026-12-06, with Gluon registered as `compatibilitytools.d/gluon_proton` ([ADR
+0013](adr/0013-internal-tool-id-gluon-proton.md)).
 Titles used: Guacamelee! (275390, OpenGL), Little Nightmares (424840, D3D11), The Witcher 3 (292030, D3D12) and
 Hogwarts Legacy (990080, D3D12 with HDR).
 
@@ -129,7 +131,8 @@ patch; each patch says what it changes and why, and [patches/lsteamclient/README
 explains how to rebase it. The facts about the macOS client that the series relies on:
 
 - `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
-- 64-bit games load `steamclient64.dll`; macOS has no X11 keysym table for Steam Input's keycode conversion.
+- 64-bit games load `steamclient64.dll`.
+- macOS has no X11 keysym table for Steam Input's keycode conversion.
 - The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
   `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has
   11 vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`

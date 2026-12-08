@@ -49,4 +49,6 @@ changes `steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` ho
    to another file, list that file instead.
 
 6. **Validate:** run `make -C components/enabler test`, `./scripts/lint.sh --strict`, and launch Steam in try-out
-   mode confirming all six features report `"ok"` in `~/Library/Application Support/gluon/steam-status.jsonl`.
+   mode confirming that the features report `"ok"` in `~/Library/Application Support/gluon/steam-status.jsonl`.
+   `webpatch` may stay `"pending"` when Steam serves its UI from its cache and never opens the scripts; that is not a
+   failure, and it turns `"ok"` on a start where Steam reads them (as after a Steam update).
