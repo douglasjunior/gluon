@@ -1,4 +1,5 @@
 import Foundation
+import GluonKit
 
 public enum GptkError: Error, Equatable {
     case notDiskImage
@@ -34,18 +35,15 @@ public struct GptkImporter {
 
     // MARK: Queries
 
-    public func isImported() -> Bool {
-        let items = (try? FileManager.default.contentsOfDirectory(atPath: paths.gptkDir.path)) ?? []
-        return items.contains { !$0.hasPrefix(".") }
+    /// The launcher finds an imported toolkit for this runtime.
+    public func isImported(env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        GptkLocation.find(runtime: runtime.path, env: env, appSupport: paths.appSupport.path) != nil
     }
 
     /// Where the toolkit goes.
     public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        if let override = env[AppEnvKey.gptkDir], !override.isEmpty { return URL(fileURLWithPath: override) }
-        if runtime.appendingPathComponent("share/gluon/staged").isRegularFile {
-            return paths.home.appendingPathComponent("Library/Application Support/gluon/gptk")
-        }
-        return runtime.appendingPathComponent("lib/gptk")
+        URL(fileURLWithPath: GptkLocation.importDestination(runtime: runtime.path, env: env,
+                                                            appSupport: paths.appSupport.path))
     }
 
     /// True for the upstream Wine 11 variant, where D3DMetal does not work.

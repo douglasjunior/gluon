@@ -93,7 +93,7 @@ final class CoreTests: XCTestCase {
         let d = tmp()
         for n in ["Game_Porting_Toolkit_3.0.dmg", "Game_Porting_Toolkit_4.0.dmg", "other.dmg", "notes.txt"] { FileManager.default.createFile(atPath: d.appendingPathComponent(n).path, contents: Data()) }
         XCTAssertEqual(GptkImporter.findDownloaded(in: d)?.lastPathComponent, "Game_Porting_Toolkit_4.0.dmg")
-        XCTAssertFalse(GptkImporter(runtime: d, paths: Paths(home: d)).isImported())
+        XCTAssertFalse(GptkImporter(runtime: d, paths: Paths(home: d)).isImported(env: [:]))
     }
 
     func testProcessRunnerStreamingAndTimeout() async throws {

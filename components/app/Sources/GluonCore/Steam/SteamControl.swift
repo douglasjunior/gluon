@@ -1,14 +1,14 @@
 import AppKit
 import Foundation
+import GluonKit
 
 /// Detects, quits and opens Steam: `pgrep`, the macOS quit event and `open`.
 public enum SteamControl {
     private static let bundleIdentifier = "com.valvesoftware.steam"
-    private static let processName = "steam_osx"
 
+    /// SteamProcess.isRunning off the caller's thread, so the UI never waits on pgrep.
     public static func isRunning() async -> Bool {
-        let result = try? await ProcessRunner.run("/usr/bin/pgrep", ["-x", processName], timeout: 5)
-        return result?.status == 0
+        await Task.detached { SteamProcess.isRunning() }.value
     }
 
     /// Asks Steam to quit and waits for it to exit. Steam ignores SIGTERM, so this uses the macOS quit event
@@ -40,7 +40,8 @@ public enum SteamControl {
     public static func requestQuitEvent() async {
         await MainActor.run {
             for app in NSWorkspace.shared.runningApplications
-            where app.bundleIdentifier == bundleIdentifier || app.executableURL?.lastPathComponent == processName {
+            where app.bundleIdentifier == bundleIdentifier
+                || app.executableURL?.lastPathComponent == SteamProcess.name {
                 _ = app.terminate()
             }
         }

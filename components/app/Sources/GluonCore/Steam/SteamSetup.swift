@@ -14,10 +14,7 @@ public struct CompatLaunchResult {
 public struct SteamSetup {
     public static let defaultSteamApp = "/Applications/Steam.app"
     public static let toolID = "gluon_proton"
-    public static let legacyToolID = "gluon"
     public static let wine11ToolID = "gluon_proton_wine11"
-    public static let legacyWine11ToolID = "gluon-wine11"
-    public static let legacyRenames = [legacyToolID: toolID, legacyWine11ToolID: wine11ToolID]
 
     public var runtime: URL
     public var paths: Paths
@@ -46,7 +43,7 @@ public struct SteamSetup {
                 throw SetupError("codesign failed: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
         }
-        steamRunning = { SteamCompatMap.steamIsRunning() }
+        steamRunning = { SteamProcess.isRunning() }
         openApp = { app, env in
             let envArguments = env.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
             let result = try? await ProcessRunner.run("/usr/bin/open", ["-n", app] + envArguments, timeout: 15)
@@ -61,16 +58,12 @@ public struct SteamSetup {
 
     // MARK: Locations
 
-    private static let legacySignaturesSubpath = "Library/Application Support/notproton/signatures/macos.arm64"
-
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
     public var anchorsDestination: URL { paths.anchorsDir }
-    public var legacySignaturesDir: URL { paths.home.appendingPathComponent(Self.legacySignaturesSubpath) }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
-    var legacyPlistBackup: URL { appURL.appendingPathComponent("Contents/Info.plist.before-gluon") }
     public var enablerDestination: URL { appURL.appendingPathComponent("Contents/MacOS/libgluon_enabler.dylib") }
     public var enablerSource: URL { runtime.appendingPathComponent("lib/libgluon_enabler.dylib") }
     public func link(_ id: String) -> URL { toolsDir.appendingPathComponent(id) }
@@ -112,33 +105,12 @@ public struct SteamSetup {
 
     // MARK: Step: enabler anchor database
 
-    /// Exact filenames and SHA-256 digests of the legacy signature files previously copied by Gluon.
-    public static let legacySignatureHashes: [String: String] = [
-        "1788400362.json": "9984ec968fb912e6e24c3f2d82635436eba88bb6c5f323d0e25d544ad30d8461",
-        "1789086785.json": "f73ffc2df78956314b8d920ed1776a92346d56546002d126761c2eed0da0b799",
-        "1790904859.json": "67ae1c883cc21822b2fedd70aa56670f613e01a5df772067caf4e672db6a6dc9"
-    ]
-
     public func copyAnchors() throws {
         let source = runtime.appendingPathComponent("share/gluon/anchors")
         do {
             try AnchorSync.sync(from: source, to: anchorsDestination)
         } catch { throw SetupError(wrapping: error) }
         cleanupLegacySignatures()
-    }
-
-    /// Removes only the legacy signature files Gluon itself previously copied,
-    /// matched by both filename and SHA-256 content, leaving directories and any user files untouched.
-    public func cleanupLegacySignatures(expectedHashes: [String: String] = SteamSetup.legacySignatureHashes) {
-        let fileManager = FileManager.default
-        guard legacySignaturesDir.isExistingDirectory else { return }
-        for (name, expectedHash) in expectedHashes {
-            let fileURL = legacySignaturesDir.appendingPathComponent(name)
-            guard fileURL.isRegularFile, let data = try? Data(contentsOf: fileURL) else { continue }
-            if AnchorSync.sha256Hex(data) == expectedHash {
-                try? fileManager.removeItem(at: fileURL)
-            }
-        }
     }
 
     // MARK: Compat launch mode ("Open Steam without modifying it")

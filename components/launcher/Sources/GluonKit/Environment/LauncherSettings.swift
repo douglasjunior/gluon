@@ -17,14 +17,11 @@ struct LauncherSettings: Equatable {
 
     // MARK: Persistence
 
-    /// $GLUON_APP_SUPPORT, else ~/Library/Application Support/gluon.
-    static func file(ctx: Context, env: [String: String]) -> String {
-        FileSystem.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir, "settings.json")
-    }
+    static func file(ctx: Context) -> String { FileSystem.join(ctx.appSupportDir, "settings.json") }
 
     /// Missing file, invalid JSON or non-boolean values are ignored (nil = no preference).
-    static func load(ctx: Context, env: [String: String]) -> LauncherSettings {
-        guard let data = FileSystem.readBytes(file(ctx: ctx, env: env)),
+    static func load(ctx: Context) -> LauncherSettings {
+        guard let data = FileSystem.readBytes(file(ctx: ctx)),
               let object = try? JSONSerialization.jsonObject(with: Data(data)) as? [String: Any]
         else { return LauncherSettings() }
         func flag(_ key: String) -> Bool? {

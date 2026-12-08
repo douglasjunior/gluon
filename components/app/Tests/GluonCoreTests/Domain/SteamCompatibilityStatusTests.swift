@@ -109,7 +109,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         XCTAssertEqual(status.steamBuild, "1794536281")
 
         let onlyUnknown = SteamCompatibilityStatus.parse("{\"source\":\"enabler\",\"event\":\"start\",\"steam_build\":\"unknown\"}")
-        XCTAssertEqual(onlyUnknown.steamBuild, "unknown")
+        XCTAssertNil(onlyUnknown.steamBuild)
     }
 
     func testFailedFeaturesSortedAndMissingGameRefsMapped() {
@@ -119,14 +119,14 @@ final class SteamCompatibilityStatusTests: XCTestCase {
             steamBuild: "1800000000",
             features: [
                 .terminateFallback: EnablerFeatureStatus(
-                    feature: .terminateFallback, state: .failed, steamBuild: "1800000000", detail: "anchor not found"),
+                    feature: .terminateFallback, state: .failed, detail: "anchor not found"),
                 .compatEnable: EnablerFeatureStatus(
-                    feature: .compatEnable, state: .failed, steamBuild: "1800000000", detail: "anchor not found"),
+                    feature: .compatEnable, state: .failed, detail: "anchor not found"),
             ],
             missingInterfaces: [
                 MissingInterfaceReport(appID: "424840", interfaceName: "SteamUtils099"),
                 MissingInterfaceReport(appID: "999999", interfaceName: "SteamInput010"),
-                MissingInterfaceReport(appID: "unknown", interfaceName: "SteamUser023"),
+                MissingInterfaceReport(appID: nil, interfaceName: "SteamUser023"),
             ]
         )
         let notice = SteamCompatibilityNotice.make(status: status, games: games, validatedBuild: "1794536281")
@@ -144,16 +144,15 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         let sameBuildStatus = SteamCompatibilityStatus(
             steamBuild: "1794536281",
             features: [.webpatch: EnablerFeatureStatus(
-                feature: .webpatch, state: .failed, steamBuild: "1794536281", detail: "no steamui JS patched yet")]
+                feature: .webpatch, state: .failed, detail: "no steamui JS patched yet")]
         )
         let sameBuildNotice = SteamCompatibilityNotice.make(status: sameBuildStatus, games: [],
                                                             validatedBuild: "1794536281")
         XCTAssertEqual(sameBuildNotice?.cause, .failureOnValidatedBuild(build: "1794536281"))
 
         let unknownBuildStatus = SteamCompatibilityStatus(
-            steamBuild: "unknown",
-            features: [.webpatch: EnablerFeatureStatus(
-                feature: .webpatch, state: .failed, steamBuild: "unknown", detail: "miss")]
+            steamBuild: nil,
+            features: [.webpatch: EnablerFeatureStatus(feature: .webpatch, state: .failed, detail: "miss")]
         )
         let unknownWithValidated = SteamCompatibilityNotice.make(status: unknownBuildStatus, games: [],
                                                                  validatedBuild: "1794536281")

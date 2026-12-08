@@ -53,10 +53,6 @@ public enum SteamCompatMap {
         return Result(changes: changes, backup: backup)
     }
 
-    public static func steamIsRunning() -> Bool {
-        Spawn.run(["/usr/bin/pgrep", "-x", "steam_osx"], env: [:], quiet: true) == 0
-    }
-
     // MARK: Pure edit
 
     /// Applies the edit in memory: returns the new text and the change descriptions.

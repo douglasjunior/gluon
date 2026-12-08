@@ -236,7 +236,7 @@ enum SnapshotScenes {
             let status = SteamCompatibilityStatus(
                 steamBuild: "1800000000",
                 features: [.terminateFallback: EnablerFeatureStatus(
-                    feature: .terminateFallback, state: .failed, steamBuild: "1800000000",
+                    feature: .terminateFallback, state: .failed,
                     detail: "anchor not found")],
                 missingInterfaces: [MissingInterfaceReport(appID: "1", interfaceName: "SteamUtils099")]
             )

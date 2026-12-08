@@ -67,14 +67,4 @@ extension SteamSetup {
         // In place: keeps the inode.
         try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0).write(to: url)
     }
-
-    /// Older installs kept the backup inside Steam.app; it moves to Gluon's own folder (or is dropped if one exists).
-    private func migrateLegacyPlistBackup() throws {
-        guard legacyPlistBackup.entryExists else { return }
-        if plistBackup.isRegularFile {
-            try FileManager.default.removeItem(at: legacyPlistBackup)
-        } else {
-            try FileManager.default.moveItem(at: legacyPlistBackup, to: plistBackup)
-        }
-    }
 }

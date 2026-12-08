@@ -1,0 +1,22 @@
+import Foundation
+
+/// Where the user's own Game Porting Toolkit is imported to and looked for, for the launcher and the app alike.
+public enum GptkLocation {
+    /// The folder an import writes to: $GLUON_GPTK_DIR, else `<appSupport>/gptk` for a runtime staged inside the signed
+    /// app (which must not change), else `<runtime>/lib/gptk`.
+    public static func importDestination(runtime: String, env: [String: String], appSupport: String) -> String {
+        if let override = env.nonEmpty(EnvKey.gptkDir) { return override }
+        if FileSystem.isFile(FileSystem.join(runtime, "share", "gluon", "staged")) {
+            return FileSystem.join(appSupport, "gptk")
+        }
+        return FileSystem.join(runtime, "lib", "gptk")
+    }
+
+    /// The imported toolkit: the first of $GLUON_GPTK_DIR, `<runtime>/lib/gptk` and `<appSupport>/gptk` that exists,
+    /// or nil when none does.
+    public static func find(runtime: String, env: [String: String], appSupport: String) -> String? {
+        let candidates = [env.nonEmpty(EnvKey.gptkDir), FileSystem.join(runtime, "lib", "gptk"),
+                          FileSystem.join(appSupport, "gptk")]
+        return candidates.compactMap { $0 }.first { FileSystem.isDir($0) }
+    }
+}

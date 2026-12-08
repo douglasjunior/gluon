@@ -56,7 +56,7 @@ func parseOptions(_ arguments: [String]) -> SteamCompatMap.Options {
 
 let options = parseOptions(Array(CommandLine.arguments.dropFirst()))
 do {
-    let result = try SteamCompatMap.run(options, steamRunning: SteamCompatMap.steamIsRunning())
+    let result = try SteamCompatMap.run(options, steamRunning: SteamProcess.isRunning())
     if result.changes.isEmpty {
         print("steam-compat-map: nothing to change")
         exit(0)

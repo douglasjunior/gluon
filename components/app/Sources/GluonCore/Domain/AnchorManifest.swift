@@ -1,5 +1,7 @@
 import Foundation
 
+/// The anchor files Gluon copied from the runtime into the anchors folder, with their hashes, so a sync replaces or
+/// removes only those and leaves files the user put there.
 public struct AnchorManifest: Codable, Equatable {
     public static let filename = ".gluon-managed.json"
 
@@ -9,15 +11,9 @@ public struct AnchorManifest: Codable, Equatable {
         self.files = files
     }
 
+    /// The file is the plain JSON object of `files`.
     public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let flat = try? container.decode([String: String].self) {
-            self.files = flat
-            return
-        }
-        enum CodingKeys: String, CodingKey { case files }
-        let keyed = try decoder.container(keyedBy: CodingKeys.self)
-        self.files = try keyed.decode([String: String].self, forKey: .files)
+        files = try decoder.singleValueContainer().decode([String: String].self)
     }
 
     public func encode(to encoder: Encoder) throws {

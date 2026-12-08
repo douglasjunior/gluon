@@ -36,7 +36,6 @@ public struct Paths {
         }
         return appSupport.appendingPathComponent("anchors")
     }
-    public var gptkDir: URL { Self.override(AppEnvKey.gptkDir) ?? appSupport.appendingPathComponent("gptk") }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
     public var steamSupport: URL {

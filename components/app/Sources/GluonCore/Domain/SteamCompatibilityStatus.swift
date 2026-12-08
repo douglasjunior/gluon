@@ -34,12 +34,7 @@ public struct SteamCompatibilityStatus: Equatable {
     private static func apply(_ line: StatusLine, to status: inout SteamCompatibilityStatus,
                               seenInterfaces: inout Set<MissingInterfaceReport>) {
         if line.source == "enabler" {
-            let build = line.steamBuild.flatMap { $0.isEmpty ? nil : $0 }
-            if let build, build != "unknown" {
-                status.steamBuild = build
-            } else if status.steamBuild == nil, let build {
-                status.steamBuild = build
-            }
+            if let build = line.knownSteamBuild { status.steamBuild = build }
 
             if line.event == "start", line.process == "steam_osx" {
                 status.features.removeAll()
@@ -47,13 +42,12 @@ public struct SteamCompatibilityStatus: Equatable {
                 seenInterfaces.removeAll()
             } else if line.event == "feature", let rawFeat = line.feature, !rawFeat.isEmpty, let state = line.state {
                 let feature = EnablerFeature(rawValue: rawFeat)
-                status.features[feature] = EnablerFeatureStatus(
-                    feature: feature, state: state, steamBuild: build ?? "unknown", detail: line.detail ?? ""
-                )
+                status.features[feature] = EnablerFeatureStatus(feature: feature, state: state,
+                                                                detail: line.detail ?? "")
             }
         } else if line.source == "lsteamclient", line.event == "missing_interface",
                   let iface = line.interfaceName, !iface.isEmpty {
-            let report = MissingInterfaceReport(appID: line.appID ?? "unknown", interfaceName: iface)
+            let report = MissingInterfaceReport(appID: line.knownAppID, interfaceName: iface)
             if seenInterfaces.insert(report).inserted {
                 status.missingInterfaces.append(report)
             }

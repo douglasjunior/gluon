@@ -11,8 +11,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
-VARIANT="$(cat "$DIST/share/gluon/variant" 2>/dev/null || echo cx)"
-readonly VARIANT
 readonly SAMPLES="$ROOT/tests/samples/bin"
 if [[ "$(basename "$DIST")" == gluon ]]; then
   PFX="$ROOT/build/smoke-prefix"
@@ -52,22 +50,14 @@ gluon() {
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
-gptk_skip() {
-  local d
-  for d in "${GLUON_GPTK_DIR:-}" "$DIST/lib/gptk" "$HOME/Library/Application Support/gluon/gptk"; do
-    if [[ -n "$d" && -d "$d" ]]; then
-      echo ""
-      return
-    fi
-  done
-  echo 'GPTK not imported (see scripts/import-gptk.sh)'
-}
-
+# D3DMetal needs the imported toolkit and the CodeWeavers variant; the launcher's own dry run says whether it
+# would use it, so this script does not repeat its rules.
 d3dmetal_skip() {
-  if [[ "$VARIANT" == upstream ]]; then
-    echo "unsupported on the upstream Wine 11 variant (needs the CodeWeavers %gs model)"
-  else
-    gptk_skip
+  local resolved
+  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$DIST/gluon" run /usr/bin/true 2>&1 |
+    sed -n 's/^GLUON_RESOLVED=//p')"
+  if [[ "$resolved" != *,d3dmetal ]]; then
+    echo "the launcher would not use D3DMetal (GPTK not imported, or the Wine 11 variant)"
   fi
 }
 

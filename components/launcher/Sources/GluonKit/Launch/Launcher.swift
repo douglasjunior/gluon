@@ -67,7 +67,7 @@ public enum Launcher {
 
     /// `waitforexitandrun`: the game goes through the bridge (when shipped) and its output goes to last-run.log.
     private static func runLogged(_ spec: LaunchSpec, ctx: Context, ops: Ops) throws -> Int32 {
-        let logDir = ctx.env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir
+        let logDir = ctx.appSupportDir
         try ops.createDirectories(logDir)
         let bridge = FileSystem.join(ctx.lib, "wine", "x86_64-windows", "gluon_bridge.exe")
         let cmd = WineCommand.bridged(

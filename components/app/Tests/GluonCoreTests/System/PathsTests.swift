@@ -11,7 +11,7 @@ final class PathsTests: XCTestCase {
     func testRemoveUserDataKeepsTheSteamBackups() throws {
         let fileManager = FileManager.default
         let paths = Paths(home: try makeHome())
-        try fileManager.createDirectory(at: paths.gptkDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: paths.appSupport.appendingPathComponent("gptk"), withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.anchorsDir, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.backupsDir, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: paths.anchorsDir.appendingPathComponent("1794536281.json"))

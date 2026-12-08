@@ -42,18 +42,16 @@ public struct SteamCompatibilityNotice: Equatable {
         let gameNames = Dictionary(uniqueKeysWithValues: games.map { ($0.id, $0.name) })
         let missing = status.missingInterfaces.map { item -> MissingInterfaceItem in
             let ref: GameReference
-            if let name = gameNames[item.appID] {
-                ref = .named(name)
-            } else if item.appID != "unknown" && !item.appID.isEmpty {
-                ref = .appID(item.appID)
+            if let id = item.appID {
+                ref = gameNames[id].map(GameReference.named) ?? .appID(id)
             } else {
                 ref = .unknown
             }
             return MissingInterfaceItem(game: ref, interfaceName: item.interfaceName)
         }
 
-        let installed = status.steamBuild.flatMap { $0.isEmpty || $0 == "unknown" ? nil : $0 }
-        let validated = validatedBuild.flatMap { $0.isEmpty || $0 == "unknown" ? nil : $0 }
+        let installed = status.steamBuild
+        let validated = validatedBuild
         let cause: Cause
         if let installed, let validated, installed == validated {
             cause = .failureOnValidatedBuild(build: installed)

@@ -24,8 +24,7 @@ enum EnvBuilder {
         applyLibraryPaths(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
         if env[EnvKey.steamStatusFile] == nil {
-            env[EnvKey.steamStatusFile] = FileSystem.join(env.nonEmpty(EnvKey.appSupport) ?? ctx.appSupportDir,
-                                                  Self.steamStatusFileName)
+            env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Self.steamStatusFileName)
         }
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
@@ -38,7 +37,7 @@ enum EnvBuilder {
     /// Performance defaults. Every value can be overridden by exporting the variable first.
     static func tune(ctx: Context, env: inout [String: String], ops: Ops) {
         // Defaults saved by Gluon.app (settings.json); explicit environment variables always win.
-        LauncherSettings.load(ctx: ctx, env: env).applyDefaults(to: &env)
+        LauncherSettings.load(ctx: ctx).applyDefaults(to: &env)
         Tuning.applyLogging(to: &env)
         ensureShaderCache(ctx: ctx, env: &env, ops: ops)
         Tuning.applyDefaults(variant: ctx.variant, to: &env)

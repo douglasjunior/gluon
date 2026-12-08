@@ -20,7 +20,9 @@ public struct Context {
 
     // MARK: Well-known locations
 
-    var appSupportDir: String { expand("Library/Application Support/gluon") }
+    /// Gluon's own files (settings, status file, an imported GPTK): $GLUON_APP_SUPPORT, else
+    /// ~/Library/Application Support/gluon.
+    var appSupportDir: String { Context.appSupportDir(env: env, home: home) }
     var cacheDir: String { expand("Library/Caches/gluon") }
     var macSteamDir: String { expand("Library/Application Support/Steam") }
 
@@ -38,8 +40,10 @@ public struct Context {
         self.homeOverride = homeOverride
         self.variant = variant ?? Context.wineVariant(root)
         self.login = login ?? Context.loginName(env)
-        self.gptk = gptk ?? Context.gptkDir(
-            root: root, env: env, home: Context.home(env: env, override: homeOverride))
+        let appSupport = Context.appSupportDir(env: env, home: Context.home(env: env, override: homeOverride))
+        // Without an imported toolkit the path is still lib/gptk, so DLL routing has a path to name.
+        self.gptk = gptk ?? GptkLocation.find(runtime: root, env: env, appSupport: appSupport)
+            ?? FileSystem.join(root, "lib", "gptk")
     }
 
     // MARK: Detection
@@ -70,12 +74,8 @@ public struct Context {
         return ""
     }
 
-    /// Where the user's own Game Porting Toolkit lives: $GLUON_GPTK_DIR, else lib/gptk inside the tree, else
-    /// ~/Library/Application Support/gluon/gptk. Falls back to lib/gptk (possibly absent).
-    private static func gptkDir(root: String, env: [String: String], home: String) -> String {
-        let bundled = FileSystem.join(root, "lib", "gptk")
-        let candidates = [env[EnvKey.gptkDir] ?? "", bundled, home + "/Library/Application Support/gluon/gptk"]
-        return candidates.first { !$0.isEmpty && FileSystem.isDir($0) } ?? bundled
+    private static func appSupportDir(env: [String: String], home: String) -> String {
+        env.nonEmpty(EnvKey.appSupport) ?? home + "/Library/Application Support/gluon"
     }
 
     /// The SteamAppId / SteamGameId of the environment ("" when neither is set to something non-empty).

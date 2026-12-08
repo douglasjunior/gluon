@@ -106,8 +106,7 @@ public struct SetupFlow {
     /// Step 1: is the user's Game Porting Toolkit imported?
     private func checkGptk(_ out: Output) async {
         out.say("1. Check DirectX 12 (GPTK / D3DMetal)")
-        if setup.runtime.appendingPathComponent("lib/gptk").isExistingDirectory
-            || GptkImporter(runtime: setup.runtime, paths: setup.paths).isImported() {
+        if GptkImporter(runtime: setup.runtime, paths: setup.paths).isImported() {
             out.say("   GPTK runtime is already imported.")
             return
         }
