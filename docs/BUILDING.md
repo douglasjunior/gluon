@@ -11,8 +11,9 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
   `build.sh` checks `arch -x86_64`).
-- Homebrew packages (the same set CI installs): `mingw-w64 bison flex pkg-config cmake zstd`. `meson` and `ninja` are
-  only needed if you build optional graphics components (such as DXVK or KosmicKrisp) from source.
+- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that they are the versions pinned in
+  `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if you build optional
+  graphics components (such as DXVK or KosmicKrisp) from source.
 - The native macOS Steam client, to test through Steam.
 
 The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew

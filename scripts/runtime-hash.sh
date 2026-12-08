@@ -29,7 +29,7 @@ RUNTIME_FORMAT=2
 readonly RUNTIME_FORMAT
 
 readonly INPUT_PATHS="
-scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh
+scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
 scripts/lib/common.sh
 patches/wine-cx patches/lsteamclient
