@@ -6,9 +6,9 @@ This plan is complete; the note is kept because ADRs 0025 to 0028 link to it. Th
 
 ## Goal
 
-Gluon used to build three pieces of its Steam integration from the `third_party/NotProton` submodule. The goal was
-independence: every line Gluon ships is code Gluon owns, can change on its own schedule and maintains to the project's
-standards. Each piece was replaced only after its replacement passed the same validation through Steam.
+Gluon used to build three pieces of its Steam integration from an external submodule. The goal was independence: every
+line Gluon ships is code Gluon owns, can change on its own schedule and maintains to the project's standards. Each piece
+was replaced only after its replacement passed the same validation through Steam.
 
 | Piece | Now |
 |---|---|

@@ -5,8 +5,8 @@
 
 ## Context and Problem Statement
 
-Gluon builds its enabler, its overlay shim and its macOS changes to `lsteamclient` from the `third_party/NotProton`
-submodule ([0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md),
+Gluon builds its enabler, its overlay shim and its macOS changes to `lsteamclient` from an external submodule
+([0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md),
 [0015](0015-steam-overlay-shim-and-gl-fix.md)). Gluon uses a small part of that tree: most of the enabler serves
 features Gluon does not ship, its build needs a Python code generator, which Gluon otherwise avoids
 ([0019](0019-swift-only-launcher.md)), and Gluon's build depends on the internal layout of another project
@@ -46,5 +46,5 @@ choices it makes. This ADR becomes Accepted when phase 0 confirms the scope.
 
 ## More Information
 
-Supersedes nothing yet. When the phases land, [0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md)
+Supersedes nothing yet. When the phases land, [0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md)
 and [0015](0015-steam-overlay-shim-and-gl-fix.md) are marked `Superseded by` the ADRs of phases 1 to 3.

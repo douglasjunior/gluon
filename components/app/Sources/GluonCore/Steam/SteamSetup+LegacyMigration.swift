@@ -3,7 +3,7 @@ import Foundation
 /// Everything that moves an installation made by an older Gluon to the current layout:
 /// - tool ids `gluon` and `gluon-wine11`, from source builds before 0.1.0;
 /// - the Info.plist backup kept inside Steam.app, up to 0.1.4;
-/// - the NotProton signature files Gluon copied, up to 0.1.7.
+/// - the signature files of the earlier enabler, which Gluon copied up to 0.1.7.
 /// The steps run on install and on try-out. In 0.3.0 delete this file and its uses: registerTool's legacy link
 /// (and its Bool result), SetupFlow's legacy ids and messages, applyMapping's renames, and the calls in
 /// installEnabler and copyAnchors. An install that still has the old forms then needs Restore Steam and a new setup.

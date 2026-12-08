@@ -5,12 +5,11 @@
 
 ## Context and Problem Statement
 
-Gluon previously built `libgluon_overlay_shim.dylib` from `third_party/NotProton/overlay-shim/overlay_shim.m` and passed
-its path via `NOTPROTON_OVERLAY_SHIM` ([ADR 0015](0015-steam-overlay-shim-and-gl-fix.md)). Per
-[ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 2
-replaces that source with Gluon's own layered implementation in `components/overlay-shim`, flips the contract to
-`GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, and decides whether `components/overlay-glfix` merges into it or stays a
-separate library.
+Gluon previously built `libgluon_overlay_shim.dylib` from an external submodule's shim source
+([ADR 0015](0015-steam-overlay-shim-and-gl-fix.md)). Per [ADR 0025](0025-own-steam-integration.md) and
+[STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 2 replaces that source with Gluon's own layered
+implementation in `components/overlay-shim`, flips the contract to `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, and
+decides whether `components/overlay-glfix` merges into it or stays a separate library.
 
 ## Considered Options
 

@@ -5,8 +5,8 @@
 
 ## Context and Problem Statement
 
-The build downloads many inputs (Wine sources, DXMT, DXVK, vkd3d-proton, GnuTLS, nettle, NotProton, Dobby). Every one
-must be pinned so builds are reproducible and auditable.
+The build downloads many inputs (Wine sources, DXMT, DXVK, vkd3d-proton, GnuTLS, nettle, the Steam enabler, Dobby).
+Every one must be pinned so builds are reproducible and auditable.
 
 ## Considered Options
 
@@ -15,8 +15,8 @@ must be pinned so builds are reproducible and auditable.
 
 ## Decision Outcome
 
-Chosen option: "A single `deps.lock` pin file", a `|`-separated text file parsed with `awk`, because it was the
-quickest way to get every dependency pinned during the first milestones.
+Chosen option: "A single `deps.lock` pin file", a `|`-separated text file parsed with `awk`, because it was the quickest
+way to get every dependency pinned during the first milestones.
 
 ### Consequences
 

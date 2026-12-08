@@ -442,7 +442,7 @@ final class SetupTests: XCTestCase {
         let unknown = await cli.run(["nope"]); XCTAssertEqual(unknown, 2)
     }
 
-    func testCopyAnchorsReplacesStaleAndLeavesNotProtonDirs() throws {
+    func testCopyAnchorsReplacesStaleAndLeavesLegacyDirs() throws {
         let (e, s) = try makeEnv()
         let firstShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1700000000.json")
         let keptShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1794536281.json")

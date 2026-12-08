@@ -5,11 +5,11 @@
 
 ## Context and Problem Statement
 
-Gluon previously built `libgluon_enabler.dylib` from `third_party/NotProton/dylib/` using its Makefile and Python code
-generator, and shipped its signature database under `~/Library/Application Support/notproton/`
-([ADR 0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md)). Most of that enabler served features
-Gluon does not use, while Steam updates could silently break hooks without surfacing any diagnostic in `Gluon.app`.
-Per [ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 3
+Gluon previously built `libgluon_enabler.dylib` from an external submodule using its Makefile and Python code generator,
+and shipped that project's signature database in its own folder under `~/Library/Application Support/`
+([ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md)). Most of that enabler served features
+Gluon does not use, while Steam updates could silently break hooks without surfacing any diagnostic in `Gluon.app`. Per
+[ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 3
 replaces that dylib with Gluon's own layered C implementation in `components/enabler`, scoped strictly to the six
 features measured in phase 0 ([STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md)).
 
@@ -36,8 +36,8 @@ Chosen option: "Option 1: Layered C enabler with structural anchors, JSON anchor
      JS patching on read-only opens).
    - Typed CEF subprocesses (`--type=...`) and unrelated binaries are immediate no-ops.
 2. **Structural anchor resolution & Gluon anchor database:**
-   - Functions and struct offsets are located from immutable string anchors, ARM64 `ADRP+ADD` xrefs, `CCompatManager::Validate`
-     field-offset decoding, and `BL`/`B` call-graph edges rather than brittle raw byte patterns.
+   - Functions and struct offsets are located from immutable string anchors, ARM64 `ADRP+ADD` xrefs,
+     `CCompatManager::Validate` field-offset decoding, and `BL`/`B` call-graph edges rather than brittle raw byte patterns.
    - Gluon ships its own JSON anchor database (`components/enabler/anchors/<build>.json`), installed into
      `~/Library/Application Support/gluon/anchors/` (honouring `GLUON_APP_SUPPORT`). When a Steam build has no matching
      file, the locator falls back to built-in structural anchors and reports per-feature results.
@@ -61,13 +61,13 @@ Chosen option: "Option 1: Layered C enabler with structural anchors, JSON anchor
 
 - Good: Gluon owns all enabler code (~1,500 lines of focused C, no Python, no code generators), and Steam updates that
   break a single feature degrade cleanly and are visible in `Gluon.app`.
-- Good: `SteamSetup` migrates away from `~/Library/Application Support/notproton/` while removing only the exact
-  legacy signature files Gluon itself previously copied.
+- Good: `SteamSetup` migrates away from that older signature folder while removing only the exact legacy signature files
+  Gluon itself previously copied.
 - Bad: `components/enabler` is arm64-only (matching Apple Silicon hosts) and relies on Steam's internal C++ layout for
   `CCompatManager` and `CWebUIJobDispatcher`.
 
 ## More Information
 
 - [STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
-- [ADR 0008](0008-steam-integration-via-notproton-enabler-and-lsteamclient.md) remains Accepted until phase 4 removes
-  the `third_party/NotProton` submodule.
+- [ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md) remains Accepted until phase 4 removes the
+  external submodule.
