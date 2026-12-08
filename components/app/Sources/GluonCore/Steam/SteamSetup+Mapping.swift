@@ -36,7 +36,7 @@ extension SteamSetup {
         let options = SteamCompatMap.Options(config: configFile.path, backupDir: paths.backupsDir.path,
                                              renames: renames, setDefault: setDefault, unsetDefault: unsetDefault)
         do {
-            let result = try SteamCompatMap.run(options, steamRunning: false)
+            let result = try SteamCompatMap.run(options)
             return result.changes.isEmpty ? .unchanged : .changed(backup: result.backup, changes: result.changes)
         } catch { throw SetupError(wrapping: error) }
     }

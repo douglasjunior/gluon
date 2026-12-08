@@ -40,8 +40,8 @@ enum Quirks {
 
     // MARK: Effects
 
-    /// Applies the per-app "exe_replace" quirk. Returns (args, cwd); extra arguments are preserved.
-    /// The replacement command line, run from the replacement's folder, or nil when the quirk does not apply.
+    /// Applies the per-app "exe_replace" quirk: the replacement command line, run from the replacement's folder, or nil
+    /// when the quirk does not apply. Extra arguments are preserved.
     static func replaceExe(env: [String: String], args: [String], stderr: (String) -> Void)
         -> (args: [String], cwd: String)? {
         let rules = table[Context.appId(env)]?.exeReplace ?? [:]

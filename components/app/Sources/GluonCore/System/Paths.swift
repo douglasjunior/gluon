@@ -41,10 +41,12 @@ public struct Paths {
         if let override = env[AppEnvKey.enablerAnchorsDir], !override.isEmpty {
             return URL(fileURLWithPath: override)
         }
-        if let runtime {
-            return runtime.appendingPathComponent("share/gluon/anchors")
-        }
+        if let runtime { return Self.runtimeAnchorsDir(runtime) }
         return installedAnchorsDir
+    }
+    /// The anchor files inside a runtime.
+    public static func runtimeAnchorsDir(_ runtime: URL) -> URL {
+        runtime.appendingPathComponent("share/gluon/anchors")
     }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }

@@ -3,7 +3,6 @@ import GluonKit
 
 /// Single owner of Gluon environment variable names in GluonCore/Gluon.
 public enum AppEnvKey {
-    public static let appSupport = EnvKey.appSupport
     public static let steamStatusFile = EnvKey.steamStatusFile
     public static let dryRun = EnvKey.dryRun
     public static let enablerAnchorsDir = "GLUON_ENABLER_ANCHORS_DIR"

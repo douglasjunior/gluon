@@ -113,8 +113,9 @@ final class CoreTests: XCTestCase {
 
     func testSystemCheck() {
         let sc = SystemCheck(paths: Paths(home: tmp()), useSpotlight: false)
-        XCTAssertEqual(sc.macOS(OperatingSystemVersion(majorVersion: 14, minorVersion: 6, patchVersion: 0)).status, .failed)
-        XCTAssertEqual(sc.macOS(OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0)).status, .ok)
+        let macOS = sc.macOS(OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0))
+        XCTAssertEqual(macOS.status, .ok)
+        XCTAssertEqual(macOS.detail, "macOS 15.5")
         var big = sc; big.requiredBytes = Int64.max
         XCTAssertEqual(big.space().status, .failed)
     }

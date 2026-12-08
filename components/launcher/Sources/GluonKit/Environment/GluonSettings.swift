@@ -19,9 +19,10 @@ public struct GluonSettings: Codable, Equatable {
         func flag(_ key: CodingKeys, _ fallback: Bool) -> Bool {
             ((try? values.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? fallback
         }
-        overlayShim = flag(.overlayShim, true)
-        msync = flag(.msync, true)
-        verboseLogging = flag(.verboseLogging, false)
+        let defaults = GluonSettings()
+        overlayShim = flag(.overlayShim, defaults.overlayShim)
+        msync = flag(.msync, defaults.msync)
+        verboseLogging = flag(.verboseLogging, defaults.verboseLogging)
     }
 
     /// The settings as the environment variables the launcher already understands, unless the user exported them.

@@ -119,8 +119,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
   never clip), and an inline action on the right. All rows are required:
   1. **Apple chip**: "This Mac has an Apple chip." Intel: "This Mac has an Intel chip. Gluon only works on Macs with an
      Apple chip (M1 or newer)."
-  2. **macOS version**: "macOS 15.x". Error below 15: "macOS 14.6 is too old. Update to macOS 15 or newer in System
-     Settings, then check again."
+  2. **macOS version**: "macOS 15.x". It always passes: macOS does not open the app below its minimum
+     (`LSMinimumSystemVersion`).
   3. **Rosetta (Apple's translator)**: "Installed." or "Not installed yet. Gluon needs it to run Windows games." Action
      **Install** opens the standard administrator prompt (`softwareupdate --install-rosetta`). A failed or cancelled
      install says "The install did not finish. Press Install again and enter your Mac password when asked."

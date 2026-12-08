@@ -38,12 +38,9 @@ public enum SteamCompatMap {
 
     // MARK: Effects
 
-    /// Reads, edits, backs up and writes config.vdf. Returns no changes when there was nothing to do.
-    public static func run(_ options: Options, steamRunning: Bool, stamp: String? = nil) throws -> Result {
-        if steamRunning {
-            throw Failure(message: "Steam is running; quit it first "
-                          + "(it rewrites config.vdf on exit).")
-        }
+    /// Reads, edits, backs up and writes config.vdf. Returns no changes when there was nothing to do. The caller makes
+    /// sure Steam is not running: it rewrites config.vdf on exit.
+    public static func run(_ options: Options, stamp: String? = nil) throws -> Result {
         guard let bytes = FileSystem.readBytes(options.config), let text = String(bytes: bytes, encoding: .utf8) else {
             throw Failure(message: "cannot read \(options.config)")
         }
@@ -64,10 +61,10 @@ public enum SteamCompatMap {
                      config: String) throws -> (text: String, changes: [String]) {
         var lines = text.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { trimmed($0) == blockName }) else {
-            throw Failure(message: "no CompatToolMapping block in \(config)")
+            throw Failure(message: "no \(mappingBlock) block in \(config)")
         }
         guard let end = closingBrace(lines, from: start + 1, upTo: lines.count) else {
-            throw Failure(message: "unterminated CompatToolMapping block in \(config)")
+            throw Failure(message: "unterminated \(mappingBlock) block in \(config)")
         }
         let indent = leadingTabs(lines[start])
         let wantedDefault = setDefault.flatMap { $0.isEmpty ? nil : $0 }

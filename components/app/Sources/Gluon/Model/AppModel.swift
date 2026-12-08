@@ -86,7 +86,7 @@ final class AppModel: ObservableObject {
     // MARK: Derived state
 
     var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
     /// The Steam.app the user picked, or the first one found.

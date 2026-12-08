@@ -2,7 +2,6 @@ import Foundation
 
 /// The "Check your Mac" probes. Each returns a `CheckItem` ready for the UI.
 public struct SystemCheck {
-    private static let minimumMacOSMajorVersion = 15
     private static let bytesPerGB: Int64 = 1_000_000_000
 
     public var paths: Paths
@@ -32,14 +31,10 @@ public struct SystemCheck {
         return CheckItem(id: .chip, status: ok ? .ok : .failed, detail: detail)
     }
 
+    /// Always passes: the app is built for Gluon's minimum macOS (`LSMinimumSystemVersion`), so macOS does not open it
+    /// on an older one. The row shows which version this Mac runs.
     public func macOS(_ version: OperatingSystemVersion = SystemCheck.macOSVersion()) -> CheckItem {
-        let label = "\(version.majorVersion).\(version.minorVersion)"
-        if version.majorVersion < Self.minimumMacOSMajorVersion {
-            let msg = L("macOS %@ is too old. Update to macOS 15 or newer in System Settings, then check again.",
-                        label)
-            return CheckItem(id: .macos, status: .failed, detail: msg)
-        }
-        return CheckItem(id: .macos, status: .ok, detail: L("macOS %@", label))
+        CheckItem(id: .macos, status: .ok, detail: L("macOS %@", "\(version.majorVersion).\(version.minorVersion)"))
     }
 
     public func rosetta() async -> CheckItem {

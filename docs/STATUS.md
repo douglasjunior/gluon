@@ -8,7 +8,9 @@ History lives in git; the reasons behind decisions live in [docs/adr](adr/README
 Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attached to each GitHub Release by
 `release.yml`, Developer ID signed and notarized when the signing secrets exist
 ([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup wizard
-in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)).
+in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)). It requires
+macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-and-repository-checks.md)); only macOS
+27.2 has been tested.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)).
@@ -123,5 +125,6 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
+- **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.

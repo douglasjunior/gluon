@@ -36,8 +36,7 @@ enum SnapshotScenes {
     private static func failedChecks() -> [CheckItem] {
         [check(.chip, .failed,
                L("This Mac has an Intel chip. Gluon only works on Macs with an Apple chip (M1 or newer).")),
-         check(.macos, .failed,
-               L("macOS %@ is too old. Update to macOS 15 or newer in System Settings, then check again.", "12.6")),
+         check(.macos, .ok, L("macOS %@", "15.5")),
          check(.rosetta, .needsAction,
                L("The install did not finish. Press Install again and enter your Mac password when asked.")),
          check(.steam, .needsAction, L("Steam is not installed. Download it, install it, then press Check again.")),

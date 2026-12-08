@@ -85,23 +85,15 @@ final class SteamCompatMapTests: XCTestCase {
         let cfg = FileSystem.join(tmp, "config.vdf")
         let own = Self.withZero.replacingOccurrences(of: "\"old\"", with: "\"gluon_proton\"")
         write(cfg, own)
-        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak"), unsetDefault: "gluon_proton"), steamRunning: false, stamp: "S")
+        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak"), unsetDefault: "gluon_proton"), stamp: "S")
         XCTAssertEqual(FileSystem.readBytes(r.backup!), Array(own.utf8))
         XCTAssertEqual(String(decoding: FileSystem.readBytes(cfg)!, as: UTF8.self), Self.base)
-    }
-
-    func testRefusesWhileSteamRuns() {
-        write(FileSystem.join(tmp, "config.vdf"), Self.base)
-        let o = SteamCompatMap.Options(config: FileSystem.join(tmp, "config.vdf"), backupDir: FileSystem.join(tmp, "bak"), setDefault: "x")
-        XCTAssertThrowsError(try SteamCompatMap.run(o, steamRunning: true))
-        XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(tmp, "config.vdf"))!, as: UTF8.self), Self.base)
-        XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "bak")))
     }
 
     func testBackupIsMadeFirstAndOnlyChangedLinesDiffer() throws {
         let cfg = FileSystem.join(tmp, "config.vdf")
         write(cfg, Self.base)
-        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak"), renames: ["gluon": "g2"]), steamRunning: false, stamp: "S")
+        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak"), renames: ["gluon": "g2"]), stamp: "S")
         XCTAssertEqual(r.changes, ["app 292030: gluon -> g2"])
         XCTAssertEqual(String(decoding: FileSystem.readBytes(r.backup!)!, as: UTF8.self), Self.base)
         let a = Self.base.components(separatedBy: "\n"), b = String(decoding: FileSystem.readBytes(cfg)!, as: UTF8.self).components(separatedBy: "\n")
@@ -112,7 +104,7 @@ final class SteamCompatMapTests: XCTestCase {
     func testNothingToChangeDoesNotTouchAnything() throws {
         let cfg = FileSystem.join(tmp, "config.vdf")
         write(cfg, Self.base)
-        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak")), steamRunning: false)
+        let r = try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak")))
         XCTAssertTrue(r.changes.isEmpty)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "bak")))
     }
@@ -126,7 +118,7 @@ final class SteamCompatMapTests: XCTestCase {
                 let cfg = FileSystem.join(tmp, "\(name)-\(i).vdf")
                 write(cfg, text)
                 let o = SteamCompatMap.Options(config: cfg, backupDir: FileSystem.join(tmp, "bak-\(name)-\(i)"), renames: a.renames, setDefault: a.setDefault)
-                let r = try SteamCompatMap.run(o, steamRunning: false)
+                let r = try SteamCompatMap.run(o)
                 let out = String(decoding: FileSystem.readBytes(cfg)!, as: UTF8.self)
                 if r.changes.isEmpty {
                     XCTAssertEqual(out, text, "\(name) args \(i)")
@@ -135,7 +127,7 @@ final class SteamCompatMapTests: XCTestCase {
                     XCTAssertEqual(text.contains("\r\n"), out.contains("\r\n"), "\(name) args \(i) line endings")
                     if !text.contains("\r\n") { XCTAssertFalse(out.contains("\r"), "\(name) args \(i)") }
                     XCTAssertEqual(text.hasSuffix("\n"), out.hasSuffix("\n"), "\(name) args \(i) trailing newline")
-                    let again = try SteamCompatMap.run(o, steamRunning: false)
+                    let again = try SteamCompatMap.run(o)
                     XCTAssertTrue(again.changes.isEmpty, "\(name) args \(i) not idempotent: \(again.changes)")
                     XCTAssertEqual(String(decoding: FileSystem.readBytes(cfg)!, as: UTF8.self), out)
                 }
@@ -148,7 +140,7 @@ final class SteamCompatMapTests: XCTestCase {
         XCTAssertTrue(r.text.contains("\"proton_9\""), "unrelated tools are untouched")
         // no CompatToolMapping block: it fails and leaves the file alone
         write(FileSystem.join(tmp, "nb.vdf"), Self.noBlock)
-        XCTAssertThrowsError(try SteamCompatMap.run(.init(config: FileSystem.join(tmp, "nb.vdf"), backupDir: FileSystem.join(tmp, "bak-nb"), setDefault: "x"), steamRunning: false))
+        XCTAssertThrowsError(try SteamCompatMap.run(.init(config: FileSystem.join(tmp, "nb.vdf"), backupDir: FileSystem.join(tmp, "bak-nb"), setDefault: "x")))
         XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(tmp, "nb.vdf"))!, as: UTF8.self), Self.noBlock)
     }
 }

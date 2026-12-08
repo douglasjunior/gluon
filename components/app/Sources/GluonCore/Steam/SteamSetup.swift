@@ -60,7 +60,9 @@ public struct SteamSetup {
 
     // MARK: Locations
 
-    public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
+    /// Steam's folder of compatibility tools, relative to its Application Support folder.
+    public static let toolsFolder = "compatibilitytools.d"
+    public var toolsDir: URL { paths.steamSupport.appendingPathComponent(Self.toolsFolder) }
     public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
     public var anchorsDestination: URL { paths.installedAnchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
@@ -108,7 +110,7 @@ public struct SteamSetup {
     // MARK: Step: enabler anchor database
 
     public func copyAnchors() throws {
-        let source = runtime.appendingPathComponent("share/gluon/anchors")
+        let source = Paths.runtimeAnchorsDir(runtime)
         do {
             try AnchorSync.sync(from: source, to: anchorsDestination)
         } catch { throw SetupError(wrapping: error) }

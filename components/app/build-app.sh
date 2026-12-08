@@ -60,7 +60,7 @@ build_binary() {
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp "$bin" "$APP/Contents/MacOS/Gluon"
-  sed "s/@VERSION@/$VERSION/g" Resources/Info.plist >"$APP/Contents/Info.plist"
+  sed -e "s/@VERSION@/$VERSION/g" -e "s/@MIN_MACOS@/$(min_macos)/g" Resources/Info.plist >"$APP/Contents/Info.plist"
 }
 
 # Localizations: pt-BR is the hand-written source; en.lproj is generated from its keys (English keys = English text).

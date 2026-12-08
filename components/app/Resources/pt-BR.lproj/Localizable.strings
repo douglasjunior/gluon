@@ -202,7 +202,6 @@
 "Only %lld GB free. Gluon needs about %lld GB. Free up some space, then check again." = "Só %lld GB livres. O Gluon precisa de cerca de %lld GB. Libere espaço e verifique de novo.";
 "%lld GB free (about %lld GB needed)." = "%lld GB livres (cerca de %lld GB necessários).";
 "macOS %@" = "macOS %@";
-"macOS %@ is too old. Update to macOS 15 or newer in System Settings, then check again." = "O macOS %@ é antigo demais. Atualize para o macOS 15 ou mais novo nos Ajustes do Sistema e verifique de novo.";
 "Made by Douglas Nassif Roma Junior" = "Feito por Douglas Nassif Roma Junior";
 "Star Gluon on GitHub" = "Dê uma estrela ao Gluon no GitHub";
 "About" = "Sobre";

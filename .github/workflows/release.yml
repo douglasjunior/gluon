@@ -16,9 +16,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version for manual DMG build (e.g. 0.1.0)
-        required: false
-        default: 0.1.0
+        description: Release tag to build the DMG for and upload it to (e.g. v0.1.0)
+        required: true
 
 permissions:
   contents: write

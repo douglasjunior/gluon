@@ -33,7 +33,7 @@ public enum Launcher {
         let args = replaced?.args ?? originalArgs
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, ops: ops)
         let env = built.env
-        let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env[EnvKey.arch])
+        let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
         do {
             if let prefix = env.nonEmpty(EnvKey.winePrefix) {
                 try PrefixSetup.prepare(
