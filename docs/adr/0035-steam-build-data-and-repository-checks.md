@@ -36,10 +36,11 @@ Chosen option: "Keep only the decisions, in one ADR".
 6. **Linters are pinned and identical locally and in CI.** `scripts/fetch-lint-tools.sh` downloads exact releases of
    `clang-tidy`, `clang-format`, `shellcheck` and `swiftlint` and verifies their SHA-256; `scripts/lint.sh` uses them in
    both places. The native code has one style, `.clang-format`.
-7. **The native components build for the app's minimum macOS** (13.0,
-   [0017](0017-swiftui-setup-app-distributed-as-dmg.md)), set once in `components/native.mk`, instead of 15.0 (amends
-   [0027](0027-own-overlay-shim.md)). They use no newer API: Metal 4 is reached through the Objective-C runtime, and the
-   overlay builds with `-Werror=unguarded-availability-new`.
+7. **Gluon requires macOS 15**, the floor of DXMT's prebuilt `winemetal.so`, instead of the 13 that
+   [0017](0017-swiftui-setup-app-distributed-as-dmg.md) stated (amends 0017). The value is set once in
+   `components/native.mk`: the native components, Wine and its dependencies build for it, and the app and launcher
+   declare it. Newer APIs are guarded: Metal 4 is reached through the Objective-C runtime, and the overlay builds with
+   `-Werror=unguarded-availability-new`.
 8. **A check is kept only if it catches a real, recurring class of defect** that review would otherwise miss. When a
    linter's rule conflicts with correct code, the code stays correct and the conflict is resolved with a local,
    justified suppression, not by rewriting the code to satisfy the rule or by repository-specific `grep` rules.

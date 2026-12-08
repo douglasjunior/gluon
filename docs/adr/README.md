@@ -30,7 +30,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Accepted | 2026-11-29 |
 | [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: NotProton shim plus Gluon's OpenGL fix | Superseded by 0027 | 2026-11-29 |
 | [0016](0016-cli-setup-wizard.md) | Interactive CLI setup wizard (`gluon-cli`) | Superseded by 0017 | 2026-11-29 |
-| [0017](0017-swiftui-setup-app-distributed-as-dmg.md) | SwiftUI setup app distributed as a DMG with the runtime bundled | Accepted | 2026-11-30 |
+| [0017](0017-swiftui-setup-app-distributed-as-dmg.md) | SwiftUI setup app distributed as a DMG with the runtime bundled | Amended by 0035 | 2026-11-30 |
 | [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Superseded by 0023 | 2026-11-30 |
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
@@ -40,7 +40,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
 | [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0035 | 2026-12-06 |
-| [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Amended by 0035 | 2026-12-06 |
+| [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Accepted | 2026-12-06 |
 | [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035 | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Superseded by 0035 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Superseded by 0035 | 2026-12-07 |

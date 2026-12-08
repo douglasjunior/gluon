@@ -3,9 +3,9 @@
 # are defined once.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
-# The app's minimum macOS (ADR 0017). The overlay builds with -Werror=unguarded-availability-new, so a newer API
-# used without a check fails the build.
-MIN_MACOS := 13.0
+# Gluon's minimum macOS (ADR 0035): DXMT's prebuilt winemetal.so needs 15.0. Everything built here targets it, and
+# the overlay builds with -Werror=unguarded-availability-new, so a newer API used without a check fails the build.
+MIN_MACOS := 15.0
 WARNINGS := -Wall -Wextra -Werror
 HOST_ARCH := $(shell uname -m)
 SHARED_DIR := $(ROOT)/components/shared

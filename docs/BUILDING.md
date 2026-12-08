@@ -6,8 +6,8 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Requirements
 
-- An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). The app itself targets macOS
-  13+ (`components/app/Package.swift`, `LSMinimumSystemVersion` 13.0). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
+- An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). Gluon targets macOS
+  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
   `build.sh` checks `arch -x86_64`).

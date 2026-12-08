@@ -13,7 +13,7 @@
   <a href="https://github.com/douglasjunior/gluon/releases/latest"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Download Gluon.dmg"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-FF4F7B?style=flat-square" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="Apple Silicon">
-  <img src="https://img.shields.io/badge/macOS-13%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 13 or later">
+  <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15 or later">
   <img src="https://img.shields.io/badge/DirectX-9%20%C2%B7%2010%20%C2%B7%2011%20%C2%B7%2012-339933?style=flat-square" alt="DirectX 9, 10, 11 and 12">
   <a href="https://github.com/douglasjunior/gluon/pulls"><img src="https://img.shields.io/badge/PRs-welcome-22C55E?style=flat-square" alt="PRs welcome"></a>
 </p>
@@ -50,7 +50,7 @@ Gluon targets single-player games.
 ## ✅ Requirements
 
 - A Mac with **Apple Silicon** (M1 or later).
-- **macOS 13 (Ventura) or later.**
+- **macOS 15 (Sequoia) or later.**
 - The [**Steam**](https://store.steampowered.com/about/) app for Mac, installed.
 - About **2 GB** of free disk space.
 - For **DirectX 12 games** only: an **Apple ID**, to download Apple's free

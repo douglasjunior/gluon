@@ -97,8 +97,9 @@ lsteamclient_source_stamp() {
   source_stamp "$ver" "$sha" "$ROOT/patches/lsteamclient"
 }
 
+# Includes the deployment target: Wine built for another macOS is rebuilt from a fresh tree.
 wine_source_stamp() {
-  source_stamp "$VARIANT" "$WINE_TARBALL_SHA" "$PATCH_DIR"
+  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
 
 sync_lsteamclient_source() {
@@ -210,6 +211,9 @@ main() {
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
+  # Everything built below, Wine included, targets Gluon's minimum macOS (components/native.mk).
+  MACOSX_DEPLOYMENT_TARGET="$(min_macos)"
+  export MACOSX_DEPLOYMENT_TARGET
   build_wine
   sync_lsteamclient_source
   stage_components

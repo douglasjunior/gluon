@@ -1,6 +1,6 @@
 # 0027 — Own overlay shim and keeping overlay-glfix separate
 
-- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md)
+- Status: Accepted
 - Date: 2026-12-06
 
 ## Context and Problem Statement

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Gluon",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS("15.0")],
     products: [
         .executable(name: "Gluon", targets: ["Gluon"]),
         // Command-line front end of the setup steps (the app calls GluonCore directly; scripts/install-steam.sh and

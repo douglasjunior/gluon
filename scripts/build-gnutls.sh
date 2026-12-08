@@ -79,10 +79,14 @@ make_relocatable() {
 
 main() {
   mkdir -p "$DL" "$LOGS" "$PFX" "$OUT/lib"
-  if [[ -f "$PFX/lib/libgnutls.30.dylib" ]]; then
+  local stamp
+  stamp="$NETTLE+$GNUTLS+macos$(min_macos)"
+  if [[ -f "$PFX/lib/libgnutls.30.dylib" && "$(cat "$PFX/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
     echo "gnutls already built"
   else
+    rm -rf "$PFX" && mkdir -p "$PFX"
     build_x86_64_gnutls
+    printf '%s\n' "$stamp" >"$PFX/.gluon-stamp"
   fi
   copy_libs
   make_relocatable

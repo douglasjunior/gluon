@@ -116,7 +116,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - **Layout:** one task card with rows in the progress-screen pattern (§3.6): status icon, name, detail text, inline
   action on the right. Rows:
   1. **Apple silicon** — "This Mac has an Apple chip." Required.
-  2. **macOS version** — "macOS 14.5 or later." Required (13+ supported; error below 13).
+  2. **macOS version** — "macOS 14.5 or later." Required (error below 15).
   3. **Rosetta 2** — "Needed for Steam helpers." Action **Install** → standard admin prompt
      (`softwareupdate --install-rosetta --agree-to-license`). Required.
   4. **Steam** — "Found at /Applications/Steam.app." Not found: "Install Steam first." Action

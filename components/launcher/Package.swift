@@ -7,7 +7,7 @@ import PackageDescription
 // (config.vdf, registry), Detection (D3D12 heuristics), Support (filesystem, processes, side-effect gateway).
 let package = Package(
     name: "gluon-launcher",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS("15.0")],
     products: [
         .library(name: "GluonKit", targets: ["GluonKit"]),
         .executable(name: "gluon", targets: ["GluonLauncher"]),

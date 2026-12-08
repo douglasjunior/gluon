@@ -1,6 +1,7 @@
 # 0017 — SwiftUI setup app distributed as a DMG with the runtime bundled
 
-- Status: Accepted (supersedes [0016](0016-cli-setup-wizard.md))
+- Status: Accepted (supersedes [0016](0016-cli-setup-wizard.md)); amended by
+  [0035](0035-steam-build-data-and-repository-checks.md)
 - Date: 2026-11-30
 
 ## Context and Problem Statement
