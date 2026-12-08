@@ -152,12 +152,14 @@ final class AppModel: ObservableObject {
     // MARK: Settings and app lifecycle
 
     func saveSettings() {
-        if !dryRun { try? settings.save(paths) }
+        guard !dryRun else { return }
+        do { try settings.save(paths) } catch { add("Could not save the settings: \(error)") }
     }
 
     /// Saves the setup state, except in a dry run, which only shows what would happen.
     func saveState() {
-        if !dryRun { try? state.save(paths) }
+        guard !dryRun else { return }
+        do { try state.save(paths) } catch { add("Could not save the setup state: \(error)") }
     }
 
     func moveToApplications() {

@@ -28,12 +28,13 @@ public struct Paths {
     public var steamStatusFile: URL {
         Self.override(AppEnvKey.steamStatusFile) ?? appSupport.appendingPathComponent(Context.steamStatusFileName)
     }
-    /// Where the app copies the anchor files the enabler reads.
-    public var anchorsDir: URL {
+    /// Where the app copies the anchor files for the enabler in Steam to read.
+    public var installedAnchorsDir: URL {
         Self.override(AppEnvKey.enablerAnchorsDir) ?? appSupport.appendingPathComponent(Self.anchorsFolderName)
     }
-    /// The anchor files the running Gluon ships, which say the Steam build it was validated on.
-    public func resolvedAnchorsDir(
+    /// The anchor files this Gluon ships, which name the Steam builds it was validated on (the override, or the
+    /// runtime's copy; the installed copy when there is no runtime).
+    public func shippedAnchorsDir(
         runtime: URL?,
         env: [String: String] = ProcessInfo.processInfo.environment
     ) -> URL {
@@ -43,7 +44,7 @@ public struct Paths {
         if let runtime {
             return runtime.appendingPathComponent("share/gluon/anchors")
         }
-        return anchorsDir
+        return installedAnchorsDir
     }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }

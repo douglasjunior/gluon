@@ -20,7 +20,7 @@ extension AppModel {
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
         refreshConfigDefault()
         let statusURL = paths.steamStatusFile
-        let anchorsURL = paths.resolvedAnchorsDir(runtime: runtime)
+        let anchorsURL = paths.shippedAnchorsDir(runtime: runtime)
         Task {
             let notice = await Task.detached(priority: .utility) {
                 let status = SteamStatusReader.load(from: statusURL)

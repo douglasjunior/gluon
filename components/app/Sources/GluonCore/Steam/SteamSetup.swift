@@ -62,7 +62,7 @@ public struct SteamSetup {
 
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
     public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
-    public var anchorsDestination: URL { paths.anchorsDir }
+    public var anchorsDestination: URL { paths.installedAnchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
@@ -131,18 +131,16 @@ public struct SteamSetup {
         guard enablerSource.isRegularFile, await canTryOut() else {
             return .init(launched: false, mapping: mapping)
         }
-        if !dryRun {
-            // Steam scans compatibilitytools.d at startup, so everything is in place before it starts; without the tool
-            // link or the anchors, Steam would open without Gluon.
-            do {
-                try registerTool()
-                try copyAnchors()
-            } catch {
-                return .init(launched: false, mapping: mapping, failure: "\(error)")
-            }
-            do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
-        }
         if dryRun { return .init(launched: true, mapping: mapping) }
+        // Steam scans compatibilitytools.d at startup, so everything is in place before it starts; without the tool
+        // link or the anchors, Steam would open without Gluon.
+        do {
+            try registerTool()
+            try copyAnchors()
+        } catch {
+            return .init(launched: false, mapping: mapping, failure: "\(error)")
+        }
+        do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         let launched = await openApp(steamApp, [Self.injectionVariable: enablerSource.path])
         return .init(launched: launched, mapping: mapping)
     }
