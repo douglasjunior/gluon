@@ -30,9 +30,9 @@ Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through
 `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
-`third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static`
-for `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
-in an existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
+`third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for
+`arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
+existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
 
 ## Test: `scripts/smoke.sh`
 
@@ -130,13 +130,12 @@ renders the icon.
 ## Native and Swift tests
 
 - Native components: each has a `Makefile`, called by `scripts/build-steam.sh`. `enabler`, `overlay-shim`,
-  `overlay-glfix` and `lsteamclient-compat` include `components/native.mk` (deployment target, warnings,
-  `clang-tidy`) and have `make tidy`, which runs `clang-tidy` with the build flags. Their C and Objective-C code
-  follows `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into
-  `dist/gluon/lib` (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`).
-  `make test` builds and runs the unit tests of `enabler` and `overlay-shim` in `build/<name>`, and
-  `make -C components/enabler probe` builds `anchor_probe` ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
-  `steam-shim` builds `gluon_bridge.exe` with MinGW.
+  `overlay-glfix` and `lsteamclient-compat` include `components/native.mk` (deployment target, warnings, `clang-tidy`)
+  and have `make tidy`, which runs `clang-tidy` with the build flags. Their C and Objective-C code follows
+  `.clang-format`, which `./scripts/lint.sh` checks. `make all` builds the dylibs into `dist/gluon/lib`
+  (`lsteamclient-compat` builds objects that `build-steam.sh` links into `lsteamclient.so`). `make test` builds and runs
+  the unit tests of `enabler` and `overlay-shim` in `build/<name>`, and `make -C components/enabler probe` builds
+  `anchor_probe` ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)). `steam-shim` builds `gluon_bridge.exe` with MinGW.
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI):
   `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables):
@@ -153,9 +152,9 @@ ideas: [PERFORMANCE.md](PERFORMANCE.md). The display must be awake while it samp
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): SBOM check, `scripts/lint.sh --strict`
-  with the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a UI-only app build
-  with `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes the squash commit subject.
+- `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): SBOM check, `scripts/lint.sh --strict` with
+  the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a UI-only app build with
+  `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes the squash commit subject.
 - `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example
   `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The
   workflow derives the version from the tag, obtains the prebuilt runtime (see below), builds the DMG with
@@ -175,14 +174,13 @@ when the runtime inputs did not change (an app-only release takes minutes) and b
 next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
-  default build uses (not `wine-upstream`), the git-tracked
-  build scripts (`scripts/build*.sh`, `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`,
-  `scripts/runtime-hash.sh`, `scripts/lib/common.sh`), `patches/wine-cx`,
-  `patches/lsteamclient`, `components/native.mk`,
-  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`,
-  `manifests/`, the `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`,
-  `components/launcher`, tests, docs, workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs.
-  Run `scripts/runtime-hash.sh --list` to print the exact hashed manifest.
+  default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
+  `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
+  `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
+  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient-compat,steam-shim,shared}`, `manifests/`, the
+  `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
+  workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`
+  to print the exact hashed manifest.
 - **Force a runtime rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump
   `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run
   rebuilds what it needs.
@@ -212,8 +210,8 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
   larger); there is no Finder layout because that needs a live Finder.
 - Verification in the script: `hdiutil verify`, a read-only mount, structure, no D3DMetal,
   `codesign --verify --deep --strict`; for a signed build also the Team ID and hardened-runtime flag, `stapler validate`
-  and `spctl`. A quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID ([ADR
-  0023](adr/0023-developer-id-signed-and-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and
+  and `spctl`. A quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID
+  ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). `AppLocation.isUnstable` matches `/Volumes/` and
   `/AppTranslocation/`.
 
 ## Testing in Steam

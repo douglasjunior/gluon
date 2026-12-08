@@ -54,16 +54,15 @@ O foco do Gluon são jogos single-player.
 - **macOS 13 (Ventura) ou mais recente.**
 - O app [**Steam**](https://store.steampowered.com/about/) para Mac, instalado.
 - Cerca de **2 GB** de espaço livre em disco.
-- Só para **jogos com DirectX 12**: um **ID Apple**, para baixar o [Game Porting
-  Toolkit](https://developer.apple.com/games/game-porting-toolkit/) gratuito da Apple (um `.dmg`). O Gluon não pode
-  incluí-lo, mas o app de configuração guia você e o adiciona para você.
+- Só para **jogos com DirectX 12**: um **ID Apple**, para baixar o
+  [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) gratuito da Apple (um `.dmg`). O Gluon
+  não pode incluí-lo, mas o app de configuração guia você e o adiciona para você.
 
 O Rosetta 2 também é necessário; o app de configuração verifica isso.
 
 ## 📦 Instalar
 
-**[⬇️ Baixe o `Gluon-x.y.z.dmg` mais recente nos Releases do
-GitHub](https://github.com/douglasjunior/gluon/releases/latest)**
+**[⬇️ Baixe o `Gluon-x.y.z.dmg` mais recente nos Releases do GitHub](https://github.com/douglasjunior/gluon/releases/latest)**
 
 1. Abra o `.dmg` baixado e arraste o **Gluon** para **Aplicativos**. Execute-o a partir de Aplicativos, não da imagem de
    disco.
@@ -189,13 +188,13 @@ O Gluon é construído com o Wine (código LGPL da CodeWeavers), camadas gráfic
 ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, variantes do Wine e notas
 de design estão em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês). Os benchmarks estão em
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) (em inglês) e o status do projeto e o roadmap em
-[docs/STATUS.md](docs/STATUS.md) (em inglês). As razões das principais decisões de design estão nos [registros de
-decisões de arquitetura](docs/adr/README.md) (em inglês).
+[docs/STATUS.md](docs/STATUS.md) (em inglês). As razões das principais decisões de design estão nos
+[registros de decisões de arquitetura](docs/adr/README.md) (em inglês).
 
 ## 🤖 Como o Gluon é desenvolvido
 
-O código do Gluon é escrito por agentes de programação com IA e revisado pelo mantenedor, [Douglas
-Junior](https://douglasjunior.work). Os agentes trabalham pelo
+O código do Gluon é escrito por agentes de programação com IA e revisado pelo mantenedor,
+[Douglas Junior](https://douglasjunior.work). Os agentes trabalham pelo
 [agent-remote-control](https://github.com/douglasjunior/agent-remote-control), ferramenta open source do próprio
 mantenedor, que planeja cada mudança, escreve o código e abre um pull request. Todo pull request é revisado pelo
 mantenedor antes do merge. As decisões de arquitetura ficam registradas em [docs/adr](docs/adr/README.md), e as regras

@@ -6,11 +6,11 @@ ships.
 
 ## Goal
 
-Gluon builds three pieces of its Steam integration from the `third_party/NotProton` submodule. The goal is
-independence: every line Gluon ships is code Gluon owns, can change on its own schedule and maintains to the project's
-standards (layered sources, tests, no Python, [ADR 0024](adr/0024-layered-source-layout.md)). When all phases are done
-the submodule is removed. Users see no regression at any point: each piece is replaced only after its replacement passes
-the same validation as the original.
+Gluon builds three pieces of its Steam integration from the `third_party/NotProton` submodule. The goal is independence:
+every line Gluon ships is code Gluon owns, can change on its own schedule and maintains to the project's standards
+(layered sources, tests, no Python, [ADR 0024](adr/0024-layered-source-layout.md)). When all phases are done the
+submodule is removed. Users see no regression at any point: each piece is replaced only after its replacement passes the
+same validation as the original.
 
 | Piece | Today | Size today | After |
 |---|---|---|---|
@@ -18,23 +18,23 @@ the same validation as the original.
 | Overlay shim (`libgluon_overlay_shim.dylib`) | NotProton `overlay-shim/overlay_shim.m` | ~1,000 lines | `components/overlay-shim` |
 | lsteamclient macOS changes | NotProton's three replacement files and `serialized005.patch`, assembled by parsing NotProton's `fetch.sh` | ~3,700 lines | Gluon's patch series on Proton's `lsteamclient`, pinned in `sbom.cdx.json` |
 
-Not affected: `gluon_bridge.exe`, `overlay-glfix`, `lsteamclient-compat`, the launcher, the app and Dobby
-(already Gluon's own submodule).
+Not affected: `gluon_bridge.exe`, `overlay-glfix`, `lsteamclient-compat`, the launcher, the app and Dobby (already
+Gluon's own submodule).
 
 ## How the new code is written
 
 The replacements must be Gluon's own work, not ports.
 
-1. **Behavior specification first.** Phase 0 produces `docs/STEAM-INTEGRATION-SPEC.md`: what Steam and the game need,
-   in terms of observable behavior and public interfaces (Steam's files and environment variables, Steamworks and
-   Proton sources, Apple frameworks, Steam's own UI behavior, log lines), measured on a real Steam. It names functions
-   and data the integration has to reach, never how another project's source does it.
+1. **Behavior specification first.** Phase 0 produces `docs/STEAM-INTEGRATION-SPEC.md`: what Steam and the game need, in
+   terms of observable behavior and public interfaces (Steam's files and environment variables, Steamworks and Proton
+   sources, Apple frameworks, Steam's own UI behavior, log lines), measured on a real Steam. It names functions and data
+   the integration has to reach, never how another project's source does it.
 2. **Implementation from the specification only.** Whoever implements a phase works from the specification and public
    documentation, without reading `third_party/NotProton`. Reviews check this (no copied structure, comments or
    identifiers beyond names imposed by Steam or Apple).
 3. **Same quality bar as the rest of Gluon.** Layered sources, unit tests for pure logic, fixture tests for anything
-   that matches Steam binaries or UI code, `--help` and log messages in the project's style, an ADR for each
-   significant choice.
+   that matches Steam binaries or UI code, `--help` and log messages in the project's style, an ADR for each significant
+   choice.
 
 ## Phase 0: measure what Gluon needs (no shipped code)
 

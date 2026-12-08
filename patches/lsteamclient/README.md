@@ -4,8 +4,8 @@ Gluon builds Proton's `lsteamclient` (the bridge between a Windows game's Steamw
 `steamclient.dylib`) at the commit pinned in `sbom.cdx.json`, with these patches applied in order by
 `scripts/prepare-lsteamclient.sh` (`patch --fuzz=0`, so a patch that no longer fits fails loudly). Each patch changes
 one behavior; its header says what and why. The behaviors and the measurements behind them are in
-[docs/STEAM-INTEGRATION-SPEC.md](../../docs/STEAM-INTEGRATION-SPEC.md#lsteamclient); the decision to keep our own
-series is [ADR 0026](../../docs/adr/0026-own-lsteamclient-patches.md).
+[docs/STEAM-INTEGRATION-SPEC.md](../../docs/STEAM-INTEGRATION-SPEC.md#lsteamclient); the decision to keep our own series
+is [ADR 0026](../../docs/adr/0026-own-lsteamclient-patches.md).
 
 ## Rebasing onto a new Proton commit
 
@@ -21,9 +21,9 @@ spec.
 ## 0008: SteamNetworkingSocketsSerialized005
 
 Proton's sources contain generated files (`steamclient_generated.*`, `unixlib_generated.*`, `unix_private_generated.h`,
-the `cppI...cpp` wrappers and the `winI...c` vtables), produced by Proton's own Python generator from the Steamworks
-SDK headers. The SDK Proton ships has no header for version 005 of this interface, so the generator cannot produce it.
-Gluon does not run Python, so 0008 is written in the generator's own pattern instead:
+the `cppI...cpp` wrappers and the `winI...c` vtables), produced by Proton's own Python generator from the Steamworks SDK
+headers. The SDK Proton ships has no header for version 005 of this interface, so the generator cannot produce it. Gluon
+does not run Python, so 0008 is written in the generator's own pattern instead:
 
 - every block Proton generated for `SteamNetworkingSocketsSerialized003` is copied with `003` renamed to `005`, in each
   generated file and in `Makefile.in`;
@@ -31,5 +31,5 @@ Gluon does not run Python, so 0008 is written in the generator's own pattern ins
   as the 003 methods: a parameter struct, a 64-bit and a WoW64 unix thunk, a `winI...` method with its `thiscall`
   wrapper, and a vtable slot.
 
-To rebase it, repeat those two steps against the new commit's 003 blocks. When Proton starts wrapping 005 itself,
-delete the patch.
+To rebase it, repeat those two steps against the new commit's 003 blocks. When Proton starts wrapping 005 itself, delete
+the patch.

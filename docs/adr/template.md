@@ -24,5 +24,5 @@ Chosen option: "Option N", because (justification: the deciding forces, facts an
 
 ## More Information
 
-Links to commits, docs, issues and upstream projects. If this ADR replaces an earlier one, say so here and mark
-the earlier one `Superseded by` (only its status line and links may be edited).
+Links to commits, docs, issues and upstream projects. If this ADR replaces an earlier one, say so here and mark the
+earlier one `Superseded by` (only its status line and links may be edited).

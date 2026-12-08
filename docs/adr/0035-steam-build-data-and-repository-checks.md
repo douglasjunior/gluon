@@ -6,8 +6,7 @@
 ## Context and Problem Statement
 
 ADRs 0029, 0030, 0031 and 0034 mixed a few lasting decisions about the Steam integration and the repository checks with
-implementation details that belong in the code and in git history. This ADR keeps the decisions and supersedes the
-four.
+implementation details that belong in the code and in git history. This ADR keeps the decisions and supersedes the four.
 
 ## Considered Options
 
@@ -23,20 +22,20 @@ Chosen option: "Keep only the decisions, in one ADR".
    file for the running build, the hooks into `steamclient.dylib` and the `steamui` patching refuse to install and
    report it; only `spawn_filter` runs. A new Steam build needs a new file:
    [ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md).
-2. **The status file is appended, not reset on each Steam start**, and truncated only past a size limit, so that
-   reports from a game still running across a Steam restart survive; readers take the state after the latest Steam
-   start (amends [0028](0028-own-enabler.md)).
+2. **The status file is appended, not reset on each Steam start**, and truncated only past a size limit, so that reports
+   from a game still running across a Steam restart survive; readers take the state after the latest Steam start (amends
+   [0028](0028-own-enabler.md)).
 3. **The `steamui` patching is decided only by the scripts the anchor file lists** (`webpatch.files`): opening them
    settles the outcome, and until then it stays `pending`; no timer or directory scan decides a failure. The outcome
    rule is in the [spec](../STEAM-INTEGRATION-SPEC.md).
-4. **The `lsteamclient` series has one behavior per patch**, documented in
-   `patches/lsteamclient/README.md` (amends [0026](0026-own-lsteamclient-patches.md)).
+4. **The `lsteamclient` series has one behavior per patch**, documented in `patches/lsteamclient/README.md` (amends
+   [0026](0026-own-lsteamclient-patches.md)).
 5. **`scripts/runtime-hash.sh` alone lists the runtime inputs.** The runtime workflow runs on every push to `main` and
    does nothing when the runtime for the current hash exists, so no second list has to be kept in sync (amends
    [0021](0021-content-addressed-prebuilt-runtime.md)).
 6. **Linters are pinned and identical locally and in CI.** `scripts/fetch-lint-tools.sh` downloads exact releases of
-   `clang-tidy`, `clang-format`, `shellcheck` and `swiftlint` and verifies their SHA-256; `scripts/lint.sh` uses them
-   in both places. The native code has one style, `.clang-format`.
+   `clang-tidy`, `clang-format`, `shellcheck` and `swiftlint` and verifies their SHA-256; `scripts/lint.sh` uses them in
+   both places. The native code has one style, `.clang-format`.
 7. **A check is kept only if it catches a real, recurring class of defect** that review would otherwise miss. When a
    linter's rule conflicts with correct code, the code stays correct and the conflict is resolved with a local,
    justified suppression, not by rewriting the code to satisfy the rule or by repository-specific `grep` rules.

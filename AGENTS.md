@@ -13,21 +13,20 @@ apply to agents exactly as to people.
 ## Commands
 
 - `./scripts/build.sh`: builds everything into `dist/gluon/` (logs in `build/logs/`).
-- `./scripts/lint.sh`, `make -C components/enabler test`, `make -C components/overlay-shim test`,
-  `make -C components/overlay-glfix`, and `swift test` in `components/launcher` and `components/app`: the checks CI
-  runs.
+- `./scripts/lint.sh`, `make -C components/enabler test`, `make -C components/overlay-shim test`, and `swift test` in
+  `components/launcher` and `components/app`: the checks CI runs.
 - `./scripts/smoke.sh`: the runtime checks on a built `dist/gluon`.
 - `./scripts/package-app.sh --version X.Y.Z`: the DMG ([docs/RELEASING.md](docs/RELEASING.md)).
 
 ## Rules for agents
 
-- **Ask the user before installing or uninstalling anything on the host, using `sudo`, or touching anything outside
-  this repository, including `Steam.app`.** Record pending requests in `docs/STATUS.md` under "User actions" and go on
-  with the rest.
+- **Ask the user before installing or uninstalling anything on the host, using `sudo`, or touching anything outside this
+  repository, including `Steam.app`.** Record pending requests in `docs/STATUS.md` under "User actions" and go on with
+  the rest.
 - Test games only through Steam, never by running the launcher or Wine directly, and leave Steam as you found it
   ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)). Do not attach debuggers to Steam or
   games.
 - Never merge pull requests or push to `main`.
 - Report only what you verified; list what was not validated.
-- Keep `docs/STATUS.md` current when the state of the project changes. A changed decision needs a new ADR; never
-  rewrite an accepted one.
+- Keep `docs/STATUS.md` current when the state of the project changes. A changed decision needs a new ADR; never rewrite
+  an accepted one.

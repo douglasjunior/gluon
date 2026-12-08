@@ -53,16 +53,15 @@ Gluon targets single-player games.
 - **macOS 13 (Ventura) or later.**
 - The [**Steam**](https://store.steampowered.com/about/) app for Mac, installed.
 - About **2 GB** of free disk space.
-- For **DirectX 12 games** only: an **Apple ID**, to download Apple's free [Game Porting
-  Toolkit](https://developer.apple.com/games/game-porting-toolkit/) (a `.dmg`). Gluon cannot include it, but the setup
-  app walks you through it and adds it for you.
+- For **DirectX 12 games** only: an **Apple ID**, to download Apple's free
+  [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) (a `.dmg`). Gluon cannot include it,
+  but the setup app walks you through it and adds it for you.
 
 Rosetta 2 is also needed; the setup app checks for it.
 
 ## 📦 Install
 
-**[⬇️ Download the latest `Gluon-x.y.z.dmg` from GitHub
-Releases](https://github.com/douglasjunior/gluon/releases/latest)**
+**[⬇️ Download the latest `Gluon-x.y.z.dmg` from GitHub Releases](https://github.com/douglasjunior/gluon/releases/latest)**
 
 1. Open the downloaded `.dmg` and drag **Gluon** into **Applications**. Run it from Applications, not from the disk
    image.
@@ -186,8 +185,8 @@ project status and roadmap in [docs/STATUS.md](docs/STATUS.md). The reasons behi
 
 ## 🤖 How Gluon is developed
 
-Gluon's code is written by AI coding agents and reviewed by the maintainer, [Douglas
-Junior](https://douglasjunior.work). The agents work through
+Gluon's code is written by AI coding agents and reviewed by the maintainer,
+[Douglas Junior](https://douglasjunior.work). The agents work through
 [agent-remote-control](https://github.com/douglasjunior/agent-remote-control), the maintainer's own open-source tool,
 which plans each change, writes the code and opens a pull request. Every pull request is reviewed by the maintainer
 before it is merged. Architecture decisions are recorded in [docs/adr](docs/adr/README.md), and the rules the agents
@@ -202,8 +201,8 @@ Bug reports, game compatibility reports and pull requests are welcome. See [CONT
 Gluon stands on the shoulders of [Wine](https://www.winehq.org/) and [CodeWeavers](https://www.codeweavers.com/),
 [Proton](https://github.com/ValveSoftware/Proton) by Valve, [DXMT](https://github.com/3Shain/dxmt),
 [DXVK](https://github.com/doitsujin/dxvk), [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton),
-[Dobby](https://github.com/jmpews/Dobby), and Apple's Game Porting Toolkit (D3DMetal), which users import themselves
-and which is never redistributed. Gluon's early Steam integration was inspired by
+[Dobby](https://github.com/jmpews/Dobby), and Apple's Game Porting Toolkit (D3DMetal), which users import themselves and
+which is never redistributed. Gluon's early Steam integration was inspired by
 [NotProton](https://github.com/NotProtonNot/NotProton); Gluon now ships its own Steam integration.
 
 ## 📄 License

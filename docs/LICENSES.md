@@ -3,8 +3,7 @@
 ## Gluon itself
 **GPL-3.0-or-later** (see `LICENSE`; reasoning in [ADR 0011](adr/0011-license-gpl-3-or-later.md), amended by
 [ADR 0033](adr/0033-lsteamclient-redistribution-and-licensing.md)). Components are shipped as separate binaries, so
-their
-own licenses continue to apply to them. The authoritative inventory with versions is `sbom.cdx.json`.
+their own licenses continue to apply to them. The authoritative inventory with versions is `sbom.cdx.json`.
 
 ## Components
 | Component | License | Redistribute in `dist/gluon/`? |
@@ -29,5 +28,5 @@ own licenses continue to apply to them. The authoritative inventory with version
 | Steam client | Valve, proprietary | Never |
 
 ## Rules
-- No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and
-  `scripts/lint.sh`, which rejects tracked `d3dmetal` or `crossover` paths and built binaries).
+- No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,
+  which rejects tracked `d3dmetal` or `crossover` paths and built binaries).

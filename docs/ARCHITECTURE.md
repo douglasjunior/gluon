@@ -106,17 +106,16 @@ installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10
 (`scripts/deps.sh`).
 
 ## Per-game quirks
-The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app
-id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by
-the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and
-the swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
+The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id:
+environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
+first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
+swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
 `D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
 `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
-`SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and
-`HKLM\...\Valve\Steam` `InstallPath` only when missing or different in `user.reg`. Why and how:
+`SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
+`InstallPath` only when missing or different in `user.reg`. Why and how:
 [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
-[CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with
-`/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
+[CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
@@ -143,8 +142,8 @@ Variables that select backends and tune the launcher are listed in [CONFIGURATIO
 
 ## Performance defaults
 Logging is off by default (`WINEDEBUG=-all`), DXMT keeps a persistent per-game shader cache in
-`~/Library/Caches/gluon/dxmt/<appid>` (the first run compiles shaders and may stutter), and msync is on ([ADR
-0010](adr/0010-msync-on-by-default.md)). Measurements and method: [PERFORMANCE.md](PERFORMANCE.md).
+`~/Library/Caches/gluon/dxmt/<appid>` (the first run compiles shaders and may stutter), and msync is on
+([ADR 0010](adr/0010-msync-on-by-default.md)). Measurements and method: [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Roadmap
 Current state, known issues and the backlog (DXVK/KosmicKrisp, a free D3D12 path, native arm64 + FEX, notarization) are

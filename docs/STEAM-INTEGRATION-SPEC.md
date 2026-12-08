@@ -2,15 +2,13 @@
 
 What Gluon's Steam integration must do on the macOS Steam client, the facts about Steam it relies on, and how each fact
 was measured. The decision to own this code is [ADR 0025](adr/0025-own-steam-integration.md); the components are the
-enabler ([ADR 0028](adr/0028-own-enabler.md)), the `lsteamclient` patches ([ADR
-0026](adr/0026-own-lsteamclient-patches.md))
-and the overlay shim ([ADR 0027](adr/0027-own-overlay-shim.md)).
+enabler ([ADR 0028](adr/0028-own-enabler.md)), the `lsteamclient` patches
+([ADR 0026](adr/0026-own-lsteamclient-patches.md)) and the overlay shim ([ADR 0027](adr/0027-own-overlay-shim.md)).
 
 Facts were measured on Steam client build 1794536281 (public stable, bootstrapper 6.1), Apple Silicon, macOS 27, on
-2026-12-06, with Gluon registered as `compatibilitytools.d/gluon_proton` ([ADR
-0013](adr/0013-internal-tool-id-gluon-proton.md)).
-Titles used: Guacamelee! (275390, OpenGL), Little Nightmares (424840, D3D11), The Witcher 3 (292030, D3D12) and
-Hogwarts Legacy (990080, D3D12 with HDR).
+2026-12-06, with Gluon registered as `compatibilitytools.d/gluon_proton`
+([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)). Titles used: Guacamelee! (275390, OpenGL), Little Nightmares
+(424840, D3D11), The Witcher 3 (292030, D3D12) and Hogwarts Legacy (990080, D3D12 with HDR).
 
 ## Steam processes
 
@@ -67,23 +65,23 @@ Play UI unless the script is patched.
 Each feature exists because disabling it in an ablation run broke something users need (see
 [Ablation runs](#ablation-runs)):
 
-1. **`compat_enable`**: keep Steam Play enabled. `steamclient.dylib` starts with its compatibility flag off on macOS
-   and loads local compatibility tools only when the host is Linux.
+1. **`compat_enable`**: keep Steam Play enabled. `steamclient.dylib` starts with its compatibility flag off on macOS and
+   loads local compatibility tools only when the host is Linux.
 2. **`oslist_override`**: let Windows-only games install and launch when mapped to a compatibility tool, instead of
    "Available for Windows". Requests for `macos` are answered as `windows` when Steam has no override of its own.
 3. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
 4. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
    compatibility gates, never changing files on disk. The anchor file names those scripts, because Steam moves UI code
-   between files across updates. The feature is `ok` once every gate is patched and `failed` once every named script
-   was opened without that; it stays `pending` when Steam serves its UI from the cache and never opens them.
-5. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every
-   child process, keeping other libraries, so games and Wine never load it.
-6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle),
-   send `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
+   between files across updates. The feature is `ok` once every gate is patched and `failed` once every named script was
+   opened without that; it stays `pending` when Steam serves its UI from the cache and never opens them.
+5. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every child
+   process, keeping other libraries, so games and Wine never load it.
+6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
+   `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
 
-Out of scope, measured as unnecessary: CEG DRM interception, desktop shortcut and icon hooks, default-tool fallbacks
-and redirections, non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+Out of scope, measured as unnecessary: CEG DRM interception, desktop shortcut and icon hooks, default-tool fallbacks and
+redirections, non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
 
 ### Anchors
 
@@ -92,13 +90,13 @@ strings that locate functions, the expected instruction values the locators veri
 message ids and sizes, and the `steamui` anchors with the scripts that contain them. The build number comes from
 `Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest`.
 
-- A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer
-  are checked against that buffer when the file loads.
+- A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer are
+  checked against that buffer when the file loads.
 - Values the locators can confirm in the binary are confirmed at startup; a mismatch fails that feature.
 - Values that cannot be confirmed from code (C++ layouts of Steam's types) are kept in a separate `unverified_layout`
   section so their status is visible.
-- Without a valid file for the running build, every hook into `steamclient.dylib` and `webpatch` refuse to install
-  and report `unvalidated steam build`; `spawn_filter` still runs.
+- Without a valid file for the running build, every hook into `steamclient.dylib` and `webpatch` refuse to install and
+  report `unvalidated steam build`; `spawn_filter` still runs.
 
 Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
 
@@ -134,8 +132,8 @@ explains how to rebase it. The facts about the macOS client that the series reli
 - 64-bit games load `steamclient64.dll`.
 - macOS has no X11 keysym table for Steam Input's keycode conversion.
 - The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
-  `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has
-  11 vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
+  `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has 11
+  vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
   (measured on the x86_64 slice with `lldb` and `strings`).
 - On macOS Steam does not inject its overlay into the game: `lsteamclient` loads the libraries listed in
   `STEAM_DYLD_INSERT_LIBRARIES`, and `GameOverlayActivated_t` (callback 331) reports when the overlay opens.
@@ -146,8 +144,8 @@ explains how to rebase it. The facts about the macOS client that the series reli
 ## Overlay shim
 
 The universal `libgluon_overlay_shim.dylib` exports `gluon_overlay_shim_install(void)` and
-`gluon_overlay_shim_set_active(int)`; the launcher sets `GLUON_OVERLAY_SHIM` to it when Steam passes overlay
-libraries, unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)). It must:
+`gluon_overlay_shim_set_active(int)`; the launcher sets `GLUON_OVERLAY_SHIM` to it when Steam passes overlay libraries,
+unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)). It must:
 
 1. **Bridge Metal 4 presents:** D3DMetal 4 presents with `MTL4CommandQueue signalDrawable:` and `[drawable present]`,
    while Valve's overlay hooks the Metal 3 `presentDrawable:`; the shim presents the drawable through Metal 3 so the
@@ -156,8 +154,7 @@ libraries, unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)).
    `BGRA8Unorm`, `BGRA8Unorm_sRGB`, `RGB10A2Unorm`, `BGR10A2Unorm` and `RGBA16Float` drawables.
 3. **Work when the overlay library loads late:** apply its `__interpose` entries after a `dlopen`, and route OpenGL
    presents (`-[NSOpenGLContext flushBuffer]`) to it.
-4. **Block game input while the overlay is open**, letting key-up and button-up events through so nothing stays
-   pressed.
+4. **Block game input while the overlay is open**, letting key-up and button-up events through so nothing stays pressed.
 5. **Degrade without crashing** when a class, symbol or format is missing.
 
 The OpenGL fix (`libgluon_overlay_glfix.dylib`) stays a separate library so it can be turned off on its own.
@@ -172,8 +169,8 @@ disassembly and `dlopen` probes:
 - It installs its Metal hooks from a swizzled `-[NSApplication init]` (`steammetalhook_init`). When the library is
   loaded after the application already exists, those hooks are missing until something triggers that code.
 - Its shaders are `steamoverlay_vs`, `steamoverlay_update_ps`, `steamoverlay_update_ps_hdr10`,
-  `steamoverlay_update_ps_hdr10_pq` and `steamoverlay_nocolor_ps`, with cached pipelines for RGBA8, BGRA8, BGR10A2
-  and RGBA16Float.
+  `steamoverlay_update_ps_hdr10_pq` and `steamoverlay_nocolor_ps`, with cached pipelines for RGBA8, BGRA8, BGR10A2 and
+  RGBA16Float.
 - On a present it creates all its pipelines before opening any render encoder, so no overlay encoder exists before the
   first overlay pipeline.
 - On Apple Silicon the concrete `MTL4CommandQueue` class implements `signalDrawable:` and `signalEvent:value:`.
@@ -204,10 +201,10 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 Games are tested only through Steam (`steam_osx steam://rungameid/<appid>`), never by running the launcher directly,
 because the overlay and Steamworks need the client.
 
-- **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`,
-  anything under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances
-  of a game make the next run of it misbehave; an overlay that activates but draws nothing was traced to four leftover
-  instances. This must print nothing:
+- **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
+  under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game
+  make the next run of it misbehave; an overlay that activates but draws nothing was traced to four leftover instances.
+  This must print nothing:
 
   ```bash
   ps -axo pid,command | grep -Ei 'wineserver|C:\\windows|Z:\\|steamapps/common/|dist/gluon/(gluon|bin/wine)|gluon_bridge\.exe' | grep -v grep

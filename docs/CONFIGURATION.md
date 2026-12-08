@@ -18,9 +18,9 @@ always wins over Gluon's own defaults.
 
 ## Variables
 
-A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11:
-`dxmt`; D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default;
-both print a message on stderr.
+A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
+D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
+a message on stderr.
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
@@ -61,9 +61,9 @@ Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLA
 ## Settings in Gluon.app
 
 The Settings window has an **In games** section with three toggles. They are saved to
-`~/Library/Application Support/gluon/settings.json` (or `$GLUON_APP_SUPPORT/settings.json`) and the launcher reads
-that file on every game start, as **defaults**. An environment variable (for example a Steam launch option) always wins
-over the file.
+`~/Library/Application Support/gluon/settings.json` (or `$GLUON_APP_SUPPORT/settings.json`) and the launcher reads that
+file on every game start, as **defaults**. An environment variable (for example a Steam launch option) always wins over
+the file.
 
 | Toggle in the app | `settings.json` key | When off / on it behaves like | Overridden by |
 |---|---|---|---|
@@ -71,13 +71,12 @@ over the file.
 | Faster multithreading (recommended) | `msync` (default `true`) | `false` = `GLUON_MSYNC=0` | `GLUON_MSYNC`, `WINEMSYNC` |
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 
-Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next
-time a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them.
-The same window has **Show logs in Finder**, **Restore Steam** and
-**Uninstall Gluon**.
+Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next time
+a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The
+same window has **Show logs in Finder**, **Restore Steam** and **Uninstall Gluon**.
 
 ## Backends at a glance
 
-See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in [ADR
-0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d; the
-Wine 11 variant cannot use D3DMetal.
+See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in
+[ADR 0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d;
+the Wine 11 variant cannot use D3DMetal.

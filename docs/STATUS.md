@@ -7,8 +7,8 @@ History lives in git; the reasons behind decisions live in [docs/adr](adr/README
 
 Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attached to each GitHub Release by
 `release.yml`, Developer ID signed and notarized when the signing secrets exist
-([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup
-wizard in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)).
+([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup wizard
+in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)).
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)).
@@ -44,8 +44,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **The overlay shim costs about 7% FPS** on Little Nightmares (80 vs 86 fps), constant over time.
 - **D3D9 over DXVK** is parked: DXVK on MoltenVK renders Guacamelee in grayscale
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
-- **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented
-  by Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
+- **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
+  Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog
@@ -98,9 +98,9 @@ Fix: [0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md).
 
 ### Hogwarts Legacy launch crash
 
-Two independent causes. (1) The game reads `HKCU\Software\Valve\Steam\SteamPath` and dereferences NULL when it is
-absent (page fault about two seconds after Play); fixed by writing `SteamPath`/`SteamExe`/`InstallPath`. (2) The
-DXMT/D3DMetal `dxgi` clash above. Denuvo itself works under Wine here.
+Two independent causes. (1) The game reads `HKCU\Software\Valve\Steam\SteamPath` and dereferences NULL when it is absent
+(page fault about two seconds after Play); fixed by writing `SteamPath`/`SteamExe`/`InstallPath`. (2) The DXMT/D3DMetal
+`dxgi` clash above. Denuvo itself works under Wine here.
 
 ### D3D12 via D3DMetal on upstream Wine 11 (historical)
 
@@ -125,7 +125,7 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
-- **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS
-  App Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
-- **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are
-  not installed; agents must ask before installing anything.
+- **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
+  Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
+- **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
+  installed; agents must ask before installing anything.

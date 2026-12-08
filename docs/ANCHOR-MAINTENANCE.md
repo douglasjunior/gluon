@@ -1,7 +1,7 @@
 # Maintaining enabler anchor files
 
-Each Steam client build requires a validated `components/enabler/anchors/<build>.json` file. When a Steam update
-changes `steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` hooks until a new anchor file is added.
+Each Steam client build requires a validated `components/enabler/anchors/<build>.json` file. When a Steam update changes
+`steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` hooks until a new anchor file is added.
 
 ## Procedure for a new Steam build
 
@@ -24,14 +24,14 @@ changes `steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` ho
      "components/enabler/anchors/<new_build>.json"
    ```
 
-4. **Fix any failing verified anchors.** If `anchor_probe` exits non-zero, disassemble the failing function in the
-   arm64 slice (`otool -tvV -arch arm64` or `llvm-objdump --macho --disassemble --arch-name=arm64`) around the
-   anchor string xref, update the affected scan window, offset, or immediate in `<new_build>.json`, and re-run
-   `anchor_probe` until all four locators report `OK` and it exits `0`.
+4. **Fix any failing verified anchors.** If `anchor_probe` exits non-zero, disassemble the failing function in the arm64
+   slice (`otool -tvV -arch arm64` or `llvm-objdump --macho --disassemble --arch-name=arm64`) around the anchor string
+   xref, update the affected scan window, offset, or immediate in `<new_build>.json`, and re-run `anchor_probe` until
+   all four locators report `OK` and it exits `0`.
 
 5. **Confirm the values the probe cannot verify.** `anchor_probe` prints them after the verified fields, with the
-   address of the function where each group is used. Disassemble that function and check the offsets in its loads
-   and stores; then confirm the behavior in Steam (step 6), which is where a wrong value shows up:
+   address of the function where each group is used. Disassemble that function and check the offsets in its loads and
+   stores; then confirm the behavior in Steam (step 6), which is where a wrong value shows up:
 
    | Fields (`unverified_layout`) | What they are | Where they are used | A wrong value shows up as |
    |---|---|---|---|
@@ -45,10 +45,10 @@ changes `steam_build`, the enabler refuses `steamclient.dylib` and `webpatch` ho
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in
-   `webpatch.anchors`, preceded within `gate_scan_back` characters by a `(0,<mod>.<fn>)()` gate. If the UI code moved
-   to another file, list that file instead.
+   `webpatch.anchors`, preceded within `gate_scan_back` characters by a `(0,<mod>.<fn>)()` gate. If the UI code moved to
+   another file, list that file instead.
 
-6. **Validate:** run `make -C components/enabler test`, `./scripts/lint.sh --strict`, and launch Steam in try-out
-   mode confirming that the features report `"ok"` in `~/Library/Application Support/gluon/steam-status.jsonl`.
-   `webpatch` may stay `"pending"` when Steam serves its UI from its cache and never opens the scripts; that is not a
-   failure, and it turns `"ok"` on a start where Steam reads them (as after a Steam update).
+6. **Validate:** run `make -C components/enabler test`, `./scripts/lint.sh --strict`, and launch Steam in try-out mode
+   confirming that the features report `"ok"` in `~/Library/Application Support/gluon/steam-status.jsonl`. `webpatch`
+   may stay `"pending"` when Steam serves its UI from its cache and never opens the scripts; that is not a failure, and
+   it turns `"ok"` on a start where Steam reads them (as after a Steam update).
