@@ -62,7 +62,7 @@ public struct Paths {
     /// Runtime dir: `GLUON_APP_RUNTIME` (development) or `Gluon.app/Contents/Resources/runtime`.
     public static func runtimeDir(bundle: Bundle = .main,
                                   env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
-        if let override = env[AppEnvKey.appRuntime] { return URL(fileURLWithPath: override) }
+        if let override = env[AppEnvKey.appRuntime], !override.isEmpty { return URL(fileURLWithPath: override) }
         let bundled = bundle.resourceURL?.appendingPathComponent("runtime")
         if let bundled, FileManager.default.fileExists(atPath: bundled.path) { return bundled }
         return nil

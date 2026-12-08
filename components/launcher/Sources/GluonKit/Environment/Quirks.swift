@@ -21,8 +21,8 @@ enum Quirks {
 
     // MARK: Pure decisions
 
-    /// GLUON_NO_QUIRKS=1 (any non-empty value) skips every per-app quirk and the automatic D3D12 detection.
-    static func isDisabled(env: [String: String]) -> Bool { !(env[EnvKey.noQuirks] ?? "").isEmpty }
+    /// GLUON_NO_QUIRKS=1 skips every per-app quirk and the automatic D3D12 detection.
+    static func isDisabled(env: [String: String]) -> Bool { env.isOn(EnvKey.noQuirks) }
 
     /// The quirk's environment entries that should be set: only those the user has not exported.
     static func envDefaults(for appId: String, env: [String: String]) -> [String: String] {
@@ -41,15 +41,16 @@ enum Quirks {
     // MARK: Effects
 
     /// Applies the per-app "exe_replace" quirk. Returns (args, cwd); extra arguments are preserved.
+    /// The replacement command line, run from the replacement's folder, or nil when the quirk does not apply.
     static func replaceExe(env: [String: String], args: [String], stderr: (String) -> Void)
-        -> (args: [String], cwd: String?) {
+        -> (args: [String], cwd: String)? {
         let rules = table[Context.appId(env)]?.exeReplace ?? [:]
-        if args.isEmpty || isDisabled(env: env) { return (args, nil) }
+        if args.isEmpty || isDisabled(env: env) { return nil }
         for candidate in replacementCandidates(rules: rules, program: args[0]) where FileSystem.isFile(candidate) {
             stderr("gluon: exe_replace \(args[0]) -> \(candidate)\n")
             return ([candidate] + args.dropFirst(), FileSystem.dirname(candidate))
         }
-        return (args, nil)
+        return nil
     }
 
     /// APP_QUIRKS env defaults, then automatic D3D12 detection (D3DMetal's dxgi/d3d11 for D3D12 titles).

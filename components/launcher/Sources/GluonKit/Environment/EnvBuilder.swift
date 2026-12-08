@@ -22,7 +22,7 @@ enum EnvBuilder {
         if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
-        if env[EnvKey.steamStatusFile] == nil {
+        if env.nonEmpty(EnvKey.steamStatusFile) == nil {
             env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Context.steamStatusFileName)
         }
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
@@ -135,13 +135,13 @@ enum EnvBuilder {
         let inserted = env[EnvKey.steamDyldInsertLibraries] ?? ""
         // Steam overlay on D3DMetal 4 / HDR: Gluon's overlay shim. A user-set GLUON_OVERLAY_SHIM wins.
         let shim = FileSystem.join(lib, "libgluon_overlay_shim.dylib")
-        if !inserted.isEmpty && (env[EnvKey.noOverlayShim] ?? "").isEmpty
-            && env[EnvKey.overlayShim] == nil && FileSystem.isFile(shim) {
+        if !inserted.isEmpty && !env.isOn(EnvKey.noOverlayShim) && env.nonEmpty(EnvKey.overlayShim) == nil
+            && FileSystem.isFile(shim) {
             env[EnvKey.overlayShim] = shim
         }
         // Overlay GL fix: cheap glBufferSubData for Valve's overlay on OpenGL games. GLUON_OVERLAY_GLFIX=0 opts out.
         let glFix = FileSystem.join(lib, "libgluon_overlay_glfix.dylib")
-        if !inserted.isEmpty && env[EnvKey.overlayGlFix] != "0" &&
+        if !inserted.isEmpty && env.isOn(EnvKey.overlayGlFix, default: true) &&
             FileSystem.isFile(glFix) && !inserted.contains(glFix) {
             env[EnvKey.steamDyldInsertLibraries] = inserted + ":" + glFix
         }

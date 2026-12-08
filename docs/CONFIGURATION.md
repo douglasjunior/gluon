@@ -18,6 +18,9 @@ always wins over Gluon's own defaults.
 
 ## Variables
 
+An empty `GLUON_*` variable counts as unset, and a switch is on for any value except `0`. Variables of other
+software (`WINE*`, `DXMT_*`, `DYLD_*`) are never overridden once set, even when empty.
+
 A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
 D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
 a message on stderr.
@@ -31,8 +34,8 @@ a message on stderr.
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the game's output (defaults to `~/Library/Application Support/gluon/last-run.log`). |
-| `GLUON_NO_QUIRKS` | any non-empty value (use `1`) | off | Disables per-game quirks and automatic DirectX 12 detection. |
-| `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops `EnvBuilder` from setting `GLUON_OVERLAY_SHIM` (which is otherwise set when `STEAM_DYLD_INSERT_LIBRARIES` is non-empty, `GLUON_NO_OVERLAY_SHIM` is unset or empty, `GLUON_OVERLAY_SHIM` is unset, and `lib/libgluon_overlay_shim.dylib` exists). |
+| `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks and automatic DirectX 12 detection. |
+| `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game. Without it the launcher loads the shim whenever Steam injects its overlay, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `gptk` in `$GLUON_APP_SUPPORT`, by default `~/Library/Application Support/gluon`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
@@ -42,7 +45,7 @@ a message on stderr.
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
 | `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, and GPTK). Handy for tests and scratch runs. |
-| `GLUON_DRY_RUN` | `1` | off | Hidden, used by the launcher unit tests: prints the final environment, command, cwd and prefix actions without running or changing anything. |
+| `GLUON_DRY_RUN` | `1` | off | Prints the final environment, command, cwd and prefix actions without running or changing anything (used by the tests and `smoke.sh`). |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
@@ -67,7 +70,7 @@ the file.
 
 | Toggle in the app | `settings.json` key | When off / on it behaves like | Overridden by |
 |---|---|---|---|
-| Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` (non-empty disables; empty overrides `overlayShim: false`) |
+| Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` |
 | Faster multithreading (recommended) | `msync` (default `true`) | `false` = `GLUON_MSYNC=0` | `GLUON_MSYNC`, `WINEMSYNC` |
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 

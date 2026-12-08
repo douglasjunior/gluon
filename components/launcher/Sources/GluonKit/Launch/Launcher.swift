@@ -30,8 +30,7 @@ public enum Launcher {
 
     private static func launch(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) -> Int32 {
         let replaced = Quirks.replaceExe(env: ctx.env, args: originalArgs, stderr: ops.stderr)
-        let args = replaced.args
-        let cwd = replaced.cwd.flatMap { $0.isEmpty ? nil : $0 }
+        let args = replaced?.args ?? originalArgs
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, ops: ops)
         let env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env[EnvKey.arch])
@@ -43,7 +42,8 @@ public enum Launcher {
                 )
             }
             if verb == .waitForExitAndRun {
-                return try runLogged(LaunchSpec(wine: wine, args: args, cwd: cwd, env: env), ctx: ctx, ops: ops)
+                return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env),
+                                     ctx: ctx, ops: ops)
             }
             return runDirect(wine + args, env: env, ops: ops)
         } catch {
@@ -61,7 +61,8 @@ public enum Launcher {
     private struct LaunchSpec {
         let wine: [String]
         let args: [String]
-        let cwd: String?
+        /// Set when a quirk replaced the program; the replacement runs from its own folder.
+        let replacedExeFolder: String?
         let env: [String: String]
     }
 
@@ -76,13 +77,13 @@ public enum Launcher {
             args: spec.args
         )
         let logPath = ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(logDir, lastRunLogName)
-        if ops.dryRun { return report(env: spec.env, cmd: cmd, cwd: spec.cwd, log: logPath, ops: ops) }
+        if ops.dryRun { return report(env: spec.env, cmd: cmd, cwd: spec.replacedExeFolder, log: logPath, ops: ops) }
 
         let fd = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
         if fd < 0 { throw OSErr.errno(errno, logPath) }
         let log = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        if spec.cwd != nil { log.write(Data("gluon: exe_replace -> \(spec.args[0])\n".utf8)) }
-        return Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.cwd)
+        if spec.replacedExeFolder != nil { log.write(Data("gluon: exe_replace -> \(spec.args[0])\n".utf8)) }
+        return Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
     }
 
     private static func report(env: [String: String], cmd: [String], cwd: String?, log: String?, ops: Ops) -> Int32 {

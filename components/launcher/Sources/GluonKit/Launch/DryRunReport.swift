@@ -13,8 +13,7 @@ enum DryRunReport {
         }
         lines.append("== cmd ==")
         lines += cmd
-        let shownCwd = cwd?.isEmpty == false ? cwd! : "(inherit)"
-        lines += ["== cwd ==", shownCwd, "== log ==", log ?? "(none)", "== actions =="]
+        lines += ["== cwd ==", cwd ?? "(inherit)", "== log ==", log ?? "(none)", "== actions =="]
         lines += actions
         return lines.joined(separator: "\n") + "\n"
     }

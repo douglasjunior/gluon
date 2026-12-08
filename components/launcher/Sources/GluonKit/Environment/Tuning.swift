@@ -16,7 +16,7 @@ enum Tuning {
     /// explicit WINEMSYNC wins.
     static func applyDefaults(variant: WineVariant, to env: inout [String: String]) {
         if env[EnvKey.dxmtLogLevel] == nil { env[EnvKey.dxmtLogLevel] = "error" }
-        let msyncAllowed = (env[EnvKey.msync] ?? "1") != "0"
+        let msyncAllowed = env.isOn(EnvKey.msync, default: true)
         if variant == .codeWeavers && env[EnvKey.wineMsync] == nil && msyncAllowed {
             env[EnvKey.wineMsync] = "1"
         }

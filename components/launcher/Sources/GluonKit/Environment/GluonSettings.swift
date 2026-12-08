@@ -26,9 +26,9 @@ public struct GluonSettings: Codable, Equatable {
 
     /// The settings as the environment variables the launcher already understands, unless the user exported them.
     func applyDefaults(to env: inout [String: String]) {
-        if !overlayShim && env[EnvKey.noOverlayShim] == nil { env[EnvKey.noOverlayShim] = "1" }
-        if !msync && env[EnvKey.msync] == nil { env[EnvKey.msync] = "0" }
-        if verboseLogging && env[EnvKey.log] == nil { env[EnvKey.log] = "1" }
+        if !overlayShim && env.nonEmpty(EnvKey.noOverlayShim) == nil { env[EnvKey.noOverlayShim] = "1" }
+        if !msync && env.nonEmpty(EnvKey.msync) == nil { env[EnvKey.msync] = "0" }
+        if verboseLogging && env.nonEmpty(EnvKey.log) == nil { env[EnvKey.log] = "1" }
     }
 
     /// The settings saved in `appSupport`, or the defaults when there are none.

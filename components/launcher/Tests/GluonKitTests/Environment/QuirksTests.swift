@@ -11,11 +11,11 @@ final class QuirksTests: XCTestCase {
         write(FileSystem.join(g, "REDprelauncher.exe")); write(FileSystem.join(g, "bin/x64_dx12/witcher3.exe"))
         var msg = ""
         let launcher = FileSystem.join(g, "REDprelauncher.exe")
-        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], stderr: { msg += $0 })
+        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], stderr: { msg += $0 })!
         XCTAssertEqual(r.args, [FileSystem.join(g, "bin/x64_dx12/witcher3.exe"), "-a", "b c"])
         XCTAssertEqual(r.cwd, FileSystem.join(g, "bin/x64_dx12"))
         XCTAssertTrue(msg.hasPrefix("gluon: exe_replace "))
-        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], stderr: { _ in }).cwd)
+        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], stderr: { _ in }))
     }
 
     func testReplacementCandidatesAreRelativeToTheProgramAndCaseInsensitive() {
@@ -35,6 +35,7 @@ final class QuirksTests: XCTestCase {
     func testNoQuirksSwitch() {
         XCTAssertTrue(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": "1"]))
         XCTAssertFalse(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": ""]))
+        XCTAssertFalse(Quirks.isDisabled(env: ["GLUON_NO_QUIRKS": "0"]))   // a switch is on unless set to 0
         XCTAssertFalse(Quirks.isDisabled(env: [:]))
     }
 

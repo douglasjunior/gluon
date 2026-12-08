@@ -46,10 +46,18 @@ public enum EnvKey {
     static let home = "HOME"
 }
 
+/// Gluon's own variables (GLUON_*): empty counts as unset, and a switch is on unless set to "0". Other software's
+/// variables (WINE*, DXMT_*, DYLD_*) keep their meaning: Gluon leaves any that is set alone, even when empty.
 extension Dictionary where Key == String, Value == String {
     /// The value when it is set to something non-empty, else nil.
     func nonEmpty(_ key: String) -> String? {
         guard let value = self[key], !value.isEmpty else { return nil }
         return value
+    }
+
+    /// A GLUON_* switch: on when set to anything but "0", else `defaultValue`.
+    func isOn(_ key: String, default defaultValue: Bool = false) -> Bool {
+        guard let value = nonEmpty(key) else { return defaultValue }
+        return value != "0"
     }
 }
