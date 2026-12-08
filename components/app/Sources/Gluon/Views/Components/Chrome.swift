@@ -32,7 +32,7 @@ struct TopBar: View {
             Text("Gluon").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.text1)
             Text(verbatim: "v" + model.version).font(.system(size: 11)).foregroundColor(Theme.text2)
             Spacer()
-            Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
+            Button { model.presented = .settings } label: { Image(systemName: "gearshape") }
                 .buttonStyle(RoundIcon()).accessibilityLabel(Text("Settings")).keyboardShortcut(",")
                 .help(Text("Settings"))
             Button { NSApp.keyWindow?.miniaturize(nil) } label: { Image(systemName: "minus") }

@@ -25,7 +25,7 @@ extension AppModel {
     func continueFromConnect() {
         let found = SteamLocator.found(steamInstalls)
         if found.count > 1 && !steamPicked {
-            showSteamChoice = true
+            presented = .steamChoice
             return
         }
         if choice == .install {
@@ -45,7 +45,7 @@ extension AppModel {
             state.steamAppPath = steamPath
             state.setupComplete = true
             state.defaultForWindowsGames = setDefault
-            try? state.save(paths)
+            saveState()
             if result.launched {
                 route = .home
                 refreshHome()
@@ -78,19 +78,19 @@ extension AppModel {
                 return
             }
             afterQuitConfirm = action
-            quitPrompt = prompt
+            presented = .quitPrompt(prompt)
         }
     }
 
     func acceptQuitPrompt() {
-        quitPrompt = nil
+        presented = nil
         let action = afterQuitConfirm
         afterQuitConfirm = nil
         action?()
     }
 
     func cancelQuitPrompt() {
-        quitPrompt = nil
+        presented = nil
         afterQuitConfirm = nil
     }
 

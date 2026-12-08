@@ -38,7 +38,10 @@ struct ContentView: View {
         // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale
         // info.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if model.route == .home { model.refreshHome() }
+            if model.route == .home {
+                model.refreshHome()
+                model.writePendingDefaultIfSteamClosed()
+            }
         }
     }
 
@@ -55,9 +58,9 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var overlays: some View {
-        if model.showSteamChoice { SteamChoiceDialog() }
-        if let prompt = model.quitPrompt { quitDialog(prompt) }
-        if model.showPostpone {
+        if model.presented == .steamChoice { SteamChoiceDialog() }
+        if case .quitPrompt(let prompt) = model.presented { quitDialog(prompt) }
+        if model.presented == .postpone {
             ConfirmDialog(
                 title: "Do this later?",
                 message: """
@@ -65,18 +68,18 @@ struct ContentView: View {
                 You can add it any time from the Gluon window.
                 """,
                 confirm: "Do this later", cancel: "Cancel",
-                onConfirm: { model.postponeGptk() }, onCancel: { model.showPostpone = false }
+                onConfirm: { model.postponeGptk() }, onCancel: { model.presented = nil }
             )
         }
-        if model.showCancel {
+        if model.presented == .cancel {
             ConfirmDialog(title: "Undo the steps so far?",
                           message: "Gluon will stop and put back what it already changed.",
                           confirm: "Undo and stop", cancel: "Keep going", destructive: true,
-                          onConfirm: { model.cancelJob() }, onCancel: { model.showCancel = false })
+                          onConfirm: { model.cancelJob() }, onCancel: { model.presented = nil })
         }
-        if model.showRemoveConfirm { removeDialog }
-        if model.showSettings { SettingsView() }
-        if model.showAppManagement { AppManagementDialog() }
+        if model.presented == .removeConfirm { removeDialog }
+        if model.presented == .settings { SettingsView() }
+        if model.presented == .appManagement { AppManagementDialog() }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {
@@ -118,7 +121,7 @@ struct ContentView: View {
                 DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.
                 """,
             confirm: restoring ? "Restore Steam" : "Uninstall Gluon", destructive: true,
-            onConfirm: { model.showRemoveConfirm = false; model.startJob() },
-            onCancel: { model.showRemoveConfirm = false })
+            onConfirm: { model.presented = nil; model.startJob() },
+            onCancel: { model.presented = nil })
     }
 }

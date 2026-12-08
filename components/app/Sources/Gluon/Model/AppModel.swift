@@ -31,10 +31,7 @@ final class AppModel: ObservableObject {
     // MARK: DirectX 12
 
     @Published var gptkImported = false
-    @Published var gptkSource: String?
-    @Published var gptkBusy = false
-    @Published var gptkError: String?
-    @Published var gptkFound: URL?
+    @Published var gptkImport = GptkImportState()
 
     // MARK: Connect / preview
 
@@ -48,24 +45,16 @@ final class AppModel: ObservableObject {
 
     // MARK: Progress
 
-    @Published var tasks: [TaskRow] = []
+    @Published var progress = ProgressState()
     @Published var logLines: [String] = []
     @Published var showDetails = false
-    @Published var failed = false
-    @Published var jobTitle = ""
 
     // MARK: Overlays
 
-    @Published var showSettings = false
-    @Published var showSteamChoice = false
-    /// Set while the "Steam is open, quit it?" dialog is up; `confirmSteamClosed` stores what to do after "Quit".
-    @Published var quitPrompt: QuitPrompt?
-    @Published var showPostpone = false
-    @Published var showCancel = false
-    @Published var showRemoveConfirm = false
+    /// The dialog or sheet in front of the screen, if any; only one is ever up.
+    @Published var presented: Presented?
     @Published var showDirectXDetails = false
     @Published var showPreviewDetails = false
-    @Published var showAppManagement = false
     @Published var moveNeeded = AppLocation.isUnstable()
     @Published var moveFailed = false
 
@@ -105,10 +94,7 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    var modalOpen: Bool {
-        showSettings || showSteamChoice || quitPrompt != nil || showPostpone || showCancel || showRemoveConfirm
-            || showAppManagement
-    }
+    var modalOpen: Bool { presented != nil }
 
     var requiredOK: Bool {
         checks.count == CheckItem.Kind.allCases.count && checks.allSatisfy { !$0.required || $0.status == .ok }
@@ -122,7 +108,10 @@ final class AppModel: ObservableObject {
         setDefault = state.defaultForWindowsGames
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
-        if route == .home { refreshHome() }
+        if route == .home {
+            refreshHome()
+            writePendingDefaultIfSteamClosed()
+        }
         Task {
             steamInstalls = await SteamLocator.locate(home: paths.home)
             steamChecked = true
@@ -134,7 +123,7 @@ final class AppModel: ObservableObject {
         withAnimation(.easeInOut(duration: 0.15)) { route = destination }
         switch destination {
         case .check: runChecks()
-        case .directx: gptkFound = GptkImporter.findDownloaded(in: paths.downloads)
+        case .directx: gptkImport.found = GptkImporter.findDownloaded(in: paths.downloads)
         case .connect: Task { await refreshTryOut() }
         default: break
         }
@@ -158,6 +147,11 @@ final class AppModel: ObservableObject {
     // MARK: Settings and app lifecycle
 
     func saveSettings() { try? settings.save(paths) }
+
+    /// Saves the setup state, except in a dry run, which only shows what would happen.
+    func saveState() {
+        if !dryRun { try? state.save(paths) }
+    }
 
     func moveToApplications() {
         Task {

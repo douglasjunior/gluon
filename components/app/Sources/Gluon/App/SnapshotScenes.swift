@@ -53,27 +53,27 @@ enum SnapshotScenes {
     }
 
     private static func installTasks(_ model: AppModel, failedAt: String? = nil, detail: String? = nil) {
-        model.jobTitle = L("Setting up Gluon")
+        model.progress.title = L("Setting up Gluon")
         model.previewMode = .install
-        model.failed = failedAt != nil
-        model.tasks = [
+        model.progress.failed = failedAt != nil
+        model.progress.rows = [
             TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Done"), status: .done, seconds: 4),
             TaskRow(id: "register", title: L("Connect Gluon to Steam"), detail: L("Done"), status: .done, seconds: 1),
             TaskRow(id: "enabler", title: L("Prepare the Steam app"),
                     detail: L("Preparing the Steam app. This can take a minute…"), status: .running, seconds: nil),
             TaskRow(id: "default", title: L("Use Gluon for Windows games"), detail: L("Windows-only games")),
             TaskRow(id: "reopen", title: L("Reopen Steam"), detail: L("Waiting"))]
-        if let failedAt, let index = model.tasks.firstIndex(where: { $0.id == failedAt }) {
-            model.tasks[index].status = .failed
-            model.tasks[index].detail = detail ?? ""
+        if let failedAt, let index = model.progress.rows.firstIndex(where: { $0.id == failedAt }) {
+            model.progress.rows[index].status = .failed
+            model.progress.rows[index].detail = detail ?? ""
         }
     }
 
     private static func restoreTasks(_ model: AppModel) {
-        model.jobTitle = L("Restoring Steam")
+        model.progress.title = L("Restoring Steam")
         model.previewMode = .restore
-        model.failed = false
-        model.tasks = [
+        model.progress.failed = false
+        model.progress.rows = [
             TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Done"), status: .done, seconds: 3),
             TaskRow(id: "remove", title: L("Remove Gluon from Steam"), detail: L("Undoing the changes…"),
                     status: .running),
@@ -86,9 +86,9 @@ enum SnapshotScenes {
             failedAt: "quit",
             detail: L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again.")
         )
-        model.tasks[0].seconds = nil
-        model.tasks[2].status = .waiting
-        model.tasks[2].detail = L("Waiting")
+        model.progress.rows[0].seconds = nil
+        model.progress.rows[2].status = .waiting
+        model.progress.rows[2].detail = L("Waiting")
     }
 
     private static func withGames(_ model: AppModel) {
@@ -118,22 +118,22 @@ enum SnapshotScenes {
         ("02d-check-running", { $0.checks = runningChecks(); $0.route = .check }),
         ("03-directx-found", {
             $0.gptkImported = false
-            $0.gptkFound = URL(fileURLWithPath: "/x/Game_Porting_Toolkit_4.0.dmg")
+            $0.gptkImport.found = URL(fileURLWithPath: "/x/Game_Porting_Toolkit_4.0.dmg")
             $0.route = .directx
         }),
         ("03b-directx-empty", { $0.gptkImported = false; $0.route = .directx }),
         ("03c-directx-error", {
             $0.gptkImported = false
-            $0.gptkError = L(
+            $0.gptkImport.error = L(
                 "That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here."
             )
             $0.route = .directx
         }),
-        ("03d-directx-busy", { $0.gptkImported = false; $0.gptkBusy = true; $0.route = .directx }),
+        ("03d-directx-busy", { $0.gptkImported = false; $0.gptkImport.busy = true; $0.route = .directx }),
         ("03e-directx-details", { $0.gptkImported = false; $0.showDirectXDetails = true; $0.route = .directx }),
         ("04-directx-ready", {
             $0.gptkImported = true
-            $0.gptkSource = "Game_Porting_Toolkit_4.0.dmg"
+            $0.gptkImport.source = "Game_Porting_Toolkit_4.0.dmg"
             $0.route = .directx
         }),
         ("05-connect-install", { $0.choice = .install; $0.route = .connect }),
@@ -146,10 +146,10 @@ enum SnapshotScenes {
         }),
         ("05e-connect-install-only", { $0.tryOutAvailable = false; $0.route = .connect }),
         ("05c-connect-steam-missing", { $0.steamInstalls = []; $0.selectedSteam = nil; $0.route = .connect }),
-        ("05d-connect-app-management", { $0.showAppManagement = true; $0.route = .connect }),
+        ("05d-connect-app-management", { $0.presented = .appManagement; $0.route = .connect }),
         ("06-steam-choice", {
             $0.route = .connect
-            $0.showSteamChoice = true
+            $0.presented = .steamChoice
             $0.steamInstalls = steam + [SteamInstall(path: "/Volumes/Games/Steam.app", exists: true)]
         }),
         ("07-preview-install", { $0.previewMode = .install; $0.setDefault = true; $0.route = .preview }),
@@ -178,7 +178,7 @@ enum SnapshotScenes {
         }),
         ("08c-progress-app-management", {
             installTasks($0, failedAt: "enabler", detail: L("Allow it in System Settings, then press Try again."))
-            $0.showAppManagement = true
+            $0.presented = .appManagement
             $0.route = .progress
         }),
         ("08d-progress-quit-failed", { quitFailedTasks($0); $0.route = .progress }),
@@ -208,14 +208,14 @@ enum SnapshotScenes {
             $0.state.steamAppPath = nil
             $0.route = .home
         }),
-        ("11-settings", { withGames($0); $0.route = .home; $0.showSettings = true }),
+        ("11-settings", { withGames($0); $0.route = .home; $0.presented = .settings }),
         ("11b-settings-options-off", {
             withGames($0)
             $0.settings.overlayShim = false
             $0.settings.msync = false
             $0.settings.verboseLogging = true
             $0.route = .home
-            $0.showSettings = true
+            $0.presented = .settings
         }),
         ("09d-home-try-out-steam-updated", {
             withGames($0)
@@ -250,12 +250,12 @@ enum SnapshotScenes {
             withGames($0)
             $0.previewMode = .install
             $0.route = .preview
-            $0.quitPrompt = .install
+            $0.presented = .quitPrompt(.install)
         }),
-        ("13-postpone-confirm", { $0.gptkImported = false; $0.route = .directx; $0.showPostpone = true }),
-        ("14-cancel-confirm", { installTasks($0); $0.route = .progress; $0.showCancel = true }),
-        ("15-restore-confirm", { $0.previewMode = .restore; $0.route = .preview; $0.showRemoveConfirm = true }),
-        ("15b-uninstall-confirm", { $0.previewMode = .uninstall; $0.route = .preview; $0.showRemoveConfirm = true }),
+        ("13-postpone-confirm", { $0.gptkImported = false; $0.route = .directx; $0.presented = .postpone }),
+        ("14-cancel-confirm", { installTasks($0); $0.route = .progress; $0.presented = .cancel }),
+        ("15-restore-confirm", { $0.previewMode = .restore; $0.route = .preview; $0.presented = .removeConfirm }),
+        ("15b-uninstall-confirm", { $0.previewMode = .uninstall; $0.route = .preview; $0.presented = .removeConfirm }),
         ("16-move-to-applications", { $0.moveNeeded = true }),
         ("16b-move-failed", { $0.moveNeeded = true; $0.moveFailed = true }),
     ]

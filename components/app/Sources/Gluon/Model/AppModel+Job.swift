@@ -5,25 +5,25 @@ extension AppModel {
     /// How long the finished progress screen stays up before the app moves on.
     private static let finishPause: UInt64 = 700_000_000
 
-    var enablerRunning: Bool { tasks.first { $0.id == JobStepID.enabler }?.status == .running }
+    var enablerRunning: Bool { progress.rows.first { $0.id == JobStepID.enabler }?.status == .running }
 
     func requestInstall() {
         confirmSteamClosed(.install) { [weak self] in self?.startJob() }
     }
 
     func startJob() {
-        showAppManagement = false
-        failed = false
+        presented = nil
+        progress.failed = false
         logLines = []
-        jobTitle = SetupJobPlan.title(for: previewMode)
-        tasks = SetupJobPlan.steps(for: previewMode, setDefault: setDefault)
+        progress.title = SetupJobPlan.title(for: previewMode)
+        progress.rows = SetupJobPlan.steps(for: previewMode, setDefault: setDefault)
             .map { TaskRow(id: $0.id, title: $0.title, detail: $0.detail) }
         route = .progress
         job = Task { await runJob() }
     }
 
     func cancelJob() {
-        showCancel = false
+        presented = nil
         job?.cancel()
         guard previewMode == .install, let runtime else {
             route = .home
@@ -41,25 +41,25 @@ extension AppModel {
 
     // MARK: Row bookkeeping
 
-    private func finish(_ id: String, _ detail: String = L("Done")) { tasks.finish(id, detail) }
+    private func finish(_ id: String, _ detail: String = L("Done")) { progress.rows.finish(id, detail) }
 
     private func fail(_ id: String, _ detail: String) {
-        tasks.fail(id, detail)
-        failed = true
+        progress.rows.fail(id, detail)
+        progress.failed = true
     }
 
     /// Moves the progress rows along as the install flow reports its steps.
     private func advance(_ step: InstallStep) {
         switch step {
         case .register:
-            tasks.begin(JobStepID.register, L("Connecting…"))
+            progress.rows.begin(JobStepID.register, L("Connecting…"))
         case .enabler:
             finish(JobStepID.register)
-            tasks.begin(JobStepID.enabler, L("Preparing the Steam app. This can take a minute…"))
+            progress.rows.begin(JobStepID.enabler, L("Preparing the Steam app. This can take a minute…"))
         case .setDefault:
             finish(JobStepID.enabler)
             finish(JobStepID.register)
-            tasks.begin(JobStepID.setDefault, L("Updating Steam's settings…"))
+            progress.rows.begin(JobStepID.setDefault, L("Updating Steam's settings…"))
         }
     }
 
@@ -76,7 +76,7 @@ extension AppModel {
         let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp,
                                        dryRun: dryRun))
         let firstStep = removing ? JobStepID.remove : JobStepID.register
-        tasks.begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
+        progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
         do {
             if removing {
                 try await flow.uninstall(onLine: logSink())
@@ -98,15 +98,15 @@ extension AppModel {
         case .restore: await finishRestore()
         case .uninstall: finishUninstall()
         }
-        if !dryRun { try? state.save(paths) }
+        saveState()
         try? await Task.sleep(nanoseconds: Self.finishPause)
         route = previewMode == .uninstall && !dryRun ? .welcome : .home
         refreshHome()
     }
 
-    /// First row: closes Steam. Returns false (row failed) when Steam would not quit.
+    /// First row: closes Steam. Returns false (row progress.failed) when Steam would not quit.
     private func quitSteam() async -> Bool {
-        tasks.begin(JobStepID.quit, L("Closing Steam…"))
+        progress.rows.begin(JobStepID.quit, L("Closing Steam…"))
         if !dryRun, !(await SteamControl.quit()) {
             fail(JobStepID.quit, Self.steamStillOpenMessage)
             return false
@@ -118,8 +118,8 @@ extension AppModel {
     private func reportFailure(_ error: Error, defaultRow: String) {
         add("\(error)")
         let denied = (error as? SetupError)?.isPermissionDenied ?? false
-        showAppManagement = denied
-        let row = tasks.first { $0.status == .running }?.id ?? defaultRow
+        if denied { presented = .appManagement }
+        let row = progress.rows.first { $0.status == .running }?.id ?? defaultRow
         fail(row, denied
             ? L("Allow it in System Settings, then press Try again.")
             : L("""
@@ -131,7 +131,7 @@ extension AppModel {
     /// Everything the flow ran through is done; only the rows after it (reopen) and the first one are handled
     /// elsewhere.
     private func completePendingRows() {
-        for row in tasks where row.status == .running
+        for row in progress.rows where row.status == .running
             || (row.id != JobStepID.reopen && row.id != JobStepID.quit && row.status == .waiting) {
             finish(row.id)
         }
@@ -152,7 +152,7 @@ extension AppModel {
     }
 
     private func finishUninstall() {
-        tasks.begin(JobStepID.files, L("Removing…"))
+        progress.rows.begin(JobStepID.files, L("Removing…"))
         if dryRun {
             let names = Paths.userDataNames
             let list = names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
@@ -166,7 +166,7 @@ extension AppModel {
     }
 
     private func reopenSteamRow(app: String?) async {
-        tasks.begin(JobStepID.reopen, L("Opening Steam…"))
+        progress.rows.begin(JobStepID.reopen, L("Opening Steam…"))
         if !dryRun, let app { _ = await SteamControl.launch(appPath: app) }
         finish(JobStepID.reopen)
     }

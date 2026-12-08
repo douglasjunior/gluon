@@ -21,7 +21,7 @@ struct DirectXView: View {
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Footer {
-                Button("Do this later") { model.showPostpone = true }.buttonStyle(TextAction())
+                Button("Do this later") { model.presented = .postpone }.buttonStyle(TextAction())
             } trailing: {
                 HStack {
                     Button("Back") { model.go(.check) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
@@ -62,9 +62,11 @@ struct DirectXView: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 numbered(2, "Add it to Gluon")
-                if model.gptkImported && model.gptkError == nil { ready } else { dropZone }
-                if !model.gptkImported, !model.gptkBusy, let found = model.gptkFound { foundInDownloads(found) }
-                if let error = model.gptkError {
+                if model.gptkImported && model.gptkImport.error == nil { ready } else { dropZone }
+                if !model.gptkImported, !model.gptkImport.busy, let found = model.gptkImport.found {
+                    foundInDownloads(found)
+                }
+                if let error = model.gptkImport.error {
                     Label { Text(verbatim: error) } icon: { Image(systemName: "xmark.octagon.fill") }
                         .font(.system(size: 12)).foregroundColor(Theme.danger)
                 }
@@ -96,7 +98,7 @@ struct DirectXView: View {
                 StatusIcon(kind: .ok)
                 VStack(alignment: .leading) {
                     Text("DirectX 12 ready").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
-                    Text(verbatim: model.gptkSource.map { L("Game Porting Toolkit added. Source: %@.", $0) }
+                    Text(verbatim: model.gptkImport.source.map { L("Game Porting Toolkit added. Source: %@.", $0) }
                         ?? L("Game Porting Toolkit added."))
                         .font(.system(size: 12)).foregroundColor(Theme.text2)
                 }
@@ -107,7 +109,7 @@ struct DirectXView: View {
 
     private var dropZone: some View {
         VStack(spacing: 8) {
-            if model.gptkBusy {
+            if model.gptkImport.busy {
                 ProgressView().controlSize(.small)
                 Text("Adding the toolkit…").font(.system(size: 13)).foregroundColor(Theme.text2)
             } else {

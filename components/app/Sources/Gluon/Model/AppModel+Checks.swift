@@ -17,7 +17,7 @@ extension AppModel {
             if let found = SteamLocator.found(installs).first, selectedSteam == nil { selectedSteam = found.path }
             steamChecked = true
             state.lastCheck = Date()
-            try? state.save(paths)
+            saveState()
         }
     }
 

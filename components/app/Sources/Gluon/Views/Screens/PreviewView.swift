@@ -37,7 +37,7 @@ struct PreviewView: View {
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     if restoring {
                         Button(model.previewMode == .restore ? "Restore Steam" : "Uninstall Gluon") {
-                            model.showRemoveConfirm = true
+                            model.presented = .removeConfirm
                         }.buttonStyle(FilledButton(color: Theme.danger))
                     } else {
                         Button("Install") { model.requestInstall() }

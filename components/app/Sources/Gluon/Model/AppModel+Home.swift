@@ -13,6 +13,7 @@ extension AppModel {
         steamRunning && configDefault.map { $0 != state.defaultForWindowsGames } == true
     }
 
+    /// Re-reads what Home shows. Changes nothing on disk.
     func refreshHome() {
         let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
         games = currentGames
@@ -28,12 +29,19 @@ extension AppModel {
             }.value
             steamCompatibilityNotice = notice
             steamRunning = await SteamControl.isRunning()
-            // A choice saved while Steam was open is written as soon as Steam is seen closed.
-            if !steamRunning, !defaultBusy, let current = configDefault, current != state.defaultForWindowsGames,
-               applySavedDefault() {
-                refreshConfigDefault()
-            }
             await refreshTryOut()
+        }
+    }
+
+    /// Writes a choice saved while Steam was open, if Steam is closed now. Run when Gluon starts on Home and when it
+    /// comes back to the front, which is often right after the user quit Steam.
+    func writePendingDefaultIfSteamClosed() {
+        Task {
+            steamRunning = await SteamControl.isRunning()
+            refreshConfigDefault()
+            guard !steamRunning, !defaultBusy, let current = configDefault, current != state.defaultForWindowsGames
+            else { return }
+            if applySavedDefault() { refreshConfigDefault() }
         }
     }
 
@@ -66,12 +74,12 @@ extension AppModel {
         let before = state.defaultForWindowsGames
         defaultNote = nil
         state.defaultForWindowsGames = on
-        try? state.save(paths)
+        saveState()
         Task {
             steamRunning = await SteamControl.isRunning()
             if !steamRunning, !applySavedDefault() {
                 state.defaultForWindowsGames = before
-                try? state.save(paths)
+                saveState()
             }
             refreshConfigDefault()
         }

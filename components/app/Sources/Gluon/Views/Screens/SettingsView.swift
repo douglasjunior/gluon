@@ -35,7 +35,7 @@ struct SettingsView: View {
                 HStack(alignment: .bottom) {
                     about
                     Spacer()
-                    Button("Close") { model.showSettings = false }
+                    Button("Close") { model.presented = nil }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                 }
             }
@@ -68,7 +68,7 @@ struct SettingsView: View {
 
     private func openPreview(_ mode: JobKind) {
         model.previewMode = mode
-        model.showSettings = false
+        model.presented = nil
         model.go(.preview)
     }
 

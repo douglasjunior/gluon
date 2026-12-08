@@ -16,12 +16,12 @@ struct SteamChoiceDialog: View {
                 ForEach(model.steamInstalls) { install in option(install) }
                 HStack {
                     Spacer()
-                    Button("Cancel") { model.showSteamChoice = false }
+                    Button("Cancel") { model.presented = nil }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") {
                         model.selectedSteam = selection
                         model.steamPicked = true
-                        model.showSteamChoice = false
+                        model.presented = nil
                         model.continueFromConnect()
                     }
                     .buttonStyle(FilledButton()).disabled(selection == nil).keyboardShortcut(.defaultAction)
@@ -69,7 +69,7 @@ struct AppManagementDialog: View {
                 }.font(.system(size: 13)).foregroundColor(Theme.text1).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
-                    Button("Close") { model.showAppManagement = false }
+                    Button("Close") { model.presented = nil }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Open System Settings") { NSWorkspace.shared.open(AppLinks.appManagementSettings) }
                         .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
