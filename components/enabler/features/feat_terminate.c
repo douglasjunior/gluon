@@ -57,7 +57,7 @@ static bool is_safe_game_target(pid_t pid, const char *runtime_dir) {
 }
 
 static bool hook_terminate_by_pid(pid_t pid) {
-    if (g_terminate.orig_terminate_by_pid && g_terminate.orig_terminate_by_pid(pid)) {
+    if (g_terminate.orig_terminate_by_pid(pid)) {
         return true;
     }
     if (!is_safe_game_target(pid, g_terminate.gluon_runtime_dir)) {

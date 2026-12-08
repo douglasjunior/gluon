@@ -204,9 +204,8 @@ static void hooked_signal_drawable(id self, SEL _cmd, id drawable) {
     call_orig_signal_drawable(self, _cmd, drawable);
 }
 
-static Class find_mtl4_queue_class(void) {
+static Class find_mtl4_queue_class(id<MTLDevice> device) {
     SEL sel_new_q4 = sel_registerName("newMTL4CommandQueue");
-    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (device != nil && [device respondsToSelector:sel_new_q4]) {
         void *raw = ((void *(*)(id, SEL))objc_msgSend)(device, sel_new_q4);
         id q4 = raw != NULL ? CFBridgingRelease(raw) : nil;
@@ -215,11 +214,11 @@ static Class find_mtl4_queue_class(void) {
     return objc_getClass("_MTL4CommandQueue");
 }
 
-void gluon_overlay_install_metal4_bridge(void) {
+void gluon_overlay_install_metal4_bridge(id<MTLDevice> device) {
     g_sel_signal_drawable = sel_registerName("signalDrawable:");
     g_sel_signal_event = sel_registerName("signalEvent:value:");
 
-    Class q4_class = find_mtl4_queue_class();
+    Class q4_class = find_mtl4_queue_class(device);
     if (q4_class == Nil) {
         gluon_overlay_log("metal4: MTL4CommandQueue unavailable; bridge disabled");
         return;

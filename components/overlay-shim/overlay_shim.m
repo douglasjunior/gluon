@@ -12,12 +12,6 @@
 #import <mach-o/dyld.h>
 #import <stdatomic.h>
 
-/* The concrete class of a Metal command buffer on this device, or Nil without Metal. */
-static Class metal_command_buffer_class(void) {
-    id<MTLCommandBuffer> cb = [[MTLCreateSystemDefaultDevice() newCommandQueue] commandBuffer];
-    return cb != nil ? [cb class] : Nil;
-}
-
 static atomic_bool g_installed = false;
 
 static void on_dyld_image_added(const struct mach_header *mh, intptr_t slide) {
@@ -32,12 +26,15 @@ __attribute__((visibility("default"))) void gluon_overlay_shim_install(void) {
 
     @autoreleasepool {
         /* The interposes come first because the OpenGL hook calls the overlay's CGLFlushDrawable they resolve; the
-         * add-image callback comes last, once every table it reads is ready. */
-        gluon_overlay_apply_interposes();
+         * add-image callback comes last, once every table it reads is ready. The Metal hooks find their concrete
+         * classes from one device, command queue and command buffer (all nil without Metal). */
+        gluon_overlay_collect_interposes();
         gluon_overlay_install_opengl_present();
-        gluon_metal3_install_trigger(metal_command_buffer_class(), [NSApplication class]);
-        gluon_overlay_install_metal4_bridge();
-        gluon_overlay_install_pipeline_variants();
+        id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+        id<MTLCommandBuffer> command_buffer = [[device newCommandQueue] commandBuffer];
+        gluon_metal3_install_trigger([command_buffer class], [NSApplication class]);
+        gluon_overlay_install_metal4_bridge(device);
+        gluon_overlay_install_pipeline_variants(device, [command_buffer class]);
         gluon_overlay_install_input_block();
         _dyld_register_func_for_add_image(on_dyld_image_added);
         gluon_overlay_log("shim installed");

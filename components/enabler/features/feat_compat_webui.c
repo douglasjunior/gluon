@@ -39,6 +39,10 @@ static struct {
     void *empty_message_vtable[ANCHOR_EMPTY_MSG_VTABLE_SLOTS];
 } g_compat_webui;
 
+static const CompatWebuiAnchor *anchor(void) {
+    return &g_compat_webui.ctx->db->compat_webui;
+}
+
 static const CompatWebuiUnverifiedLayout *layout(void) {
     return &g_compat_webui.ctx->db->compat_webui.unverified_layout;
 }
@@ -78,7 +82,6 @@ static void notify_state_changed(void) {
 }
 
 static int get_compat_tools(const uint8_t *request, size_t request_len, uint8_t *response, size_t response_cap) {
-    const CompatWebuiLoc *loc = &g_compat_webui.ctx->compat_webui;
     uint32_t appid = 0;
     (void)compat_proto_decode_get_tools_req(request, request_len, &appid);
 
@@ -88,16 +91,16 @@ static int get_compat_tools(const uint8_t *request, size_t request_len, uint8_t 
     CompatToolEntry tools[MAX_COMPAT_TOOLS];
     size_t tool_count = 0;
     if (compat_mgr) {
-        compat_webui_layout_mapped_tool(compat_mgr, loc->mappings_map_offset, layout(), 0, default_tool,
+        compat_webui_layout_mapped_tool(compat_mgr, anchor()->mappings_map_offset, layout(), 0, default_tool,
                                         sizeof(default_tool));
         if (appid != 0) {
-            compat_webui_layout_mapped_tool(compat_mgr, loc->mappings_map_offset, layout(), appid, selected_tool,
+            compat_webui_layout_mapped_tool(compat_mgr, anchor()->mappings_map_offset, layout(), appid, selected_tool,
                                             sizeof(selected_tool));
         } else {
             snprintf(selected_tool, sizeof(selected_tool), "%s", default_tool);
         }
-        tool_count = compat_webui_layout_tools(compat_mgr, loc->tools_vec_offset, layout(), default_tool, selected_tool,
-                                               tools, MAX_COMPAT_TOOLS);
+        tool_count = compat_webui_layout_tools(compat_mgr, anchor()->tools_vec_offset, layout(), default_tool,
+                                               selected_tool, tools, MAX_COMPAT_TOOLS);
     }
     return compat_proto_encode_get_tools_resp(response, response_cap, tools, tool_count, selected_tool, default_tool);
 }
@@ -117,11 +120,10 @@ static bool specify_compat_tool(const uint8_t *request, size_t request_len) {
 
 /* Builds Steam's reply message for request, with payload as its body, and sends it. */
 static void send_reply(void *request, const uint8_t *payload, int payload_len, int eresult) {
-    const CompatWebuiLoc *loc = &g_compat_webui.ctx->compat_webui;
+    const CompatWebuiAnchor *w = anchor();
     const CompatWebuiUnverifiedLayout *l = layout();
-    uint8_t *reply = g_compat_webui.operator_new(loc->reply_alloc_size);
-    if (!reply) return;
-    g_compat_webui.reply_construct(reply, (int)loc->reply_msg_type, request);
+    uint8_t *reply = g_compat_webui.operator_new(w->reply_alloc_size); /* C++ operator new: throws, never NULL */
+    g_compat_webui.reply_construct(reply, (int)w->reply_msg_type, request);
 
     uint8_t *header = *(uint8_t **)(reply + l->msg_header_offset);
     if (header) {
@@ -129,8 +131,8 @@ static void send_reply(void *request, const uint8_t *payload, int payload_len, i
         *(uint32_t *)(header + l->hdr_flags_offset) |= l->hdr_flags_mask;
     }
     if (payload_len > 0) {
-        g_compat_webui.vector_set_count(reply + loc->msg_body_vec_offset, payload_len);
-        uint8_t *body = *(uint8_t **)(reply + loc->msg_body_vec_offset);
+        g_compat_webui.vector_set_count(reply + w->msg_body_vec_offset, payload_len);
+        uint8_t *body = *(uint8_t **)(reply + w->msg_body_vec_offset);
         if (body && *(int32_t *)body == payload_len) {
             memcpy(body + REPLY_BODY_LENGTH_PREFIX, payload, (size_t)payload_len);
         } else {

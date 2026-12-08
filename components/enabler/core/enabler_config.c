@@ -12,8 +12,8 @@
 
 enum { MANIFEST_MAX_BYTES = 1024 * 1024 };
 
+/* src may be an unset environment variable (NULL). */
 static void copy_str(char *dst, size_t dst_size, const char *src) {
-    if (!dst || dst_size == 0) return;
     if (!src) {
         dst[0] = '\0';
         return;
@@ -22,7 +22,7 @@ static void copy_str(char *dst, size_t dst_size, const char *src) {
 }
 
 static bool is_digits_only(const char *s) {
-    if (!s || s[0] == '\0') return false;
+    if (s[0] == '\0') return false;
     for (const char *p = s; *p; p++) {
         if (!isdigit((unsigned char)*p)) return false;
     }
@@ -30,7 +30,6 @@ static bool is_digits_only(const char *s) {
 }
 
 bool enabler_parse_manifest_build(const char *text, char *out_build, size_t out_size) {
-    if (!text || !out_build || out_size == 0) return false;
     out_build[0] = '\0';
 
     TextCursor c = {.p = text};

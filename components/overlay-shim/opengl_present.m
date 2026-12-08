@@ -18,7 +18,7 @@ static atomic_bool g_opengl_present_seen = false;
 static void hooked_flush_buffer(id self, SEL _cmd) {
     atomic_store_explicit(&g_opengl_present_seen, true, memory_order_release);
     CglFlushFn overlay_flush = (CglFlushFn)gluon_overlay_get_cgl_flush_drawable();
-    if (overlay_flush != NULL && [self isKindOfClass:[NSOpenGLContext class]]) {
+    if (overlay_flush != NULL) {
         CGLContextObj ctx = [(NSOpenGLContext *)self CGLContextObj];
         if (ctx != NULL) {
             overlay_flush(ctx);
@@ -30,9 +30,8 @@ static void hooked_flush_buffer(id self, SEL _cmd) {
 }
 
 void gluon_overlay_install_opengl_present(void) {
-    Class cls = [NSOpenGLContext class];
-    if (cls == Nil ||
-        !gluon_objc_hook_method(cls, @selector(flushBuffer), (IMP)hooked_flush_buffer, &g_orig_flush_buffer)) {
+    if (!gluon_objc_hook_method([NSOpenGLContext class], @selector(flushBuffer), (IMP)hooked_flush_buffer,
+                                &g_orig_flush_buffer)) {
         gluon_overlay_log("opengl: NSOpenGLContext flushBuffer missing; skipping");
         return;
     }

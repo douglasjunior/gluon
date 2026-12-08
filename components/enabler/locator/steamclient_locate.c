@@ -14,10 +14,11 @@ enum {
     SMALL_XREF_CAP = 2,
 };
 
-static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
-                                   const CompatEnableAnchor *anchor) {
+/* Whether the function loads its enabled flag (`ldrb` from a callee-saved register) at the anchor's offset. */
+static bool reads_flag_at_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
+                                 const CompatEnableAnchor *anchor) {
     if (xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {
-        return 0;
+        return false;
     }
     uint64_t limit = xref_pc + anchor->flag_scan_window;
     if (limit > sc->text_vmaddr + sc->text_size) limit = sc->text_vmaddr + sc->text_size;
@@ -29,10 +30,10 @@ static uint32_t decode_flag_offset(const MachoImage *sc, uint64_t func_vm, uint6
         uint32_t imm = 0;
         if (macho_decode_ldrb_imm(insn, &rt, &rn, &imm) && rn >= ARM64_CALLEE_SAVED_FIRST &&
             rn <= ARM64_CALLEE_SAVED_LAST && imm == anchor->flag_offset) {
-            return imm;
+            return true;
         }
     }
-    return 0;
+    return false;
 }
 
 static bool find_ctor_cset_site(const MachoImage *sc, uint64_t func_vm, uint32_t flag_offset, uint32_t ctor_scan_back,
@@ -75,12 +76,10 @@ const char *steamclient_locate_compat_enable(const MachoImage *sc, const CompatE
     uint64_t func_vm = macho_image_find_func_by_string(sc, anchor->string, anchor->prologue_scan_back, &xref_pc);
     if (!func_vm) return "anchor not found";
 
-    uint32_t flag_offset = decode_flag_offset(sc, func_vm, xref_pc, anchor);
-    if (flag_offset == 0) return "flag offset mismatch";
+    if (!reads_flag_at_offset(sc, func_vm, xref_pc, anchor)) return "flag offset mismatch";
 
     out->func_vm = func_vm;
-    out->flag_offset = flag_offset;
-    (void)find_ctor_cset_site(sc, func_vm, flag_offset, anchor->ctor_scan_back, &out->ctor_cset_vm,
+    (void)find_ctor_cset_site(sc, func_vm, anchor->flag_offset, anchor->ctor_scan_back, &out->ctor_cset_vm,
                               &out->ctor_cset_reg);
     return NULL;
 }
@@ -149,11 +148,9 @@ static bool resolve_dispatch_helpers(const MachoImage *sc, uint64_t dispatch_vm,
         } else if (!out->msg_ctor_reply_vm && macho_decode_mov_imm16(insn, &rd, &imm) && rd == 1 &&
                    imm == w->reply_msg_type) {
             out->msg_ctor_reply_vm = t;
-            out->reply_msg_type = imm;
         } else if (!out->op_new_vm && macho_decode_mov_imm16(insn, &rd, &imm) && rd == 0 &&
                    imm == w->reply_alloc_size) {
             out->op_new_vm = t;
-            out->reply_alloc_size = imm;
         }
     }
 
@@ -188,7 +185,6 @@ static bool resolve_vec_set_count(const MachoImage *sc, const CompatWebuiAnchor 
             uint64_t t = 0;
             if (macho_decode_bl(macho_read_u32_vm(sc, bpc), bpc, &t)) {
                 out->vec_set_count_vm = t;
-                out->msg_body_vec_offset = imm;
                 return true;
             }
         }
@@ -196,23 +192,24 @@ static bool resolve_vec_set_count(const MachoImage *sc, const CompatWebuiAnchor 
     return false;
 }
 
-static uint32_t decode_validate_field_offset(const MachoImage *sc, const char *field_str, uint32_t expected) {
+/* Whether the code that names field_str addresses it at the expected offset (`add x0, <callee-saved>, #offset`). */
+static bool field_at_offset(const MachoImage *sc, const char *field_str, uint32_t expected) {
     uint64_t str_vm = macho_image_find_string(sc, field_str);
-    if (!str_vm) return 0;
+    if (!str_vm) return false;
     uint64_t pcs[SMALL_XREF_CAP];
     if (macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, SMALL_XREF_CAP) == 0) {
-        return 0;
+        return false;
     }
-    if (pcs[0] + (ARM64_INSN_BYTES * 2) > sc->text_vmaddr + sc->text_size) return 0;
+    if (pcs[0] + (ARM64_INSN_BYTES * 2) > sc->text_vmaddr + sc->text_size) return false;
 
     uint32_t insn = macho_read_u32_vm(sc, pcs[0] + ARM64_INSN_BYTES);
     uint8_t rd = 0, rn = 0;
     uint32_t imm = 0;
     if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd == 0 && rn >= ARM64_CALLEE_SAVED_FIRST &&
         rn <= ARM64_CALLEE_SAVED_LAST && imm == expected) {
-        return imm;
+        return true;
     }
-    return 0;
+    return false;
 }
 
 const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
@@ -229,9 +226,10 @@ const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWe
         return "anchor not found";
     }
 
-    out->tools_vec_offset = decode_validate_field_offset(sc, w->tools_vec_string, w->tools_vec_offset);
-    out->mappings_map_offset = decode_validate_field_offset(sc, w->mappings_map_string, w->mappings_map_offset);
-    if (out->tools_vec_offset == 0 || out->mappings_map_offset == 0) return "field offset mismatch";
+    if (!field_at_offset(sc, w->tools_vec_string, w->tools_vec_offset) ||
+        !field_at_offset(sc, w->mappings_map_string, w->mappings_map_offset)) {
+        return "field offset mismatch";
+    }
     return NULL;
 }
 

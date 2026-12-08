@@ -12,7 +12,6 @@
 typedef struct {
     const char *failure; /* why it was not located; NULL when it was */
     uint64_t func_vm;
-    uint32_t flag_offset;
     uint64_t ctor_cset_vm;
     uint8_t ctor_cset_reg;
 } CompatEnableLoc;
@@ -36,11 +35,6 @@ typedef struct {
     uint64_t msg_ctor_reply_vm;
     uint64_t op_new_vm;
     uint64_t vec_set_count_vm;
-    uint32_t tools_vec_offset;
-    uint32_t mappings_map_offset;
-    uint32_t msg_body_vec_offset;
-    uint32_t reply_msg_type;
-    uint32_t reply_alloc_size;
 } CompatWebuiLoc;
 
 typedef struct {

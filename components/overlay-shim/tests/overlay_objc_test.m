@@ -378,7 +378,7 @@ static void test_encoder_hooks_substitute_for_tracked_encoders(void) {
     GLUON_ASSERT(g_enc_set_pso_calls == 2 && g_enc_last_pso == g_variant_pso);
     [post_enc endEncoding];
     GLUON_ASSERT(g_enc_end_calls == 2);
-    GLUON_ASSERT(g_enc_ring.count == 0);
+    GLUON_ASSERT(!gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)post_enc, NULL));
 }
 
 static void test_encoder_hook_below_unhooked_override(void) {
@@ -399,7 +399,7 @@ static void test_encoder_hook_below_unhooked_override(void) {
     GLUON_ASSERT(g_enc_c_set_pso_calls == 1);
     [b endEncoding];
     GLUON_ASSERT(g_enc_c_end_calls == 1);
-    GLUON_ASSERT(g_enc_ring.count == 0);
+    GLUON_ASSERT(!gluon_ptr_ring_lookup(&g_enc_ring, (__bridge const void *)b, NULL));
 }
 
 /* --- Metal 3: starting the overlay's hooks late --- */

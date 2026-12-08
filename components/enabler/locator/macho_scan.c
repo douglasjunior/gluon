@@ -2,17 +2,15 @@
 
 #include <string.h>
 
-#ifdef __APPLE__
 #include <mach-o/loader.h>
 #include <mach/machine.h>
-#endif
 
 uint32_t macho_read_u32_le(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr) {
-    if (!img || !img->text || vmaddr < img->text_vmaddr || vmaddr + 4 > img->text_vmaddr + img->text_size) {
+    if (vmaddr < img->text_vmaddr || vmaddr + 4 > img->text_vmaddr + img->text_size) {
         return 0;
     }
     return macho_read_u32_le(img->text + (size_t)(vmaddr - img->text_vmaddr));
@@ -209,24 +207,6 @@ uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16) {
     return 0x52800000u | ((uint32_t)imm16 << 5) | (uint32_t)(rd & 31u);
 }
 
-size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
-                          size_t pat_len) {
-    if (!buf || !pattern || pat_len == 0 || size < pat_len) return SIZE_MAX;
-    for (size_t i = 0; i <= size - pat_len; i++) {
-        bool match = true;
-        for (size_t j = 0; j < pat_len; j++) {
-            uint8_t m = mask ? mask[j] : 0xffu;
-            if ((buf[i + j] & m) != (pattern[j] & m)) {
-                match = false;
-                break;
-            }
-        }
-        if (match) return i;
-    }
-    return SIZE_MAX;
-}
-
-#ifdef __APPLE__
 /* Finds __TEXT,__text and __TEXT,__cstring. available is how many bytes after hdr may be read (a file), or 0 for an
  * image dyld mapped, whose load commands are trusted. */
 static bool find_text_sections(const struct mach_header_64 *hdr, size_t available, const struct section_64 **text,
@@ -294,21 +274,17 @@ void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr) {
     if (!img || unslid_vmaddr == 0) return NULL;
     return (void *)(uintptr_t)(unslid_vmaddr + (uint64_t)img->slide);
 }
-#endif
 
 uint64_t macho_image_find_string(const MachoImage *img, const char *needle) {
-    if (!img) return 0;
     return macho_find_cstring(img->cstring, img->cstring_size, img->cstring_vmaddr, needle);
 }
 
 uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
                                          uint64_t *out_xref_pc) {
-    if (!img || !needle) return 0;
     uint64_t str_vm = macho_image_find_string(img, needle);
     if (!str_vm) return 0;
-    uint64_t pcs[4];
-    size_t n = macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, pcs, 4);
-    if (n == 0) return 0;
-    if (out_xref_pc) *out_xref_pc = pcs[0];
-    return macho_find_prologue_back(img->text, img->text_size, img->text_vmaddr, pcs[0], max_back_bytes);
+    uint64_t xref_pc = 0; /* the first reference is the one the anchor files describe */
+    if (macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, &xref_pc, 1) == 0) return 0;
+    if (out_xref_pc) *out_xref_pc = xref_pc;
+    return macho_find_prologue_back(img->text, img->text_size, img->text_vmaddr, xref_pc, max_back_bytes);
 }

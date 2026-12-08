@@ -46,18 +46,13 @@ static inline size_t gluon_json_escape(const char *src, char *dst, size_t dst_si
 }
 
 static inline void gluon_iso_utc_now(char *buf, size_t buf_size) {
-    if (!buf || buf_size == 0) return;
     time_t now = time(NULL);
     struct tm tm_utc;
-    if (!gmtime_r(&now, &tm_utc)) {
-        snprintf(buf, buf_size, "1970-01-01T00:00:00Z");
-        return;
-    }
+    gmtime_r(&now, &tm_utc);
     strftime(buf, buf_size, "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
 }
 
 static inline void gluon_mkdir_parents(const char *file_path) {
-    if (!file_path) return;
     char tmp[512];
     snprintf(tmp, sizeof(tmp), "%s", file_path);
     for (char *p = tmp + 1; *p; p++) {

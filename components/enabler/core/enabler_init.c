@@ -86,7 +86,7 @@ __attribute__((constructor)) static void gluon_enabler_init(void) {
     if (role == ROLE_STEAM_LAUNCHER) {
         feat_spawn_filter_init(&g_cfg);
     } else if (role == ROLE_STEAM_OSX) {
-        enabler_status_reset_and_write_start(g_cfg.status_file, "steam_osx", g_cfg.steam_build);
+        enabler_status_write_start(g_cfg.status_file, "steam_osx", g_cfg.steam_build);
         feat_spawn_filter_init(&g_cfg);
         _dyld_register_func_for_add_image(on_dyld_image_added);
     } else if (role == ROLE_STEAM_HELPER) {

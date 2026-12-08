@@ -90,10 +90,6 @@ static void test_macho_adrp_xrefs_and_decode(void) {
     GLUON_ASSERT(macho_decode_bl(k_arm64_test_insns[5], 0x10014, &target) && target == 0x10020);
     GLUON_ASSERT(macho_decode_mov_imm16(k_arm64_test_insns[6], &rt, &imm) && rt == 8 && imm == 2000);
     GLUON_ASSERT(macho_decode_b(k_arm64_test_insns[7], 0x10018 + 4, &target) && target == 0x10024);
-
-    const uint8_t pat[] = {0x08, 0xfa, 0x80, 0x52};
-    const uint8_t mask[] = {0xff, 0xff, 0xff, 0xff};
-    GLUON_ASSERT(macho_find_pattern(text_buf, sizeof(text_buf), pat, mask, 4) == 6 * 4);
 }
 
 static void test_macho_adrp_clobber(void) {
@@ -527,7 +523,7 @@ static void test_locate_compat_enable_finds_function_flag_and_constructor(void) 
     build_synthetic_steamclient(&s);
     CompatEnableLoc loc;
     GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc) == NULL);
-    GLUON_ASSERT(loc.func_vm == s.compat_enable_vm && loc.flag_offset == 2064);
+    GLUON_ASSERT(loc.func_vm == s.compat_enable_vm);
     GLUON_ASSERT(loc.ctor_cset_vm == s.constructor_flag_vm && loc.ctor_cset_reg == 8);
 }
 
@@ -549,8 +545,8 @@ static void test_locate_compat_webui_finds_routes_and_offsets(void) {
     GLUON_ASSERT(loc.dispatch_vm == s.dispatch_vm && loc.recvpkt_vm == s.recvpkt_vm);
     GLUON_ASSERT(loc.broadcast_vm == s.broadcast_vm && loc.specify_vm == s.specify_vm);
     GLUON_ASSERT(loc.async_send_vm == s.async_send_vm);
-    GLUON_ASSERT(loc.tools_vec_offset == 800 && loc.mappings_map_offset == 1016 && loc.msg_body_vec_offset == 80);
-    GLUON_ASSERT(loc.reply_msg_type == 147 && loc.reply_alloc_size == 96);
+    /* Found by the reply type, the reply size and the body vector offset the anchor file states. */
+    GLUON_ASSERT(loc.msg_ctor_reply_vm != 0 && loc.op_new_vm != 0 && loc.vec_set_count_vm != 0);
 }
 
 static void test_locate_terminate_finds_kill_function(void) {

@@ -4,11 +4,12 @@
 #include <mach-o/loader.h>
 #include <stdint.h>
 
-/* Applies gameoverlayrenderer.dylib's __interpose entries to every loaded image outside the system, which dyld does
- * not do for a library loaded after launch. */
-void gluon_overlay_apply_interposes(void);
+/* Reads gameoverlayrenderer.dylib's __interpose entries, which dyld does not apply for a library loaded after launch;
+ * gluon_overlay_interpose_on_image applies them. */
+void gluon_overlay_collect_interposes(void);
 
-/* Applies the same entries to an image loaded later; called from the dyld add-image callback. */
+/* Applies the entries to an image outside the system; called from the dyld add-image callback, which dyld also runs
+ * for every image already loaded when the callback is registered. */
 void gluon_overlay_interpose_on_image(const struct mach_header *mh, intptr_t slide);
 
 /* The overlay's replacement for CGLFlushDrawable, or NULL if it has none. */

@@ -46,9 +46,6 @@ bool macho_is_cmp_w0_zero(uint32_t insn);
 bool macho_is_cset_eq(uint32_t insn, uint8_t expected_rd);
 uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16);
 
-/* Returns offset in buf, or SIZE_MAX if not found. */
-size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask, size_t pat_len);
-
 /* An image dyld loaded: section pointers are addresses plus the slide. */
 struct mach_header_64;
 bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out);

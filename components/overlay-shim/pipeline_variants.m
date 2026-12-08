@@ -320,8 +320,7 @@ static id<MTLRenderCommandEncoder> hooked_render_encoder(id self, SEL _cmd, MTLR
     return encoder;
 }
 
-void gluon_overlay_install_pipeline_variants(void) {
-    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+void gluon_overlay_install_pipeline_variants(id<MTLDevice> device, Class command_buffer_class) {
     if (device == nil) {
         gluon_overlay_log("pipeline: no Metal device; skipping");
         return;
@@ -334,10 +333,8 @@ void gluon_overlay_install_pipeline_variants(void) {
     ok &= gluon_objc_hook_method(dev_cls, @selector(newRenderPipelineStateWithDescriptor:error:), (IMP)hooked_new_pso,
                                  &g_orig_new_pso);
 
-    id<MTLCommandQueue> queue = [device newCommandQueue];
-    id<MTLCommandBuffer> cb = [queue commandBuffer];
-    if (cb != nil) {
-        ok &= gluon_objc_hook_method([cb class], @selector(renderCommandEncoderWithDescriptor:),
+    if (command_buffer_class != Nil) {
+        ok &= gluon_objc_hook_method(command_buffer_class, @selector(renderCommandEncoderWithDescriptor:),
                                      (IMP)hooked_render_encoder, &g_orig_render_encoder);
     }
 

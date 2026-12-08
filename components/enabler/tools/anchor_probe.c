@@ -64,8 +64,8 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     printf("=== Verified against %s ===\n", db->steam_build);
     const CompatEnableLoc *ce = &ctx->compat_enable;
     if (print_result("compat_enable", ce->failure)) {
-        printf("  function=0x%llx flag_offset=%u constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm, ce->flag_offset,
-               (u64)ce->ctor_cset_vm, ce->ctor_cset_reg);
+        printf("  function=0x%llx flag_offset=%u constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm,
+               db->compat_enable.flag_offset, (u64)ce->ctor_cset_vm, ce->ctor_cset_reg);
     }
     const OslistOverrideLoc *oo = &ctx->oslist_override;
     if (print_result("oslist_override", oo->failure)) printf("  function=0x%llx\n", (u64)oo->func_vm);
@@ -74,10 +74,11 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
         printf("  dispatch=0x%llx recvpkt=0x%llx broadcast=0x%llx specify=0x%llx async_send=0x%llx\n",
                (u64)w->dispatch_vm, (u64)w->recvpkt_vm, (u64)w->broadcast_vm, (u64)w->specify_vm,
                (u64)w->async_send_vm);
+        const CompatWebuiAnchor *a = &db->compat_webui;
         printf("  tools_vec_offset=%u mappings_map_offset=%u msg_body_vec_offset=%u reply_msg_type=%u "
                "reply_alloc_size=%u\n",
-               w->tools_vec_offset, w->mappings_map_offset, w->msg_body_vec_offset, w->reply_msg_type,
-               w->reply_alloc_size);
+               a->tools_vec_offset, a->mappings_map_offset, a->msg_body_vec_offset, a->reply_msg_type,
+               a->reply_alloc_size);
     }
     const TerminateLoc *t = &ctx->terminate;
     if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
@@ -95,7 +96,7 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            l->hdr_target_name_offset, l->hdr_eresult_offset, l->hdr_flags_offset, l->hdr_flags_mask);
     printf("Reply body, in the reply constructor 0x%llx:\n", (u64)w->msg_ctor_reply_vm);
     printf("  msg_body_vec_bytes=%u (the vector at msg_body_vec_offset=%u)\n", l->msg_body_vec_bytes,
-           w->msg_body_vec_offset);
+           db->compat_webui.msg_body_vec_offset);
     printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
            (u64)ctx->oslist_override.func_vm);
     printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u tool_entry_stride=%u tool_name_offset=%u "

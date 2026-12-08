@@ -17,14 +17,12 @@ static struct {
 
 /* Steam asks whether compatibility tools are enabled; force the flag on and remember the manager for compat_webui. */
 static bool hook_bis_compat_enabled(void *compat_mgr, uint32_t appid) {
-    if (compat_mgr) {
-        SteamclientCtx *ctx = g_compat_enable.ctx;
-        atomic_store_explicit(&ctx->compat_mgr, compat_mgr, memory_order_release);
-        uint8_t *enabled = (uint8_t *)compat_mgr + ctx->compat_enable.flag_offset;
-        if (*enabled == 0) {
-            *enabled = 1;
-            gluon_log_info("compat_enable: turned compatibility tools on");
-        }
+    SteamclientCtx *ctx = g_compat_enable.ctx;
+    atomic_store_explicit(&ctx->compat_mgr, compat_mgr, memory_order_release);
+    uint8_t *enabled = (uint8_t *)compat_mgr + ctx->db->compat_enable.flag_offset;
+    if (*enabled == 0) {
+        *enabled = 1;
+        gluon_log_info("compat_enable: turned compatibility tools on");
     }
     return g_compat_enable.orig_bis_compat_enabled(compat_mgr, appid);
 }
@@ -69,7 +67,7 @@ static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail,
     if (!enabler_install_hooks(specs, 1, detail, detail_cap)) return false;
     uint64_t patched_cset = patch_constructor_flag(&ctx->sc, loc);
     snprintf(detail, detail_cap, "hooked at 0x%llx (flag +%u, cset=0x%llx)", (unsigned long long)loc->func_vm,
-             loc->flag_offset, (unsigned long long)patched_cset);
+             ctx->db->compat_enable.flag_offset, (unsigned long long)patched_cset);
     return true;
 }
 
