@@ -4,6 +4,8 @@ import GluonKit
 public struct CompatLaunchResult {
     public var launched: Bool
     public var mapping: SteamSetup.MapOutcome
+    /// Why Steam was not opened, when a setup step failed.
+    public var failure: String?
 }
 
 /// The one native component behind every way Gluon attaches itself to Steam (ADR 0022). Each public step is a small,
@@ -130,9 +132,14 @@ public struct SteamSetup {
             return .init(launched: false, mapping: mapping)
         }
         if !dryRun {
-            // Steam scans compatibilitytools.d at startup, so everything is in place before it starts.
-            _ = try? registerTool()
-            try? copyAnchors()
+            // Steam scans compatibilitytools.d at startup, so everything is in place before it starts; without the tool
+            // link or the anchors, Steam would open without Gluon.
+            do {
+                try registerTool()
+                try copyAnchors()
+            } catch {
+                return .init(launched: false, mapping: mapping, failure: "\(error)")
+            }
             do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
         }
         if dryRun { return .init(launched: true, mapping: mapping) }

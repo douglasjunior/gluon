@@ -106,6 +106,7 @@ extension AppModel {
                 }
                 let result = await self.makeSetup(runtime: runtime, app: app, dryRun: self.dryRun)
                     .launchCompat(setDefault: setDefault)
+                if let failure = result.failure { self.add("Steam setup: \(failure)") }
                 if case .failed(let why) = result.mapping { self.add("config.vdf: \(why)") }
                 done(result)
             }

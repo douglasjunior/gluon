@@ -137,12 +137,13 @@ public struct SetupCLI {
         flow.openGptkPage = { await GptkImporter.openDownloadPage(log: out, command: "./scripts/import-gptk.sh") }
         do {
             if options.uninstallWine11 {
-                try flow.uninstallWine11(onLine: out)
+                try await flow.uninstallWine11(onLine: out)
             } else if options.uninstallEnabler {
                 try await flow.uninstall(onLine: out)
             } else {
                 try await flow.install(skipGptk: options.skipGptk, withWine11: options.withWine11,
                                        setDefault: options.setDefault, onLine: out)
+                if !options.dryRun { out("==> Undo with --uninstall-enabler (and --uninstall-wine11 for Wine 11).") }
             }
             return ExitCode.success
         } catch {

@@ -274,6 +274,17 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: cfg2).contains("\"name\"\t\t\"gluon\""))
     }
 
+    func testLaunchCompatKeepsSteamClosedWhenRegisteringFails() async throws {
+        let (e, s) = try makeEnv()
+        // A file where compatibilitytools.d should be makes registering the tool fail.
+        try fm.createDirectory(at: s.toolsDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try write("not a folder", s.toolsDir)
+        let r = await s.launchCompat(setDefault: false)
+        XCTAssertFalse(r.launched)
+        XCTAssertNotNil(r.failure)
+        XCTAssertTrue(e.signed.opened.isEmpty)
+    }
+
     func testLaunchCompatDryRunAndMissingEnabler() async throws {
         let (e, base) = try makeEnv()
         var s = base; s.dryRun = true
@@ -293,7 +304,7 @@ final class SetupTests: XCTestCase {
         var steps: [InstallStep] = [], out: [String] = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
         XCTAssertEqual(steps, [.register, .enabler, .setDefault])
-        XCTAssertTrue(out.contains { $0.hasPrefix("==> 2. Register") })
+        XCTAssertTrue(out.contains { $0.hasPrefix("==> Registering Gluon") })
         XCTAssertTrue(s.link("gluon_proton").isSymlink)
         XCTAssertTrue(s.enablerDestination.isRegularFile)
         XCTAssertTrue(try String(contentsOf: SteamSetup(runtime: e.runtime, paths: e.paths).configFile).contains("\"0\""))
@@ -304,8 +315,10 @@ final class SetupTests: XCTestCase {
         var s = base; s.dryRun = true
         var out: [String] = []
         try await SetupFlow(s).install(withWine11: true, setDefault: true, onLine: { out.append($0) })
-        XCTAssertTrue(out.contains { $0.contains("[dry-run] would run: steam-compat-map --set-default") })
-        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would ask:") })
+        // A dry run walks every step and says what it would do, asking nothing.
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would link \(s.link("gluon_proton").path)") })
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would change \(s.steamApp)") })
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would edit \(s.configFile.path)") })
         XCTAssertFalse(s.toolsDir.entryExists)
         XCTAssertFalse(s.enablerDestination.entryExists)
         XCTAssertFalse(s.plistBackup.entryExists)
@@ -318,7 +331,7 @@ final class SetupTests: XCTestCase {
         var out: [String] = []
         try await SetupFlow(s, autoYes: false, confirm: { _ in false }).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertFalse(s.toolsDir.entryExists)
-        XCTAssertTrue(out.contains("==>    Skipped modifying Steam.app."))
+        XCTAssertTrue(out.contains { $0.hasPrefix("==>    Skipped: change \(s.steamApp)") })
         e.signed.running = true
         out = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
@@ -328,7 +341,7 @@ final class SetupTests: XCTestCase {
     func testInstallRequiresBuiltRuntime() async throws {
         let (_, s) = try makeEnv()
         var bad = s; bad.runtime = tmp()
-        do { try await SetupFlow(bad).install(skipGptk: true); XCTFail() } catch { XCTAssertTrue("\(error)".contains("not found")) }
+        do { try await SetupFlow(bad).install(skipGptk: true); XCTFail() } catch { XCTAssertTrue("\(error)".contains("no Gluon runtime")) }
     }
 
     func testWine11OptionalLink() async throws {
@@ -336,12 +349,12 @@ final class SetupTests: XCTestCase {
         var s = base; let w11 = tmp(); s.wine11Runtime = w11
         var out: [String] = []
         try await SetupFlow(s).install(skipGptk: true, withWine11: true, onLine: { out.append($0) })
-        XCTAssertTrue(out.contains { $0.contains("dist/gluon-wine11 is not built") })   // no gluon binary there yet
+        XCTAssertTrue(out.contains { $0.contains("Wine 11 runtime is not built") })   // no gluon binary there yet
         try write("#!/bin/sh\n", w11.appendingPathComponent("gluon"))
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: w11.appendingPathComponent("gluon").path)
         try await SetupFlow(s).install(skipGptk: true, withWine11: true)
         XCTAssertEqual(s.link("gluon_proton_wine11").symlinkDestination, w11.path)
-        try SetupFlow(s).uninstallWine11()
+        try await SetupFlow(s).uninstallWine11()
         XCTAssertFalse(s.link("gluon_proton_wine11").entryExists)
         XCTAssertTrue(s.link("gluon_proton").entryExists)
     }
