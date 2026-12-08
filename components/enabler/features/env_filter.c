@@ -3,7 +3,6 @@
 #include "core/enabler_process.h"
 
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,109 +17,77 @@ static bool is_enabler_entry(const char *entry, size_t len, const char *enabler_
     return false;
 }
 
-static bool filter_dyld_value(const char *val, const char *enabler_name, char **out_val) {
-    *out_val = NULL;
-    if (!val || val[0] == '\0') return false;
-    size_t vlen = strlen(val);
-    char *out = (char *)malloc(vlen + 1);
-    if (!out) return false;
-    out[0] = '\0';
+/* Length of "NAME=" when entry sets a variable that loads libraries into the child, else 0. */
+static size_t insert_var_name_len(const char *entry) {
+    static const char *const k_vars[] = {"DYLD_INSERT_LIBRARIES=", "STEAM_DYLD_INSERT_LIBRARIES="};
+    for (size_t i = 0; i < sizeof(k_vars) / sizeof(k_vars[0]); i++) {
+        size_t len = strlen(k_vars[i]);
+        if (strncmp(entry, k_vars[i], len) == 0) return len;
+    }
+    return 0;
+}
 
+/* Rewrites a "NAME=path:path" entry without the enabler's paths. Returns false when it has none (or memory ran out),
+ * and the caller keeps the entry. Otherwise *out is the new entry, or NULL when no path is left and the variable is
+ * dropped. */
+static bool drop_enabler_paths(const char *entry, size_t name_len, const char *enabler_name, char **out) {
+    *out = NULL;
+    char *kv = (char *)malloc(strlen(entry) + 1);
+    if (!kv) return false;
+    memcpy(kv, entry, name_len);
+    size_t n = name_len;
     bool changed = false;
-    bool first = true;
-    const char *p = val;
-    while (*p) {
+    for (const char *p = entry + name_len; *p != '\0';) {
         const char *colon = strchr(p, ':');
         size_t len = colon ? (size_t)(colon - p) : strlen(p);
-        if (len > 0) {
-            if (is_enabler_entry(p, len, enabler_name)) {
-                changed = true;
-            } else {
-                if (!first) strcat(out, ":");
-                strncat(out, p, len);
-                first = false;
-            }
+        if (is_enabler_entry(p, len, enabler_name)) {
+            changed = true;
+        } else if (len > 0) {
+            if (n > name_len) kv[n++] = ':';
+            memcpy(kv + n, p, len);
+            n += len;
         }
         if (!colon) break;
         p = colon + 1;
     }
-
-    if (!changed) {
-        free(out);
-        return false;
+    kv[n] = '\0';
+    if (!changed || n == name_len) {
+        free(kv);
+        return changed;
     }
-    if (out[0] == '\0') {
-        free(out);
-        *out_val = NULL;
-    } else {
-        *out_val = out;
-    }
+    *out = kv;
     return true;
-}
-
-static const char *match_target_var(const char *entry, size_t *out_plen) {
-    static const char *const k_vars[] = {"DYLD_INSERT_LIBRARIES=", "STEAM_DYLD_INSERT_LIBRARIES="};
-    for (size_t i = 0; i < sizeof(k_vars) / sizeof(k_vars[0]); i++) {
-        size_t plen = strlen(k_vars[i]);
-        if (strncmp(entry, k_vars[i], plen) == 0) {
-            *out_plen = plen;
-            return k_vars[i];
-        }
-    }
-    return NULL;
 }
 
 char **env_filter_build(const char *path, char *const envp[], const char *enabler_name) {
     if (!envp || steam_path_is_client(path)) return NULL;
 
     size_t count = 0;
-    bool any_changed = false;
-    while (envp[count] != NULL) {
-        size_t plen = 0;
-        if (match_target_var(envp[count], &plen)) {
-            char *tmp = NULL;
-            if (filter_dyld_value(envp[count] + plen, enabler_name, &tmp)) {
-                any_changed = true;
-            }
-            free(tmp);
-        }
-        count++;
-    }
-    if (!any_changed) return NULL;
-
+    while (envp[count] != NULL) count++;
     char **out = (char **)calloc(count + 1, sizeof(char *));
     if (!out) return NULL;
 
-    size_t out_i = 0;
+    bool changed = false;
+    size_t n = 0;
     for (size_t i = 0; i < count; i++) {
-        size_t plen = 0;
-        const char *prefix = match_target_var(envp[i], &plen);
-        if (prefix) {
-            char *filtered_val = NULL;
-            if (filter_dyld_value(envp[i] + plen, enabler_name, &filtered_val)) {
-                if (filtered_val) {
-                    size_t len = plen + strlen(filtered_val) + 1;
-                    char *kv = (char *)malloc(len);
-                    if (!kv) {
-                        free(filtered_val);
-                        env_filter_free(out);
-                        return NULL;
-                    }
-                    snprintf(kv, len, "%s%s", prefix, filtered_val);
-                    out[out_i++] = kv;
-                    free(filtered_val);
-                }
-                continue;
-            }
+        size_t name_len = insert_var_name_len(envp[i]);
+        char *kv = NULL;
+        if (name_len > 0 && drop_enabler_paths(envp[i], name_len, enabler_name, &kv)) {
+            changed = true;
+            if (kv) out[n++] = kv;
+            continue;
         }
-        out[out_i] = strdup(envp[i]);
-        if (!out[out_i]) {
+        out[n] = strdup(envp[i]);
+        if (!out[n]) {
             env_filter_free(out);
             return NULL;
         }
-        out_i++;
+        n++;
     }
-    out[out_i] = NULL;
+    if (!changed) {
+        env_filter_free(out);
+        return NULL;
+    }
     return out;
 }
 

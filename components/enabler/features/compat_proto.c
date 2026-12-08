@@ -25,8 +25,10 @@ enum {
     TOOL_DISPLAY_NAME = 2,
     TOOL_IS_DEFAULT = 3,
     TOOL_IS_ACTIVE = 4,
-    TOOL_ENTRY_MAX_BYTES = 1024,
 };
+
+/* Room for one encoded tool entry in a response. */
+enum { TOOL_ENTRY_MAX_BYTES = 1024 };
 
 static uint64_t pb_tag(uint32_t field, uint32_t wire_type) {
     return ((uint64_t)field << PB_TAG_SHIFT) | wire_type;

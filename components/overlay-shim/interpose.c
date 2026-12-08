@@ -59,7 +59,7 @@ static size_t collect_entries(const InterposePair *pairs, size_t pair_count) {
     for (size_t i = 0; i < pair_count; i++) {
         if (g_entry_count >= GLUON_MAX_INTERPOSE_ENTRIES) {
             gluon_overlay_log_overflow_once(&g_logged_interpose_full, "interpose: entry table",
-                                            GLUON_MAX_INTERPOSE_ENTRIES);
+                                            GLUON_MAX_INTERPOSE_ENTRIES, "the remaining entries are not applied");
             break;
         }
         Dl_info di;

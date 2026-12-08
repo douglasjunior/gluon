@@ -57,11 +57,9 @@ static _Atomic(uintptr_t) g_orig_new_lib = 0;
 static _Atomic(uintptr_t) g_orig_new_pso = 0;
 static _Atomic(uintptr_t) g_orig_render_encoder = 0;
 /* Encoders are tracked only once the first overlay pipeline exists; until then hooked_render_encoder does no
- * per-encoder work. Measured in
- * gameoverlayrenderer.dylib (arm64; see docs/STEAM-INTEGRATION-SPEC.md): presentDrawable:
- * initializes CMetalDeviceCache (compiling steamoverlay_* and creating all 4 overlay PSOs)
- * before opening any overlay render command encoder, so no overlay encoder is open prior to
- * that point. Any encoder already open belongs to the game and never binds an overlay PSO. */
+ * per-encoder work. Measured in gameoverlayrenderer.dylib (arm64; see docs/STEAM-INTEGRATION-SPEC.md): presentDrawable:
+ * initializes CMetalDeviceCache (compiling steamoverlay_* and creating all 4 overlay PSOs) before opening any overlay
+ * render command encoder, so any encoder already open belongs to the game and never binds an overlay PSO. */
 static atomic_bool g_overlay_pipeline_seen = false;
 static __thread bool g_compiling_variant = false;
 
@@ -96,7 +94,7 @@ static id<MTLLibrary> hooked_new_library_with_source(id self, SEL _cmd, NSString
                 g_lib_count++;
             } else {
                 gluon_overlay_log_overflow_once(&g_logged_lib_full, "pipeline: overlay library table",
-                                                GLUON_MAX_OVERLAY_LIBS);
+                                                GLUON_MAX_OVERLAY_LIBS, "other libraries are not tracked");
             }
         }
         os_unfair_lock_unlock(&g_pipe_lock);
@@ -132,7 +130,8 @@ static id<MTLRenderPipelineState> hooked_new_pso(id self, SEL _cmd, MTLRenderPip
         g_psos[count].device = self;
         atomic_store_explicit(&g_pso_count, count + 1, memory_order_release);
     } else {
-        gluon_overlay_log_overflow_once(&g_logged_pso_full, "pipeline: overlay PSO table", GLUON_MAX_OVERLAY_PSOS);
+        gluon_overlay_log_overflow_once(&g_logged_pso_full, "pipeline: overlay PSO table", GLUON_MAX_OVERLAY_PSOS,
+                                        "other pipelines are not tracked");
     }
     os_unfair_lock_unlock(&g_pipe_lock);
     atomic_store_explicit(&g_overlay_pipeline_seen, true, memory_order_release);
@@ -147,7 +146,8 @@ static void record_encoder_format(const void *encoder_ptr, uint32_t fmt) {
     bool evicted = gluon_ptr_ring_upsert(&g_encoder_ring, encoder_ptr, fmt, 0);
     os_unfair_lock_unlock(&g_pipe_lock);
     if (evicted) {
-        gluon_overlay_log_overflow_once(&g_logged_encoder_evict, "pipeline: encoder ring", GLUON_ENCODER_RING_SIZE);
+        gluon_overlay_log_overflow_once(&g_logged_encoder_evict, "pipeline: encoder ring", GLUON_ENCODER_RING_SIZE,
+                                        "the oldest entry is replaced");
     }
 }
 
@@ -206,7 +206,8 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
 
     if (found) return cached;
     if (full) {
-        gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
+        gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS,
+                                        "no more variants are made");
         return nil;
     }
 
@@ -218,7 +219,8 @@ static id<MTLRenderPipelineState> get_or_create_variant(size_t pso_idx, uint32_t
         os_unfair_lock_unlock(&g_pipe_lock);
         os_unfair_lock_unlock(&g_compile_lock);
         if (overflow) {
-            gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS);
+            gluon_overlay_log_overflow_once(&g_logged_variant_full, "pipeline: variant cache", GLUON_MAX_VARIANTS,
+                                            "no more variants are made");
         }
         return found ? cached : nil;
     }

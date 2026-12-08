@@ -20,9 +20,11 @@ enum {
 
 #define GLUON_BRIDGED_EVICT_NS 500000000ULL
 
-static inline void gluon_overlay_log_overflow_once(atomic_bool *logged, const char *what, size_t cap) {
+/* Logs, once per table, that a fixed-size table is full and what happens to what does not fit. */
+static inline void gluon_overlay_log_overflow_once(atomic_bool *logged, const char *what, size_t cap,
+                                                   const char *consequence) {
     if (!atomic_exchange_explicit(logged, true, memory_order_acq_rel)) {
-        gluon_overlay_log("%s capacity reached (%zu); dropping/evicting entries", what, cap);
+        gluon_overlay_log("%s is full (%zu entries): %s", what, cap, consequence);
     }
 }
 

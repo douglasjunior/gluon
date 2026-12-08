@@ -49,7 +49,7 @@ static void record_bridged_drawable(const void *drawable_ptr) {
     os_unfair_lock_unlock(&g_bridge_lock);
     if (evicted) {
         gluon_overlay_log_overflow_once(&g_logged_bridged_evict, "metal4: bridged drawable ring",
-                                        GLUON_BRIDGED_RING_SIZE);
+                                        GLUON_BRIDGED_RING_SIZE, "the oldest entry is replaced");
     }
 }
 
@@ -127,7 +127,8 @@ static BridgeDevice *get_or_create_bridge_device(id<MTLDevice> device) {
     os_unfair_lock_unlock(&g_bridge_lock);
 
     if (full) {
-        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES);
+        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES,
+                                        "other devices are not bridged");
         return NULL;
     }
 
@@ -145,7 +146,8 @@ static BridgeDevice *get_or_create_bridge_device(id<MTLDevice> device) {
     }
     if (g_device_count >= GLUON_MAX_BRIDGE_DEVICES) {
         os_unfair_lock_unlock(&g_bridge_lock);
-        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES);
+        gluon_overlay_log_overflow_once(&g_logged_device_full, "metal4: bridge device table", GLUON_MAX_BRIDGE_DEVICES,
+                                        "other devices are not bridged");
         return NULL;
     }
 

@@ -93,7 +93,8 @@ bool gluon_objc_hook_class(GluonClassHookRegistry *reg, Class cls, const GluonOb
     const GluonClassHookEntry *seen = find_entry(reg, published, key);
     if (seen != NULL) return seen->hooked;
     if (published == GLUON_MAX_HOOKED_CLASSES) {
-        gluon_overlay_log_overflow_once(&reg->logged_full, reg->label, GLUON_MAX_HOOKED_CLASSES);
+        gluon_overlay_log_overflow_once(&reg->logged_full, reg->label, GLUON_MAX_HOOKED_CLASSES,
+                                        "other classes are not hooked");
         return false;
     }
 

@@ -77,7 +77,8 @@ static void test_macho_adrp_xrefs_and_decode(void) {
     encode_insns(k_arm64_test_insns, sizeof(k_arm64_test_insns) / 4, text_buf);
 
     uint64_t pcs[4];
-    GLUON_ASSERT(macho_find_adrp_add_xrefs(text_buf, sizeof(text_buf), 0x10000, 0x20010, pcs, 4) == 1);
+    GLUON_ASSERT(macho_find_adrp_add_xrefs(text_buf, sizeof(text_buf), 0x10000, 0x20010, pcs,
+                                           sizeof(pcs) / sizeof(pcs[0])) == 1);
     GLUON_ASSERT(pcs[0] == 0x1000c);
     GLUON_ASSERT(macho_find_prologue_back(text_buf, sizeof(text_buf), 0x10000, pcs[0], 64) == 0x10000);
 
