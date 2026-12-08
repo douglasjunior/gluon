@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release tag to build the DMG for and upload it to (e.g. v0.1.0)
+        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes nothing; the DMG is a workflow artifact.
         required: true
 
 permissions:
