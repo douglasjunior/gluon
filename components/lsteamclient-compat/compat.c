@@ -11,16 +11,14 @@
 INT WINAPI lstrlenW(LPCWSTR str) {
     INT len = 0;
     if (!str) return 0;
-    while (str[len])
-        len++;
+    while (str[len]) len++;
     return len;
 }
 
 LPSTR WINAPI lstrcpynA(LPSTR dst, LPCSTR src, INT n) {
     LPSTR p = dst;
     if (n <= 0) return dst;
-    while (--n && *src)
-        *p++ = *src++;
+    while (--n && *src) *p++ = *src++;
     *p = 0;
     return dst;
 }

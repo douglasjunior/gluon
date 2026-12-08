@@ -103,7 +103,7 @@ main() {
   shift
   local tools=("$@")
   if [[ ${#tools[@]} -eq 0 ]]; then
-    tools=(clang-tidy shellcheck swiftlint)  # clang-tidy brings clang-format
+    tools=(clang-tidy clang-format shellcheck swiftlint)
   fi
 
   local tool
