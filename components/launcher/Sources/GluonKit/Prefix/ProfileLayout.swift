@@ -7,7 +7,7 @@ struct ProfileLayout {
     static let steamuserName = "steamuser"
     static let backupDirName = "gluon-profile-backup"
 
-    let variant: String
+    let variant: WineVariant
     let login: String
     let ops: Ops
 
@@ -16,7 +16,7 @@ struct ProfileLayout {
     /// Profile directory names Wine may use: the CodeWeavers base hardcodes "crossover", upstream Wine names the
     /// profile after $USER. The one the current variant really uses comes first.
     var profileNames: [String] {
-        let preferred = variant == Context.Variant.codeWeavers ? ["crossover", login] : [login, "crossover"]
+        let preferred = variant == .codeWeavers ? ["crossover", login] : [login, "crossover"]
         var names: [String] = []
         for name in preferred where !name.isEmpty && name != Self.steamuserName && name != "Public"
             && !names.contains(name) {

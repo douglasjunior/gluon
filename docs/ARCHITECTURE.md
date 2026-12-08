@@ -70,7 +70,7 @@ launcher (`components/launcher`); the build writes the variant name into `<dist>
 | Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |
 | msync | yes (`WINEMSYNC=1` set by the launcher) | no (launcher does not set it) |
 | D3D11 | DXMT | DXMT |
-| D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back `GLUON_D3D12=d3dmetal` to vkd3d-proton (if KosmicKrisp is staged) or no D3D12 override, and `GLUON_D3D11=d3dmetal` to DXMT, printing a message on stderr |
+| D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
 
 `scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `build-steam.sh` and
 `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables.

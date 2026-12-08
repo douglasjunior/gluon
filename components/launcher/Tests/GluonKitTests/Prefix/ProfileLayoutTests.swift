@@ -6,7 +6,7 @@ final class ProfileLayoutTests: XCTestCase {
     override func setUp() { tmp = makeTemp() }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    func layout(variant: String = "cx", login: String = "douglas") -> ProfileLayout {
+    func layout(variant: WineVariant = .codeWeavers, login: String = "douglas") -> ProfileLayout {
         ProfileLayout(variant: variant, login: login, ops: Ops(stderr: { _ in }))
     }
     func users() -> String { FileSystem.join(tmp, "pfx", "drive_c", "users") }
@@ -14,7 +14,7 @@ final class ProfileLayoutTests: XCTestCase {
 
     func testProfileNames() {
         XCTAssertEqual(layout().profileNames, ["crossover", "douglas"])
-        XCTAssertEqual(layout(variant: "upstream").profileNames, ["douglas", "crossover"])
+        XCTAssertEqual(layout(variant: .upstream).profileNames, ["douglas", "crossover"])
         XCTAssertEqual(layout(login: "steamuser").profileNames, ["crossover"])
         XCTAssertEqual(layout(login: "crossover").profileNames, ["crossover"])
         XCTAssertEqual(layout(login: "").profileNames, ["crossover"])

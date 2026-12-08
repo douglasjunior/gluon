@@ -70,11 +70,11 @@ enum EnvBuilder {
             hasKosmicKrispICD: hasICD,
             hasVulkanDriver: hasICD || FileSystem.exists(FileSystem.join(ctx.lib, "libMoltenVK.dylib")),
             hasGPTK: FileSystem.isDir(ctx.gptk))
-        let outcome = BackendSelection.resolve(requested: Backends.requested(env: env), capabilities: capabilities)
-        outcome.notices.forEach(ops.stderr)
-        let b = outcome.backends
-        env[EnvKey.resolvedBackends] = "\(b.d3d9),\(b.d3d11),\(b.d3d12)"
-        return b
+        let requested = Backends.requested(env: env)
+        let outcome = BackendSelection.resolve(requested: requested.backends, capabilities: capabilities)
+        (requested.notices + outcome.notices).forEach(ops.stderr)
+        env[EnvKey.resolvedBackends] = outcome.backends.summary
+        return outcome.backends
     }
 
     // MARK: DLL routing

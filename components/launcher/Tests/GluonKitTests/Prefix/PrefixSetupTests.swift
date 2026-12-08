@@ -2,15 +2,15 @@ import XCTest
 @testable import GluonKit
 
 final class PrefixSetupTests: XCTestCase {
-    private func backends(_ d3d9: String, _ d3d11: String, _ d3d12: String) -> Backends {
+    private func backends(_ d3d9: Backend, _ d3d11: Backend, _ d3d12: Backend) -> Backends {
         Backends(d3d9: d3d9, d3d11: d3d11, d3d12: d3d12)
     }
 
     func testBackendDllSetsFollowTheChosenBackends() {
-        XCTAssertEqual(PrefixSetup.backendDlls(for: backends("wined3d", "d3dmetal", "d3dmetal")), [])
-        XCTAssertEqual(PrefixSetup.backendDlls(for: backends("wined3d", "dxmt", "wined3d")),
+        XCTAssertEqual(PrefixSetup.backendDlls(for: backends(.wined3d, .d3dmetal, .d3dmetal)), [])
+        XCTAssertEqual(PrefixSetup.backendDlls(for: backends(.wined3d, .dxmt, .wined3d)),
                        [.init(libSubdir: "dxmt", names: ["d3d11", "d3d10core", "dxgi", "winemetal"])])
-        XCTAssertEqual(PrefixSetup.backendDlls(for: backends("dxvk", "dxvk", "vkd3d")), [
+        XCTAssertEqual(PrefixSetup.backendDlls(for: backends(.dxvk, .dxvk, .vkd3d)), [
             .init(libSubdir: "dxvk", names: ["d3d11", "d3d10core", "dxgi"]),
             .init(libSubdir: "dxvk", names: ["d3d9"]),
             .init(libSubdir: "vkd3d-proton", names: ["d3d12", "d3d12core"]),

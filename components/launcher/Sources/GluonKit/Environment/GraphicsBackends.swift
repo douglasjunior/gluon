@@ -1,34 +1,78 @@
 import Foundation
 
-/// Names of the graphics backends a title can be routed to (values of GLUON_D3D9 / GLUON_D3D11 / GLUON_D3D12).
-enum Backend {
-    static let wined3d = "wined3d"
-    static let dxmt = "dxmt"
-    static let d3dmetal = "d3dmetal"
-    static let dxvk = "dxvk"
-    static let vkd3d = "vkd3d"
+/// A graphics backend a Direct3D generation can be routed to (the values of GLUON_D3D9 / GLUON_D3D11 / GLUON_D3D12).
+enum Backend: String, CaseIterable {
+    case wined3d
+    case dxmt
+    case d3dmetal
+    case dxvk
+    case vkd3d
+}
+
+/// The Wine build the runtime was made from (`share/gluon/variant`).
+enum WineVariant: String {
+    /// CodeWeavers base, with msync and D3DMetal support.
+    case codeWeavers = "cx"
+    /// WineHQ Wine 11: no msync, no D3DMetal.
+    case upstream
 }
 
 /// The backend chosen for each Direct3D generation.
 struct Backends: Equatable {
-    var d3d9: String
-    var d3d11: String
-    var d3d12: String
+    var d3d9: Backend
+    var d3d11: Backend
+    var d3d12: Backend
 
-    /// What the user (or a quirk) asked for: the environment variable if set, else Gluon's default. Lowercased.
-    static func requested(env: [String: String]) -> Backends {
-        func value(_ key: String, default fallback: String) -> String { (env[key] ?? fallback).lowercased() }
-        return Backends(d3d9: value(EnvKey.d3d9, default: Backend.wined3d),
-                        d3d11: value(EnvKey.d3d11, default: Backend.dxmt),
-                        d3d12: value(EnvKey.d3d12, default: Backend.d3dmetal))
+    /// "d3d9,d3d11,d3d12", as GLUON_RESOLVED reports them.
+    var summary: String { "\(d3d9.rawValue),\(d3d11.rawValue),\(d3d12.rawValue)" }
+
+    /// What the user (or a quirk) asked for: each variable if set to a backend its generation supports
+    /// (case-insensitive), else Gluon's default. Any other value gets a notice and the default.
+    static func requested(env: [String: String]) -> (backends: Backends, notices: [String]) {
+        var backends = Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d)
+        var notices: [String] = []
+        for generation in Direct3DGeneration.all {
+            var choice = generation.defaultBackend
+            if let raw = env[generation.envKey] {
+                if let backend = Backend(rawValue: raw.lowercased()), generation.supported.contains(backend) {
+                    choice = backend
+                } else {
+                    notices.append("gluon: \(generation.envKey)=\(raw) is not a \(generation.name) backend, "
+                                   + "using \(choice.rawValue)\n")
+                }
+            }
+            backends[keyPath: generation.keyPath] = choice
+        }
+        return (backends, notices)
     }
+}
+
+/// What each Direct3D generation can use, in one table.
+struct Direct3DGeneration {
+    let name: String
+    let envKey: String
+    let keyPath: WritableKeyPath<Backends, Backend>
+    let supported: [Backend]
+    let defaultBackend: Backend
+    /// Tried in order when the requested backend cannot run here; the last one always can.
+    let fallbacks: [Backend]
+
+    static let all = [
+        Direct3DGeneration(name: "D3D9", envKey: EnvKey.d3d9, keyPath: \.d3d9, supported: [.wined3d, .dxvk],
+                           defaultBackend: .wined3d, fallbacks: [.wined3d]),
+        Direct3DGeneration(name: "D3D11", envKey: EnvKey.d3d11, keyPath: \.d3d11,
+                           supported: [.dxmt, .d3dmetal, .dxvk, .wined3d], defaultBackend: .dxmt, fallbacks: [.dxmt]),
+        Direct3DGeneration(name: "D3D12", envKey: EnvKey.d3d12, keyPath: \.d3d12,
+                           supported: [.d3dmetal, .vkd3d, .wined3d], defaultBackend: .d3dmetal,
+                           fallbacks: [.vkd3d, .wined3d]),
+    ]
 }
 
 /// Pure decision of which backends can actually run, given what the installation provides.
 enum BackendSelection {
     struct Capabilities {
-        var variant: String
-        /// lib/vulkan/kosmickrisp_icd.json is present.
+        var variant: WineVariant
+        /// lib/vulkan/kosmickrisp_icd.json is present: the Vulkan 1.3 driver vkd3d-proton needs.
         var hasKosmicKrispICD: Bool
         /// A Vulkan driver (KosmicKrisp ICD or MoltenVK) is available, which DXVK needs.
         var hasVulkanDriver: Bool
@@ -42,37 +86,31 @@ enum BackendSelection {
         var notices: [String]
     }
 
+    /// Why backend cannot run here, or nil when it can.
+    static func unavailability(of backend: Backend, _ caps: Capabilities) -> String? {
+        switch backend {
+        case .wined3d, .dxmt:
+            return nil
+        case .d3dmetal:
+            if caps.variant == .upstream { return "D3DMetal is not supported on the Wine 11 variant" }
+            return caps.hasGPTK ? nil : "GPTK not imported"
+        case .dxvk:
+            return caps.hasVulkanDriver ? nil : "no Vulkan driver available"
+        case .vkd3d:
+            return caps.hasKosmicKrispICD ? nil : "no Vulkan 1.3 driver (KosmicKrisp) available"
+        }
+    }
+
     static func resolve(requested: Backends, capabilities caps: Capabilities) -> Outcome {
         var backends = requested
         var notices: [String] = []
-
-        if backends.d3d9 == Backend.dxvk && !caps.hasVulkanDriver {
-            notices.append("gluon: no Vulkan driver available, falling back to wined3d for D3D9\n")
-            backends.d3d9 = Backend.wined3d
+        for generation in Direct3DGeneration.all {
+            let asked = backends[keyPath: generation.keyPath]
+            guard let reason = unavailability(of: asked, caps) else { continue }
+            let chosen = generation.fallbacks.first { unavailability(of: $0, caps) == nil } ?? .wined3d
+            backends[keyPath: generation.keyPath] = chosen
+            notices.append("gluon: \(reason), using \(chosen.rawValue) for \(generation.name)\n")
         }
-
-        if caps.variant == Context.Variant.upstream {
-            if backends.d3d12 == Backend.d3dmetal {
-                backends.d3d12 = caps.hasKosmicKrispICD ? Backend.vkd3d : Backend.wined3d
-                notices.append("gluon: D3DMetal is not supported on the upstream Wine 11 variant, "
-                               + "using \(backends.d3d12) for D3D12 (use the default \"Gluon\" tool for D3DMetal)\n")
-            }
-            if backends.d3d11 == Backend.d3dmetal {
-                backends.d3d11 = Backend.dxmt
-                notices.append("gluon: D3DMetal is not supported on the upstream Wine 11 variant, "
-                               + "using dxmt for D3D11\n")
-            }
-        }
-
-        if backends.d3d12 == Backend.d3dmetal && !caps.hasGPTK {
-            notices.append("gluon: GPTK not imported, falling back to vkd3d for D3D12\n")
-            backends.d3d12 = Backend.vkd3d
-        }
-        if backends.d3d11 == Backend.d3dmetal && !caps.hasGPTK {
-            notices.append("gluon: GPTK not imported, falling back to dxmt for D3D11\n")
-            backends.d3d11 = Backend.dxmt
-        }
-
         return Outcome(backends: backends, notices: notices)
     }
 }
@@ -87,26 +125,29 @@ struct DllRouting: Equatable {
         var overrides: [String] = []
 
         switch backends.d3d11 {
-        case Backend.dxmt:
+        case .dxmt:
             dllPath.append(FileSystem.join(lib, "dxmt"))
             overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
-        case Backend.d3dmetal:
+        case .d3dmetal:
             dllPath.append(FileSystem.join(gptk, "wine"))
             overrides += ["d3d11=b", "dxgi=b"]
-        case Backend.dxvk:
+        case .dxvk:
             dllPath.append(FileSystem.join(lib, "wined3d"))
             overrides += ["d3d11=n,b", "d3d10core=n,b", "dxgi=n,b"]
-        default:
+        case .wined3d, .vkd3d:
             dllPath.append(FileSystem.join(lib, "wined3d"))
         }
 
-        overrides += backends.d3d9 == Backend.dxvk ? ["d3d9=n,b"] : ["d3d9=b"]
+        overrides += backends.d3d9 == .dxvk ? ["d3d9=n,b"] : ["d3d9=b"]
 
-        if backends.d3d12 == Backend.vkd3d {
+        switch backends.d3d12 {
+        case .vkd3d:
             overrides += ["d3d12=n,b", "d3d12core=n,b"]
-        } else if backends.d3d12 == Backend.d3dmetal {
+        case .d3dmetal:
             dllPath.append(FileSystem.join(gptk, "wine"))
             overrides += ["d3d12=b", "d3d12core=b"]
+        case .wined3d, .dxmt, .dxvk:
+            break
         }
         return DllRouting(dllPath: dllPath, overrides: overrides)
     }

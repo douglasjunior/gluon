@@ -3,17 +3,9 @@ import Foundation
 /// Everything the launcher reads from the process: the runtime root, the environment, the login name, the
 /// Wine variant and the GPTK location.
 public struct Context {
-    /// Wine variants shipped in `share/gluon/variant`.
-    enum Variant {
-        /// CodeWeavers base (also the default when the file is missing).
-        static let codeWeavers = "cx"
-        /// WineHQ Wine 11: no msync, no D3DMetal.
-        static let upstream = "upstream"
-    }
-
     let root: String
     let env: [String: String]
-    let variant: String
+    let variant: WineVariant
     let gptk: String
     let login: String
     private let homeOverride: String?
@@ -39,7 +31,7 @@ public struct Context {
         self.init(root: root, env: env, variant: nil, gptk: nil, login: nil, homeOverride: nil)
     }
 
-    init(root: String, env: [String: String], variant: String?, gptk: String? = nil, login: String? = nil,
+    init(root: String, env: [String: String], variant: WineVariant?, gptk: String? = nil, login: String? = nil,
          homeOverride: String? = nil) {
         self.root = root
         self.env = env
@@ -52,13 +44,12 @@ public struct Context {
 
     // MARK: Detection
 
-    /// share/gluon/variant: "cx" (CodeWeavers base, also the default) or "upstream".
-    static func wineVariant(_ root: String) -> String {
-        guard let bytes = FileSystem.readBytes(FileSystem.join(root, "share", "gluon", "variant")) else {
-            return Variant.codeWeavers
-        }
-        let text = (String(bytes: bytes, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? Variant.codeWeavers : text
+    /// share/gluon/variant, written by the build: "cx" or "upstream". A missing or unreadable file means the
+    /// CodeWeavers base, the only variant Gluon.app ships.
+    static func wineVariant(_ root: String) -> WineVariant {
+        guard let bytes = FileSystem.readBytes(FileSystem.join(root, "share", "gluon", "variant")),
+              let text = String(bytes: bytes, encoding: .utf8) else { return .codeWeavers }
+        return WineVariant(rawValue: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? .codeWeavers
     }
 
     /// The login name: LOGNAME, USER, LNAME, USERNAME, then the passwd entry.

@@ -14,10 +14,10 @@ enum Tuning {
 
     /// DXMT log level and msync. msync ships with the CodeWeavers Wine base only; GLUON_MSYNC=0 disables it and an
     /// explicit WINEMSYNC wins.
-    static func applyDefaults(variant: String, to env: inout [String: String]) {
+    static func applyDefaults(variant: WineVariant, to env: inout [String: String]) {
         if env[EnvKey.dxmtLogLevel] == nil { env[EnvKey.dxmtLogLevel] = "error" }
         let msyncAllowed = (env[EnvKey.msync] ?? "1") != "0"
-        if variant == Context.Variant.codeWeavers && env[EnvKey.wineMsync] == nil && msyncAllowed {
+        if variant == .codeWeavers && env[EnvKey.wineMsync] == nil && msyncAllowed {
             env[EnvKey.wineMsync] = "1"
         }
     }

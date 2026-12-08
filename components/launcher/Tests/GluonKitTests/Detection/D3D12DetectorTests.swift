@@ -11,7 +11,7 @@ final class D3D12DetectorTests: XCTestCase {
         let root = FileSystem.join(tmp, "steam/steamapps/common/G")
         write(FileSystem.join(root, "g.exe")); write(FileSystem.join(root, "Engine/Binaries/d3d12core.dll"))
         XCTAssertEqual(D3D12Detector.scan(exe: FileSystem.join(root, "g.exe")), "Engine/Binaries/d3d12core.dll")
-        let c = Context(root: FileSystem.join(tmp, "rt"), env: ["HOME": home], variant: "cx", login: "t")
+        let c = Context(root: FileSystem.join(tmp, "rt"), env: ["HOME": home], variant: .codeWeavers, login: "t")
         let ops = Ops(stderr: { _ in })
         let exe = FileSystem.join(root, "g.exe")
         XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops),

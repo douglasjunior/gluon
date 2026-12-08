@@ -19,15 +19,15 @@ enum PrefixSetup {
     static func backendDlls(for backends: Backends) -> [DllSet] {
         var sets: [DllSet] = []
         switch backends.d3d11 {
-        case Backend.dxmt:
+        case .dxmt:
             sets.append(DllSet(libSubdir: "dxmt", names: ["d3d11", "d3d10core", "dxgi", "winemetal"]))
-        case Backend.dxvk:
+        case .dxvk:
             sets.append(DllSet(libSubdir: "dxvk", names: ["d3d11", "d3d10core", "dxgi"]))
-        default:
+        case .wined3d, .d3dmetal, .vkd3d:
             break
         }
-        if backends.d3d9 == Backend.dxvk { sets.append(DllSet(libSubdir: "dxvk", names: ["d3d9"])) }
-        if backends.d3d12 == Backend.vkd3d {
+        if backends.d3d9 == .dxvk { sets.append(DllSet(libSubdir: "dxvk", names: ["d3d9"])) }
+        if backends.d3d12 == .vkd3d {
             sets.append(DllSet(libSubdir: "vkd3d-proton", names: ["d3d12", "d3d12core"]))
         }
         return sets

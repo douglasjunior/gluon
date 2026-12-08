@@ -18,11 +18,15 @@ always wins over Gluon's own defaults.
 
 ## Variables
 
+A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11:
+`dxmt`; D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default;
+both print a message on stderr.
+
 | Variable | Values | Default | Effect |
 |---|---|---|---|
-| `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime; if none is present it falls back to `wined3d` with a message on stderr. |
-| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported, otherwise it falls back to `dxmt` with a message on stderr. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
-| `GLUON_D3D12` | `d3dmetal`, `vkd3d` | `d3dmetal` | Direct3D 12 backend. Without GPTK it falls back to `vkd3d` (experimental, needs KosmicKrisp) with a message on stderr. |
+| `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime. |
+| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `dxvk` needs a Vulkan driver. Detected or quirked DirectX 12 games set it to `d3dmetal` automatically. |
+| `GLUON_D3D12` | `d3dmetal`, `vkd3d`, `wined3d` | `d3dmetal` | Direct3D 12 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `vkd3d` (experimental) needs KosmicKrisp. |
 | `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |

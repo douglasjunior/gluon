@@ -20,7 +20,7 @@ func link(_ target: String, _ path: String) {
 }
 
 /// A context rooted in `tmp` with a GPTK folder, so D3DMetal is available unless a test removes it.
-func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: String = "cx") -> Context {
+func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: WineVariant = .codeWeavers) -> Context {
     let root = FileSystem.join(tmp, "rt")
     mkdir(FileSystem.join(root, "lib", "gptk", "wine"))
     return Context(root: root, env: env.merging(["HOME": FileSystem.join(tmp, "home")]) { a, _ in a },

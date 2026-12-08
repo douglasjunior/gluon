@@ -12,8 +12,8 @@ enum Quirks {
     // 990080 Hogwarts Legacy (UE4, D3D12 only): DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3.
     // 292030 The Witcher 3: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults.
     static let table: [String: AppQuirk] = [
-        "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal]),
-        "292030": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal], exeReplace: [
+        "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
+        "292030": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue], exeReplace: [
             "redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
@@ -60,7 +60,7 @@ enum Quirks {
         if let program = args.first, env[EnvKey.d3d11] == nil, FileSystem.isFile(program) {
             let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
             if !reason.isEmpty {
-                env[EnvKey.d3d11] = Backend.d3dmetal
+                env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
                 ops.stderr("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
             }
         }
