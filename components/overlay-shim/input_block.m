@@ -28,8 +28,8 @@ static void hooked_wine_send_event(id self, SEL _cmd, NSEvent *event) {
 }
 
 /* WineApplication, which overrides sendEvent:, exists only once winemac.drv is loaded, which can be after the shim,
- * so this is retried on every image load until it succeeds. Hooking twice at once is harmless: both calls install
- * the same hook over the same original. */
+ * so this is retried on every image load until it succeeds. Two threads may hook at once; gluon_objc_hook_method
+ * keeps the real original in that case. */
 static void try_hook_wine_application(void) {
     if (atomic_load_explicit(&g_wine_hooked, memory_order_acquire)) return;
     Class wine_cls = objc_getClass("WineApplication");

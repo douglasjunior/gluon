@@ -53,9 +53,6 @@ static const struct mach_header_64 *find_overlay_header(void) {
 }
 
 static size_t collect_entries(const InterposePair *pairs, size_t pair_count) {
-    g_entry_count = 0;
-    atomic_store_explicit(&g_cgl_flush_drawable, 0, memory_order_release);
-
     for (size_t i = 0; i < pair_count; i++) {
         if (g_entry_count >= GLUON_MAX_INTERPOSE_ENTRIES) {
             gluon_overlay_log_overflow_once(&g_logged_interpose_full, "interpose: entry table",
@@ -95,7 +92,11 @@ void gluon_overlay_collect_interposes(void) {
     size_t pair_count = sec_size / sizeof(InterposePair);
 
     size_t count = collect_entries(pairs, pair_count);
-    gluon_overlay_log(count ? "interpose: %zu entries to apply" : "interpose: no symbols resolved", count);
+    if (count == 0) {
+        gluon_overlay_log("interpose: no symbols resolved");
+    } else {
+        gluon_overlay_log("interpose: %zu entries to apply", count);
+    }
 }
 
 void *gluon_overlay_get_cgl_flush_drawable(void) {

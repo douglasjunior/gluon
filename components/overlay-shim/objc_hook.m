@@ -5,12 +5,14 @@
 
 /* Installs hook as cls's own implementation of m's selector; *orig_slot already holds the IMP the hook calls. A method
  * cls only inherits is added to cls, so the superclass keeps its own. Otherwise cls's method is replaced and the slot
- * gets the IMP actually replaced, which differs only if another thread changed the method meanwhile. */
+ * gets the IMP actually replaced, which differs only if another thread changed the method meanwhile. When that IMP is
+ * the hook itself, another thread installed it first and the slot already holds the original: storing the hook there
+ * would make it call itself. */
 static void install_hook(Class cls, Method m, IMP hook, _Atomic(uintptr_t) *orig_slot) {
     SEL sel = method_getName(m);
     if (class_addMethod(cls, sel, hook, method_getTypeEncoding(m))) return;
     IMP replaced = method_setImplementation(class_getInstanceMethod(cls, sel), hook);
-    atomic_store_explicit(orig_slot, (uintptr_t)replaced, memory_order_release);
+    if (replaced != hook) atomic_store_explicit(orig_slot, (uintptr_t)replaced, memory_order_release);
 }
 
 bool gluon_objc_hook_method(Class cls, SEL sel, IMP hook_imp, _Atomic(uintptr_t) *out_orig) {
