@@ -384,18 +384,15 @@ final class SetupTests: XCTestCase {
     }
 
     // MARK: GPTK
-    func testGptkImportFromFolderMovesWinesD3D12() async throws {
+    func testGptkImportFromFolder() async throws {
         let home = tmp(), rt = tmp(), src = tmp()
         try write("lib", src.appendingPathComponent("Eval/redist/lib/external/D3DMetal.framework/x"))
-        try write("dll", rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll"))
         var imp = GptkImporter(runtime: rt, paths: Paths(home: home))
         imp.verifyAppleSigned = { _ in true }
         XCTAssertEqual(imp.destination(env: [:]), rt.appendingPathComponent("lib/gptk"))
         var out: [String] = []
         try await imp.importToolkit(from: src, onLine: { out.append($0) })
         XCTAssertTrue(rt.appendingPathComponent("lib/gptk/external/D3DMetal.framework/x").isRegularFile)
-        XCTAssertTrue(rt.appendingPathComponent("lib/wined3d/x86_64-windows/d3d12.dll").isRegularFile)
-        XCTAssertFalse(rt.appendingPathComponent("lib/wine/x86_64-windows/d3d12.dll").entryExists)
         XCTAssertTrue(out.last!.contains("GLUON_D3D11"))
     }
 

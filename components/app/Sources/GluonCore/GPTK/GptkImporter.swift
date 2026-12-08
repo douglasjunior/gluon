@@ -13,8 +13,6 @@ public enum GptkError: Error, Equatable {
 public struct GptkImporter {
     public static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game")!
 
-    private static let windowsArchitectures = ["x86_64-windows", "i386-windows"]
-
     public var runtime: URL
     public var paths: Paths
     /// Checks that native code really comes from Apple: `codesign --verify --strict -R="anchor apple"`. Apple signs
@@ -82,7 +80,6 @@ public struct GptkImporter {
         let toolkit = try locateToolkitRuntime(in: root)
         try await verifyNativeCode(in: toolkit.folder)
         try await copy(toolkit, to: dest)
-        try relocateWineD3D12()
         log("Imported the Direct3D runtime from your toolkit into \(dest.path)")
         log("Select it with GLUON_D3D12=d3dmetal (default) or GLUON_D3D11=d3dmetal.")
     }
@@ -131,20 +128,6 @@ public struct GptkImporter {
         try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
         let result = try await ProcessRunner.run("/usr/bin/ditto", [toolkit.folder.path, target.path], timeout: 900)
         if !result.ok { throw GptkError.failed(Self.lastLine(of: result.output) ?? "ditto failed") }
-    }
-
-    /// Move Wine's own d3d12.dll out of lib/wine/ so WINEDLLPATH can select GPTK cleanly.
-    private func relocateWineD3D12() throws {
-        let fileManager = FileManager.default
-        for architecture in Self.windowsArchitectures {
-            let dll = runtime.appendingPathComponent("lib/wine/\(architecture)/d3d12.dll")
-            guard dll.isRegularFile else { continue }
-            let dir = runtime.appendingPathComponent("lib/wined3d/\(architecture)")
-            try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-            let moved = dir.appendingPathComponent("d3d12.dll")
-            if moved.entryExists { try fileManager.removeItem(at: moved) }
-            try fileManager.moveItem(at: dll, to: moved)
-        }
     }
 
     fileprivate static func lastLine(of output: String) -> String? {
