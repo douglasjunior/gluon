@@ -104,12 +104,6 @@ Two independent causes. (1) The game reads `HKCU\Software\Valve\Steam\SteamPath`
 (page fault about two seconds after Play); fixed by writing `SteamPath`/`SteamExe`/`InstallPath`. (2) The DXMT/D3DMetal
 `dxgi` clash above. Denuvo itself works under Wine here.
 
-### D3D12 via D3DMetal on upstream Wine 11 (historical)
-
-D3DMetal's PE DLLs call unix function pointers directly, which only works with CodeWeavers' macOS `%gs` model; upstream
-swaps `%gs` on every syscall and faults. GPTK 3.0 also fails on upstream (`unimplemented function
-ntdll.dll.__wine_unix_call`). This is the reason for [0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md).
-
 ### Steam overlay FPS decay on OpenGL titles
 
 Valve's overlay streams its vertex data with thousands of tiny `glBufferSubData` calls per frame; on Apple's
