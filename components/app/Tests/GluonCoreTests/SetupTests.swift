@@ -331,7 +331,7 @@ final class SetupTests: XCTestCase {
         var out: [String] = []
         try await SetupFlow(s, autoYes: false, confirm: { _ in false }).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertFalse(s.toolsDir.entryExists)
-        XCTAssertTrue(out.contains { $0.hasPrefix("==>    Skipped: change \(s.steamApp)") })
+        XCTAssertTrue(out.contains { $0.hasPrefix("   Skipped: change \(s.steamApp)") })
         e.signed.running = true
         out = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })

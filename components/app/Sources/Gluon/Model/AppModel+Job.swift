@@ -29,11 +29,12 @@ extension AppModel {
             route = .home
             return
         }
-        let dry = dryRun
+        let setup = makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp)
         Task {
-            if !dry {
-                let app = knownSteamApp ?? SteamSetup.defaultSteamApp
-                try? await SetupFlow(makeSetup(runtime: runtime, app: app)).uninstall()
+            do {
+                try await SetupFlow(setup).uninstall(onLine: logSink())
+            } catch {
+                add("Undoing the cancelled install: \(error)")
             }
             route = .connect
         }
@@ -73,8 +74,7 @@ extension AppModel {
         let removing = previewMode.isRemoval
         guard await quitSteam() else { return }
 
-        let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp,
-                                       dryRun: dryRun))
+        let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp))
         let firstStep = removing ? JobStepID.remove : JobStepID.register
         progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
         do {

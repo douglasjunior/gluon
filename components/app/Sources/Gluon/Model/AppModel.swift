@@ -30,6 +30,7 @@ final class AppModel: ObservableObject {
 
     // MARK: DirectX 12
 
+    /// Also shown on Home, so it is not part of the import screen's state.
     @Published var gptkImported = false
     @Published var gptkImport = GptkImportState()
 
@@ -49,12 +50,16 @@ final class AppModel: ObservableObject {
     @Published var logLines: [String] = []
     @Published var showDetails = false
 
-    // MARK: Overlays
+    // MARK: Dialogs and disclosures
 
     /// The dialog or sheet in front of the screen, if any; only one is ever up.
     @Published var presented: Presented?
+    /// The "details" disclosures of the DirectX 12 and preview screens.
     @Published var showDirectXDetails = false
     @Published var showPreviewDetails = false
+
+    // MARK: Move to Applications
+
     @Published var moveNeeded = AppLocation.isUnstable()
     @Published var moveFailed = false
 
@@ -62,7 +67,8 @@ final class AppModel: ObservableObject {
 
     /// True while the "Use Gluon for all Windows games" change is being applied (the toggle is disabled meanwhile).
     @Published var defaultBusy = false
-    @Published var defaultNote: String?
+    /// A problem with Steam or the default choice, shown on Home under the Steam controls.
+    @Published var homeNote: String?
     @Published var games: [GameEntry] = []
     @Published var steamRunning = false
     /// Whether config.vdf currently makes Gluon the global default (`nil`: no config.vdf). Compared with the saved
@@ -108,10 +114,7 @@ final class AppModel: ObservableObject {
         setDefault = state.defaultForWindowsGames
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
-        if route == .home {
-            refreshHome()
-            writePendingDefaultIfSteamClosed()
-        }
+        if route == .home { syncHome() }
         Task {
             steamInstalls = await SteamLocator.locate(home: paths.home)
             steamChecked = true
@@ -140,13 +143,16 @@ final class AppModel: ObservableObject {
         { [weak self] line in Task { @MainActor in self?.add(line) } }
     }
 
-    func makeSetup(runtime: URL, app: String, dryRun: Bool = false) -> SteamSetup {
+    /// The setup steps for this runtime and Steam.app, in a dry run when the app is in one.
+    func makeSetup(runtime: URL, app: String) -> SteamSetup {
         SteamSetup(runtime: runtime, paths: paths, steamApp: app, dryRun: dryRun)
     }
 
     // MARK: Settings and app lifecycle
 
-    func saveSettings() { try? settings.save(paths) }
+    func saveSettings() {
+        if !dryRun { try? settings.save(paths) }
+    }
 
     /// Saves the setup state, except in a dry run, which only shows what would happen.
     func saveState() {

@@ -3,6 +3,8 @@
 "Gluon's own files are missing. Download Gluon again and replace this copy." = "Os arquivos do próprio Gluon não foram encontrados. Baixe o Gluon de novo e substitua esta cópia.";
 "That file is not the Game Porting Toolkit. Download it again from Apple's page, then drop it here." = "Esse arquivo não é o Game Porting Toolkit. Baixe-o de novo na página da Apple e solte-o aqui.";
 "Gluon could not open that file. Download it again from Apple and try once more." = "O Gluon não conseguiu abrir esse arquivo. Baixe-o de novo na Apple e tente mais uma vez.";
+"Gluon could not set itself up in Steam, so it did not open Steam. Show details has the reason; you can also go back and choose Install into Steam." = "O Gluon não conseguiu se configurar no Steam, por isso não abriu o Steam. O motivo está em Mostrar detalhes; você também pode voltar e escolher Instalar no Steam.";
+"Gluon could not set itself up in Steam, so Steam opened without it. Try again, or use Install into Steam." = "O Gluon não conseguiu se configurar no Steam, por isso o Steam abriu sem ele. Tente de novo ou use Instalar no Steam.";
 "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam." = "O Gluon não conseguiu abrir o Steam. Abra o Steam você mesmo ou volte e escolha Instalar no Steam.";
 "Setting up Gluon" = "Configurando o Gluon";
 "Quit Steam" = "Fechar o Steam";

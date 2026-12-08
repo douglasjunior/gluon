@@ -37,7 +37,7 @@ extension SteamSetup {
                 if plist.entryExists { try fileManager.removeItem(at: plist) }
                 try fileManager.moveItem(at: plistBackup, to: plist)
             } else if Self.hasInjection(plist) {
-                try? Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
+                try Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
             }
             if enablerDestination.entryExists { try fileManager.removeItem(at: enablerDestination) }
             try await codesign(steamApp)

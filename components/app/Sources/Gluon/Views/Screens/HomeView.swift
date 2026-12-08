@@ -116,7 +116,7 @@ struct HomeView: View {
                             .buttonStyle(TextAction()).disabled(disabled)
                     }.padding(.leading, 20)
                 }
-                if let note = model.defaultNote { WarningLabel(text: Text(verbatim: note)).padding(.leading, 20) }
+                if let note = model.homeNote { WarningLabel(text: Text(verbatim: note)).padding(.leading, 20) }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -181,7 +181,7 @@ struct HomeView: View {
             HStack {
                 SectionLabel(text: "Your games")
                 Spacer()
-                Button { model.refreshHome() } label: { Label("Refresh list", systemImage: "arrow.clockwise") }
+                Button { model.syncHome() } label: { Label("Refresh list", systemImage: "arrow.clockwise") }
                     .buttonStyle(TextAction())
             }
             if model.games.isEmpty {

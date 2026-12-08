@@ -41,19 +41,20 @@ extension AppModel {
         guard steamPath != nil else { return }
         launchCompat(setDefault: setDefault) { [weak self] result in
             guard let self else { return }
+            guard result.launched else {
+                compatNote = result.failure != nil
+                    ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
+                        + "reason; you can also go back and choose Install into Steam.")
+                    : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
+                return
+            }
             state.steamMode = .compatibility
             state.steamAppPath = steamPath
             state.setupComplete = true
             state.defaultForWindowsGames = setDefault
             saveState()
-            if result.launched {
-                route = .home
-                refreshHome()
-            } else {
-                compatNote = L(
-                    "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam."
-                )
-            }
+            route = .home
+            refreshHome()
         }
     }
 
@@ -104,12 +105,17 @@ extension AppModel {
                     self.compatNote = Self.steamStillOpenMessage
                     return
                 }
-                let result = await self.makeSetup(runtime: runtime, app: app, dryRun: self.dryRun)
-                    .launchCompat(setDefault: setDefault)
-                if let failure = result.failure { self.add("Steam setup: \(failure)") }
-                if case .failed(let why) = result.mapping { self.add("config.vdf: \(why)") }
-                done(result)
+                done(await self.openSteamWithGluon(runtime: runtime, app: app, setDefault: setDefault))
             }
         }
+    }
+
+    /// Try-out mode's launch, with what went wrong in the log.
+    func openSteamWithGluon(runtime: URL, app: String, setDefault: Bool) async -> CompatLaunchResult {
+        if dryRun { add("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam with it") }
+        let result = await makeSetup(runtime: runtime, app: app).launchCompat(setDefault: setDefault)
+        if let failure = result.failure { add("Steam setup: \(failure)") }
+        if case .failed(let why) = result.mapping { add("config.vdf: \(why)") }
+        return result
     }
 }

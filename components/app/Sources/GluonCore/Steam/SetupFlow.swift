@@ -20,10 +20,10 @@ public struct SetupFlow {
         self.openGptkPage = openGptkPage
     }
 
-    /// The two ways a step reports progress: a plain log line, or a `==> ` heading line.
+    /// A step's log: `heading` starts a step (`==> `), `log` adds a line under it.
     private struct Output {
         let log: (String) -> Void
-        func say(_ message: String) { log("==> " + message) }
+        func heading(_ message: String) { log("==> " + message) }
     }
 
     /// The one place a dry run is decided: logs what `action` would do, or asks (unless `autoYes`) and performs it.
@@ -35,7 +35,7 @@ public struct SetupFlow {
             return false
         }
         guard autoYes || confirm("   \(action.prefix(1).uppercased() + action.dropFirst())?") else {
-            out.say("   Skipped: \(action).")
+            out.log("   Skipped: \(action).")
             return false
         }
         try await body()
@@ -47,9 +47,9 @@ public struct SetupFlow {
     public func uninstallWine11(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
         let ids = [SteamSetup.wine11ToolID, SteamSetup.legacyWine11ToolID]
-        out.say("Removing the Gluon (Wine 11) tool link")
+        out.heading("Removing the Gluon (Wine 11) tool link")
         guard ids.contains(where: { setup.link($0).isSymlink }) else {
-            out.say("   Nothing to remove.")
+            out.log("   Nothing to remove.")
             return
         }
         try await perform("remove \(setup.link(SteamSetup.wine11ToolID).path)", out) {
@@ -60,21 +60,25 @@ public struct SetupFlow {
     public func uninstall(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
         let ids = [SteamSetup.toolID, SteamSetup.legacyToolID, SteamSetup.wine11ToolID, SteamSetup.legacyWine11ToolID]
-        out.say("Removing the Gluon tool links")
+        out.heading("Removing the Gluon tool links")
         try await perform("remove the Gluon links from \(setup.toolsDir.path)", out) {
             try setup.removeToolLinks(ids)
         }
-        out.say("Restoring Steam.app")
+        out.heading("Restoring Steam.app")
         let restored = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",
                                          out) {
             try await setup.uninstallEnabler()
         }
-        if restored { out.say("   Restored Steam.app.") }
-        guard setup.configFile.isRegularFile, setup.dryRun || !setup.steamRunning() else { return }
-        out.say("Clearing Gluon from config.vdf")
-        try await perform("clear the Gluon mappings in \(setup.configFile.path)", out) {
-            // Best effort: Steam.app is already restored, and the mappings only point at a tool that is gone.
-            if let outcome = try? setup.clearMapping() { Self.report(outcome, out.log) }
+        if restored { out.log("   Restored Steam.app.") }
+        guard setup.configFile.isRegularFile else { return }
+        out.heading("Clearing Gluon from config.vdf")
+        if !setup.dryRun, setup.steamRunning() {
+            out.log("   Steam is running, so config.vdf is left as it is; its Gluon entries name a removed tool.")
+            return
+        }
+        await perform("clear the Gluon mappings in \(setup.configFile.path)", out) {
+            // Not fatal: Steam.app is already restored, and the mappings only name a tool that is gone.
+            do { Self.report(try setup.clearMapping(), out.log) } catch { out.log("   Could not edit it: \(error)") }
         }
     }
 
@@ -100,55 +104,52 @@ public struct SetupFlow {
     }
 
     private func checkGptk(_ out: Output) async {
-        out.say("Checking DirectX 12 (the Game Porting Toolkit)")
+        out.heading("Checking DirectX 12 (the Game Porting Toolkit)")
         if GptkImporter(runtime: setup.runtime, paths: setup.paths).isImported() {
-            out.say("   It is imported.")
+            out.log("   It is imported.")
             return
         }
-        out.say("   It is not imported yet; most DirectX 12 games need it.")
+        out.log("   It is not imported yet; most DirectX 12 games need it.")
         await perform("open Apple's Game Porting Toolkit download page", out) { await openGptkPage() }
     }
 
     private func registerGluon(_ out: Output) async throws {
         let target = setup.link(SteamSetup.toolID)
-        out.say("Registering Gluon in Steam's compatibility tools")
+        out.heading("Registering Gluon in Steam's compatibility tools")
         try await perform("link \(target.path) to \(setup.runtime.path)", out) {
             if try setup.registerTool() {
-                out.say("   Removed the old link \(setup.link(SteamSetup.legacyToolID).path); games mapped to "
+                out.log("   Removed the old link \(setup.link(SteamSetup.legacyToolID).path); games mapped to "
                     + "\"\(SteamSetup.legacyToolID)\" must be set to Gluon again.")
             }
         }
     }
 
     private func registerWine11(_ out: Output) async throws {
-        out.say("Registering Gluon (Wine 11)")
+        out.heading("Registering Gluon (Wine 11)")
         guard let runtime = setup.wine11Runtime,
               FileManager.default.isExecutableFile(atPath: runtime.appendingPathComponent("gluon").path) else {
-            out.say("   The Wine 11 runtime is not built; skipped.")
+            out.log("   The Wine 11 runtime is not built; skipped.")
             return
         }
         try await perform("link \(setup.link(SteamSetup.wine11ToolID).path) to \(runtime.path)", out) {
             if try setup.registerWine11Tool() {
-                out.say("   Removed the old link \(setup.link(SteamSetup.legacyWine11ToolID).path).")
+                out.log("   Removed the old link \(setup.link(SteamSetup.legacyWine11ToolID).path).")
             }
         }
     }
 
     private func installEnabler(_ out: Output) async throws {
-        out.say("Enabling Steam Play in Steam.app (reversible)")
-        out.say("   Steam.app uses the Hardened Runtime, so Gluon backs up its Info.plist, adds its enabler")
-        out.say("   library and signs Steam.app again (ad hoc). Opening Steam from Gluon without changing it")
-        out.say("   is the alternative.")
+        out.heading("Enabling Steam Play in Steam.app (reversible: its Info.plist is backed up)")
         let installed = try await perform("change \(setup.steamApp) (backup in \(setup.plistBackup.path))", out) {
             try await setup.installEnabler()
         }
-        if installed { out.say("   Steam.app is ready.") }
+        if installed { out.log("   Steam.app is ready.") }
     }
 
     private func applyGlobalDefault(_ out: Output) async throws {
-        out.say("Making Gluon the Steam Play default")
+        out.heading("Making Gluon the Steam Play default")
         if !setup.dryRun, setup.steamRunning() {
-            out.say("   Steam is running; quit it and try again. Skipped.")
+            out.log("   Steam is running; quit it and try again. Skipped.")
             return
         }
         try await perform("edit \(setup.configFile.path) (a backup is made first)", out) {

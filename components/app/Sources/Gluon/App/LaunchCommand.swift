@@ -24,12 +24,13 @@ enum LaunchCommand: Equatable {
     Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_APP_RUNTIME, GLUON_GPTK_DIR redirect Gluon's folders.
     """
 
-    #if DEBUG
-    /// `--snapshot <dir>` renders every screen to PNG files in <dir> without opening a window, then exits.
-    private static let knownOptions: Set<String> = ["--dry-run", "--snapshot", "--icon", "--help", "-h"]
-    #else
-    private static let knownOptions: Set<String> = ["--dry-run", "--icon", "--help", "-h"]
-    #endif
+    private static let knownOptions: Set<String> = {
+        var options: Set<String> = ["--dry-run", "--icon", "--help", "-h"]
+        #if DEBUG
+        options.insert("--snapshot")   // `--snapshot <dir>`: render every screen to PNG files in <dir>, then exit
+        #endif
+        return options
+    }()
 
     /// `arguments` is the full `CommandLine.arguments` (program name first).
     static func parse(_ arguments: [String]) -> LaunchCommand {

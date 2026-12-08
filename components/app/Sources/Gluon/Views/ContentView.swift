@@ -38,10 +38,7 @@ struct ContentView: View {
         // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale
         // info.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if model.route == .home {
-                model.refreshHome()
-                model.writePendingDefaultIfSteamClosed()
-            }
+            if model.route == .home { model.syncHome() }
         }
     }
 
