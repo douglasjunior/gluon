@@ -22,10 +22,10 @@
 
 <p align="center">
   <a href="#-install"><b>Install</b></a> ·
-  <a href="#-play">Play</a> ·
+  <a href="#%EF%B8%8F-play">Play</a> ·
   <a href="#-verified-games">Games</a> ·
   <a href="#-troubleshooting--faq">FAQ</a> ·
-  <a href="#-for-developers">Developers</a> ·
+  <a href="#%EF%B8%8F-for-developers">Developers</a> ·
   <a href="#-license">License</a>
 </p>
 
@@ -117,7 +117,7 @@ See the [compatibility list](docs/GAMES.md) for details, notes and how to report
 
 - If it uses DirectX 12, make sure the Game Porting Toolkit was added (open Gluon; the DirectX 12 step shows "DirectX 12
   ready").
-- Make sure Gluon is selected for the game (see [Play](#-play)) or set as the default.
+- Make sure Gluon is selected for the game (see [Play](#%EF%B8%8F-play)) or set as the default.
 - Look at the log: `~/Library/Application Support/gluon/last-run.log`. For more detail, set the Steam launch option
   `/usr/bin/env GLUON_LOG=1 %command%`, start the game again and read the log.
 - Setup problems are logged in `~/Library/Logs/Gluon/setup.log` (Gluon → Settings → **Show logs in Finder**).
