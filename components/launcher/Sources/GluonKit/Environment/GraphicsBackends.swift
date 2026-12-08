@@ -10,7 +10,7 @@ enum Backend: String {
 }
 
 /// The Wine build the runtime was made from (`share/gluon/variant`).
-enum WineVariant: String {
+public enum WineVariant: String {
     /// CodeWeavers base, with msync and D3DMetal support.
     case codeWeavers = "cx"
     /// WineHQ Wine 11: no msync, no D3DMetal.

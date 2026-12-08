@@ -61,7 +61,7 @@ public struct SteamSetup {
     // MARK: Locations
 
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent("compatibilitytools.d") }
-    public var configFile: URL { paths.steamSupport.appendingPathComponent("config/config.vdf") }
+    public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
     public var anchorsDestination: URL { paths.anchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }

@@ -27,21 +27,25 @@ public enum SteamCompatMap {
     }
     public struct Result { public var changes: [String]; public var backup: String? }
 
+    /// Where config.vdf is, relative to Steam's Application Support folder.
+    public static let configPath = "config/config.vdf"
+    /// The block of config.vdf that maps app ids to compatibility tools.
+    public static let mappingBlock = "CompatToolMapping"
     /// App id of the global Steam Play default and the priority Steam gives a tool picked there.
-    private static let globalDefaultAppId = "0"
+    public static let globalDefaultAppID = "0"
     private static let globalDefaultPriority = "75"
-    private static let blockName = "\"CompatToolMapping\""
+    private static let blockName = "\"\(mappingBlock)\""
 
     // MARK: Effects
 
     /// Reads, edits, backs up and writes config.vdf. Returns no changes when there was nothing to do.
     public static func run(_ options: Options, steamRunning: Bool, stamp: String? = nil) throws -> Result {
         if steamRunning {
-            throw Failure(message: "steam-compat-map: Steam is running; quit it first "
+            throw Failure(message: "Steam is running; quit it first "
                           + "(it rewrites config.vdf on exit).")
         }
         guard let bytes = FileSystem.readBytes(options.config), let text = String(bytes: bytes, encoding: .utf8) else {
-            throw Failure(message: "steam-compat-map: cannot read \(options.config)")
+            throw Failure(message: "cannot read \(options.config)")
         }
         let (newText, changes) = try edit(text: text, renames: options.renames, setDefault: options.setDefault,
                                           unsetDefault: options.unsetDefault, config: options.config)
@@ -60,10 +64,10 @@ public enum SteamCompatMap {
                      config: String) throws -> (text: String, changes: [String]) {
         var lines = text.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { trimmed($0) == blockName }) else {
-            throw Failure(message: "steam-compat-map: no CompatToolMapping block in \(config)")
+            throw Failure(message: "no CompatToolMapping block in \(config)")
         }
         guard let end = closingBrace(lines, from: start + 1, upTo: lines.count) else {
-            throw Failure(message: "steam-compat-map: unterminated CompatToolMapping block in \(config)")
+            throw Failure(message: "unterminated CompatToolMapping block in \(config)")
         }
         let indent = leadingTabs(lines[start])
         let wantedDefault = setDefault.flatMap { $0.isEmpty ? nil : $0 }
@@ -100,11 +104,11 @@ public enum SteamCompatMap {
         for index in range {
             if let id = appId(lines[index]), leadingTabs(lines[index]) == indent + 1 {
                 currentApp = id
-                changes.hasGlobalDefault = changes.hasGlobalDefault || id == globalDefaultAppId
+                changes.hasGlobalDefault = changes.hasGlobalDefault || id == globalDefaultAppID
             }
             guard let (prefix, old) = nameLine(lines[index]), let app = currentApp else { continue }
             let new: String
-            if app == globalDefaultAppId, let tool = options.setDefault {
+            if app == globalDefaultAppID, let tool = options.setDefault {
                 new = tool
             } else {
                 new = options.renames[old] ?? old
@@ -119,7 +123,7 @@ public enum SteamCompatMap {
 
     private static func insertGlobalDefault(_ lines: inout [String], at index: Int, indent: Int, tool: String) {
         let outer = String(repeating: "\t", count: indent) + "\t"
-        let block = [outer + "\"\(globalDefaultAppId)\"", outer + "{", outer + "\t\"name\"\t\t\"\(tool)\"",
+        let block = [outer + "\"\(globalDefaultAppID)\"", outer + "{", outer + "\t\"name\"\t\t\"\(tool)\"",
                      outer + "\t\"config\"\t\t\"\"", outer + "\t\"priority\"\t\t\"\(globalDefaultPriority)\"",
                      outer + "}"]
         lines.insert(contentsOf: block, at: index)
@@ -129,7 +133,7 @@ public enum SteamCompatMap {
     /// Returns whether it removed anything.
     static func removeDefaultBlock(_ lines: inout [String], from: Int, to: Int, indent: Int, tool: String) -> Bool {
         guard let zero = (from..<to).first(where: {
-                  appId(lines[$0]) == globalDefaultAppId && leadingTabs(lines[$0]) == indent + 1 }),
+                  appId(lines[$0]) == globalDefaultAppID && leadingTabs(lines[$0]) == indent + 1 }),
               zero + 1 < to, trimmed(lines[zero + 1]) == "{",
               let close = closingBrace(lines, from: zero + 1, upTo: to) else { return false }
         var name: String?

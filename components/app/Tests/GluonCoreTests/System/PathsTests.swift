@@ -1,4 +1,5 @@
 import XCTest
+import GluonKit
 @testable import GluonCore
 
 final class PathsTests: XCTestCase {
@@ -17,7 +18,7 @@ final class PathsTests: XCTestCase {
         try Data("{}".utf8).write(to: paths.anchorsDir.appendingPathComponent("1794536281.json"))
         try Data("{}".utf8).write(to: paths.steamStatusFile)
         try SetupState().save(paths)
-        try AppSettings().save(paths)
+        try GluonSettings().save(paths)
 
         paths.removeUserData()
 

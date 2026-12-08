@@ -1,4 +1,5 @@
 import XCTest
+import GluonKit
 @testable import GluonCore
 
 final class CoreTests: XCTestCase {
@@ -72,8 +73,8 @@ final class CoreTests: XCTestCase {
         try s.save(p)
         XCTAssertEqual(SetupState.load(p), s)
         XCTAssertEqual(SetupState.load(Paths(home: tmp())), SetupState())
-        var a = AppSettings(); a.msync = false; try a.save(p)
-        XCTAssertFalse(AppSettings.load(p).msync)
+        var a = GluonSettings(); a.msync = false; try a.save(p)
+        XCTAssertFalse(GluonSettings.load(p).msync)
     }
 
     func testAppLocation() {

@@ -20,6 +20,9 @@ public struct Context {
 
     // MARK: Well-known locations
 
+    /// The status file the enabler and lsteamclient write, in Gluon's app-support folder.
+    public static let steamStatusFileName = "steam-status.jsonl"
+
     /// Gluon's own files (settings, status file, an imported GPTK): $GLUON_APP_SUPPORT, else
     /// ~/Library/Application Support/gluon.
     var appSupportDir: String { Context.appSupportDir(env: env, home: home) }
@@ -48,7 +51,7 @@ public struct Context {
 
     /// share/gluon/variant, written by the build: "cx" or "upstream". A missing or unreadable file means the
     /// CodeWeavers base, the only variant Gluon.app ships.
-    static func wineVariant(_ root: String) -> WineVariant {
+    public static func wineVariant(_ root: String) -> WineVariant {
         guard let bytes = FileSystem.readBytes(FileSystem.join(root, "share", "gluon", "variant")),
               let text = String(bytes: bytes, encoding: .utf8) else { return .codeWeavers }
         return WineVariant(rawValue: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? .codeWeavers
@@ -72,7 +75,8 @@ public struct Context {
         return ""
     }
 
-    private static func appSupportDir(env: [String: String], home: String) -> String {
+    /// Gluon's own files: $GLUON_APP_SUPPORT, else ~/Library/Application Support/gluon.
+    public static func appSupportDir(env: [String: String], home: String) -> String {
         env.nonEmpty(EnvKey.appSupport) ?? home + "/Library/Application Support/gluon"
     }
 

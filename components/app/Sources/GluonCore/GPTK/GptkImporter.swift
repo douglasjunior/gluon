@@ -45,10 +45,7 @@ public struct GptkImporter {
     }
 
     /// True for the upstream Wine 11 variant, where D3DMetal does not work.
-    public var isUpstreamVariant: Bool {
-        (try? String(contentsOf: runtime.appendingPathComponent("share/gluon/variant"), encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines) == "upstream"
-    }
+    public var isUpstreamVariant: Bool { Context.wineVariant(runtime.path) == .upstream }
 
     /// Looks for a Game Porting Toolkit disk image in a folder (default ~/Downloads); newest name wins.
     public static func findDownloaded(in dir: URL) -> URL? {

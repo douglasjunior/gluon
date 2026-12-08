@@ -4,7 +4,6 @@ import Foundation
 /// library paths and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
 /// `DllRouting`; this type reads the filesystem to feed them and applies the results to the environment.
 enum EnvBuilder {
-    static let steamStatusFileName = "steam-status.jsonl"
 
     struct Result {
         var env: [String: String]
@@ -24,7 +23,7 @@ enum EnvBuilder {
         applyLibraryPaths(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
         if env[EnvKey.steamStatusFile] == nil {
-            env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Self.steamStatusFileName)
+            env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Context.steamStatusFileName)
         }
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
@@ -37,7 +36,7 @@ enum EnvBuilder {
     /// Performance defaults. Every value can be overridden by exporting the variable first.
     static func tune(ctx: Context, env: inout [String: String], ops: Ops) {
         // Defaults saved by Gluon.app (settings.json); explicit environment variables always win.
-        LauncherSettings.load(ctx: ctx).applyDefaults(to: &env)
+        GluonSettings.load(appSupport: ctx.appSupportDir).applyDefaults(to: &env)
         Tuning.applyLogging(to: &env)
         ensureShaderCache(ctx: ctx, env: &env, ops: ops)
         Tuning.applyDefaults(variant: ctx.variant, to: &env)

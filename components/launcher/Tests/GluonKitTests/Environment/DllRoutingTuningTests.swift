@@ -49,10 +49,12 @@ final class DllRoutingTuningTests: XCTestCase {
 
     func testSettingsAreOnlyDefaults() {
         var env = ["GLUON_MSYNC": "1"]
-        LauncherSettings(overlayShim: false, msync: false, verboseLogging: true).applyDefaults(to: &env)
+        var settings = GluonSettings()
+        settings.overlayShim = false; settings.msync = false; settings.verboseLogging = true
+        settings.applyDefaults(to: &env)
         XCTAssertEqual(env, ["GLUON_MSYNC": "1", "GLUON_NO_OVERLAY_SHIM": "1", "GLUON_LOG": "1"])
         var untouched: [String: String] = [:]
-        LauncherSettings().applyDefaults(to: &untouched)
+        GluonSettings().applyDefaults(to: &untouched)
         XCTAssertTrue(untouched.isEmpty)
     }
 }

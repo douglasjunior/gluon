@@ -113,10 +113,10 @@ final class EnvBuilderTests: XCTestCase {
     func testSteamStatusFileDefaultsAndUserValueWins() {
         let defaultHome = FileSystem.join(tmp, "home")
         XCTAssertEqual(envFor([:])["GLUON_STEAM_STATUS_FILE"],
-                       FileSystem.join(defaultHome, "Library/Application Support/gluon", EnvBuilder.steamStatusFileName))
+                       FileSystem.join(defaultHome, "Library/Application Support/gluon", Context.steamStatusFileName))
         let sup = FileSystem.join(tmp, "support")
         XCTAssertEqual(envFor(["GLUON_APP_SUPPORT": sup])["GLUON_STEAM_STATUS_FILE"],
-                       FileSystem.join(sup, EnvBuilder.steamStatusFileName))
+                       FileSystem.join(sup, Context.steamStatusFileName))
         let custom = FileSystem.join(tmp, "custom-status.jsonl")
         XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
     }

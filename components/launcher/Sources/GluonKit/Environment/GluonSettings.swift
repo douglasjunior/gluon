@@ -1,34 +1,39 @@
 import Foundation
 
-/// Defaults written by Gluon.app (Settings window) to `<app support>/settings.json`. They only supply DEFAULTS:
-/// an explicit environment variable always wins.
-struct LauncherSettings: Equatable {
-    var overlayShim: Bool?
-    var msync: Bool?
-    var verboseLogging: Bool?
+/// Gluon.app's Settings window, saved as `settings.json` in Gluon's app-support folder. The launcher applies them as
+/// defaults only: an explicit environment variable always wins.
+public struct GluonSettings: Codable, Equatable {
+    public static let fileName = "settings.json"
 
-    /// Translates the saved preferences into the environment variables the launcher already understands, unless
-    /// the user exported them.
-    func applyDefaults(to env: inout [String: String]) {
-        if overlayShim == false && env[EnvKey.noOverlayShim] == nil { env[EnvKey.noOverlayShim] = "1" }
-        if msync == false && env[EnvKey.msync] == nil { env[EnvKey.msync] = "0" }
-        if verboseLogging == true && env[EnvKey.log] == nil { env[EnvKey.log] = "1" }
+    public var overlayShim = true
+    public var msync = true
+    public var verboseLogging = false
+
+    public init() {}
+
+    private enum CodingKeys: String, CodingKey { case overlayShim, msync, verboseLogging }
+
+    /// A missing key or a value that is not a boolean keeps the default, so a damaged file changes nothing.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func flag(_ key: CodingKeys, _ fallback: Bool) -> Bool {
+            ((try? values.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? fallback
+        }
+        overlayShim = flag(.overlayShim, true)
+        msync = flag(.msync, true)
+        verboseLogging = flag(.verboseLogging, false)
     }
 
-    // MARK: Persistence
+    /// The settings as the environment variables the launcher already understands, unless the user exported them.
+    func applyDefaults(to env: inout [String: String]) {
+        if !overlayShim && env[EnvKey.noOverlayShim] == nil { env[EnvKey.noOverlayShim] = "1" }
+        if !msync && env[EnvKey.msync] == nil { env[EnvKey.msync] = "0" }
+        if verboseLogging && env[EnvKey.log] == nil { env[EnvKey.log] = "1" }
+    }
 
-    static func file(ctx: Context) -> String { FileSystem.join(ctx.appSupportDir, "settings.json") }
-
-    /// Missing file, invalid JSON or non-boolean values are ignored (nil = no preference).
-    static func load(ctx: Context) -> LauncherSettings {
-        guard let data = FileSystem.readBytes(file(ctx: ctx)),
-              let object = try? JSONSerialization.jsonObject(with: Data(data)) as? [String: Any]
-        else { return LauncherSettings() }
-        func flag(_ key: String) -> Bool? {
-            guard let value = object[key] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
-            return value.boolValue
-        }
-        return LauncherSettings(overlayShim: flag("overlayShim"), msync: flag("msync"),
-                                verboseLogging: flag("verboseLogging"))
+    /// The settings saved in `appSupport`, or the defaults when there are none.
+    static func load(appSupport: String) -> GluonSettings {
+        guard let bytes = FileSystem.readBytes(FileSystem.join(appSupport, fileName)) else { return GluonSettings() }
+        return (try? JSONDecoder().decode(GluonSettings.self, from: Data(bytes))) ?? GluonSettings()
     }
 }

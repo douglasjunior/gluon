@@ -17,7 +17,7 @@ let package = Package(
     targets: [
         // Action layer: no UI code, fully testable.
         .target(name: "GluonCore", dependencies: [.product(name: "GluonKit", package: "launcher")]),
-        .executableTarget(name: "Gluon", dependencies: ["GluonCore"]),
+        .executableTarget(name: "Gluon", dependencies: ["GluonCore", .product(name: "GluonKit", package: "launcher")]),
         .executableTarget(name: "GluonSetupCLI", dependencies: ["GluonCore"]),
         .testTarget(name: "GluonCoreTests", dependencies: ["GluonCore"]),
     ]

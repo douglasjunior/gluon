@@ -1,9 +1,13 @@
 import Foundation
+import GluonKit
 
 /// Filesystem locations. Everything derives from `home`, so tests and scratch runs can redirect it.
 public struct Paths {
+    private static let stateFileName = "app-state.json"
+    private static let anchorsFolderName = "anchors"
     /// Entries of `appSupport` that "Uninstall Gluon" deletes (Steam backups are kept).
-    public static let userDataNames = ["app-state.json", "settings.json", "gptk", "anchors", "steam-status.jsonl"]
+    public static let userDataNames = [stateFileName, GluonSettings.fileName, GptkLocation.appSupportFolder,
+                                       anchorsFolderName, Context.steamStatusFileName]
 
     public var home: URL
 
@@ -15,17 +19,20 @@ public struct Paths {
         return URL(fileURLWithPath: value)
     }
 
+    /// The same folder the launcher uses (`Context.appSupportDir`).
     public var appSupport: URL {
-        Self.override(AppEnvKey.appSupport) ?? home.appendingPathComponent("Library/Application Support/gluon")
+        URL(fileURLWithPath: Context.appSupportDir(env: ProcessInfo.processInfo.environment, home: home.path))
     }
-    public var stateFile: URL { appSupport.appendingPathComponent("app-state.json") }
-    public var settingsFile: URL { appSupport.appendingPathComponent("settings.json") }
+    public var stateFile: URL { appSupport.appendingPathComponent(Self.stateFileName) }
+    public var settingsFile: URL { appSupport.appendingPathComponent(GluonSettings.fileName) }
     public var steamStatusFile: URL {
-        Self.override(AppEnvKey.steamStatusFile) ?? appSupport.appendingPathComponent("steam-status.jsonl")
+        Self.override(AppEnvKey.steamStatusFile) ?? appSupport.appendingPathComponent(Context.steamStatusFileName)
     }
+    /// Where the app copies the anchor files the enabler reads.
     public var anchorsDir: URL {
-        Self.override(AppEnvKey.enablerAnchorsDir) ?? appSupport.appendingPathComponent("anchors")
+        Self.override(AppEnvKey.enablerAnchorsDir) ?? appSupport.appendingPathComponent(Self.anchorsFolderName)
     }
+    /// The anchor files the running Gluon ships, which say the Steam build it was validated on.
     public func resolvedAnchorsDir(
         runtime: URL?,
         env: [String: String] = ProcessInfo.processInfo.environment
@@ -36,7 +43,7 @@ public struct Paths {
         if let runtime {
             return runtime.appendingPathComponent("share/gluon/anchors")
         }
-        return appSupport.appendingPathComponent("anchors")
+        return anchorsDir
     }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }

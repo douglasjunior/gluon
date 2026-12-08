@@ -193,7 +193,7 @@ stage_components() {
 
 # The Swift launcher is built from source on every run: it is not part of the prebuilt-runtime hash.
 install_launcher_and_manifests() {
-  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/steam-compat-map
+  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/gluon-setup
   install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
   install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
   mkdir -p "$DIST/share/gluon"

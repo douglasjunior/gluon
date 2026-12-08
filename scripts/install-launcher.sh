@@ -1,7 +1,6 @@
 #!/bin/bash
 # Builds the native Swift launcher (components/launcher, release, arm64) and installs it into a runtime tree:
 #   <dir>/gluon                      the Steam-facing launcher (toolmanifest.vdf: "/gluon %verb%")
-#   <dir>/scripts/steam-compat-map   offline Steam config.vdf compatibility-mapping editor
 #   <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind install-steam.sh
 #                                     and import-gptk.sh, ADR 0022)
 # Used by build.sh (dist/gluon, dev) and stage-runtime.sh (the app's runtime), so both have the same layout. The
@@ -20,7 +19,6 @@ usage() {
   comment_block <<'EOF'
 Builds the native Swift launcher (components/launcher, release, arm64) and installs it into a runtime tree:
   <dir>/gluon                      the Steam-facing launcher (toolmanifest.vdf: "/gluon %verb%")
-  <dir>/scripts/steam-compat-map   offline Steam config.vdf compatibility-mapping editor
   <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind install-steam.sh
                                     and import-gptk.sh, ADR 0022)
 Used by build.sh (dist/gluon, dev) and stage-runtime.sh (the app's runtime), so both have the same layout. The
@@ -55,7 +53,6 @@ install_launcher() {
   swift_release_build "$ROOT/components/launcher" "$LOGS/launcher-swift.log" "swift build failed"
   bin="$(swift_bin_path "$ROOT/components/launcher")"
   install -m 755 "$bin/gluon" "$OUT/gluon"
-  install -m 755 "$bin/steam-compat-map" "$OUT/scripts/steam-compat-map"
 }
 
 install_gluon_setup() {

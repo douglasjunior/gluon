@@ -11,9 +11,9 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
   `build.sh` checks `arch -x86_64`).
-- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that MinGW, which shapes the shipped DLLs,
-  is the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if you build optional
-  graphics components (such as DXVK or KosmicKrisp) from source.
+- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that MinGW, which shapes the shipped DLLs, is
+  the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if
+  you build optional graphics components (such as DXVK or KosmicKrisp) from source.
 - The native macOS Steam client, to test through Steam.
 
 The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew
@@ -139,11 +139,10 @@ renders the icon.
   ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI):
   `cd components/app && swift test`
-- `components/launcher` (`GluonKit` library, `gluon` launcher and `steam-compat-map` executables):
-  `cd components/launcher && swift test`
+- `components/launcher` (`GluonKit` library and the `gluon` launcher): `cd components/launcher && swift test`
 - The launcher is the only launcher ([ADR 0019](adr/0019-swift-only-launcher.md)): `./scripts/build.sh` and
-  `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`,
-  `dist/gluon/scripts/steam-compat-map`). Its unit tests cover env building, quirks, settings and prefix setup.
+  `scripts/stage-runtime.sh` both build it from source via `scripts/install-launcher.sh` (`dist/gluon/gluon`). Its unit
+  tests cover env building, quirks, settings and prefix setup.
 
 ## Benchmarks
 

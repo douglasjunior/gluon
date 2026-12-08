@@ -1,5 +1,6 @@
 import SwiftUI
 import GluonCore
+import GluonKit
 
 /// The single view model of the app. State lives here; the behavior is split by screen into the `AppModel+*.swift`
 /// extensions. Everything that touches Steam goes through `SteamControl` or `SteamSetup` in GluonCore.
@@ -18,7 +19,7 @@ final class AppModel: ObservableObject {
 
     @Published var route: Route = .welcome
     @Published var state = SetupState()
-    @Published var settings = AppSettings()
+    @Published var settings = GluonSettings()
 
     // MARK: Check your Mac
 
@@ -110,7 +111,7 @@ final class AppModel: ObservableObject {
 
     func bootstrap() {
         state = SetupState.load(paths)
-        settings = AppSettings.load(paths)
+        settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
