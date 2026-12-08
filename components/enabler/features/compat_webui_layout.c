@@ -28,7 +28,7 @@ static const char *string_field(const void *object, size_t offset) {
     return is_user_address((uintptr_t)s) ? s : "";
 }
 
-const char *compat_layout_tagged_string(uint64_t tagged_ptr, uint32_t sso_flag_offset) {
+const char *compat_webui_layout_tagged_string(uint64_t tagged_ptr, uint32_t sso_flag_offset) {
     uintptr_t p = (uintptr_t)(tagged_ptr & ~1ULL);
     if (!is_user_address(p)) return "";
     const uint8_t *s = (const uint8_t *)p;
@@ -40,8 +40,9 @@ const char *compat_layout_tagged_string(uint64_t tagged_ptr, uint32_t sso_flag_o
     return (const char *)s;
 }
 
-void compat_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_map_offset,
-                               const CompatWebuiUnverifiedLayout *layout, uint32_t appid, char *out, size_t out_size) {
+void compat_webui_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_map_offset,
+                                     const CompatWebuiUnverifiedLayout *layout, uint32_t appid, char *out,
+                                     size_t out_size) {
     out[0] = '\0';
     if (!is_object_address((uintptr_t)compat_mgr)) return;
     const uint8_t *map = (const uint8_t *)compat_mgr + mappings_map_offset;
@@ -62,9 +63,9 @@ void compat_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_map_off
     }
 }
 
-size_t compat_layout_tools(const void *compat_mgr, uint32_t tools_vec_offset, const CompatWebuiUnverifiedLayout *layout,
-                           const char *default_tool, const char *selected_tool, CompatToolEntry *entries,
-                           size_t max_entries) {
+size_t compat_webui_layout_tools(const void *compat_mgr, uint32_t tools_vec_offset,
+                                 const CompatWebuiUnverifiedLayout *layout, const char *default_tool,
+                                 const char *selected_tool, CompatToolEntry *entries, size_t max_entries) {
     if (!is_object_address((uintptr_t)compat_mgr)) return 0;
     const uint8_t *vec = (const uint8_t *)compat_mgr + tools_vec_offset;
     const uint8_t *elems = *(const uint8_t *const *)(vec + layout->tools_vec_elems_offset);
@@ -84,8 +85,6 @@ size_t compat_layout_tools(const void *compat_mgr, uint32_t tools_vec_offset, co
             .is_default = strcmp(name, default_tool) == 0,
             .is_active = strcmp(name, active) == 0,
             /* Gluon's tools are current and meant for these games. */
-            .is_legacy = false,
-            .is_incompatible = false,
         };
         n++;
     }

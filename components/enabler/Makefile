@@ -28,7 +28,7 @@ PURE_SRCS := \
 
 # Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
-	core/enabler_feature.c \
+	core/enabler_report.c \
 	core/enabler_hooks.c \
 	core/enabler_init.c \
 	core/enabler_log.c \

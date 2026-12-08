@@ -12,8 +12,7 @@ static bool is_enabler_entry(const char *entry, size_t len, const char *enabler_
     size_t elen = strlen(enabler_name);
     if (len == elen && strncmp(entry, enabler_name, len) == 0) return true;
     /* Match `/libgluon_enabler.dylib` at the end of a full path. */
-    if (len > elen && entry[len - elen - 1] == '/' &&
-        strncmp(entry + (len - elen), enabler_name, elen) == 0) {
+    if (len > elen && entry[len - elen - 1] == '/' && strncmp(entry + (len - elen), enabler_name, elen) == 0) {
         return true;
     }
     return false;
@@ -60,10 +59,7 @@ static bool filter_dyld_value(const char *val, const char *enabler_name, char **
 }
 
 static const char *match_target_var(const char *entry, size_t *out_plen) {
-    static const char *const k_vars[] = {
-        "DYLD_INSERT_LIBRARIES=",
-        "STEAM_DYLD_INSERT_LIBRARIES="
-    };
+    static const char *const k_vars[] = {"DYLD_INSERT_LIBRARIES=", "STEAM_DYLD_INSERT_LIBRARIES="};
     for (size_t i = 0; i < sizeof(k_vars) / sizeof(k_vars[0]); i++) {
         size_t plen = strlen(k_vars[i]);
         if (strncmp(entry, k_vars[i], plen) == 0) {

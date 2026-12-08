@@ -10,13 +10,12 @@ typedef struct {
     const char *display_name;
     bool is_default;
     bool is_active;
-    bool is_legacy;
-    bool is_incompatible;
 } CompatToolEntry;
 
-bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t *out_appid);
-bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *out_appid, char *out_tool,
-                                     size_t out_tool_size);
+/* Decode the CompatManager requests Gluon answers; false when the message is malformed. A tool name longer than
+ * tool_size - 1 bytes is truncated. */
+bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t *appid);
+bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *appid, char *tool, size_t tool_size);
 
 /* Encodes CCompatManager_GetCompatTools_Response into out_buf. Returns encoded byte count, or -1 on error. */
 int compat_proto_encode_get_tools_resp(uint8_t *out_buf, size_t out_cap, const CompatToolEntry *tools,

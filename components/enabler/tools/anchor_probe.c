@@ -1,7 +1,7 @@
 /* anchor_probe: runs the enabler's locators against a steamclient.dylib on disk and prints what they found, then
- * the anchor values they cannot verify. Used to write the anchor file of a new Steam build (docs/ANCHOR-MAINTENANCE.md). */
+ * the anchor values they cannot verify. Used to write the anchor file of a new Steam build
+ * (docs/ANCHOR-MAINTENANCE.md). */
 
-#include "core/enabler_io.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -19,7 +19,6 @@
 #include <unistd.h>
 
 enum {
-    ANCHOR_FILE_MAX_BYTES = 1024 * 1024,
     /* Universal binaries hold a handful of slices; more means the header is not a fat header. */
     FAT_MAX_SLICES = 16,
 };
@@ -51,27 +50,27 @@ static bool arm64_slice(const uint8_t *file, size_t size, const uint8_t **slice,
     return false;
 }
 
-/* Prints "name: OK" or "name: FAIL (reason)" and returns ok. */
-static bool print_result(const char *name, bool ok, const char *fail_reason) {
-    if (ok) {
-        printf("%s: OK\n", name);
+/* Prints "name: OK" or "name: FAIL (reason)" and returns whether it was located. */
+static bool print_result(const char *name, const char *failure) {
+    if (failure) {
+        printf("%s: FAIL (%s)\n", name, failure);
     } else {
-        printf("%s: FAIL (%s)\n", name, fail_reason ? fail_reason : "not found");
+        printf("%s: OK\n", name);
     }
-    return ok;
+    return failure == NULL;
 }
 
 static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     printf("=== Verified against %s ===\n", db->steam_build);
     const CompatEnableLoc *ce = &ctx->compat_enable;
-    if (print_result("compat_enable", ce->ok, ce->fail_reason)) {
+    if (print_result("compat_enable", ce->failure)) {
         printf("  function=0x%llx flag_offset=%u constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm, ce->flag_offset,
                (u64)ce->ctor_cset_vm, ce->ctor_cset_reg);
     }
     const OslistOverrideLoc *oo = &ctx->oslist_override;
-    if (print_result("oslist_override", oo->ok, oo->fail_reason)) printf("  function=0x%llx\n", (u64)oo->func_vm);
+    if (print_result("oslist_override", oo->failure)) printf("  function=0x%llx\n", (u64)oo->func_vm);
     const CompatWebuiLoc *w = &ctx->compat_webui;
-    if (print_result("compat_webui", w->ok, w->fail_reason)) {
+    if (print_result("compat_webui", w->failure)) {
         printf("  dispatch=0x%llx recvpkt=0x%llx broadcast=0x%llx specify=0x%llx async_send=0x%llx\n",
                (u64)w->dispatch_vm, (u64)w->recvpkt_vm, (u64)w->broadcast_vm, (u64)w->specify_vm,
                (u64)w->async_send_vm);
@@ -81,7 +80,7 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                w->reply_alloc_size);
     }
     const TerminateLoc *t = &ctx->terminate;
-    if (print_result("terminate_fallback", t->ok, t->fail_reason)) printf("  function=0x%llx\n", (u64)t->func_vm);
+    if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
 }
 
 /* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
@@ -94,9 +93,11 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            l->req_msg_stack_size, l->req_invalid_offset, l->msg_header_offset, l->msg_type_offset);
     printf("  hdr_target_name_offset=%u hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n",
            l->hdr_target_name_offset, l->hdr_eresult_offset, l->hdr_flags_offset, l->hdr_flags_mask);
-    printf("  msg_body_vec_bytes=%u cpp_string_sso_flag_offset=%u\n", l->msg_body_vec_bytes,
-           l->cpp_string_sso_flag_offset);
-    printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n", (u64)ctx->oslist_override.func_vm);
+    printf("Reply body, in the reply constructor 0x%llx:\n", (u64)w->msg_ctor_reply_vm);
+    printf("  msg_body_vec_bytes=%u (the vector at msg_body_vec_offset=%u)\n", l->msg_body_vec_bytes,
+           w->msg_body_vec_offset);
+    printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
+           (u64)ctx->oslist_override.func_vm);
     printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u tool_entry_stride=%u tool_name_offset=%u "
            "tool_display_name_offset=%u\n",
            l->tools_vec_elems_offset, l->tools_vec_count_offset, l->tool_entry_stride, l->tool_name_offset,
@@ -104,18 +105,18 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
     printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
     printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
            "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
-           l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset,
-           l->map_node_val_offset, l->mapping_name_offset, l->specify_priority);
+           l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset, l->map_node_val_offset,
+           l->mapping_name_offset, l->specify_priority);
     printf("Notification vtable, in ThreadedBroadcastNotification 0x%llx:\n", (u64)w->broadcast_vm);
     printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_byte_size_slot=%u vtable_serialize_slot=%u\n",
            l->vtable_dtor_slot, l->vtable_type_name_slot, l->vtable_byte_size_slot, l->vtable_serialize_slot);
+    printf("libc++ std::string, in any code reading a message target name:\n");
+    printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
 }
 
 static bool load_anchors(const char *path, AnchorDB *db) {
-    char *text = enabler_read_file_bounded(path, ANCHOR_FILE_MAX_BYTES, NULL);
-    char err[192] = "cannot read the file";
-    bool ok = text && anchor_db_parse_json(text, db, err, sizeof(err));
-    free(text);
+    char err[192];
+    bool ok = anchor_db_read_file(path, db, err, sizeof(err));
     if (!ok) fprintf(stderr, "error: anchor file '%s': %s\n", path, err);
     return ok;
 }
@@ -156,5 +157,7 @@ int main(int argc, char **argv) {
     print_verified(&db, &ctx);
     print_unverified(&db, &ctx);
     munmap(file, size);
-    return ctx.compat_enable.ok && ctx.oslist_override.ok && ctx.compat_webui.ok && ctx.terminate.ok ? 0 : 1;
+    bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
+                   !ctx.terminate.failure;
+    return located ? 0 : 1;
 }

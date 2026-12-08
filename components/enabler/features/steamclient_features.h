@@ -29,12 +29,6 @@ extern const SteamclientFeature feat_oslist_override;
 extern const SteamclientFeature feat_compat_webui;
 extern const SteamclientFeature feat_terminate_fallback;
 
-/* A feature whose dependency did not install is skipped when the user disabled that dependency, and failed
- * otherwise, so the notice in the app points at the cause. */
-static inline FeatureOutcome feature_outcome_without_dependency(FeatureOutcome dependency) {
-    return dependency == FEATURE_SKIPPED ? FEATURE_SKIPPED : FEATURE_FAILED;
-}
-
 void steamclient_features_install(const EnablerConfig *cfg, SteamclientCtx *ctx);
 /* Reports every steamclient feature as not installed (skipped if disabled), with reason as the detail. */
 void steamclient_features_refuse(const EnablerConfig *cfg, const char *reason);

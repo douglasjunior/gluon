@@ -10,7 +10,8 @@ typedef struct {
 } TextCursor;
 
 static inline void text_skip_ws(TextCursor *c) {
-    while (*c->p && isspace((unsigned char)*c->p)) c->p++;
+    while (*c->p && isspace((unsigned char)*c->p))
+        c->p++;
 }
 
 static inline bool text_parse_quoted_string(TextCursor *c, char *out, size_t out_size) {
@@ -24,10 +25,18 @@ static inline bool text_parse_quoted_string(TextCursor *c, char *out, size_t out
             char esc = *c->p++;
             if (!esc) return false;
             switch (esc) {
-                case 'n': ch = '\n'; break;
-                case 'r': ch = '\r'; break;
-                case 't': ch = '\t'; break;
-                default: ch = (unsigned char)esc; break;
+            case 'n':
+                ch = '\n';
+                break;
+            case 'r':
+                ch = '\r';
+                break;
+            case 't':
+                ch = '\t';
+                break;
+            default:
+                ch = (unsigned char)esc;
+                break;
             }
         }
         if (out && i + 1 < out_size) out[i++] = (char)ch;

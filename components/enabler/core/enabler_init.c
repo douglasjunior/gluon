@@ -1,9 +1,9 @@
 #include "core/enabler_config.h"
-#include "core/enabler_feature.h"
 #include "core/enabler_log.h"
 #include "core/enabler_process.h"
+#include "core/enabler_report.h"
 #include "core/enabler_status.h"
-#include "features/enabler_features.h"
+#include "features/libc_features.h"
 #include "features/steamclient_features.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
@@ -58,8 +58,7 @@ static void on_dyld_image_added(const struct mach_header *mh, intptr_t vmaddr_sl
     init_steamclient_features((const struct mach_header_64 *)mh, (int64_t)vmaddr_slide);
 }
 
-__attribute__((constructor))
-static void gluon_enabler_init(void) {
+__attribute__((constructor)) static void gluon_enabler_init(void) {
     char exec_path[1024];
     uint32_t size = sizeof(exec_path);
     if (_NSGetExecutablePath(exec_path, &size) != 0) return;
@@ -78,8 +77,8 @@ static void gluon_enabler_init(void) {
 
     char anchor_err[192];
     if (!anchor_db_load(g_cfg.anchors_dir, g_cfg.steam_build, &g_db, anchor_err, sizeof(anchor_err))) {
-        gluon_log_warn("no validated anchor file for Steam build '%s' (%s; binary hooks disabled)",
-                       g_cfg.steam_build, anchor_err);
+        gluon_log_warn("no validated anchor file for Steam build '%s' (%s; binary hooks disabled)", g_cfg.steam_build,
+                       anchor_err);
     } else {
         gluon_log_info("loaded anchor file for Steam build %s", g_cfg.steam_build);
     }

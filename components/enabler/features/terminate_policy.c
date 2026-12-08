@@ -4,12 +4,13 @@
 
 #include <string.h>
 
-static const char *k_steamapps_common_marker = "/steamapps/common/";
+static const char k_steamapps_common_marker[] = "/steamapps/common/";
 
 static bool is_under_dir(const char *path, const char *dir) {
     if (!path || !dir || dir[0] == '\0') return false;
     size_t dlen = strlen(dir);
-    while (dlen > 1 && dir[dlen - 1] == '/') dlen--;
+    while (dlen > 1 && dir[dlen - 1] == '/')
+        dlen--;
     if (strncmp(path, dir, dlen) != 0) return false;
     return path[dlen] == '/' || path[dlen] == '\0';
 }

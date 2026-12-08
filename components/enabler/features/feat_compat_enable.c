@@ -13,13 +13,12 @@
 static struct {
     SteamclientCtx *ctx;
     bool (*orig_bis_compat_enabled)(void *this_ptr, uint32_t appid);
-} g_compat_enable_hook;
+} g_compat_enable;
 
 /* Steam asks whether compatibility tools are enabled; force the flag on and remember the manager for compat_webui. */
 static bool hook_bis_compat_enabled(void *compat_mgr, uint32_t appid) {
-    if (!g_compat_enable_hook.orig_bis_compat_enabled) return false;
     if (compat_mgr) {
-        SteamclientCtx *ctx = g_compat_enable_hook.ctx;
+        SteamclientCtx *ctx = g_compat_enable.ctx;
         atomic_store_explicit(&ctx->compat_mgr, compat_mgr, memory_order_release);
         uint8_t *enabled = (uint8_t *)compat_mgr + ctx->compat_enable.flag_offset;
         if (*enabled == 0) {
@@ -27,7 +26,7 @@ static bool hook_bis_compat_enabled(void *compat_mgr, uint32_t appid) {
             gluon_log_info("compat_enable: turned compatibility tools on");
         }
     }
-    return g_compat_enable_hook.orig_bis_compat_enabled(compat_mgr, appid);
+    return g_compat_enable.orig_bis_compat_enabled(compat_mgr, appid);
 }
 
 /* The CCompatManager constructor sets the enabled flag with `cset` from "host is Linux". Rewriting that instruction to
@@ -56,16 +55,16 @@ static void ensure_compat_tools_path(const EnablerConfig *cfg) {
 }
 
 static const char *not_located(const SteamclientCtx *ctx) {
-    return ctx->compat_enable.ok ? NULL : ctx->compat_enable.fail_reason;
+    return ctx->compat_enable.failure;
 }
 
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
     const CompatEnableLoc *loc = &ctx->compat_enable;
     ensure_compat_tools_path(cfg);
-    g_compat_enable_hook.ctx = ctx;
+    g_compat_enable.ctx = ctx;
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, loc->func_vm), (void *)hook_bis_compat_enabled,
-         (void **)&g_compat_enable_hook.orig_bis_compat_enabled, "BIsCompatibilityToolEnabled"},
+         (void **)&g_compat_enable.orig_bis_compat_enabled, "BIsCompatibilityToolEnabled"},
     };
     if (!enabler_install_hooks(specs, 1, detail, detail_cap)) return false;
     uint64_t patched_cset = patch_constructor_flag(&ctx->sc, loc);

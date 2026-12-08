@@ -1,14 +1,13 @@
-#include "gluon_test.h"
 #include "core/enabler_config.h"
 #include "core/enabler_io.h"
 #include "core/enabler_process.h"
 #include "core/enabler_status.h"
 #include "features/compat_proto.h"
+#include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
 #include "features/terminate_policy.h"
 #include "features/webpatch_rules.h"
-#include "features/compat_webui_layout.h"
-#include "features/steamclient_features.h"
+#include "gluon_test.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -43,7 +42,8 @@ static void put_u32_le(uint8_t *dst, uint32_t v) {
 }
 
 static void encode_insns(const uint32_t *insns, size_t count, uint8_t *out) {
-    for (size_t i = 0; i < count; i++) put_u32_le(out + i * 4, insns[i]);
+    for (size_t i = 0; i < count; i++)
+        put_u32_le(out + i * 4, insns[i]);
 }
 
 static uint32_t insn_adrp(uint8_t rd, uint64_t pc, uint64_t target_page) {
@@ -131,16 +131,17 @@ static void assert_missing_key_fails(const char *base_json, const char *key_to_r
     free(copy);
 }
 
-static void assert_key_value_rejected(const char *base_json, const char *key,
-                                      const char *bad_value_text) {
+static void assert_key_value_rejected(const char *base_json, const char *key, const char *bad_value_text) {
     char pattern[128];
     snprintf(pattern, sizeof(pattern), "\"%s\":", key);
     const char *hit = strstr(base_json, pattern);
     GLUON_ASSERT(hit != NULL);
     const char *val_start = hit + strlen(pattern);
-    while (*val_start == ' ') val_start++;
+    while (*val_start == ' ')
+        val_start++;
     const char *val_end = val_start;
-    while (*val_end && *val_end != ',' && *val_end != '}' && *val_end != '\n') val_end++;
+    while (*val_end && *val_end != ',' && *val_end != '}' && *val_end != '\n')
+        val_end++;
 
     size_t prefix_len = (size_t)(val_start - base_json);
     size_t suffix_len = strlen(val_end);
@@ -190,8 +191,10 @@ static void test_anchor_db_missing_keys_and_arch(void) {
 
     AnchorDB bad;
     char err[192];
-    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
-    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+    GLUON_ASSERT(
+        !anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+    GLUON_ASSERT(
+        !anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "hdr_flags_mask");
     assert_missing_key_fails(json, "vtable_dtor_slot");
@@ -248,8 +251,8 @@ static void test_anchor_db_error_messages_and_max_anchors(void) {
     char *expanded = (char *)malloc(nine_cap);
     GLUON_ASSERT(expanded != NULL);
     memcpy(expanded, json, head_len);
-    snprintf(expanded + head_len, nine_cap - head_len,
-             ",\"#A4\",\"#A5\",\"#A6\",\"#A7\",\"#A8\",\"#A9\"%s", json + head_len);
+    snprintf(expanded + head_len, nine_cap - head_len, ",\"#A4\",\"#A5\",\"#A6\",\"#A7\",\"#A8\",\"#A9\"%s",
+             json + head_len);
     GLUON_ASSERT(!anchor_db_parse_json(expanded, &bad, err, sizeof(err)));
     GLUON_ASSERT(strstr(err, "webpatch.anchors") != NULL);
     free(expanded);
@@ -291,7 +294,8 @@ static void test_large_anchor_json(void) {
     FILE *f = fopen(anchor_path, "w");
     GLUON_ASSERT(f != NULL);
     fprintf(f, "{\"padding\":\"");
-    for (int i = 0; i < 10000; i++) fputc('a', f);
+    for (int i = 0; i < 10000; i++)
+        fputc('a', f);
     fprintf(f, "\",%s\n", brace + 1);
     fclose(f);
     free(base_json);
@@ -327,17 +331,17 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     memset(cstr, 0, sizeof(cstr));
     size_t coff = 1;
     const char *strs[] = {
-        db.compat_enable.string,            /* 0 */
-        db.oslist_override.string,          /* 1 */
-        db.compat_webui.dispatch_string,    /* 2 */
-        db.compat_webui.recvpkt_string,     /* 3 */
-        db.compat_webui.broadcast_string,   /* 4 */
-        db.compat_webui.specify_string,     /* 5 */
-        db.compat_webui.async_send_string,  /* 6 */
+        db.compat_enable.string,               /* 0 */
+        db.oslist_override.string,             /* 1 */
+        db.compat_webui.dispatch_string,       /* 2 */
+        db.compat_webui.recvpkt_string,        /* 3 */
+        db.compat_webui.broadcast_string,      /* 4 */
+        db.compat_webui.specify_string,        /* 5 */
+        db.compat_webui.async_send_string,     /* 6 */
         db.compat_webui.serialize_body_string, /* 7 */
-        db.compat_webui.tools_vec_string,   /* 8 */
-        db.compat_webui.mappings_map_string,/* 9 */
-        db.terminate_fallback.string,       /* 10 */
+        db.compat_webui.tools_vec_string,      /* 8 */
+        db.compat_webui.mappings_map_string,   /* 9 */
+        db.terminate_fallback.string,          /* 10 */
     };
     uint64_t svm[11];
     for (size_t i = 0; i < 11; i++) {
@@ -348,7 +352,8 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     }
 
     uint32_t code[512];
-    for (size_t i = 0; i < 512; i++) code[i] = 0xd503201fu; /* nop */
+    for (size_t i = 0; i < 512; i++)
+        code[i] = 0xd503201fu; /* nop */
     const uint64_t base = 0x10000;
     size_t idx = 0;
 
@@ -373,110 +378,160 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     uint64_t oslist_vm = base + idx * 4;
     code[idx++] = 0xd10103ffu;
     code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[1]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[1] & 0xfff)); idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[1]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[1] & 0xfff));
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     /* 3. BIsCompatibilityToolEnabled at idx 30 (0x10078) */
     uint64_t compat_enable_vm = base + idx * 4;
     code[idx++] = 0xd10103ffu;
     code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[0]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[0] & 0xfff)); idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[0]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[0] & 0xfff));
+    idx++;
     code[idx++] = 0x39604268u; /* ldrb w8, [x19, #0x810] */
-    code[idx] = insn_bl(base + idx * 4, oslist_vm); idx++;
+    code[idx] = insn_bl(base + idx * 4, oslist_vm);
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     /* 4. BDispatchMessage at idx 50 */
     uint64_t dispatch_vm = base + idx * 4;
     code[idx++] = 0xd10103ffu;
     code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[2]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[2] & 0xfff)); idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[2]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[2] & 0xfff));
+    idx++;
     for (int k = 0; k < 4; k++) {
         code[idx++] = insn_add_imm(0, 31, 0x20);
-        code[idx] = insn_bl(base + idx * 4, stub_fn + k * 4); idx++;
+        code[idx] = insn_bl(base + idx * 4, stub_fn + k * 4);
+        idx++;
     }
     code[idx++] = 0x52801261u; /* mov w1, #147 */
-    code[idx] = insn_bl(base + idx * 4, stub_fn); idx++;
+    code[idx] = insn_bl(base + idx * 4, stub_fn);
+    idx++;
     code[idx++] = 0x52800c00u; /* mov w0, #96 */
-    code[idx] = insn_bl(base + idx * 4, stub_fn); idx++;
+    code[idx] = insn_bl(base + idx * 4, stub_fn);
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     /* 5. RecvPkt, Broadcast, Specify, AsyncSend */
     uint64_t recvpkt_vm = base + idx * 4;
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[3]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[3] & 0xfff)); idx++;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[3]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[3] & 0xfff));
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     uint64_t broadcast_vm = base + idx * 4;
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[4]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[4] & 0xfff)); idx++;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[4]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[4] & 0xfff));
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     uint64_t specify_vm = base + idx * 4;
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[5]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[5] & 0xfff)); idx++;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[5]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[5] & 0xfff));
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     uint64_t async_send_vm = base + idx * 4;
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[6]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[6] & 0xfff)); idx++;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[6]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[6] & 0xfff));
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     /* 6. SerializeBody (add x0, x19, #0x50 -> bl) + Validate field offsets */
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
     code[idx++] = insn_add_imm(0, 19, 0x50);
-    code[idx] = insn_bl(base + idx * 4, stub_fn); idx++;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[7]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[7] & 0xfff)); idx++;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[8]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[8] & 0xfff)); idx++;
+    code[idx] = insn_bl(base + idx * 4, stub_fn);
+    idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[7]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[7] & 0xfff));
+    idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[8]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[8] & 0xfff));
+    idx++;
     code[idx++] = insn_add_imm(0, 19, 800);
-    code[idx] = insn_adrp(0, base + idx * 4, svm[9]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[9] & 0xfff)); idx++;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[9]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[9] & 0xfff));
+    idx++;
     code[idx++] = insn_add_imm(0, 19, 1016);
     code[idx++] = 0xd65f03c0u;
 
     /* 7. Terminate: step_func -> bl action_fn -> mov w8,#2000 -> b term_fn */
     uint64_t term_vm = base + (idx + 20) * 4;
     uint64_t action_vm = base + (idx + 10) * 4;
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
-    code[idx] = insn_adrp(0, base + idx * 4, svm[10]); idx++;
-    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[10] & 0xfff)); idx++;
-    code[idx] = insn_bl(base + idx * 4, action_vm); idx++;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
+    code[idx] = insn_adrp(0, base + idx * 4, svm[10]);
+    idx++;
+    code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[10] & 0xfff));
+    idx++;
+    code[idx] = insn_bl(base + idx * 4, action_vm);
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     idx = (size_t)((action_vm - base) / 4);
     code[idx++] = 0x5280fa08u; /* mov w8, #2000 */
-    code[idx] = insn_b(base + idx * 4, term_vm); idx++;
+    code[idx] = insn_b(base + idx * 4, term_vm);
+    idx++;
     code[idx++] = 0xd65f03c0u;
 
     idx = (size_t)((term_vm - base) / 4);
-    code[idx++] = 0xd10103ffu; code[idx++] = 0xa9014ff4u;
+    code[idx++] = 0xd10103ffu;
+    code[idx++] = 0xa9014ff4u;
     code[idx++] = 0xd65f03c0u;
 
     static uint8_t text_buf[sizeof(code)];
     encode_insns(code, sizeof(code) / 4, text_buf);
     *s = (SyntheticSteamclient){
         .db = db,
-        .image = {.text = text_buf, .text_size = sizeof(text_buf), .text_vmaddr = base,
-                  .cstring = cstr, .cstring_size = sizeof(cstr), .cstring_vmaddr = 0x20000},
-        .compat_enable_vm = compat_enable_vm, .constructor_flag_vm = expected_cset_vm, .oslist_vm = oslist_vm,
-        .dispatch_vm = dispatch_vm, .recvpkt_vm = recvpkt_vm, .broadcast_vm = broadcast_vm,
-        .specify_vm = specify_vm, .async_send_vm = async_send_vm, .terminate_vm = term_vm,
+        .image = {.text = text_buf,
+                  .text_size = sizeof(text_buf),
+                  .text_vmaddr = base,
+                  .cstring = cstr,
+                  .cstring_size = sizeof(cstr),
+                  .cstring_vmaddr = 0x20000},
+        .compat_enable_vm = compat_enable_vm,
+        .constructor_flag_vm = expected_cset_vm,
+        .oslist_vm = oslist_vm,
+        .dispatch_vm = dispatch_vm,
+        .recvpkt_vm = recvpkt_vm,
+        .broadcast_vm = broadcast_vm,
+        .specify_vm = specify_vm,
+        .async_send_vm = async_send_vm,
+        .terminate_vm = term_vm,
     };
+}
+
+static bool failed_with(const char *failure, const char *reason) {
+    return failure != NULL && strcmp(failure, reason) == 0;
 }
 
 static void test_locate_compat_enable_finds_function_flag_and_constructor(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
     CompatEnableLoc loc;
-    GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc));
+    GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc) == NULL);
     GLUON_ASSERT(loc.func_vm == s.compat_enable_vm && loc.flag_offset == 2064);
     GLUON_ASSERT(loc.ctor_cset_vm == s.constructor_flag_vm && loc.ctor_cset_reg == 8);
 }
@@ -485,17 +540,17 @@ static void test_locate_oslist_override_requires_call_from_compat_enable(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
     OslistOverrideLoc loc;
-    GLUON_ASSERT(steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, s.compat_enable_vm, &loc));
+    GLUON_ASSERT(steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, s.compat_enable_vm, &loc) == NULL);
     GLUON_ASSERT(loc.func_vm == s.oslist_vm);
-    GLUON_ASSERT(!steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, 0, &loc));
-    GLUON_ASSERT(strcmp(loc.fail_reason, "caller check failed") == 0);
+    GLUON_ASSERT(failed_with(steamclient_locate_oslist_override(&s.image, &s.db.oslist_override, 0, &loc),
+                             "caller check failed"));
 }
 
 static void test_locate_compat_webui_finds_routes_and_offsets(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
     CompatWebuiLoc loc;
-    GLUON_ASSERT(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc));
+    GLUON_ASSERT(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc) == NULL);
     GLUON_ASSERT(loc.dispatch_vm == s.dispatch_vm && loc.recvpkt_vm == s.recvpkt_vm);
     GLUON_ASSERT(loc.broadcast_vm == s.broadcast_vm && loc.specify_vm == s.specify_vm);
     GLUON_ASSERT(loc.async_send_vm == s.async_send_vm);
@@ -507,7 +562,7 @@ static void test_locate_terminate_finds_kill_function(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
     TerminateLoc loc;
-    GLUON_ASSERT(steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &loc));
+    GLUON_ASSERT(steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &loc) == NULL);
     GLUON_ASSERT(loc.func_vm == s.terminate_vm);
 }
 
@@ -516,7 +571,8 @@ static void test_locate_all_fills_every_feature(void) {
     build_synthetic_steamclient(&s);
     SteamclientCtx ctx;
     steamclient_locate_all(&s.image, &s.db, &ctx);
-    GLUON_ASSERT(ctx.compat_enable.ok && ctx.oslist_override.ok && ctx.compat_webui.ok && ctx.terminate.ok);
+    GLUON_ASSERT(!ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
+                 !ctx.terminate.failure);
 }
 
 /* A value the anchor file states must match the code; a mismatch means a different Steam build. */
@@ -525,38 +581,48 @@ static void test_locate_rejects_code_that_differs_from_the_anchor_file(void) {
     build_synthetic_steamclient(&s);
     CompatEnableLoc compat_enable;
     s.db.compat_enable.flag_offset = 0x999;
-    GLUON_ASSERT(!steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &compat_enable));
-    GLUON_ASSERT(strcmp(compat_enable.fail_reason, "flag offset mismatch") == 0);
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &compat_enable),
+                             "flag offset mismatch"));
     TerminateLoc terminate;
     s.db.terminate_fallback.kill_timeout_ms = 5000;
-    GLUON_ASSERT(!steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &terminate));
+    GLUON_ASSERT(steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &terminate) != NULL);
 }
 
-
-static void test_compat_proto(void) {
+static void test_compat_proto_decodes_requests(void) {
     const uint8_t get_req[] = {0x08, 0x88, 0xf7, 0x19};
     uint32_t appid = 0;
     GLUON_ASSERT(compat_proto_decode_get_tools_req(get_req, sizeof(get_req), &appid));
     GLUON_ASSERT(appid == 424840);
 
-    const uint8_t spec_req[] = {
-        0x08, 0xbe, 0xe9, 0x11,
-        0x12, 0x0c, 'g','l','u','o','n','_','p','r','o','t','o','n'
-    };
+    const uint8_t spec_req[] = {0x08, 0xbe, 0xe9, 0x11, 0x12, 0x0c, 'g', 'l', 'u',
+                                'o',  'n',  '_',  'p',  'r',  'o',  't', 'o', 'n'};
     char tool[64];
     GLUON_ASSERT(compat_proto_decode_specify_req(spec_req, sizeof(spec_req), &appid, tool, sizeof(tool)));
-    GLUON_ASSERT(appid == 292030);
-    GLUON_ASSERT(strcmp(tool, "gluon_proton") == 0);
+    GLUON_ASSERT(appid == 292030 && strcmp(tool, "gluon_proton") == 0);
 
-    CompatToolEntry tools[1] = {{
-        .name = "gluon_proton", .display_name = "Gluon",
-        .is_default = true, .is_active = true, .is_legacy = false, .is_incompatible = false
-    }};
+    char short_tool[6];
+    GLUON_ASSERT(compat_proto_decode_specify_req(spec_req, sizeof(spec_req), &appid, short_tool, sizeof(short_tool)));
+    GLUON_ASSERT(strcmp(short_tool, "gluon") == 0);
+
+    const uint8_t truncated[] = {0x08, 0xbe, 0xe9, 0x11, 0x12, 0x0c, 'g'};
+    GLUON_ASSERT(!compat_proto_decode_specify_req(truncated, sizeof(truncated), &appid, tool, sizeof(tool)));
+}
+
+static void test_compat_proto_encodes_tools_response(void) {
+    CompatToolEntry tools[1] = {
+        {.name = "gluon_proton", .display_name = "Gluon", .is_default = true, .is_active = true}};
     uint8_t resp[256];
     int rlen = compat_proto_encode_get_tools_resp(resp, sizeof(resp), tools, 1, "gluon_proton", "gluon_proton");
-    GLUON_ASSERT(rlen > 0);
-    GLUON_ASSERT(memmem(resp, (size_t)rlen, "gluon_proton", 12) != NULL);
-    GLUON_ASSERT(memmem(resp, (size_t)rlen, "Gluon", 5) != NULL);
+    const uint8_t expected[] = {
+        0x0a, 0x19,                                                               /* tools[0], 25 bytes */
+        0x0a, 0x0c, 'g',  'l',  'u', 'o', 'n', '_', 'p', 'r', 'o', 't', 'o', 'n', /* name */
+        0x12, 0x05, 'G',  'l',  'u', 'o', 'n',                                    /* display_name */
+        0x18, 0x01, 0x20, 0x01,                                                   /* is_default, is_active */
+        0x1a, 0x0c, 'g',  'l',  'u', 'o', 'n', '_', 'p', 'r', 'o', 't', 'o', 'n', /* selected tool */
+        0x22, 0x0c, 'g',  'l',  'u', 'o', 'n', '_', 'p', 'r', 'o', 't', 'o', 'n', /* default tool */
+    };
+    GLUON_ASSERT(rlen == (int)sizeof(expected) && memcmp(resp, expected, sizeof(expected)) == 0);
+    GLUON_ASSERT(compat_proto_encode_get_tools_resp(resp, 8, tools, 1, "gluon_proton", "gluon_proton") == -1);
 }
 
 static void test_webpatch_targets_only_listed_steamui_files(void) {
@@ -569,26 +635,31 @@ static void test_webpatch_targets_only_listed_steamui_files(void) {
     GLUON_ASSERT(webpatch_target_file(NULL, &db) == -1);
 }
 
+static size_t count_occurrences(const char *haystack, const char *needle) {
+    size_t count = 0;
+    for (const char *p = strstr(haystack, needle); p; p = strstr(p + 1, needle))
+        count++;
+    return count;
+}
+
 static void test_webpatch_replaces_every_gate_in_steam_ui_fixture(void) {
     AnchorDB db;
     load_shipped_anchors(&db);
     size_t len = 0;
-    char *fixture = enabler_read_file_bounded(GLUON_ENABLER_DIR "/tests/fixtures/sp_compat_snippet.js", 1024 * 1024,
-                                              &len);
+    char *fixture =
+        enabler_read_file_bounded(GLUON_ENABLER_DIR "/tests/fixtures/sp_compat_snippet.js", 1024 * 1024, &len);
     GLUON_ASSERT(fixture != NULL);
     char *out = NULL;
     size_t out_len = 0;
-    WebpatchStats stats;
-    GLUON_ASSERT(webpatch_apply(fixture, len, &db, &out, &out_len, &stats));
-    GLUON_ASSERT(stats.anchors_matched == 3 && stats.patches_applied == 4 && stats.anchors_patched_mask == 7U);
+    uint32_t patched = 0;
+    GLUON_ASSERT(webpatch_apply(fixture, len, &db, &out, &out_len, &patched));
+    GLUON_ASSERT(patched == 7U && out_len == strlen(out));
+    GLUON_ASSERT(count_occurrences(out, "(!0)") == count_occurrences(fixture, "(!0)") + 4);
     GLUON_ASSERT(strstr(out, "(0,h.CI)()") == NULL && strstr(out, "(0,C.CI)()") == NULL);
     GLUON_ASSERT(strstr(out, "(!0)&&Rr.push") != NULL);
     GLUON_ASSERT(strstr(out, "visible:gr&&(!0)") != NULL);
     GLUON_ASSERT(strstr(out, "return(!0)?") != NULL);
     free(out);
-
-    GLUON_ASSERT(webpatch_apply(fixture, len, &db, NULL, NULL, &stats)); /* counting only */
-    GLUON_ASSERT(stats.patches_applied == 4);
     free(fixture);
 }
 
@@ -598,9 +669,10 @@ static void test_webpatch_refuses_unvalidated_anchors(void) {
     db.validated = false;
     const char *js = "a&&(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";";
     char *out = NULL;
-    WebpatchStats stats;
-    GLUON_ASSERT(!webpatch_apply(js, strlen(js), &db, &out, NULL, &stats));
-    GLUON_ASSERT(out == NULL && stats.patches_applied == 0);
+    size_t out_len = 0;
+    uint32_t patched = 0;
+    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, &patched));
+    GLUON_ASSERT(out == NULL && patched == 0U);
 }
 
 static void test_webpatch_reports_anchors_without_a_gate(void) {
@@ -614,14 +686,27 @@ static void test_webpatch_reports_anchors_without_a_gate(void) {
     memcpy(js, gated, strlen(gated));
     memcpy(js + 300, ungated, strlen(ungated));
     char *out = NULL;
-    WebpatchStats stats;
-    GLUON_ASSERT(webpatch_apply(js, 300 + strlen(ungated), &db, &out, NULL, &stats));
-    GLUON_ASSERT(stats.anchors_found_mask == 3U && stats.anchors_patched_mask == 1U);
+    size_t out_len = 0;
+    uint32_t patched = 0;
+    GLUON_ASSERT(webpatch_apply(js, 300 + strlen(ungated), &db, &out, &out_len, &patched));
+    GLUON_ASSERT(patched == 1U && out != NULL);
     free(out);
 
     const char *unrelated = "console.log('hello steam');";
-    GLUON_ASSERT(!webpatch_apply(unrelated, strlen(unrelated), &db, &out, NULL, &stats));
-    GLUON_ASSERT(out == NULL && stats.anchors_patched_mask == 0U);
+    GLUON_ASSERT(webpatch_apply(unrelated, strlen(unrelated), &db, &out, &out_len, &patched));
+    GLUON_ASSERT(out == NULL && patched == 0U);
+}
+
+static void test_webpatch_matches_the_shortest_gate_at_the_start(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    const char *js = "(0,a.b)()&&\"#AppProperties_CompatibilityPage\";";
+    char *out = NULL;
+    size_t out_len = 0;
+    uint32_t patched = 0;
+    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, &patched));
+    GLUON_ASSERT(patched == 1U && strncmp(out, "(!0)&&", 6) == 0);
+    free(out);
 }
 
 static void test_webpatch_many_matches_do_not_crowd_out_other_anchors(void) {
@@ -632,12 +717,14 @@ static void test_webpatch_many_matches_do_not_crowd_out_other_anchors(void) {
     for (int i = 0; i < 40; i++) {
         len += (size_t)snprintf(js + len, sizeof(js) - len, "(0,m.fn)()&&\"#AppProperties_CompatibilityPage\";");
     }
-    len += (size_t)snprintf(js + len, sizeof(js) - len,
-                            "(0,m.fn)()&&\"#Settings_Page_Compatibility\";(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
+    len +=
+        (size_t)snprintf(js + len, sizeof(js) - len,
+                         "(0,m.fn)()&&\"#Settings_Page_Compatibility\";(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
     char *out = NULL;
-    WebpatchStats stats;
-    GLUON_ASSERT(webpatch_apply(js, len, &db, &out, NULL, &stats));
-    GLUON_ASSERT(stats.patches_applied == 42 && stats.anchors_patched_mask == 7U);
+    size_t out_len = 0;
+    uint32_t patched = 0;
+    GLUON_ASSERT(webpatch_apply(js, len, &db, &out, &out_len, &patched));
+    GLUON_ASSERT(patched == 7U && count_occurrences(out, "(!0)") == 42);
     GLUON_ASSERT(strstr(out, "(0,m.fn)()") == NULL);
     free(out);
 }
@@ -695,15 +782,16 @@ static void test_compat_layout_reads_tools_and_mappings(void) {
     *(int32_t *)(map + l->map_count_offset) = 2;
 
     char name[64];
-    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 0, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "gluon_proton") == 0);
-    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 292030, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 292030, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "proton_9") == 0);
-    compat_layout_mapped_tool(manager, w->mappings_map_offset, l, 1, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 1, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
 
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_layout_tools(manager, w->tools_vec_offset, l, "gluon_proton", "proton_9", entries, 4) == 2);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, w->tools_vec_offset, l, "gluon_proton", "proton_9", entries, 4) ==
+                 2);
     GLUON_ASSERT(entries[0].is_default && !entries[0].is_active && strcmp(entries[0].display_name, "Gluon") == 0);
     GLUON_ASSERT(!entries[1].is_default && entries[1].is_active && strcmp(entries[1].display_name, "proton_9") == 0);
 }
@@ -714,38 +802,40 @@ static void test_compat_layout_survives_bad_pointers(void) {
     const CompatWebuiAnchor *w = &db.compat_webui;
     static uint64_t manager[1024]; /* every pointer inside is NULL */
     char name[64];
-    compat_layout_mapped_tool(NULL, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(NULL, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
-    compat_layout_mapped_tool(manager, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_layout_tools(manager, w->tools_vec_offset, &w->unverified_layout, "", "", entries, 4) == 0);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, w->tools_vec_offset, &w->unverified_layout, "", "", entries, 4) ==
+                 0);
 }
 
 static void test_compat_layout_reads_short_and_long_tagged_strings(void) {
     enum { SSO_FLAG = 23 };
     static char inline_string[24] = "CompatManager.Short";
-    GLUON_ASSERT(strcmp(compat_layout_tagged_string((uint64_t)(uintptr_t)inline_string | 1U, SSO_FLAG),
+    GLUON_ASSERT(strcmp(compat_webui_layout_tagged_string((uint64_t)(uintptr_t)inline_string | 1U, SSO_FLAG),
                         "CompatManager.Short") == 0);
     static const char *heap_text = "CompatManager.GetCompatTools#1";
     static uint64_t long_string[3];
     long_string[0] = (uint64_t)(uintptr_t)heap_text;
     ((uint8_t *)long_string)[SSO_FLAG] = 0x80;
-    GLUON_ASSERT(strcmp(compat_layout_tagged_string((uint64_t)(uintptr_t)long_string, SSO_FLAG), heap_text) == 0);
-    GLUON_ASSERT(compat_layout_tagged_string(0, SSO_FLAG)[0] == '\0');
+    GLUON_ASSERT(strcmp(compat_webui_layout_tagged_string((uint64_t)(uintptr_t)long_string, SSO_FLAG), heap_text) == 0);
+    GLUON_ASSERT(compat_webui_layout_tagged_string(0, SSO_FLAG)[0] == '\0');
 }
 
 static void test_env_filter(void) {
     char *env1[] = {"PATH=/usr/bin", "DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib", NULL};
-    GLUON_ASSERT(env_filter_build("/Applications/Steam.app/Contents/MacOS/steam_osx", env1, "libgluon_enabler.dylib") == NULL);
+    GLUON_ASSERT(env_filter_build("/Applications/Steam.app/Contents/MacOS/steam_osx", env1, "libgluon_enabler.dylib") ==
+                 NULL);
     GLUON_ASSERT(env_filter_build("/tmp/Steam Helper", env1, "libgluon_enabler.dylib") == NULL);
 
-    char *env_compat[] = {
-        "PATH=/usr/bin", "STEAM_COMPAT_DATA_PATH=/tmp/pfx",
-        "DYLD_INSERT_LIBRARIES=/tmp/gameoverlayrenderer.dylib:/tmp/libgluon_enabler.dylib",
-        "STEAM_DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib:/tmp/libgluon_overlay_glfix.dylib",
-        "DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib", NULL
-    };
+    char *env_compat[] = {"PATH=/usr/bin",
+                          "STEAM_COMPAT_DATA_PATH=/tmp/pfx",
+                          "DYLD_INSERT_LIBRARIES=/tmp/gameoverlayrenderer.dylib:/tmp/libgluon_enabler.dylib",
+                          "STEAM_DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib:/tmp/libgluon_overlay_glfix.dylib",
+                          "DYLD_INSERT_LIBRARIES=/tmp/libgluon_enabler.dylib",
+                          NULL};
     char **res_compat = env_filter_build("/tmp/gluon", env_compat, "libgluon_enabler.dylib");
     GLUON_ASSERT(res_compat != NULL);
     GLUON_ASSERT(strcmp(res_compat[2], "DYLD_INSERT_LIBRARIES=/tmp/gameoverlayrenderer.dylib") == 0);
@@ -758,7 +848,8 @@ static void test_env_filter(void) {
     GLUON_ASSERT(res_single != NULL && res_single[1] == NULL);
     env_filter_free(res_single);
 
-    char *env_other[] = {"PATH=/usr/bin", "DYLD_INSERT_LIBRARIES=/tmp/a.dylib:/tmp/libgluon_enabler.dylib:/tmp/b.dylib", NULL};
+    char *env_other[] = {"PATH=/usr/bin", "DYLD_INSERT_LIBRARIES=/tmp/a.dylib:/tmp/libgluon_enabler.dylib:/tmp/b.dylib",
+                         NULL};
     char **res_other = env_filter_build("/usr/bin/true", env_other, "libgluon_enabler.dylib");
     GLUON_ASSERT(res_other != NULL);
     GLUON_ASSERT(strcmp(res_other[1], "DYLD_INSERT_LIBRARIES=/tmp/a.dylib:/tmp/b.dylib") == 0);
@@ -777,7 +868,8 @@ static void test_status_line_format(void) {
 
 static void test_manifest_build_parse(void) {
     char build[32];
-    GLUON_ASSERT(enabler_parse_manifest_build("\"osx\"\n{\n\t\"version\"\t\t\"1794536281\"\n}\n", build, sizeof(build)));
+    GLUON_ASSERT(
+        enabler_parse_manifest_build("\"osx\"\n{\n\t\"version\"\t\t\"1794536281\"\n}\n", build, sizeof(build)));
     GLUON_ASSERT(strcmp(build, "1794536281") == 0);
 }
 
@@ -797,14 +889,17 @@ static void test_process_classification(void) {
     char *helper_argv[] = {"Steam Helper", NULL};
     char *renderer_argv[] = {"Steam Helper", "--type=renderer", NULL};
     GLUON_ASSERT(enabler_classify_process(
-               "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx",
-               2, url_argv) == ROLE_STEAM_OSX);
-    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, url_argv) == ROLE_IGNORE);
-    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, shutdown_argv) == ROLE_IGNORE);
+                     "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx", 2,
+                     url_argv) == ROLE_STEAM_OSX);
+    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, url_argv) ==
+                 ROLE_IGNORE);
+    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 2, shutdown_argv) ==
+                 ROLE_IGNORE);
     GLUON_ASSERT(enabler_classify_process(
-               "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx",
-               2, shutdown_argv) == ROLE_IGNORE);
-    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 1, plain_argv) == ROLE_STEAM_LAUNCHER);
+                     "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx", 2,
+                     shutdown_argv) == ROLE_IGNORE);
+    GLUON_ASSERT(enabler_classify_process("/Applications/Steam.app/Contents/MacOS/steam_osx", 1, plain_argv) ==
+                 ROLE_STEAM_LAUNCHER);
     GLUON_ASSERT(enabler_classify_process("/tmp/Steam Helper", 1, helper_argv) == ROLE_STEAM_HELPER);
     GLUON_ASSERT(enabler_classify_process("/tmp/Steam Helper", 2, renderer_argv) == ROLE_IGNORE);
 }
@@ -813,8 +908,7 @@ static void test_terminate_policy(void) {
     const char *rt_dir = "/Users/u/projects/gluon/dist/gluon";
     const char *steam_helper_chain[] = {
         "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Steam Helper",
-        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
-    };
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"};
     GLUON_ASSERT(!terminate_is_safe_process_chain(steam_helper_chain, 2, rt_dir));
 
     const char *dev_shell_chain[] = {"/Users/u/projects/gluon/wine-test/bin/wine", "/bin/zsh"};
@@ -823,23 +917,16 @@ static void test_terminate_policy(void) {
     const char *game_chain[] = {
         "/Users/u/Library/Application Support/Steam/steamapps/common/Guacamelee/game.exe",
         "/Users/u/projects/gluon/dist/gluon/gluon",
-        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
-    };
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"};
     GLUON_ASSERT(terminate_is_safe_process_chain(game_chain, 3, rt_dir));
 
     const char *wineserver_chain[] = {
         "/Users/u/projects/gluon/dist/gluon/bin/wineserver",
-        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"
-    };
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"};
     GLUON_ASSERT(terminate_is_safe_process_chain(wineserver_chain, 2, rt_dir));
 
     const char *unrelated_chain[] = {"/usr/bin/open", "/sbin/launchd"};
     GLUON_ASSERT(!terminate_is_safe_process_chain(unrelated_chain, 2, rt_dir));
-}
-
-static void test_feature_without_dependency_points_at_the_cause(void) {
-    GLUON_ASSERT(feature_outcome_without_dependency(FEATURE_SKIPPED) == FEATURE_SKIPPED);
-    GLUON_ASSERT(feature_outcome_without_dependency(FEATURE_FAILED) == FEATURE_FAILED);
 }
 
 static void test_read_fd_bounded(void) {
@@ -867,7 +954,8 @@ static void test_terminate_action_scan_window(void) {
     uint64_t str_vm = 0x20001;
 
     uint32_t code[128];
-    for (size_t i = 0; i < 128; i++) code[i] = 0xd503201fu; /* nop */
+    for (size_t i = 0; i < 128; i++)
+        code[i] = 0xd503201fu; /* nop */
     uint64_t base = 0x10000;
     uint64_t action_vm = base + 10 * 4;
     uint64_t term_vm = base + 80 * 4;
@@ -887,8 +975,12 @@ static void test_terminate_action_scan_window(void) {
     uint8_t text_buf[sizeof(code)];
     encode_insns(code, sizeof(code) / 4, text_buf);
     MachoImage sc = {
-        .text = text_buf, .text_size = sizeof(text_buf), .text_vmaddr = base,
-        .cstring = cstr, .cstring_size = sizeof(cstr), .cstring_vmaddr = 0x20000,
+        .text = text_buf,
+        .text_size = sizeof(text_buf),
+        .text_vmaddr = base,
+        .cstring = cstr,
+        .cstring_size = sizeof(cstr),
+        .cstring_vmaddr = 0x20000,
         .slide = 0,
     };
     TerminateAnchor anchor = {
@@ -900,12 +992,11 @@ static void test_terminate_action_scan_window(void) {
     };
     snprintf(anchor.string, sizeof(anchor.string), "%s", step_str);
     TerminateLoc loc;
-    GLUON_ASSERT(!steamclient_locate_terminate(&sc, &anchor, &loc));
+    GLUON_ASSERT(steamclient_locate_terminate(&sc, &anchor, &loc) != NULL);
     anchor.action_scan_window = 200;
-    GLUON_ASSERT(steamclient_locate_terminate(&sc, &anchor, &loc));
-    GLUON_ASSERT(loc.ok && loc.func_vm == term_vm);
+    GLUON_ASSERT(steamclient_locate_terminate(&sc, &anchor, &loc) == NULL);
+    GLUON_ASSERT(loc.func_vm == term_vm);
 }
-
 
 int main(void) {
     GLUON_RUN_TEST(test_macho_cstring_lookup);
@@ -923,11 +1014,13 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_terminate_finds_kill_function);
     GLUON_RUN_TEST(test_locate_all_fills_every_feature);
     GLUON_RUN_TEST(test_locate_rejects_code_that_differs_from_the_anchor_file);
-    GLUON_RUN_TEST(test_compat_proto);
+    GLUON_RUN_TEST(test_compat_proto_decodes_requests);
+    GLUON_RUN_TEST(test_compat_proto_encodes_tools_response);
     GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);
     GLUON_RUN_TEST(test_webpatch_replaces_every_gate_in_steam_ui_fixture);
     GLUON_RUN_TEST(test_webpatch_refuses_unvalidated_anchors);
     GLUON_RUN_TEST(test_webpatch_reports_anchors_without_a_gate);
+    GLUON_RUN_TEST(test_webpatch_matches_the_shortest_gate_at_the_start);
     GLUON_RUN_TEST(test_webpatch_many_matches_do_not_crowd_out_other_anchors);
     GLUON_RUN_TEST(test_webpatch_ok_once_every_anchor_is_patched);
     GLUON_RUN_TEST(test_webpatch_failed_once_every_listed_file_lacked_anchors);
@@ -940,7 +1033,6 @@ int main(void) {
     GLUON_RUN_TEST(test_config_disable_list);
     GLUON_RUN_TEST(test_process_classification);
     GLUON_RUN_TEST(test_terminate_policy);
-    GLUON_RUN_TEST(test_feature_without_dependency_points_at_the_cause);
     GLUON_RUN_TEST(test_read_fd_bounded);
     GLUON_RUN_TEST(test_terminate_action_scan_window);
     printf("enabler unit tests: %d passed\n", g_gluon_tests_run);

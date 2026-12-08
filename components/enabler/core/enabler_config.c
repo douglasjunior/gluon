@@ -33,7 +33,7 @@ bool enabler_parse_manifest_build(const char *text, char *out_build, size_t out_
     if (!text || !out_build || out_size == 0) return false;
     out_build[0] = '\0';
 
-    TextCursor c = { .p = text };
+    TextCursor c = {.p = text};
     int depth = 0;
     while (*c.p) {
         text_skip_ws(&c);
@@ -85,7 +85,8 @@ static void resolve_steam_build(EnablerConfig *cfg, const char *exec_path) {
         if (macos_dir) {
             int prefix_len = (int)(macos_dir - exec_path + (ptrdiff_t)strlen("/Contents/MacOS/"));
             char manifest[PATH_MAX];
-            int n = snprintf(manifest, sizeof(manifest), "%.*spackage/steam_client_osx.manifest", prefix_len, exec_path);
+            int n =
+                snprintf(manifest, sizeof(manifest), "%.*spackage/steam_client_osx.manifest", prefix_len, exec_path);
             if (n > 0 && (size_t)n < sizeof(manifest) &&
                 read_build_from_manifest(manifest, cfg->steam_build, sizeof(cfg->steam_build))) {
                 return;
@@ -151,12 +152,15 @@ bool enabler_config_is_disabled(const EnablerConfig *cfg, const char *feature_na
     size_t flen = strlen(feature_name);
     const char *p = cfg->disable_list;
     while (*p) {
-        while (*p == ',' || isspace((unsigned char)*p)) p++;
+        while (*p == ',' || isspace((unsigned char)*p))
+            p++;
         if (!*p) break;
         const char *end = p;
-        while (*end && *end != ',') end++;
+        while (*end && *end != ',')
+            end++;
         size_t len = (size_t)(end - p);
-        while (len > 0 && isspace((unsigned char)p[len - 1])) len--;
+        while (len > 0 && isspace((unsigned char)p[len - 1]))
+            len--;
         if (len == flen && strncmp(p, feature_name, flen) == 0) {
             return true;
         }

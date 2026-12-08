@@ -26,14 +26,13 @@ typedef struct {
 uint32_t macho_read_u32_le(const uint8_t *p);
 uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
 
-uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr,
-                            const char *needle);
+uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle);
 
-size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
-                                 uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results);
+size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
+                                 uint64_t *out_pcs, size_t max_results);
 
-uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
-                                  uint64_t pc, size_t max_back_bytes);
+uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t pc,
+                                  size_t max_back_bytes);
 bool macho_is_prologue_start(uint32_t insn);
 
 bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
@@ -48,8 +47,7 @@ bool macho_is_cset_eq(uint32_t insn, uint8_t expected_rd);
 uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16);
 
 /* Returns offset in buf, or SIZE_MAX if not found. */
-size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask,
-                          size_t pat_len);
+size_t macho_find_pattern(const uint8_t *buf, size_t size, const uint8_t *pattern, const uint8_t *mask, size_t pat_len);
 
 /* An image dyld loaded: section pointers are addresses plus the slide. */
 struct mach_header_64;

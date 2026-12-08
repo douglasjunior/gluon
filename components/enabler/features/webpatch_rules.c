@@ -7,13 +7,12 @@
 
 enum {
     WEBPATCH_INITIAL_SPAN_CAP = 32,
-    WEBPATCH_MIN_GATE_LEN = 10,
+    /* Length of the shortest gate, "(0,a.b)()". */
+    WEBPATCH_MIN_GATE_LEN = sizeof("(0,a.b)()") - 1,
 };
 
 int webpatch_target_file(const char *path, const AnchorDB *db) {
-    static const char k_steamui_dir[] = "/steamui/";
-    const char *dir = path ? strstr(path, k_steamui_dir) : NULL;
-    if (!dir || !db) return -1;
+    if (!path || !strstr(path, "/steamui/")) return -1;
     const char *name = strrchr(path, '/') + 1;
     for (size_t i = 0; i < db->webpatch_file_count; i++) {
         if (strcmp(name, db->webpatch_files[i]) == 0) return (int)i;
@@ -32,12 +31,14 @@ static size_t match_platform_gate_before(const char *buf, size_t end_idx) {
 
     size_t i = end_idx - 3;
     size_t fn_end = i;
-    while (i > 0 && is_ident_char(buf[i - 1])) i--;
+    while (i > 0 && is_ident_char(buf[i - 1]))
+        i--;
     if (i == fn_end || i == 0 || buf[i - 1] != '.') return SIZE_MAX;
     i--; /* skip '.' */
 
     size_t mod_end = i;
-    while (i > 0 && is_ident_char(buf[i - 1])) i--;
+    while (i > 0 && is_ident_char(buf[i - 1]))
+        i--;
     if (i == mod_end || i < 3) return SIZE_MAX;
 
     if (buf[i - 3] == '(' && buf[i - 2] == '0' && buf[i - 1] == ',') {
@@ -79,34 +80,28 @@ static int compare_spans(const void *a, const void *b) {
     return 0;
 }
 
-static size_t collect_spans(const char *input, size_t input_len, const char *anchor, size_t gate_scan_back,
-                            SpanList *spans, bool *out_matched, bool *out_oom) {
+/* Adds the span of the gate before each occurrence of anchor. Returns false when memory ran out. */
+static bool collect_spans(const char *input, size_t input_len, const char *anchor, size_t gate_scan_back,
+                          SpanList *spans, size_t *added) {
     size_t alen = strlen(anchor);
-    if (alen == 0) return 0;
-
-    size_t added = 0;
     size_t search_from = 0;
     while (search_from + alen <= input_len) {
         const char *hit = memmem(input + search_from, input_len - search_from, anchor, alen);
         if (!hit) break;
-        *out_matched = true;
         size_t hit_pos = (size_t)(hit - input);
         size_t window_start = hit_pos > gate_scan_back ? hit_pos - gate_scan_back : 0;
 
         for (size_t pos = hit_pos; pos >= window_start + WEBPATCH_MIN_GATE_LEN; pos--) {
             size_t gstart = match_platform_gate_before(input, pos);
             if (gstart != SIZE_MAX) {
-                if (!span_list_push(spans, gstart, pos)) {
-                    *out_oom = true;
-                    return added;
-                }
-                added++;
+                if (!span_list_push(spans, gstart, pos)) return false;
+                (*added)++;
                 break;
             }
         }
         search_from = hit_pos + alen;
     }
-    return added;
+    return true;
 }
 
 static size_t dedup_sorted_spans(PatchSpan *spans, size_t span_count) {
@@ -119,8 +114,8 @@ static size_t dedup_sorted_spans(PatchSpan *spans, size_t span_count) {
     return unique;
 }
 
-static char *build_patched_output(const char *input, size_t input_len, const PatchSpan *spans,
-                                  size_t unique, const char *replacement, size_t *out_len) {
+static char *build_patched_output(const char *input, size_t input_len, const PatchSpan *spans, size_t unique,
+                                  const char *replacement, size_t *out_len) {
     const size_t rep_len = strlen(replacement);
 
     size_t total = input_len;
@@ -148,65 +143,39 @@ static char *build_patched_output(const char *input, size_t input_len, const Pat
         out_pos += input_len - in_pos;
     }
     out[out_pos] = '\0';
-    if (out_len) *out_len = out_pos;
+    *out_len = out_pos;
     return out;
 }
 
 static bool collect_all_anchors(const char *input, size_t input_len, const AnchorDB *db, SpanList *spans,
-                                WebpatchStats *acc) {
-    bool oom = false;
-    for (size_t a = 0; a < db->webpatch_anchor_count && !oom; a++) {
-        const char *anchor = db->webpatch_anchors[a];
-        bool anchor_found = false;
-        size_t added = collect_spans(input, input_len, anchor, db->webpatch_gate_scan_back, spans, &anchor_found, &oom);
-        if (anchor_found) {
-            acc->anchors_matched++;
-            acc->anchors_found_mask |= ((uint32_t)1U << a);
+                                uint32_t *anchors_patched) {
+    for (size_t a = 0; a < db->webpatch_anchor_count; a++) {
+        size_t added = 0;
+        if (!collect_spans(input, input_len, db->webpatch_anchors[a], db->webpatch_gate_scan_back, spans, &added)) {
+            return false;
         }
-        if (added > 0) acc->anchors_patched_mask |= ((uint32_t)1U << a);
-    }
-    return !oom;
-}
-
-bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
-                    WebpatchStats *stats) {
-    if (out_buf) *out_buf = NULL;
-    if (out_len) *out_len = 0;
-    if (stats) memset(stats, 0, sizeof(*stats));
-    if (!input || input_len == 0 || !db || !db->validated) return false;
-
-    SpanList spans = {0};
-    WebpatchStats acc = {0};
-    if (!collect_all_anchors(input, input_len, db, &spans, &acc)) {
-        free(spans.items);
-        return false;
-    }
-    if (spans.count == 0) {
-        if (stats) {
-            stats->anchors_matched = acc.anchors_matched;
-            stats->anchors_found_mask = acc.anchors_found_mask;
-        }
-        free(spans.items);
-        return false;
-    }
-
-    size_t unique = dedup_sorted_spans(spans.items, spans.count);
-    if (out_buf) {
-        size_t result_len = 0;
-        char *out = build_patched_output(input, input_len, spans.items, unique, db->webpatch_replacement, &result_len);
-        free(spans.items);
-        if (!out) return false;
-        *out_buf = out;
-        if (out_len) *out_len = result_len;
-    } else {
-        free(spans.items);
-    }
-
-    if (stats) {
-        acc.patches_applied = unique;
-        *stats = acc;
+        if (added > 0) *anchors_patched |= (uint32_t)1U << a;
     }
     return true;
+}
+
+bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out, size_t *out_len,
+                    uint32_t *anchors_patched) {
+    *out = NULL;
+    *out_len = 0;
+    *anchors_patched = 0;
+    if (!db->validated) return true;
+
+    SpanList spans = {0};
+    bool ok = collect_all_anchors(input, input_len, db, &spans, anchors_patched);
+    if (ok && spans.count > 0) {
+        size_t unique = dedup_sorted_spans(spans.items, spans.count);
+        *out = build_patched_output(input, input_len, spans.items, unique, db->webpatch_replacement, out_len);
+        ok = *out != NULL;
+    }
+    free(spans.items);
+    if (!ok) *anchors_patched = 0;
+    return ok;
 }
 
 void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db) {

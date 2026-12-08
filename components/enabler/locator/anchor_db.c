@@ -42,14 +42,16 @@ typedef struct Field {
     const char *exact_string;
 } Field;
 
-#define DB(member) offsetof(AnchorDB, member)
-#define U32(key, member) {key, FIELD_U32, DB(member), 0, 0, NULL, 0, 0, NULL}
-#define U32_OR_ZERO(key, member) {key, FIELD_U32_OR_ZERO, DB(member), 0, 0, NULL, 0, 0, NULL}
-#define I32(key, member) {key, FIELD_I32, DB(member), 0, 0, NULL, 0, 0, NULL}
-#define STR(key, member) {key, FIELD_STRING, DB(member), sizeof(((AnchorDB *)0)->member), 0, NULL, 0, 0, NULL}
-#define STR_LIST(key, member, count_member, max) \
-    {key, FIELD_STRING_LIST, DB(member), max, DB(count_member), NULL, 0, 0, NULL}
-#define OBJECT(key, table) {key, FIELD_OBJECT, 0, 0, 0, table, sizeof(table) / sizeof((table)[0]), 0, NULL}
+#define DB(member)             offsetof(AnchorDB, member)
+#define MEMBER_SIZE(member)    sizeof(((AnchorDB *)0)->member)
+#define U32(k, member)         {.key = (k), .kind = FIELD_U32, .offset = DB(member)}
+#define U32_OR_ZERO(k, member) {.key = (k), .kind = FIELD_U32_OR_ZERO, .offset = DB(member)}
+#define I32(k, member)         {.key = (k), .kind = FIELD_I32, .offset = DB(member)}
+#define STR(k, member)         {.key = (k), .kind = FIELD_STRING, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
+#define STR_LIST(k, member, count_member, max)                                                                         \
+    {.key = (k), .kind = FIELD_STRING_LIST, .offset = DB(member), .capacity = (max), .count_offset = DB(count_member)}
+#define FIELD_COUNT(table) (sizeof(table) / sizeof((table)[0]))
+#define OBJECT(k, table)   {.key = (k), .kind = FIELD_OBJECT, .fields = (table), .field_count = FIELD_COUNT(table)}
 
 static const Field k_compat_enable[] = {
     STR("string", compat_enable.string),
@@ -144,12 +146,30 @@ static const Field k_webpatch[] = {
 };
 
 static const Field k_root[] = {
-    {"schema_version", FIELD_EXACT_INT, DB(schema_version), 0, 0, NULL, 0, ANCHOR_SCHEMA_VERSION, NULL},
+    {.key = "schema_version",
+     .kind = FIELD_EXACT_INT,
+     .offset = DB(schema_version),
+     .exact_int = ANCHOR_SCHEMA_VERSION},
     STR("steam_build", steam_build),
-    {"arch", FIELD_EXACT_STRING, DB(arch), sizeof(((AnchorDB *)0)->arch), 0, NULL, 0, 0, "arm64"},
+    {.key = "arch",
+     .kind = FIELD_EXACT_STRING,
+     .offset = DB(arch),
+     .capacity = MEMBER_SIZE(arch),
+     .exact_string = "arm64"},
     OBJECT("anchors", k_anchors),
     OBJECT("webpatch", k_webpatch),
 };
+
+/* parse_object tracks the keys it has seen per object in a fixed array. */
+#define CHECK_FIELD_COUNT(table) _Static_assert(FIELD_COUNT(table) <= ANCHOR_MAX_OBJECT_FIELDS, #table " too large")
+CHECK_FIELD_COUNT(k_compat_enable);
+CHECK_FIELD_COUNT(k_oslist_override);
+CHECK_FIELD_COUNT(k_unverified_layout);
+CHECK_FIELD_COUNT(k_compat_webui);
+CHECK_FIELD_COUNT(k_terminate_fallback);
+CHECK_FIELD_COUNT(k_anchors);
+CHECK_FIELD_COUNT(k_webpatch);
+CHECK_FIELD_COUNT(k_root);
 
 /* ---- Parser ------------------------------------------------------------------------------------------------ */
 
@@ -246,10 +266,18 @@ static bool parse_number(Parser *p, const Field *f, const char *path) {
     if (!parse_long(p, &v)) return fail(p, "invalid value for '%s'", path);
     bool in_range;
     switch (f->kind) {
-    case FIELD_EXACT_INT: in_range = v == f->exact_int; break;
-    case FIELD_I32: in_range = v >= INT32_MIN && v <= INT32_MAX; break;
-    case FIELD_U32_OR_ZERO: in_range = v >= 0 && v <= (long)UINT32_MAX; break;
-    default: in_range = v > 0 && v <= (long)UINT32_MAX; break;
+    case FIELD_EXACT_INT:
+        in_range = v == f->exact_int;
+        break;
+    case FIELD_I32:
+        in_range = v >= INT32_MIN && v <= INT32_MAX;
+        break;
+    case FIELD_U32_OR_ZERO:
+        in_range = v >= 0 && v <= (long)UINT32_MAX;
+        break;
+    default:
+        in_range = v > 0 && v <= (long)UINT32_MAX;
+        break;
     }
     if (!in_range) return fail(p, "invalid value for '%s'", path);
     if (f->kind == FIELD_EXACT_INT || f->kind == FIELD_I32) {
@@ -279,26 +307,31 @@ static bool parse_field(Parser *p, const Field *f, const char *path) {
     }
 }
 
+static bool malformed(Parser *p, const char *path) {
+    return path[0] ? fail(p, "malformed object '%s'", path) : fail(p, "%s", "malformed JSON");
+}
+
 /* Parses one object of the schema; unknown keys are skipped, every schema key is required. */
 static bool parse_object(Parser *p, const Field *fields, size_t count, const char *path) {
     bool seen[ANCHOR_MAX_OBJECT_FIELDS] = {false};
-    if (!expect(p, '{')) return fail(p, "malformed object '%s'", path);
+    if (!expect(p, '{')) return malformed(p, path);
     if (!expect(p, '}')) {
         do {
             char key[ANCHOR_KEY_MAX];
             text_skip_ws(&p->cursor);
             if (!text_parse_quoted_string(&p->cursor, key, sizeof(key)) || !expect(p, ':')) {
-                return fail(p, "malformed object '%s'", path);
+                return malformed(p, path);
             }
             size_t i = 0;
-            while (i < count && strcmp(fields[i].key, key) != 0) i++;
+            while (i < count && strcmp(fields[i].key, key) != 0)
+                i++;
             char child[ANCHOR_PATH_MAX];
             join_path(child, path, key);
             bool ok = i < count ? parse_field(p, &fields[i], child) : skip_value(p);
-            if (!ok) return fail(p, "malformed object '%s'", path);
+            if (!ok) return malformed(p, path);
             if (i < count) seen[i] = true;
         } while (expect(p, ','));
-        if (!expect(p, '}')) return fail(p, "malformed object '%s'", path);
+        if (!expect(p, '}')) return malformed(p, path);
     }
     for (size_t i = 0; i < count; i++) {
         if (!seen[i]) {
@@ -339,7 +372,7 @@ static bool check_vtable_slots(Parser *p, const CompatWebuiUnverifiedLayout *ul,
         {"vtable_serialize_slot", ul->vtable_serialize_slot},
         {"vtable_dtor_slot", ul->vtable_dtor_slot},
     };
-    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
+    for (size_t i = 0; i < FIELD_COUNT(slots); i++) {
         char child[ANCHOR_PATH_MAX];
         join_path(child, path, slots[i].key);
         if (slots[i].slot >= ANCHOR_EMPTY_MSG_VTABLE_SLOTS) return fail(p, "out of range value for '%s'", child);
@@ -385,47 +418,46 @@ static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
         {"cpp_string_sso_flag_offset", (uint64_t)ul->cpp_string_sso_flag_offset + 1, ANCHOR_MAX_CPP_STRING_BYTES},
     };
     const char *layout_path = "anchors.compat_webui.unverified_layout";
-    return check_extents(p, "anchors.compat_webui", reply, sizeof(reply) / sizeof(reply[0])) &&
-           check_extents(p, layout_path, layout, sizeof(layout) / sizeof(layout[0])) &&
-           check_vtable_slots(p, ul, layout_path);
+    return check_extents(p, "anchors.compat_webui", reply, FIELD_COUNT(reply)) &&
+           check_extents(p, layout_path, layout, FIELD_COUNT(layout)) && check_vtable_slots(p, ul, layout_path);
 }
 
 /* ---- Entry points ------------------------------------------------------------------------------------------ */
 
-bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err_buf, size_t err_cap) {
-    if (err_buf && err_cap > 0) err_buf[0] = '\0';
-    if (!out) return false;
-    memset(out, 0, sizeof(*out));
-    Parser p = {.cursor = {.p = json_text ? json_text : ""}, .db = (uint8_t *)out, .err = err_buf, .err_cap = err_cap};
-    if (!json_text) return fail(&p, "%s", "invalid arguments");
-    return parse_object(&p, k_root, sizeof(k_root) / sizeof(k_root[0]), "") && check_compat_webui(&p, &out->compat_webui);
+static void set_error(char *err, size_t err_cap, const char *fmt, const char *arg) {
+    if (err && err_cap > 0) snprintf(err, err_cap, fmt, arg);
 }
 
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err_buf, size_t err_cap) {
-    if (err_buf && err_cap > 0) err_buf[0] = '\0';
-    if (!out) return false;
+bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_t err_cap) {
+    set_error(err, err_cap, "%s", "");
     memset(out, 0, sizeof(*out));
-    snprintf(out->steam_build, sizeof(out->steam_build), "%s", steam_build ? steam_build : "unknown");
-    if (!anchors_dir || !steam_build || strcmp(steam_build, "unknown") == 0) {
-        if (err_buf && err_cap > 0) snprintf(err_buf, err_cap, "unknown steam build");
-        return false;
-    }
+    Parser p = {.cursor = {.p = json_text}, .db = (uint8_t *)out, .err = err, .err_cap = err_cap};
+    return parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui);
+}
 
-    char path[768];
-    snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
+bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap) {
     char *text = enabler_read_file_bounded(path, ANCHOR_MAX_FILE_BYTES, NULL);
     if (!text) {
-        if (err_buf && err_cap > 0) snprintf(err_buf, err_cap, "anchor file not found");
+        memset(out, 0, sizeof(*out));
+        set_error(err, err_cap, "cannot read %s", path);
         return false;
     }
-    AnchorDB parsed;
-    bool ok = anchor_db_parse_json(text, &parsed, err_buf, err_cap);
+    bool ok = anchor_db_parse_json(text, out, err, err_cap);
     free(text);
-    if (!ok) return false;
+    return ok;
+}
+
+bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
+    AnchorDB parsed;
+    if (!anchor_db_read_file(path, &parsed, err, err_cap)) {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
     if (strcmp(parsed.steam_build, steam_build) != 0) {
-        if (err_buf && err_cap > 0) {
-            snprintf(err_buf, err_cap, "steam_build '%s' != '%s'", parsed.steam_build, steam_build);
-        }
+        memset(out, 0, sizeof(*out));
+        set_error(err, err_cap, "the file is for Steam build %s", parsed.steam_build);
         return false;
     }
     parsed.validated = true;

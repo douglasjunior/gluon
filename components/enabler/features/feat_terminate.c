@@ -13,13 +13,13 @@
 
 enum { TERMINATE_MAX_ANCESTOR_HOPS = 6 };
 
-static const char *k_gluon_compat_tool_id = "gluon_proton";
+static const char k_gluon_compat_tool_id[] = "gluon_proton";
 
 /* Hook state (see enabler_hooks.h). */
 static struct {
     bool (*orig_terminate_by_pid)(pid_t pid);
     char gluon_runtime_dir[PATH_MAX];
-} g_terminate_hook;
+} g_terminate;
 
 static void resolve_gluon_runtime_dir(const EnablerConfig *cfg, char *out_dir, size_t out_cap) {
     out_dir[0] = '\0';
@@ -57,10 +57,10 @@ static bool is_safe_game_target(pid_t pid, const char *runtime_dir) {
 }
 
 static bool hook_terminate_by_pid(pid_t pid) {
-    if (g_terminate_hook.orig_terminate_by_pid && g_terminate_hook.orig_terminate_by_pid(pid)) {
+    if (g_terminate.orig_terminate_by_pid && g_terminate.orig_terminate_by_pid(pid)) {
         return true;
     }
-    if (!is_safe_game_target(pid, g_terminate_hook.gluon_runtime_dir)) {
+    if (!is_safe_game_target(pid, g_terminate.gluon_runtime_dir)) {
         gluon_log_warn("terminate_fallback: refused SIGTERM for non-game pid %d", (int)pid);
         return false;
     }
@@ -72,15 +72,15 @@ static bool hook_terminate_by_pid(pid_t pid) {
 }
 
 static const char *not_located(const SteamclientCtx *ctx) {
-    return ctx->terminate.ok ? NULL : ctx->terminate.fail_reason;
+    return ctx->terminate.failure;
 }
 
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
     uint64_t func_vm = ctx->terminate.func_vm;
-    resolve_gluon_runtime_dir(cfg, g_terminate_hook.gluon_runtime_dir, sizeof(g_terminate_hook.gluon_runtime_dir));
+    resolve_gluon_runtime_dir(cfg, g_terminate.gluon_runtime_dir, sizeof(g_terminate.gluon_runtime_dir));
     const EnablerHookSpec specs[] = {
-        {macho_image_ptr(&ctx->sc, func_vm), (void *)hook_terminate_by_pid,
-         (void **)&g_terminate_hook.orig_terminate_by_pid, "TerminateProcessByPid"},
+        {macho_image_ptr(&ctx->sc, func_vm), (void *)hook_terminate_by_pid, (void **)&g_terminate.orig_terminate_by_pid,
+         "TerminateProcessByPid"},
     };
     if (!enabler_install_hooks(specs, 1, detail, detail_cap)) return false;
     snprintf(detail, detail_cap, "hooked at 0x%llx", (unsigned long long)func_vm);

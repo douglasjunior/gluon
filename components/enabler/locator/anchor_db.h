@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ANCHOR_STR_MAX 128
+#define ANCHOR_STR_MAX        128
 #define ANCHOR_SCHEMA_VERSION 2
 
 enum {
@@ -131,12 +131,14 @@ typedef struct {
 } AnchorDB;
 
 /* Parses an anchor file into a zeroed AnchorDB. Returns true only when every key of the schema is present and
- * every value is in range; otherwise writes the first problem, naming its key, to err_buf (if non-NULL). */
-bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err_buf, size_t err_cap);
+ * every value is in range; otherwise writes the first problem, naming its key, to err (if non-NULL). */
+bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_t err_cap);
 
-/* Loads <anchors_dir>/<steam_build>.json. Returns true (and sets out->validated = true)
- * when loaded and steam_build matches; otherwise leaves out zeroed with validated = false
- * and writes a diagnostic to err_buf (if non-NULL). */
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err_buf, size_t err_cap);
+/* anchor_db_parse_json on the contents of the file at path. */
+bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap);
+
+/* Loads <anchors_dir>/<steam_build>.json and sets out->validated when it parses and names that build. On failure out
+ * is zeroed (validated is false) and the reason is written to err (if non-NULL). */
+bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap);
 
 #endif

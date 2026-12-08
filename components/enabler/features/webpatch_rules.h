@@ -7,14 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_Static_assert(WEBPATCH_ANCHOR_MAX <= 32 && WEBPATCH_FILE_MAX <= 32, "webpatch masks are 32-bit");
-
-typedef struct {
-    size_t anchors_matched;
-    size_t patches_applied;
-    uint32_t anchors_found_mask;
-    uint32_t anchors_patched_mask;
-} WebpatchStats;
+_Static_assert(WEBPATCH_ANCHOR_MAX < 32 && WEBPATCH_FILE_MAX < 32, "webpatch keeps one bit per anchor and file");
 
 typedef enum {
     WEBPATCH_PENDING = 0,
@@ -35,10 +28,12 @@ typedef struct {
 /* Index into db->webpatch_files of the steamui script at path, or -1 when path is not one of them. */
 int webpatch_target_file(const char *path, const AnchorDB *db);
 
-/* Replaces the platform gate before each anchor in input with db->webpatch_replacement. Returns true when at least
- * one gate was replaced; *out_buf (when out_buf is not NULL) then holds the patched text for the caller to free. */
-bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out_buf, size_t *out_len,
-                    WebpatchStats *stats);
+/* Replaces the platform gate before each anchor in input with db->webpatch_replacement, for a validated db only.
+ * *anchors_patched gets one bit per anchor (index into db->webpatch_anchors) that had a gate replaced; when it is not
+ * zero, *out holds the patched text of *out_len bytes for the caller to free. Returns false only when memory ran out,
+ * which says nothing about the anchors. */
+bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, char **out, size_t *out_len,
+                    uint32_t *anchors_patched);
 
 void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db);
 /* Records that listed file file_index was opened and which anchors it patched. Returns the new outcome when this

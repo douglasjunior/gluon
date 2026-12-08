@@ -10,11 +10,8 @@ bool enabler_install_hooks(const EnablerHookSpec *specs, size_t count, char *det
         if (s->target && DobbyHook(s->target, s->replacement, s->original) == 0) continue;
 
         snprintf(detail, detail_cap, s->target ? "hook failed: %s" : "symbol not found: %s", s->name);
-        *s->original = NULL;
-        while (i-- > 0) {
+        while (i-- > 0)
             DobbyDestroy(specs[i].target);
-            *specs[i].original = NULL;
-        }
         return false;
     }
     return true;

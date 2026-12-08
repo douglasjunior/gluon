@@ -1,5 +1,5 @@
-#ifndef GLUON_ENABLER_FEATURES_H
-#define GLUON_ENABLER_FEATURES_H
+#ifndef GLUON_LIBC_FEATURES_H
+#define GLUON_LIBC_FEATURES_H
 
 #include "core/enabler_config.h"
 #include "locator/anchor_db.h"

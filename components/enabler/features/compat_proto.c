@@ -25,8 +25,6 @@ enum {
     TOOL_DISPLAY_NAME = 2,
     TOOL_IS_DEFAULT = 3,
     TOOL_IS_ACTIVE = 4,
-    TOOL_IS_LEGACY = 5,
-    TOOL_IS_INCOMPATIBLE = 6,
     TOOL_ENTRY_MAX_BYTES = 1024,
 };
 
@@ -99,31 +97,30 @@ static bool pb_read_varint(const uint8_t *data, size_t len, size_t *pos, uint64_
 static bool pb_skip_field(const uint8_t *data, size_t len, size_t *pos, uint32_t wire_type) {
     uint64_t v = 0;
     switch (wire_type) {
-        case PB_WIRE_VARINT:
-            return pb_read_varint(data, len, pos, &v);
-        case PB_WIRE_FIXED64:
-            if (*pos + 8 > len) return false;
-            *pos += 8;
-            return true;
-        case PB_WIRE_LENGTH_DELIM:
-            if (!pb_read_varint(data, len, pos, &v)) return false;
-            if (v > len - *pos) return false;
-            *pos += (size_t)v;
-            return true;
-        case PB_WIRE_FIXED32:
-            if (*pos + 4 > len) return false;
-            *pos += 4;
-            return true;
-        default:
-            return false;
+    case PB_WIRE_VARINT:
+        return pb_read_varint(data, len, pos, &v);
+    case PB_WIRE_FIXED64:
+        if (*pos + 8 > len) return false;
+        *pos += 8;
+        return true;
+    case PB_WIRE_LENGTH_DELIM:
+        if (!pb_read_varint(data, len, pos, &v)) return false;
+        if (v > len - *pos) return false;
+        *pos += (size_t)v;
+        return true;
+    case PB_WIRE_FIXED32:
+        if (*pos + 4 > len) return false;
+        *pos += 4;
+        return true;
+    default:
+        return false;
     }
 }
 
-bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t *out_appid) {
-    if (!out_appid) return false;
-    *out_appid = 0;
-    if (!data && len > 0) return false;
-
+/* Reads the appid and, when tool is not NULL, the tool name of a CompatManager request; other fields are skipped. */
+static bool decode_request(const uint8_t *data, size_t len, uint32_t *appid, char *tool, size_t tool_size) {
+    *appid = 0;
+    if (tool) tool[0] = '\0';
     size_t pos = 0;
     while (pos < len) {
         uint64_t tag = 0;
@@ -133,60 +130,40 @@ bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t
         if (field == REQUEST_APPID && wire == PB_WIRE_VARINT) {
             uint64_t v = 0;
             if (!pb_read_varint(data, len, &pos, &v)) return false;
-            *out_appid = (uint32_t)v;
-        } else {
-            if (!pb_skip_field(data, len, &pos, wire)) return false;
-        }
-    }
-    return true;
-}
-
-bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *out_appid, char *out_tool,
-                                     size_t out_tool_size) {
-    if (!out_appid || !out_tool || out_tool_size == 0) return false;
-    *out_appid = 0;
-    out_tool[0] = '\0';
-    if (!data && len > 0) return false;
-
-    size_t pos = 0;
-    while (pos < len) {
-        uint64_t tag = 0;
-        if (!pb_read_varint(data, len, &pos, &tag)) return false;
-        uint32_t field = (uint32_t)(tag >> PB_TAG_SHIFT);
-        uint32_t wire = (uint32_t)(tag & PB_WIRE_TYPE_MASK);
-        if (field == REQUEST_APPID && wire == PB_WIRE_VARINT) {
-            uint64_t v = 0;
-            if (!pb_read_varint(data, len, &pos, &v)) return false;
-            *out_appid = (uint32_t)v;
-        } else if (field == SPECIFY_TOOL_NAME && wire == PB_WIRE_LENGTH_DELIM) {
+            *appid = (uint32_t)v;
+        } else if (tool && field == SPECIFY_TOOL_NAME && wire == PB_WIRE_LENGTH_DELIM) {
             uint64_t slen = 0;
-            if (!pb_read_varint(data, len, &pos, &slen)) return false;
-            if (slen > len - pos) return false;
-            size_t copy_len = (size_t)slen < out_tool_size - 1 ? (size_t)slen : out_tool_size - 1;
-            if (copy_len > 0) memcpy(out_tool, data + pos, copy_len);
-            out_tool[copy_len] = '\0';
+            if (!pb_read_varint(data, len, &pos, &slen) || slen > len - pos) return false;
+            size_t copy_len = (size_t)slen < tool_size - 1 ? (size_t)slen : tool_size - 1;
+            memcpy(tool, data + pos, copy_len);
+            tool[copy_len] = '\0';
             pos += (size_t)slen;
-        } else {
-            if (!pb_skip_field(data, len, &pos, wire)) return false;
+        } else if (!pb_skip_field(data, len, &pos, wire)) {
+            return false;
         }
     }
     return true;
+}
+
+bool compat_proto_decode_get_tools_req(const uint8_t *data, size_t len, uint32_t *appid) {
+    return decode_request(data, len, appid, NULL, 0);
+}
+
+bool compat_proto_decode_specify_req(const uint8_t *data, size_t len, uint32_t *appid, char *tool, size_t tool_size) {
+    return decode_request(data, len, appid, tool, tool_size);
 }
 
 int compat_proto_encode_get_tools_resp(uint8_t *out_buf, size_t out_cap, const CompatToolEntry *tools,
                                        size_t tool_count, const char *selected_tool, const char *default_tool) {
-    if (!out_buf || out_cap == 0) return -1;
-    PbWriter w = { .buf = out_buf, .cap = out_cap, .pos = 0, .overflow = false };
+    PbWriter w = {.buf = out_buf, .cap = out_cap, .pos = 0, .overflow = false};
 
     for (size_t i = 0; i < tool_count; i++) {
         uint8_t item_buf[TOOL_ENTRY_MAX_BYTES];
-        PbWriter iw = { .buf = item_buf, .cap = sizeof(item_buf), .pos = 0, .overflow = false };
+        PbWriter iw = {.buf = item_buf, .cap = sizeof(item_buf), .pos = 0, .overflow = false};
         pb_write_string_field(&iw, TOOL_NAME, tools[i].name);
         pb_write_string_field(&iw, TOOL_DISPLAY_NAME, tools[i].display_name);
         pb_write_bool_field(&iw, TOOL_IS_DEFAULT, tools[i].is_default);
         pb_write_bool_field(&iw, TOOL_IS_ACTIVE, tools[i].is_active);
-        pb_write_bool_field(&iw, TOOL_IS_LEGACY, tools[i].is_legacy);
-        pb_write_bool_field(&iw, TOOL_IS_INCOMPATIBLE, tools[i].is_incompatible);
         if (iw.overflow) return -1;
 
         pb_write_varint(&w, pb_tag(RESPONSE_TOOLS, PB_WIRE_LENGTH_DELIM));

@@ -10,8 +10,7 @@
 #include <stdint.h>
 
 typedef struct {
-    bool ok;
-    const char *fail_reason;
+    const char *failure; /* why it was not located; NULL when it was */
     uint64_t func_vm;
     uint32_t flag_offset;
     uint64_t ctor_cset_vm;
@@ -19,14 +18,12 @@ typedef struct {
 } CompatEnableLoc;
 
 typedef struct {
-    bool ok;
-    const char *fail_reason;
+    const char *failure; /* why it was not located; NULL when it was */
     uint64_t func_vm;
 } OslistOverrideLoc;
 
 typedef struct {
-    bool ok;
-    const char *fail_reason;
+    const char *failure; /* why it was not located; NULL when it was */
     uint64_t dispatch_vm;
     uint64_t recvpkt_vm;
     uint64_t broadcast_vm;
@@ -47,8 +44,7 @@ typedef struct {
 } CompatWebuiLoc;
 
 typedef struct {
-    bool ok;
-    const char *fail_reason;
+    const char *failure; /* why it was not located; NULL when it was */
     uint64_t func_vm;
 } TerminateLoc;
 
@@ -63,14 +59,16 @@ typedef struct {
     _Atomic(void *) webui_transport;
 } SteamclientCtx;
 
-/* Pure buffer-testable locators (require no dyld calls). */
-bool steamclient_locate_compat_enable(const MachoImage *sc, const CompatEnableAnchor *anchor, CompatEnableLoc *out);
-bool steamclient_locate_oslist_override(const MachoImage *sc, const OslistOverrideAnchor *anchor,
-                                        uint64_t compat_enable_vm, OslistOverrideLoc *out);
-bool steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *anchor, CompatWebuiLoc *out);
-bool steamclient_locate_terminate(const MachoImage *sc, const TerminateAnchor *anchor, TerminateLoc *out);
+/* Each locator finds what one feature needs in the image (no dyld calls, so tests run them on synthetic images). It
+ * fills out and returns NULL, or returns why it failed. */
+const char *steamclient_locate_compat_enable(const MachoImage *sc, const CompatEnableAnchor *anchor,
+                                             CompatEnableLoc *out);
+const char *steamclient_locate_oslist_override(const MachoImage *sc, const OslistOverrideAnchor *anchor,
+                                               uint64_t compat_enable_vm, OslistOverrideLoc *out);
+const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *anchor, CompatWebuiLoc *out);
+const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAnchor *anchor, TerminateLoc *out);
 
-/* Resolves all steamclient.dylib locations once into ctx. */
+/* Runs every locator once and stores the results, with each failure reason, in ctx. */
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx);
 
 #endif

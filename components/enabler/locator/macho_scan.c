@@ -18,8 +18,7 @@ uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr) {
     return macho_read_u32_le(img->text + (size_t)(vmaddr - img->text_vmaddr));
 }
 
-uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr,
-                            const char *needle) {
+uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle) {
     if (!cstring || !needle || needle[0] == '\0' || cstring_size == 0) return 0;
     size_t nlen = strlen(needle) + 1; /* include NUL terminator for exact C-string match */
     if (nlen > cstring_size) return 0;
@@ -38,10 +37,8 @@ uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_
 
 static bool is_non_gpr_write_insn(uint32_t insn) {
     /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ, and STR/STUR do not write a GPR. */
-    if ((insn & 0x9c000000u) == 0x14000000u ||
-        (insn & 0xfe000000u) == 0x54000000u ||
-        (insn & 0x7e000000u) == 0x34000000u ||
-        (insn & 0x7e000000u) == 0x36000000u) {
+    if ((insn & 0x9c000000u) == 0x14000000u || (insn & 0xfe000000u) == 0x54000000u ||
+        (insn & 0x7e000000u) == 0x34000000u || (insn & 0x7e000000u) == 0x36000000u) {
         return true;
     }
     return (insn & 0x0a000000u) == 0x08000000u && (insn & (1u << 22)) == 0;
@@ -65,8 +62,8 @@ static void track_adrp_add_insn(uint32_t insn, uint64_t pc, uint64_t target_vmad
             out_pcs[(*count)++] = pc;
         }
         reg_valid[rd] = false;
-    } else if (insn == 0xd65f03c0u || (insn & 0xfc000000u) == 0x94000000u ||
-               (insn & 0xfffffc1fu) == 0xd63f0000u || (insn & 0xfffffc1fu) == 0xd61f0000u) {
+    } else if (insn == 0xd65f03c0u || (insn & 0xfc000000u) == 0x94000000u || (insn & 0xfffffc1fu) == 0xd63f0000u ||
+               (insn & 0xfffffc1fu) == 0xd61f0000u) {
         memset(reg_valid, 0, sizeof(bool) * 32);
     } else if ((insn & 0x3a000000u) == 0x28000000u) {
         if (insn & (1u << 22)) {
@@ -78,8 +75,8 @@ static void track_adrp_add_insn(uint32_t insn, uint64_t pc, uint64_t target_vmad
     }
 }
 
-size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
-                                 uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results) {
+size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
+                                 uint64_t *out_pcs, size_t max_results) {
     if (!text || text_size < 8 || !out_pcs || max_results == 0 || target_vmaddr == 0) return 0;
 
     uint64_t reg_page[32];
@@ -90,8 +87,8 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
     size_t count = 0;
     size_t aligned_size = text_size & ~(size_t)3;
     for (size_t off = 0; off < aligned_size && count < max_results; off += ARM64_INSN_BYTES) {
-        track_adrp_add_insn(macho_read_u32_le(text + off), text_vmaddr + off, target_vmaddr,
-                            reg_page, reg_valid, out_pcs, max_results, &count);
+        track_adrp_add_insn(macho_read_u32_le(text + off), text_vmaddr + off, target_vmaddr, reg_page, reg_valid,
+                            out_pcs, max_results, &count);
     }
     return count;
 }
@@ -117,8 +114,8 @@ static bool has_stack_stp_soon(const uint8_t *text, size_t text_size, size_t off
     return false;
 }
 
-uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr,
-                                  uint64_t pc, size_t max_back_bytes) {
+uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t pc,
+                                  size_t max_back_bytes) {
     if (!text || pc < text_vmaddr || pc >= text_vmaddr + text_size) return 0;
     size_t start_off = (size_t)(pc - text_vmaddr) & ~(size_t)3;
     size_t min_off = start_off > max_back_bytes ? start_off - max_back_bytes : 0;
