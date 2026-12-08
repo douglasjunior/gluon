@@ -9,9 +9,7 @@ public enum GptkError: Error, Equatable {
     case failed(String)
 }
 
-/// Imports the user's own Game Porting Toolkit runtime into `<runtime>/lib/gptk` (repo layout) or, for a staged
-/// runtime (`share/gluon/staged`), into `~/Library/Application Support/gluon/gptk` so the signed bundle is never
-/// modified. `GLUON_GPTK_DIR` overrides both (ADR 0022).
+/// Imports the user's own Game Porting Toolkit runtime into `GptkLocation.importDestination` (ADR 0022).
 public struct GptkImporter {
     public static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game")!
 

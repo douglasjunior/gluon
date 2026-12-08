@@ -4,7 +4,9 @@ import Foundation
 /// - tool ids `gluon` and `gluon-wine11`, from source builds before 0.1.0;
 /// - the Info.plist backup kept inside Steam.app, up to 0.1.4;
 /// - the NotProton signature files Gluon copied, up to 0.1.7.
-/// Delete this file in 0.3.0: an upgrade from 0.1.x then has to go through 0.2.x, which ran it.
+/// The steps run on install and on try-out. In 0.3.0 delete this file and its uses: registerTool's legacy link
+/// (and its Bool result), SetupFlow's legacy ids and messages, applyMapping's renames, and the calls in
+/// installEnabler and copyAnchors. An install that still has the old forms then needs Restore Steam and a new setup.
 extension SteamSetup {
     public static let legacyToolID = "gluon"
     public static let legacyWine11ToolID = "gluon-wine11"

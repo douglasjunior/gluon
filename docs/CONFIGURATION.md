@@ -34,7 +34,7 @@ a message on stderr.
 | `GLUON_NO_QUIRKS` | any non-empty value (use `1`) | off | Disables per-game quirks and automatic DirectX 12 detection. |
 | `GLUON_NO_OVERLAY_SHIM` | any non-empty value (use `1`) | off | Stops `EnvBuilder` from setting `GLUON_OVERLAY_SHIM` (which is otherwise set when `STEAM_DYLD_INSERT_LIBRARIES` is non-empty, `GLUON_NO_OVERLAY_SHIM` is unset or empty, `GLUON_OVERLAY_SHIM` is unset, and `lib/libgluon_overlay_shim.dylib` exists). |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
-| `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `~/Library/Application Support/gluon/gptk`). Also the destination of `scripts/import-gptk.sh`. |
+| `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `gptk` in `$GLUON_APP_SUPPORT`, by default `~/Library/Application Support/gluon`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
 | `GLUON_STEAM_SUPPORT` | path | `~/Library/Application Support/Steam` | Overrides the Steam Application Support folder used by `libgluon_enabler.dylib` and `Gluon.app` / `gluon-setup` (`Paths.steamSupport`) for `compatibilitytools.d` and manifest lookup. |
 | `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `libgluon_enabler.dylib` (per-feature state and Steam build id) and `lsteamclient` (missing Steamworks interfaces) append status records read by `Gluon.app`. |

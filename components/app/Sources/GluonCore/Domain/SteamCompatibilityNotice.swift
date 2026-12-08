@@ -50,14 +50,13 @@ public struct SteamCompatibilityNotice: Equatable {
             return MissingInterfaceItem(game: ref, interfaceName: item.interfaceName)
         }
 
-        let installed = status.steamBuild
-        let validated = validatedBuild
         let cause: Cause
-        if let installed, let validated, installed == validated {
+        switch (status.steamBuild, validatedBuild) {
+        case let (installed?, validated) where installed == validated:
             cause = .failureOnValidatedBuild(build: installed)
-        } else if let installed {
+        case let (installed?, validated):
             cause = .unvalidatedSteamBuild(installed: installed, validated: validated)
-        } else {
+        case let (nil, validated):
             cause = .unknownSteamBuild(validated: validated)
         }
         return SteamCompatibilityNotice(

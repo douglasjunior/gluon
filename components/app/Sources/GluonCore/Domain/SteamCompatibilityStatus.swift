@@ -1,4 +1,5 @@
 import Foundation
+import GluonKit
 
 public struct SteamCompatibilityStatus: Equatable {
     public var steamBuild: String?
@@ -36,7 +37,7 @@ public struct SteamCompatibilityStatus: Equatable {
         if line.source == "enabler" {
             if let build = line.knownSteamBuild { status.steamBuild = build }
 
-            if line.event == "start", line.process == "steam_osx" {
+            if line.event == "start", line.process == SteamProcess.name {
                 status.features.removeAll()
                 status.missingInterfaces.removeAll()
                 seenInterfaces.removeAll()

@@ -9,8 +9,10 @@ public struct Paths {
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
 
+    /// An empty value counts as unset, as in the launcher.
     private static func override(_ variable: String) -> URL? {
-        ProcessInfo.processInfo.environment[variable].map { URL(fileURLWithPath: $0) }
+        guard let value = ProcessInfo.processInfo.environment[variable], !value.isEmpty else { return nil }
+        return URL(fileURLWithPath: value)
     }
 
     public var appSupport: URL {

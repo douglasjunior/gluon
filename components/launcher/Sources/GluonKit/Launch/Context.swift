@@ -41,9 +41,7 @@ public struct Context {
         self.variant = variant ?? Context.wineVariant(root)
         self.login = login ?? Context.loginName(env)
         let appSupport = Context.appSupportDir(env: env, home: Context.home(env: env, override: homeOverride))
-        // Without an imported toolkit the path is still lib/gptk, so DLL routing has a path to name.
-        self.gptk = gptk ?? GptkLocation.find(runtime: root, env: env, appSupport: appSupport)
-            ?? FileSystem.join(root, "lib", "gptk")
+        self.gptk = gptk ?? GptkLocation.path(runtime: root, env: env, appSupport: appSupport)
     }
 
     // MARK: Detection

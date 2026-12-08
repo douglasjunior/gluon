@@ -56,7 +56,9 @@ d3dmetal_skip() {
   local resolved
   resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$DIST/gluon" run /usr/bin/true 2>&1 |
     sed -n 's/^GLUON_RESOLVED=//p')"
-  if [[ "$resolved" != *,d3dmetal ]]; then
+  if [[ -z "$resolved" ]]; then
+    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $DIST/gluon run /usr/bin/true)"
+  elif [[ "$resolved" != *,d3dmetal ]]; then
     echo "the launcher would not use D3DMetal (GPTK not imported, or the Wine 11 variant)"
   fi
 }
