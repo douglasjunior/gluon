@@ -26,7 +26,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0010](0010-msync-on-by-default.md) | msync enabled by default | Accepted | 2026-11-29 |
 | [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Amended by 0033 | 2026-11-29 |
 | [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Accepted | 2026-11-29 |
-| [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Accepted | 2026-11-29 |
+| [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Amended by 0036 | 2026-11-29 |
 | [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Accepted | 2026-11-29 |
 | [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: external shim plus Gluon's OpenGL fix | Superseded by 0027 | 2026-11-29 |
 | [0016](0016-cli-setup-wizard.md) | Interactive CLI setup wizard (`gluon-cli`) | Superseded by 0017 | 2026-11-29 |
@@ -35,13 +35,13 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
 | [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Amended by 0035 | 2026-11-30 |
-| [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Accepted | 2026-12-01 |
+| [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Amended by 0036 | 2026-12-01 |
 | [0023](0023-developer-id-signed-and-notarized.md) | Developer ID signed and notarized | Accepted | 2026-12-05 |
 | [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
 | [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0035 | 2026-12-06 |
 | [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Accepted | 2026-12-06 |
-| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035 | 2026-12-06 |
+| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035, 0036 | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Superseded by 0035 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Superseded by 0035 | 2026-12-07 |
 | [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md) | LossyUTF8 helper and unified local/CI lint tools | Superseded by 0035 | 2026-12-07 |
@@ -49,3 +49,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0033](0033-lsteamclient-redistribution-and-licensing.md) | Distribute compiled lsteamclient under Steamworks SDK and LGPL terms | Accepted | 2026-12-07 |
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
 | [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Accepted | 2026-12-07 |
+| [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |

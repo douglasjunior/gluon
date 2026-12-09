@@ -94,7 +94,7 @@ bundle. The script backs up `Info.plist`, installs the enabler (`libgluon_enable
 | `--dry-run` | preview only |
 | `--skip-gptk` | skip the GPTK step |
 | `--yes` | do not prompt |
-| `--set-default` | also edit Steam's `config.vdf` (Steam must be quit; backed up first): migrates legacy ids and makes Gluon the global Steam Play default (only for titles without a macOS build) |
+| `--set-default` | also edit Steam's `config.vdf` (Steam must be quit; backed up first): makes Gluon the global Steam Play default (only for titles without a macOS build) |
 | `--with-wine11` | also link `dist/gluon-wine11` as "Gluon (Wine 11)" |
 | `--uninstall-enabler` | restore `Steam.app` |
 | `--uninstall-wine11` | remove only the Wine 11 links |

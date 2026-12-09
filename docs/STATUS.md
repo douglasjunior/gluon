@@ -52,8 +52,6 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 
 ## Roadmap and backlog
 
-- In 0.3.0, delete `components/app/Sources/GluonCore/Steam/SteamSetup+LegacyMigration.swift` and its uses (listed in
-  its header).
 - First-run validation of a signed release on a clean account (Gatekeeper, App Management prompt, GPTK import, both
   Steam modes, Restore Steam), then tag the next release.
 - D3D12 and D3D11 performance work.

@@ -46,7 +46,7 @@ public struct SetupFlow {
 
     public func uninstallWine11(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
-        let ids = [SteamSetup.wine11ToolID, SteamSetup.legacyWine11ToolID]
+        let ids = [SteamSetup.wine11ToolID]
         out.heading("Removing the Gluon (Wine 11) tool link")
         guard ids.contains(where: { setup.link($0).isSymlink }) else {
             out.log("   Nothing to remove.")
@@ -59,7 +59,7 @@ public struct SetupFlow {
 
     public func uninstall(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
-        let ids = [SteamSetup.toolID, SteamSetup.legacyToolID, SteamSetup.wine11ToolID, SteamSetup.legacyWine11ToolID]
+        let ids = [SteamSetup.toolID, SteamSetup.wine11ToolID]
         out.heading("Removing the Gluon tool links")
         try await perform("remove the Gluon links from \(setup.toolsDir.path)", out) {
             try setup.removeToolLinks(ids)
@@ -117,10 +117,7 @@ public struct SetupFlow {
         let target = setup.link(SteamSetup.toolID)
         out.heading("Registering Gluon in Steam's compatibility tools")
         try await perform("link \(target.path) to \(setup.runtime.path)", out) {
-            if try setup.registerTool() {
-                out.log("   Removed the old link \(setup.link(SteamSetup.legacyToolID).path); games mapped to "
-                    + "\"\(SteamSetup.legacyToolID)\" must be set to Gluon again.")
-            }
+            try setup.registerTool()
         }
     }
 
@@ -132,9 +129,7 @@ public struct SetupFlow {
             return
         }
         try await perform("link \(setup.link(SteamSetup.wine11ToolID).path) to \(runtime.path)", out) {
-            if try setup.registerWine11Tool() {
-                out.log("   Removed the old link \(setup.link(SteamSetup.legacyWine11ToolID).path).")
-            }
+            try setup.registerWine11Tool()
         }
     }
 
@@ -153,7 +148,7 @@ public struct SetupFlow {
             return
         }
         try await perform("edit \(setup.configFile.path) (a backup is made first)", out) {
-            let outcome = try setup.applyMapping(setDefault: true)
+            let outcome = try setup.applyMapping()
             if outcome == .skippedNoConfig { throw SetupError("cannot read \(setup.configFile.path)") }
             Self.report(outcome, out.log)
         }

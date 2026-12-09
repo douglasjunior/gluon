@@ -72,12 +72,10 @@ public struct SteamSetup {
     public var enablerSource: URL { runtime.appendingPathComponent("lib/libgluon_enabler.dylib") }
     public func link(_ id: String) -> URL { toolsDir.appendingPathComponent(id) }
 
-    // MARK: Step: register the tool (compatibilitytools.d link, legacy cleanup)
+    // MARK: Step: register the tool (compatibilitytools.d link)
 
-    /// `ln -sfn runtime compatibilitytools.d/<id>`, then drops the legacy link. Returns whether a legacy link was
-    /// removed.
-    @discardableResult
-    public func registerTool(id: String = toolID, legacy: String = legacyToolID, target: URL? = nil) throws -> Bool {
+    /// `ln -sfn runtime compatibilitytools.d/<id>`.
+    public func registerTool(id: String = toolID, target: URL? = nil) throws {
         let fileManager = FileManager.default
         let destination = target ?? runtime
         do {
@@ -86,18 +84,12 @@ public struct SteamSetup {
                 if link(id).entryExists { try fileManager.removeItem(at: link(id)) }
                 try fileManager.createSymbolicLink(atPath: link(id).path, withDestinationPath: destination.path)
             }
-            if link(legacy).isSymlink {
-                try fileManager.removeItem(at: link(legacy))
-                return true
-            }
-            return false
         } catch { throw SetupError(wrapping: error) }
     }
 
-    @discardableResult
-    public func registerWine11Tool() throws -> Bool {
+    public func registerWine11Tool() throws {
         guard let wine11 = wine11Runtime else { throw SetupError("no Wine 11 runtime") }
-        return try registerTool(id: Self.wine11ToolID, legacy: Self.legacyWine11ToolID, target: wine11)
+        try registerTool(id: Self.wine11ToolID, target: wine11)
     }
 
     /// Removes the given tool links (only symlinks; whatever else sits there is left alone).
@@ -114,7 +106,6 @@ public struct SteamSetup {
         do {
             try AnchorSync.sync(from: source, to: anchorsDestination)
         } catch { throw SetupError(wrapping: error) }
-        cleanupLegacySignatures()
     }
 
     // MARK: Compat launch mode ("Open Steam without modifying it")
@@ -142,7 +133,9 @@ public struct SteamSetup {
         } catch {
             return .init(launched: false, mapping: mapping, failure: "\(error)")
         }
-        do { mapping = try applyMapping(setDefault: setDefault) } catch { mapping = .failed("\(error)") }
+        if setDefault {
+            do { mapping = try applyMapping() } catch { mapping = .failed("\(error)") }
+        }
         let launched = await openApp(steamApp, [Self.injectionVariable: enablerSource.path])
         return .init(launched: launched, mapping: mapping)
     }

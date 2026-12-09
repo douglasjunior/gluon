@@ -133,7 +133,7 @@ final class SteamCompatMapTests: XCTestCase {
                 }
             }
         }
-        // the full migration renames both legacy ids and sets the default
+        // renames both ids and sets the default in one edit
         let r = try SteamCompatMap.edit(text: Self.base, renames: Self.argSets[0].renames, setDefault: "gluon_proton", config: "c")
         XCTAssertTrue(r.changes.contains("app 292030: gluon -> gluon_proton"))
         XCTAssertTrue(r.changes.contains("app 990080: gluon-wine11 -> gluon_proton_wine11"))

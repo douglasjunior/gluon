@@ -1,6 +1,6 @@
 # 0013 — Internal compatibility tool id `gluon_proton`
 
-- Status: Accepted
+- Status: Amended by [0036](0036-no-migration-from-pre-release-installs.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement
