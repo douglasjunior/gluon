@@ -13,7 +13,6 @@ extension SteamSetup {
             try copyAnchors()
             try fileManager.createDirectory(at: plistBackup.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
-            try migrateLegacyPlistBackup()
             // The backup must be the Info.plist Steam currently ships. If the live plist carries no injection (first
             // install, or Steam updated itself and replaced it), it is pristine and replaces any older backup, so a
             // later uninstall never rolls Steam's Info.plist back to a previous version.

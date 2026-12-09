@@ -1,6 +1,6 @@
 ---
 name: setup-flows
-description: How to change the way Gluon.app and gluon-setup attach Gluon to Steam and take it out again - SteamSetup steps, SetupFlow install and uninstall, try-out, config.vdf mapping, anchor sync, legacy migration, dry-run, the Home compatibility notice and what must never be touched on the user's Mac. Use when editing components/app/Sources/GluonCore/Steam, the setup CLI, install-steam.sh or import-gptk.sh, Home, Restore Steam or Uninstall Gluon.
+description: How to change the way Gluon.app and gluon-setup attach Gluon to Steam and take it out again - SteamSetup steps, SetupFlow install and uninstall, try-out, config.vdf mapping, anchor sync, dry-run, the Home compatibility notice and what must never be touched on the user's Mac. Use when editing components/app/Sources/GluonCore/Steam, the setup CLI, install-steam.sh or import-gptk.sh, Home, Restore Steam or Uninstall Gluon.
 ---
 
 # Setup flows
@@ -37,11 +37,11 @@ CONTRIBUTING.md ("Keep logic apart from effects"). The flows are short; read `St
 - Inside `Steam.app` only `Contents/Info.plist`, `Contents/MacOS/libgluon_enabler.dylib` and the signature change,
   only in `installEnabler` / `uninstallEnabler`. Try-out changes nothing in `Steam.app`.
 - Remove only what Gluon created: tool links that are symlinks, anchor files whose hash still matches the managed
-  manifest, legacy files whose hash matches. `Paths.removeUserData()` removes only `Paths.userDataNames`.
+  manifest. `Paths.removeUserData()` removes only `Paths.userDataNames`.
 - Never retry with elevated rights or `sudo`; a permission failure becomes `SetupError.isPermissionDenied`, which the
   app explains.
-- Legacy migration lives only in `SteamSetup+LegacyMigration.swift`; its header lists what to delete in 0.3.0
-  (STATUS.md, "Roadmap and backlog"). Do not spread migration code into other files.
+- Setup knows only the current layout; there is no migration from older installs
+  ([0036](../../../docs/adr/0036-no-migration-from-pre-release-installs.md)).
 
 ## Home notice
 

@@ -1,4 +1,3 @@
-import CryptoKit
 import XCTest
 import GluonKit
 @testable import GluonCore
@@ -45,19 +44,18 @@ final class SetupTests: XCTestCase {
         try write("\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"CompatToolMapping\"\n\t\t\t\t{\n\(body)\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n", cfg)
         return cfg
     }
-    let legacyEntry = "\t\t\t\t\t\"42\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"gluon\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n\t\t\t\t\t\t\"priority\"\t\t\"250\"\n\t\t\t\t\t}\n"
+    let gameEntry = "\t\t\t\t\t\"42\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"gluon_proton\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n\t\t\t\t\t\t\"priority\"\t\t\"250\"\n\t\t\t\t\t}\n"
 
     // MARK: steps
-    func testRegisterToolReplacesLinkAndDropsLegacy() throws {
+    func testRegisterToolReplacesStaleLink() throws {
         let (e, s) = try makeEnv()
         let dir = s.toolsDir
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        try fm.createSymbolicLink(atPath: dir.appendingPathComponent("gluon").path, withDestinationPath: "/old")
         try fm.createSymbolicLink(atPath: dir.appendingPathComponent("gluon_proton").path, withDestinationPath: "/stale")
-        XCTAssertTrue(try s.registerTool())
+        try s.registerTool()
         XCTAssertEqual(dir.appendingPathComponent("gluon_proton").symlinkDestination, e.runtime.path)
-        XCTAssertFalse(dir.appendingPathComponent("gluon").entryExists)
-        XCTAssertFalse(try s.registerTool())   // idempotent
+        try s.registerTool()   // idempotent
+        XCTAssertEqual(dir.appendingPathComponent("gluon_proton").symlinkDestination, e.runtime.path)
         XCTAssertTrue(SteamLibrary(steamSupport: e.paths.steamSupport).toolLinked())
     }
 
@@ -65,9 +63,7 @@ final class SetupTests: XCTestCase {
         let (_, base) = try makeEnv()
         var s = base
         let w11 = tmp(); s.wine11Runtime = w11
-        try fm.createDirectory(at: s.toolsDir, withIntermediateDirectories: true)
-        try fm.createSymbolicLink(atPath: s.link("gluon-wine11").path, withDestinationPath: "/old")
-        XCTAssertTrue(try s.registerWine11Tool())
+        try s.registerWine11Tool()
         XCTAssertEqual(s.link("gluon_proton_wine11").symlinkDestination, w11.path)
         try s.registerTool()
         try s.removeToolLinks(["gluon_proton_wine11"])
@@ -111,32 +107,6 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: s.plist), updated)
     }
 
-    func testCleanupLegacySignaturesRemovesOnlyExactMatches() throws {
-        let (e, s) = try makeEnv()
-        let exactData = Data("legacy-exact".utf8)
-        let exactHash = SHA256.hash(data: exactData).map { String(format: "%02x", $0) }.joined()
-        let exactFile = s.legacySignaturesDir.appendingPathComponent("1790904859.json")
-        let modifiedFile = s.legacySignaturesDir.appendingPathComponent("1789086785.json")
-        let unrelatedFile = s.legacySignaturesDir.appendingPathComponent("user-custom.json")
-        try fm.createDirectory(at: s.legacySignaturesDir, withIntermediateDirectories: true)
-        try exactData.write(to: exactFile)
-        try Data("modified-by-user".utf8).write(to: modifiedFile)
-        try Data("keep-me".utf8).write(to: unrelatedFile)
-
-        s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash, "1789086785.json": "deadbeef"])
-        XCTAssertFalse(exactFile.entryExists)
-        XCTAssertTrue(modifiedFile.entryExists)
-        XCTAssertTrue(unrelatedFile.entryExists)
-
-        // Even when all matched files are removed, directories are left untouched.
-        try fm.removeItem(at: modifiedFile)
-        try fm.removeItem(at: unrelatedFile)
-        try exactData.write(to: exactFile)
-        s.cleanupLegacySignatures(expectedHashes: ["1790904859.json": exactHash])
-        XCTAssertFalse(exactFile.entryExists)
-        XCTAssertTrue(e.paths.home.appendingPathComponent("Library/Application Support/notproton").entryExists)
-    }
-
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {
         let (_, s) = try makeEnv()
         try await s.installEnabler()
@@ -146,39 +116,38 @@ final class SetupTests: XCTestCase {
         XCTAssertNil((d["LSEnvironment"] as? [String: Any])?["DYLD_INSERT_LIBRARIES"])
     }
 
-    func testMappingMigratesBacksUpAndSetsDefault() throws {
+    func testMappingBacksUpAndSetsDefault() throws {
         let (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry)
-        guard case .changed(let backup, let changes) = try s.applyMapping(setDefault: true) else { return XCTFail() }
+        let cfg = try config(e.paths, gameEntry)
+        guard case .changed(let backup, let changes) = try s.applyMapping() else { return XCTFail() }
         XCTAssertNotNil(backup)
-        XCTAssertTrue(changes.contains { $0.contains("gluon -> gluon_proton") })
+        XCTAssertEqual(changes, ["app 0: (new) -> gluon_proton priority 75"])
         let text = try String(contentsOf: cfg)
-        XCTAssertTrue(text.contains("\"name\"\t\t\"gluon_proton\""))
-        XCTAssertTrue(text.contains("\"0\""))
-        XCTAssertEqual(try s.applyMapping(setDefault: true), .unchanged)
+        XCTAssertTrue(text.contains("\"42\"") && text.contains("\"0\""), "the per-game choice stays")
+        XCTAssertEqual(try s.applyMapping(), .unchanged)
         XCTAssertEqual(SteamLibrary(steamSupport: e.paths.steamSupport).games().isEmpty, true)  // no manifests
     }
 
     func testMappingSkippedWhileSteamRunningOrWithoutConfig() throws {
         let (e, s) = try makeEnv()
-        XCTAssertEqual(try s.applyMapping(setDefault: true), .skippedNoConfig)
-        let cfg = try config(e.paths, legacyEntry)
+        XCTAssertEqual(try s.applyMapping(), .skippedNoConfig)
+        let cfg = try config(e.paths, gameEntry)
         let before = try String(contentsOf: cfg)
         e.signed.running = true
-        XCTAssertEqual(try s.applyMapping(setDefault: true), .skippedSteamRunning)
+        XCTAssertEqual(try s.applyMapping(), .skippedSteamRunning)
         XCTAssertEqual(try String(contentsOf: cfg), before)
     }
 
     func testClearMappingBlanksGluonTools() throws {
         let (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry.replacingOccurrences(of: "\"gluon\"", with: "\"gluon_proton\""))
+        let cfg = try config(e.paths, gameEntry)
         _ = try s.clearMapping()
         XCTAssertFalse(try String(contentsOf: cfg).contains("gluon_proton"))
     }
 
     func testSetGlobalDefaultOnThenOffKeepsPerGameChoices() throws {
         let (e, s) = try makeEnv()
-        let own = legacyEntry.replacingOccurrences(of: "\"gluon\"", with: "\"gluon_proton\"")
+        let own = gameEntry
         let cfg = try config(e.paths, own)
         guard case .changed(let backup, let on) = try s.setGlobalDefault(true) else { return XCTFail() }
         XCTAssertNotNil(backup); XCTAssertEqual(on, ["app 0: (new) -> gluon_proton priority 75"])
@@ -194,7 +163,7 @@ final class SetupTests: XCTestCase {
     func testSetGlobalDefaultOffLeavesAnotherToolsDefault() throws {
         let (e, s) = try makeEnv()
         let other = "\t\t\t\t\t\"0\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"proton_9\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n\t\t\t\t\t\t\"priority\"\t\t\"75\"\n\t\t\t\t\t}\n"
-        let cfg = try config(e.paths, other + legacyEntry)
+        let cfg = try config(e.paths, other + gameEntry)
         let before = try String(contentsOf: cfg)
         XCTAssertEqual(try s.setGlobalDefault(false), .unchanged)
         XCTAssertEqual(try String(contentsOf: cfg), before)
@@ -203,7 +172,7 @@ final class SetupTests: XCTestCase {
     func testSetGlobalDefaultSkippedWhileSteamRunningOrWithoutConfig() throws {
         let (e, s) = try makeEnv()
         XCTAssertEqual(try s.setGlobalDefault(false), .skippedNoConfig)
-        let cfg = try config(e.paths, legacyEntry)
+        let cfg = try config(e.paths, gameEntry)
         let before = try String(contentsOf: cfg)
         e.signed.running = true
         XCTAssertEqual(try s.setGlobalDefault(true), .skippedSteamRunning)
@@ -215,7 +184,7 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         let lib = SteamLibrary(steamSupport: e.paths.steamSupport)
         XCTAssertNil(lib.globalDefaultIsGluon(), "no config.vdf yet")
-        _ = try config(e.paths, legacyEntry)
+        _ = try config(e.paths, gameEntry)
         XCTAssertEqual(lib.globalDefaultIsGluon(), false, "a per-game choice is not the global default")
         _ = try s.setGlobalDefault(true)
         XCTAssertEqual(lib.globalDefaultIsGluon(), true)
@@ -229,7 +198,7 @@ final class SetupTests: XCTestCase {
     // MARK: compat launch mode
     func testCanTryOutFollowsTheHardenedRuntimeFlag() async throws {
         var (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry)
+        let cfg = try config(e.paths, gameEntry)
         let before = try String(contentsOf: cfg)
         var asked: [String] = []
         s.hardenedRuntime = { asked.append($0); return false }
@@ -248,7 +217,7 @@ final class SetupTests: XCTestCase {
 
     func testLaunchCompatRegistersMapsAndOpens() async throws {
         let (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry)
+        let cfg = try config(e.paths, gameEntry)
         let r = await s.launchCompat(setDefault: true)
         XCTAssertTrue(r.launched)
         if case .changed = r.mapping {} else { XCTFail("\(r.mapping)") }
@@ -260,18 +229,18 @@ final class SetupTests: XCTestCase {
         XCTAssertFalse(s.enablerDestination.entryExists)
     }
 
-    func testLaunchCompatWithoutDefaultOnlyMigratesAndSkipsWhenRunning() async throws {
+    func testLaunchCompatWithoutDefaultLeavesConfigAndSkipsWhenRunning() async throws {
         let (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry)
-        _ = await s.launchCompat(setDefault: false)
-        let text = try String(contentsOf: cfg)
-        XCTAssertFalse(text.contains("\"0\""))
-        XCTAssertTrue(text.contains("gluon_proton"))
-        let cfg2 = try config(e.paths, legacyEntry); e.signed.running = true
+        let cfg = try config(e.paths, gameEntry)
+        let before = try String(contentsOf: cfg)
+        let plain = await s.launchCompat(setDefault: false)
+        XCTAssertEqual(plain.mapping, .unchanged)
+        XCTAssertEqual(try String(contentsOf: cfg), before)
+        e.signed.running = true
         let r = await s.launchCompat(setDefault: true)
         XCTAssertEqual(r.mapping, .skippedSteamRunning)
         XCTAssertTrue(r.launched)
-        XCTAssertTrue(try String(contentsOf: cfg2).contains("\"name\"\t\t\"gluon\""))
+        XCTAssertEqual(try String(contentsOf: cfg), before)
     }
 
     func testLaunchCompatKeepsSteamClosedWhenRegisteringFails() async throws {
@@ -300,7 +269,7 @@ final class SetupTests: XCTestCase {
     // MARK: flows
     func testInstallFlowStepsAndLog() async throws {
         let (e, s) = try makeEnv()
-        _ = try config(e.paths, legacyEntry)
+        _ = try config(e.paths, gameEntry)
         var steps: [InstallStep] = [], out: [String] = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
         XCTAssertEqual(steps, [.register, .enabler, .setDefault])
@@ -327,7 +296,7 @@ final class SetupTests: XCTestCase {
 
     func testInstallFlowDeclinedAndSteamRunning() async throws {
         let (e, s) = try makeEnv()
-        _ = try config(e.paths, legacyEntry)
+        _ = try config(e.paths, gameEntry)
         var out: [String] = []
         try await SetupFlow(s, autoYes: false, confirm: { _ in false }).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertFalse(s.toolsDir.entryExists)
@@ -361,7 +330,7 @@ final class SetupTests: XCTestCase {
 
     func testUninstallFlowRestoresEverything() async throws {
         let (e, s) = try makeEnv()
-        let cfg = try config(e.paths, legacyEntry)
+        let cfg = try config(e.paths, gameEntry)
         let plist = e.app.appendingPathComponent("Contents/Info.plist")
         let original = try Data(contentsOf: plist)
         try await SetupFlow(s).install(skipGptk: true, setDefault: true)
@@ -442,7 +411,7 @@ final class SetupTests: XCTestCase {
         let unknown = await cli.run(["nope"]); XCTAssertEqual(unknown, 2)
     }
 
-    func testCopyAnchorsReplacesStaleAndLeavesLegacyDirs() throws {
+    func testCopyAnchorsReplacesStaleAndKeepsUserFiles() throws {
         let (e, s) = try makeEnv()
         let firstShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1700000000.json")
         let keptShipped = e.runtime.appendingPathComponent("share/gluon/anchors/1794536281.json")
@@ -458,42 +427,11 @@ final class SetupTests: XCTestCase {
         try write("{\"modified\":true}", modifiedManaged)
         try fm.removeItem(at: firstShipped)
 
-        let legacyFile = s.legacySignaturesDir.appendingPathComponent("1788400362.json")
-        try write("match-me", legacyFile)
-        let customHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        let untouched = s.legacySignaturesDir.appendingPathComponent("user-file.json")
-        try write("keep", untouched)
-
         try s.copyAnchors()
         XCTAssertTrue(s.anchorsDestination.appendingPathComponent("1794536281.json").isRegularFile)
         XCTAssertFalse(s.anchorsDestination.appendingPathComponent("1700000000.json").entryExists)
         XCTAssertTrue(userAnchor.isRegularFile)
         XCTAssertTrue(modifiedManaged.isRegularFile)
-        XCTAssertTrue(s.legacySignaturesDir.isExistingDirectory)
-        XCTAssertTrue(untouched.isRegularFile)
-
-        // Removing matched legacy file still leaves the directory intact.
-        try write("", legacyFile)
-        s.cleanupLegacySignatures(expectedHashes: ["1788400362.json": customHash])
-        XCTAssertFalse(legacyFile.entryExists)
-        XCTAssertTrue(s.legacySignaturesDir.isExistingDirectory)
     }
 
-    func testCleanupLegacySignaturesMatchesRealHashAndPreservesMismatch() throws {
-        let (_, s) = try makeEnv()
-        let sample = Data("gluon-legacy-sample".utf8)
-        let realHash = AnchorSync.sha256Hex(sample)
-        let matching = s.legacySignaturesDir.appendingPathComponent("1789086785.json")
-        let modified = s.legacySignaturesDir.appendingPathComponent("1790904859.json")
-        try fm.createDirectory(at: s.legacySignaturesDir, withIntermediateDirectories: true)
-        try sample.write(to: matching)
-        try Data("different-content".utf8).write(to: modified)
-
-        s.cleanupLegacySignatures(expectedHashes: [
-            "1789086785.json": realHash,
-            "1790904859.json": realHash,
-        ])
-        XCTAssertFalse(matching.entryExists)
-        XCTAssertTrue(modified.isRegularFile)
-    }
 }

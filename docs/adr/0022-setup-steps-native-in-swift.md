@@ -1,6 +1,6 @@
 # 0022 — Setup steps native in Swift (one `SteamSetup` component)
 
-- Status: Accepted
+- Status: Amended by [0036](0036-no-migration-from-pre-release-installs.md)
 - Date: 2026-12-01
 
 ## Context and Problem Statement

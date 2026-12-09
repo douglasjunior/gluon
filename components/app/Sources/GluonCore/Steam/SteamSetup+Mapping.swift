@@ -9,24 +9,23 @@ extension SteamSetup {
         case changed(backup: String?, changes: [String])
     }
 
-    /// Edits config.vdf with the launcher's native editor (`SteamCompatMap`): legacy ids -> new ids, optional global
-    /// default, backup first. Skipped (not an error) while Steam runs; a missing config.vdf is `.skippedNoConfig`.
-    public func applyMapping(setDefault: Bool, renames: [String: String]? = nil) throws -> MapOutcome {
-        try editMapping(renames: renames ?? Self.legacyRenames, setDefault: setDefault ? Self.toolID : nil,
-                        unsetDefault: nil)
+    /// Makes Gluon the global Steam Play default in config.vdf with the launcher's native editor (`SteamCompatMap`),
+    /// backup first. Skipped (not an error) while Steam runs; a missing config.vdf is `.skippedNoConfig`.
+    public func applyMapping() throws -> MapOutcome {
+        try editMapping(renames: [:], setDefault: Self.toolID, unsetDefault: nil)
     }
 
-    /// Turns "Gluon for every Windows game" on or off. On = `applyMapping(setDefault: true)`. Off removes only the
+    /// Turns "Gluon for every Windows game" on or off. On = `applyMapping()`. Off removes only the
     /// global default ("0") and only when it points to Gluon: per-game choices and another tool's default are left
     /// as they are.
     public func setGlobalDefault(_ on: Bool) throws -> MapOutcome {
-        on ? try applyMapping(setDefault: true)
+        on ? try applyMapping()
            : try editMapping(renames: [:], setDefault: nil, unsetDefault: Self.toolID)
     }
 
     /// Uninstall: clears Gluon's tool names from config.vdf (those games fall back to Steam's own choice).
     public func clearMapping() throws -> MapOutcome {
-        try applyMapping(setDefault: false, renames: [Self.toolID: "", Self.wine11ToolID: ""])
+        try editMapping(renames: [Self.toolID: "", Self.wine11ToolID: ""], setDefault: nil, unsetDefault: nil)
     }
 
     private func editMapping(renames: [String: String], setDefault: String?,
