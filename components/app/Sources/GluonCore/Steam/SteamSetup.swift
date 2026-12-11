@@ -64,6 +64,8 @@ public struct SteamSetup {
     public static let toolsFolder = "compatibilitytools.d"
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent(Self.toolsFolder) }
     public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
+    /// The record of the Valve files the launcher placed in Steam libraries.
+    public var legacyCompatPlacements: URL { paths.appSupport.appendingPathComponent(LegacyCompat.placementsFileName) }
     public var anchorsDestination: URL { paths.installedAnchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }

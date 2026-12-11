@@ -1,4 +1,5 @@
 import Foundation
+import GluonKit
 
 /// The install and uninstall flows: the `SteamSetup` steps in order, with their questions and log lines, shared by the
 /// app and the `gluon-setup` CLI. The app keeps the `autoYes` default (its own UI is the consent); the CLI asks on the
@@ -63,6 +64,12 @@ public struct SetupFlow {
         out.heading("Removing the Gluon tool links")
         try await perform("remove the Gluon links from \(setup.toolsDir.path)", out) {
             try setup.removeToolLinks(ids)
+        }
+        out.heading("Removing the Valve files Gluon placed in your Steam libraries")
+        let record = setup.legacyCompatPlacements.path
+        try await perform("remove the Valve files Gluon placed (listed in \(record))", out) {
+            let removed = LegacyCompat.removePlacements(appSupport: setup.paths.appSupport.path)
+            removed.forEach { out.log("   Removed \($0)") }
         }
         out.heading("Restoring Steam.app")
         let restored = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",

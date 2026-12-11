@@ -67,6 +67,10 @@ public enum FileSystem {
         }
     }
 
+    static func writeText(_ text: String, to path: String) throws {
+        do { try Data(text.utf8).write(to: URL(fileURLWithPath: path)) } catch { throw OSErr("\(error)") }
+    }
+
     static func mkdir(_ path: String) throws {
         if Darwin.mkdir(path, 0o777) != 0 { throw OSErr.errno(Foundation.errno, path) }
     }

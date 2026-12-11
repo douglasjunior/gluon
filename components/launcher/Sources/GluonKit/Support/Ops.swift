@@ -44,6 +44,9 @@ public final class Ops {
     func copyFile(_ src: String, _ dst: String) throws {
         try perform("copy \(src) \(dst)") { try FileSystem.copyFile(src, dst) }
     }
+    func writeFile(_ path: String, _ text: String) throws {
+        try perform("write \(path)") { try FileSystem.writeText(text, to: path) }
+    }
     func symlink(_ target: String, _ path: String) throws {
         try perform("symlink \(path) -> \(target)") { try FileSystem.symlink(target, path) }
     }

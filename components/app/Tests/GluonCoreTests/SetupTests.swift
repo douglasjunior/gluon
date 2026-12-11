@@ -328,6 +328,23 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(s.link("gluon_proton").entryExists)
     }
 
+    func testUninstallRemovesTheValveFilesGluonPlacedInSteamLibraries() async throws {
+        let (e, s) = try makeEnv()
+        let library = tmp(), foreign = tmp().appendingPathComponent("Steam.dll")
+        let placed = library.appendingPathComponent("Steam.dll")
+        try write("valve", placed)
+        try write("not ours", foreign)
+        try write(placed.path + "\n", e.paths.appSupport.appendingPathComponent("legacycompat-placements.txt"))
+        var dry = s; dry.dryRun = true
+        var out: [String] = []
+        try await SetupFlow(dry).uninstall(onLine: { out.append($0) })
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would remove the Valve files Gluon placed") })
+        XCTAssertTrue(placed.isRegularFile)
+        try await SetupFlow(s).uninstall()
+        XCTAssertFalse(placed.entryExists)
+        XCTAssertTrue(foreign.isRegularFile)
+    }
+
     func testUninstallFlowRestoresEverything() async throws {
         let (e, s) = try makeEnv()
         let cfg = try config(e.paths, gameEntry)
