@@ -10,6 +10,7 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Brothers - A Tale of Two Sons | 225080 | D3D9 (32-bit, UE3; mixed-mode .NET executable) | wined3d | Reaches the title screen through Steam | Needs Wine Mono ([ADR 0037](adr/0037-ship-wine-mono.md)); about 54 fps on the title screen (wined3d `+fps`, Apple M5); gameplay, input, overlay and Steam Cloud not yet checked |
 
 ## Notes
 
