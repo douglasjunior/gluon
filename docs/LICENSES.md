@@ -26,6 +26,7 @@ their own licenses continue to apply to them. The authoritative inventory with v
 | FreeType | FTL / GPLv2 | Not bundled (Wine is built `--without-freetype`) |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Steam client | Valve, proprietary | Never |
+| Valve's `legacycompat` files (`Steam.dll` from the `bins_misc_ubuntu12` client package) | Valve, proprietary | **Never.** The user's Mac downloads them from Valve's client CDN, checked against Valve's manifest, into `~/Library/Application Support/gluon/legacycompat` ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)) |
 
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,
