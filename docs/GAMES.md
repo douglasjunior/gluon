@@ -10,6 +10,7 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Grand Theft Auto: San Andreas | 12120 | D3D9 (32-bit) | wined3d | Starts through Steam; stops at its "Device Selection" dialog | The dialog (shown on Macs with more than one display) needs FreeType and fonts to have a size ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)); gameplay not yet checked |
 
 ## Notes
 
