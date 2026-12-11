@@ -44,7 +44,7 @@ a message on stderr.
 | `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder containing per-build `<build>.json` structural anchor files for `libgluon_enabler.dylib`. |
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
-| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, and GPTK). Handy for tests and scratch runs. |
+| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, GPTK, and the legacycompat files fetched from Valve). Handy for tests and scratch runs. |
 | `GLUON_DRY_RUN` | `1` | off | Prints the final environment, command, cwd and prefix actions without running or changing anything (used by the tests and `smoke.sh`). |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |

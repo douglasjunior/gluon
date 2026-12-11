@@ -22,8 +22,11 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   ([0027](adr/0027-own-overlay-shim.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
   new anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) and shows a notice in the app until it has one.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
-  [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (register Gluon in Steam, the enabler, `config.vdf`,
-  GPTK import) are shared by the app, "Open Steam" (try-out mode) and the `gluon-setup` CLI.
+  [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
+  Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
+  `gluon-setup` CLI. `Steam.dll` for SteamStub games comes from Valve's CDN onto the user's Mac and into the root of
+  the game's Steam library
+  ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)).
 - **Optional:** a dev-only "Gluon (Wine 11)" variant (`dist/gluon-wine11`, not shipped): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares
@@ -111,6 +114,16 @@ Metal-backed OpenGL each one forces a command-buffer submit. Fixed by the OpenGL
 [0027](adr/0027-own-overlay-shim.md). Minimize/restore, App Nap, msync and wined3d `csmt` were tested and are not the
 cause.
 
+### SteamStub games (BioShock): "Application load error (0x02)"
+
+BioShock (app 7670, 32-bit, `.bind` section) exits before it loads any Steam client DLL. The trace
+(`WINEDEBUG=+file,+reg,+loaddll`) shows it opening `Steam.dll` in its own folder and every parent up to `Z:\`, never
+reading the registry. macOS Steam has no `legacycompat` files, so Gluon fetches Valve's from Valve's CDN and the
+launcher places `Steam.dll` at the root of the game's Steam library, an ancestor of the game folder
+([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). Validated on BioShock: the file inside the
+prefix, as Proton has it, did not help, and the same file in a folder above the game (or next to the exe) lets the
+game start.
+
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
@@ -120,6 +133,10 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
+- **SteamStub games (BioShock):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes only
+  `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game through
+  Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
+  `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon).
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.

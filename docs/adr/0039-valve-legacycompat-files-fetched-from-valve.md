@@ -11,6 +11,12 @@ when they cannot find it. A `+file,+reg,+loaddll` trace shows the game opening `
 every parent folder up to `Z:\`, never reading the registry and never searching anywhere else, then exiting before it
 loads any Steam client DLL.
 
+Validated through Steam on BioShock: with `Steam.dll` only in the prefix's `C:\Program Files (x86)\Steam\` the error
+stays, and a `+file` trace shows the stub walking from the executable's folder up to `Z:\` (`Release\`, `Builds\`,
+`Bioshock\`, `common\`, `steamapps\`, the library root, and on) and never looking in `C:\` or the registry. With the
+same file next to `bioshock.exe` the stub loads it, then loads `C:\windows\syswow64\lsteamclient.dll`, and the game
+starts. So the file is right and sufficient; only its place matters.
+
 Proton gets the file from the Steam client: on Linux the client fills `<steam root>/legacycompat/` and Proton's
 `proton` script copies `Steam.dll`, `steamclient.dll`, `steamclient64.dll`, `GameOverlayRenderer64.dll` and
 `SteamService.exe` (as `steam.exe`) from there into `C:\Program Files (x86)\Steam\` of the prefix. The macOS Steam
@@ -39,11 +45,12 @@ Facts from Valve's public client CDN (`https://client-update.steamstatic.com/`),
 
 - Ship the files in the DMG or the prebuilt runtime. Rejected: redistribution of Valve's proprietary files.
 - Copy them from the user's Steam folder. Rejected: the macOS client never has them.
+- Copy it into each prefix, as Proton does. Rejected after validation: SteamStub never looks there.
 - Ask the user to find and import them, as for the Game Porting Toolkit ([0032](0032-gptk-import-only-no-redistribution.md)).
   Rejected: unlike GPTK there is no account-gated download; Valve serves the package publicly and the manifest gives a
   checksum, so the machine can fetch it unattended.
 - Fetch the package from Valve's CDN onto the user's Mac, verified against Valve's manifest, kept in Gluon's folder, and
-  copied into each prefix by the launcher.
+  placed by the launcher at the root of the game's Steam library.
 
 ## Decision Outcome
 
@@ -66,12 +73,23 @@ Chosen option: "Fetch from Valve onto the user's Mac".
   `~/Library/Application Support/gluon`), with a `package.json` record of the package that produced it. Not Steam's
   folders: Steam owns them and may rewrite them, Gluon already owns `gptk/` and `anchors/` next to it, and Uninstall
   Gluon removes the folder with the rest of Gluon's data (`Paths.userDataNames`).
-- **How the launcher uses it.** On every start, `PrefixSetup` copies each file of `LegacyCompat.files` into
-  `<prefix>/drive_c/Program Files (x86)/Steam/` (Proton's location), through `Ops` so a dry run reports it, only when
-  the file is missing or differs. With nothing fetched it does nothing.
+- **How the launcher uses it.** On every start, `PrefixSetup` puts each file of `LegacyCompat.files` at the root of
+  the Steam library that holds the game, the folder that contains `steamapps`, derived from
+  `STEAM_COMPAT_INSTALL_PATH` (`<library>/steamapps/common/<game>`; the default and extra libraries alike). That
+  folder is an ancestor of every game in the library, which is where the stub's walk finds it, and it is the place
+  Windows Steam keeps the file. Through `Ops`, so a dry run reports it. Nothing happens without a fetched file or
+  outside a `steamapps/common` folder. Game folders are never touched, and nothing goes into the prefix (the
+  prefix copy Proton makes does not help here).
+- **Why writing into a Steam library is acceptable, and how it is undone.** The library folders belong to Steam, so the
+  rule is narrow: one Valve file, in the library root only, written when no file of that name exists there, or to
+  update a file Gluon itself wrote. A file that is already there and not Gluon's is left alone. Every file written is
+  recorded by absolute path in `<Gluon app support>/legacycompat-placements.txt`. Uninstall Gluon and Restore Steam
+  remove exactly the recorded files (and only if they still exist), then the record, so a file Gluon did not write is
+  never removed. Steam does not delete unknown files in a library root.
 - **Staying current.** Every run compares the manifest's `sha2` with the recorded one and fetches again only when it
   changed or a file is missing, so a repeated setup is one small request. A new Steam client changes the package
-  rarely (its `Steam.dll` dates from 2018); a prefix is refreshed on its next launch after the folder changes.
+  rarely (its `Steam.dll` dates from 2018); a library's copy is refreshed on the next launch from it after the
+  folder changes.
 - **Offline.** The install step reports the failure in the log and goes on: Gluon works for every game that does not
   need the files, and the next setup run (or the CLI command) fetches them. The CLI command exits 1.
 
@@ -90,9 +108,8 @@ if Valve changes it, the fetch fails with a message and everything else keeps wo
 - Bad: a 28 MB download for a 376 KB file, because Valve's manifest only checksums whole packages.
 - Bad: the first run of a SteamStub game needs the setup step to have succeeded once; offline setups report it only in
   the log.
-- Open: the trace shows the game searching only the folders above its own, so whether `Steam.dll` in the prefix's
-  Steam folder satisfies it is validated through Steam on a SteamStub game (BioShock); this ADR is amended if it does
-  not.
+- Bad: Gluon writes one file into a folder Steam owns, in each library it launches a game from, and a library that is
+  read-only or on a volume that is gone cannot get it (the launch goes on without it).
 
 ## More Information
 
