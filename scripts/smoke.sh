@@ -106,6 +106,21 @@ check_missing_interface() {
   return "$rc"
 }
 
+# Wine Mono's own C# compiler builds tests/samples/managed_test.cs, then Wine runs the result: a managed executable
+# starts only if mscoree finds the shared Wine Mono (a missing one fails with "mscoree.dll not found" or, with
+# mscoree enabled, an installer prompt that never returns).
+check_managed_exe() {
+  local mono printed out="$ROOT/build/smoke-managed"
+  mono="$DIST/share/wine/mono/wine-mono-$("$ROOT/scripts/deps.sh" get wine-mono version)"
+  [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
+  rm -rf "$out"
+  mkdir -p "$out"
+  gluon wined3d wined3d wined3d "$mono/lib/mono/4.5/mcs.exe" "-out:Z:$out/managed_test.exe" \
+    "Z:$ROOT/tests/samples/managed_test.cs" || return 1
+  printed="$(gluon wined3d wined3d wined3d "$out/managed_test.exe")" || return 1
+  [[ "${printed//$'\r'/}" == *"gluon-managed-ok 4"* ]] || { echo "the managed sample printed: $printed"; return 1; }
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -126,6 +141,12 @@ main() {
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  if check_managed_exe_out="$(check_managed_exe 2>&1)"; then
+    report PASS "Wine Mono runs a .NET exe"
+  else
+    report FAIL "Wine Mono runs a .NET exe" "$(tail -n 1 <<< "$check_managed_exe_out")"
+    required_failed=1
+  fi
   if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
     report PASS "lsteamclient missing-interface report"
   else
