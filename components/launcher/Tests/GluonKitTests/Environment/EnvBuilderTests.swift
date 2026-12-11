@@ -63,7 +63,7 @@ final class EnvBuilderTests: XCTestCase {
         var e = envFor([:])
         XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
-        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
+        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("winedbg"), "a crash must reach Wine's debugger")
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mscoree,mshtml="))
         XCTAssertTrue(e["WINEDLLPATH"]!.contains(FileSystem.join(rt, "lib", "dxmt")))
         XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FileSystem.join(rt, "lib")))
@@ -73,10 +73,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=n,b;d3d10core=n,b;dxgi=n,b"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d12=n,b;d3d12core=n,b"))
         XCTAssertEqual(e["GLUON_RESOLVED"], "wined3d,dxvk,vkd3d")
-        // a user WINEDLLOVERRIDES is kept (appended) and an explicit winedbg override is respected
-        e = envFor(["WINEDLLOVERRIDES": "winedbg.exe=e;foo=n"])
-        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.hasSuffix(";winedbg.exe=e;foo=n"))
-        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
+        // a user WINEDLLOVERRIDES is kept (appended)
+        e = envFor(["WINEDLLOVERRIDES": "winedbg.exe=d;foo=n"])
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.hasSuffix(";winedbg.exe=d;foo=n"))
     }
 
     func testNoQuirksForUnlistedApps() {
