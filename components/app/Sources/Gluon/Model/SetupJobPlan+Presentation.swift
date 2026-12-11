@@ -21,6 +21,8 @@ extension SetupJobPlan {
         return stepIDs(for: kind, setDefault: setDefault).map { id in
             switch id {
             case JobStepID.quit: return JobStep(id: id, title: L("Quit Steam"), detail: waiting)
+            case JobStepID.legacyCompat:
+                return JobStep(id: id, title: L("Get Steam's compatibility files"), detail: waiting)
             case JobStepID.register: return JobStep(id: id, title: L("Connect Gluon to Steam"), detail: waiting)
             case JobStepID.enabler: return JobStep(id: id, title: L("Prepare the Steam app"), detail: waiting)
             case JobStepID.setDefault:

@@ -9,6 +9,7 @@
 "Setting up Gluon" = "Configurando o Gluon";
 "Quit Steam" = "Fechar o Steam";
 "Waiting" = "Aguardando";
+"Get Steam's compatibility files" = "Obter os arquivos de compatibilidade do Steam";
 "Connect Gluon to Steam" = "Conectar o Gluon ao Steam";
 "Prepare the Steam app" = "Preparar o app do Steam";
 "Use Gluon for Windows games" = "Usar o Gluon nos jogos de Windows";
@@ -19,6 +20,7 @@
 "Remove Gluon from Steam" = "Remover o Gluon do Steam";
 "Remove Gluon's files" = "Remover os arquivos do Gluon";
 "Done" = "Pronto";
+"Downloading from Valve…" = "Baixando da Valve…";
 "Connecting…" = "Conectando…";
 "Preparing the Steam app. This can take a minute…" = "Preparando o app do Steam. Isso pode levar um minuto…";
 "Updating Steam's settings…" = "Atualizando os ajustes do Steam…";

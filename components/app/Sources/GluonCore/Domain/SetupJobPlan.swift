@@ -3,7 +3,7 @@ public enum SetupJobPlan {
     public static func stepIDs(for kind: JobKind, setDefault: Bool) -> [String] {
         switch kind {
         case .install:
-            var ids = [JobStepID.quit, JobStepID.register, JobStepID.enabler]
+            var ids = [JobStepID.quit, JobStepID.legacyCompat, JobStepID.register, JobStepID.enabler]
             if setDefault {
                 ids.append(JobStepID.setDefault)
             }

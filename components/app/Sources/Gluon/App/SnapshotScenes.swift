@@ -58,6 +58,8 @@ enum SnapshotScenes {
         model.progress.failed = failedAt != nil
         model.progress.rows = [
             TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Done"), status: .done, seconds: 4),
+            TaskRow(id: "legacycompat", title: L("Get Steam's compatibility files"), detail: L("Done"), status: .done,
+                    seconds: 2),
             TaskRow(id: "register", title: L("Connect Gluon to Steam"), detail: L("Done"), status: .done, seconds: 1),
             TaskRow(id: "enabler", title: L("Prepare the Steam app"),
                     detail: L("Preparing the Steam app. This can take a minute…"), status: .running, seconds: nil),
@@ -87,8 +89,8 @@ enum SnapshotScenes {
             detail: L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again.")
         )
         model.progress.rows[0].seconds = nil
-        model.progress.rows[2].status = .waiting
-        model.progress.rows[2].detail = L("Waiting")
+        model.progress.rows[3].status = .waiting
+        model.progress.rows[3].detail = L("Waiting")
     }
 
     private static func withGames(_ model: AppModel) {
