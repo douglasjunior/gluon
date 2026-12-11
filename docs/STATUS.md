@@ -13,7 +13,8 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 27.2 has been tested.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
-  [0010](adr/0010-msync-on-by-default.md)).
+  [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
+  text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
 - **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam

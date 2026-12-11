@@ -42,6 +42,7 @@ build system and the Steam Linux Runtime.
 |---|---|---|
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
 | Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c` | `patches/wine-cx/register-lsteamclient.patch`, `patches/wine-cx/vulkan-loader-name.patch` |
+| x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), built minimal by `scripts/build-wine-libs.sh` into `dist/gluon/lib`; Wine's own fonts are installed in `share/wine/fonts` ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives) |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
 | x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |
@@ -72,7 +73,7 @@ launcher (`components/launcher`); the build writes the variant name into `<dist>
 | D3D11 | DXMT | DXMT |
 | D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
 
-`scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `build-steam.sh` and
+`scripts/build.sh --wine=upstream` runs the same `build-wine-libs.sh`, `stage-graphics.sh`, `build-steam.sh` and
 `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables.
 `scripts/smoke.sh` and `scripts/import-gptk.sh` accept the target dist (`GLUON_DIST=...`, `--dist <dir>`).
 `scripts/install-steam.sh --with-wine11` links the second tool.

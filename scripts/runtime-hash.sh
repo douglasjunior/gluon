@@ -5,10 +5,10 @@
 # Usage: scripts/runtime-hash.sh [--list]
 #   --list   print the hashed manifest (mode, content hash, path) instead of its hash, for debugging
 #
-# Inputs (derived from what build.sh, build-gnutls.sh, stage-graphics.sh, build-steam.sh, build-samples.sh and
+# Inputs (derived from what build.sh, build-wine-libs.sh, stage-graphics.sh, build-steam.sh, build-samples.sh and
 # prepare-lsteamclient.sh read):
 #   - the SBOM components used by the cx build (scripts/deps.sh hash): Wine CX source, DXMT, DXVK, vkd3d-proton,
-#     nettle, GnuTLS, proton-lsteamclient and the Dobby submodule commit. wine-upstream is the other variant.
+#     nettle, GnuTLS, FreeType, proton-lsteamclient and the Dobby submodule commit. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts and their shared library
 #     (scripts/lib/common.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
 #     the submodule gitlinks.
@@ -29,7 +29,7 @@ RUNTIME_FORMAT=2
 readonly RUNTIME_FORMAT
 
 readonly INPUT_PATHS="
-scripts/build.sh scripts/build-gnutls.sh scripts/build-steam.sh scripts/build-samples.sh scripts/check-build-tools.sh
+scripts/build.sh scripts/build-wine-libs.sh scripts/build-steam.sh scripts/build-samples.sh scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
 scripts/lib/common.sh
 patches/wine-cx patches/lsteamclient
