@@ -14,6 +14,7 @@ final class PathsTests: XCTestCase {
         let paths = Paths(home: try makeHome())
         try fileManager.createDirectory(at: paths.appSupport.appendingPathComponent("gptk"), withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.installedAnchorsDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: paths.legacyCompatDir, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.backupsDir, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: paths.installedAnchorsDir.appendingPathComponent("1794536281.json"))
         try Data("{}".utf8).write(to: paths.steamStatusFile)
@@ -26,6 +27,7 @@ final class PathsTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: paths.settingsFile.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.appSupport.appendingPathComponent("gptk").path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.installedAnchorsDir.path))
+        XCTAssertFalse(fileManager.fileExists(atPath: paths.legacyCompatDir.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.steamStatusFile.path))
         XCTAssertTrue(fileManager.fileExists(atPath: paths.backupsDir.path))
     }
@@ -35,6 +37,11 @@ final class PathsTests: XCTestCase {
         let paths = Paths(home: home)
         XCTAssertEqual(paths.logsDir, home.appendingPathComponent("Library/Logs/Gluon"))
         XCTAssertEqual(paths.downloads, home.appendingPathComponent("Downloads"))
+    }
+
+    func testLegacyCompatDirIsTheOneTheLauncherReads() throws {
+        let paths = Paths(home: try makeHome())
+        XCTAssertEqual(paths.legacyCompatDir.path, LegacyCompat.sourceDir(appSupport: paths.appSupport.path))
     }
 
     func testAnchorsDirHonorsEnvOverrideOverRuntime() throws {
