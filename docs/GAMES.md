@@ -29,6 +29,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
 | Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
 | Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
+| Grand Theft Auto: San Andreas | 12120 | D3D9 (32-bit, no Steamworks) | wined3d | Played through Steam: intro movies, menu, new game, gameplay with keyboard and mouse, clean audio and video (user-verified), Steam overlay opens, clean exit | Needs FreeType and fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)), emulated display modes ([ADR 0045](adr/0045-emulate-display-mode-changes.md)), the GStreamer media backend ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) and the overlay loaded in the game process ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)); median about 85 fps in gameplay with the game's frame limiter off, higher resolution and anti-aliasing (wined3d `+fps`, Apple M5); no Steam Cloud (saves stay in the prefix's `Documents`); game input while the overlay is open not checked |
 
 ## Notes
 

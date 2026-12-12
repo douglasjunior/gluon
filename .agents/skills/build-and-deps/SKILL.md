@@ -34,6 +34,9 @@ and 0035.
 - New script: same shape as its neighbours (header comment with `Usage:`, `set -euo pipefail`, `usage()` printed with
   `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The three scripts copied
   into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`) do not source `scripts/lib`.
+- A library built from a pinned archive into a prefix goes in the `LIBS` list of `scripts/build-wine-libs.sh` or
+  `scripts/build-gstreamer.sh` with a `build_<name>` function; the fetch, log, stamp and rebuild steps are in
+  `scripts/lib/build-prefix.sh` (its header lists the contract), a runtime hash input like the scripts.
 - Build scripts never install host packages; they stop and print what is missing (`scripts/check-build-tools.sh` for
   the pinned MinGW). Ask the user before installing anything (AGENTS.md).
 

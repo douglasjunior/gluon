@@ -2,8 +2,9 @@
 # Shared helpers for the build and packaging scripts. Source it, never execute it:
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 #
-# Provides ROOT (the repository root), LOGS_DIR, log/warn/die, require_tool, run_logged, comment_block and a few
-# small utilities. It sets no shell options and has no side effects besides defining these names.
+# Provides ROOT (the repository root), LOGS_DIR, WINE_LIBS_PREFIX, GSTREAMER_PREFIX, log/warn/die, require_tool,
+# run_logged, comment_block and a few small utilities. It sets no shell options and has no side effects besides
+# defining these names.
 #
 # Not used by the scripts that are copied into a staged runtime (gluon-setup.sh, install-steam.sh, import-gptk.sh):
 # those have to stay self-contained because scripts/lib does not ship with the runtime.
@@ -14,8 +15,12 @@ _GLUON_COMMON_SH=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS_DIR="$ROOT/build/logs"
-# shellcheck disable=SC2034 # LOGS_DIR is read by the scripts that source this file.
-readonly ROOT LOGS_DIR
+# Where scripts/build-wine-libs.sh installs the x86_64 libraries Wine is configured against.
+WINE_LIBS_PREFIX="$ROOT/build/wine-libs-x86_64"
+# Where scripts/build-gstreamer.sh installs GStreamer and what it needs, which Wine's winegstreamer is built against.
+GSTREAMER_PREFIX="$ROOT/build/gstreamer-x86_64"
+# shellcheck disable=SC2034 # the prefixes and LOGS_DIR are read by the scripts that source this file.
+readonly ROOT LOGS_DIR WINE_LIBS_PREFIX GSTREAMER_PREFIX
 
 # Prefix of die() messages (a script may set its own name) and whether log() writes to stderr (for scripts whose
 # stdout is data).
@@ -90,7 +95,10 @@ absolute_path() {
 
 # SBOM components shipped in the prebuilt runtime, read by runtime-hash.sh and runtime-artifact.sh.
 # shellcheck disable=SC2034 # read by the scripts that source this file
-readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby wine-mono)
+readonly GLUON_RUNTIME_COMPONENTS=(
+  wine-cx dxmt dxvk vkd3d-proton nettle gnutls freetype glib libffi pcre2 proxy-libintl gstreamer gst-plugins-base
+  gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg gst-libav proton-lsteamclient dobby wine-mono
+)
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
 use_homebrew_bison_flex() {
