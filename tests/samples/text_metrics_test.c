@@ -10,9 +10,6 @@
 
 #define DIALOG_WIDTH_UNITS 200
 #define DIALOG_HEIGHT_UNITS 100
-/* A dialog unit is at least one pixel, so a working font makes the window at least as large as its units. */
-#define MIN_DIALOG_WIDTH DIALOG_WIDTH_UNITS
-#define MIN_DIALOG_HEIGHT DIALOG_HEIGHT_UNITS
 
 static int check_font(const wchar_t *face) {
     HDC dc = CreateCompatibleDC(NULL);
@@ -63,7 +60,8 @@ static int check_dialog(void) {
     long width = rect.right - rect.left, height = rect.bottom - rect.top;
     printf("text_metrics: a %dx%d dialog unit dialog is %ldx%ld px\n", DIALOG_WIDTH_UNITS, DIALOG_HEIGHT_UNITS, width,
            height);
-    return width >= MIN_DIALOG_WIDTH && height >= MIN_DIALOG_HEIGHT;
+    /* A dialog unit is at least one pixel, so with a working font the window is at least as large as its units. */
+    return width >= DIALOG_WIDTH_UNITS && height >= DIALOG_HEIGHT_UNITS;
 }
 
 int main(void) {

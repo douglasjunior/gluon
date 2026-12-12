@@ -17,11 +17,14 @@
 #include <mfreadwrite.h>
 #include <nserror.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <wmsdk.h>
 
 /* A broken backend can wait forever inside a read, so a watchdog ends the sample with a message instead. */
 #define TIMEOUT_MS 60000
 #define MAX_READS 1000
+#define MAX_OUTPUTS 8
 
 struct counts {
     int video_frames;
@@ -144,11 +147,28 @@ static int wm_output_is_video(IWMSyncReader *reader, DWORD output) {
     return video;
 }
 
+/* Fills `is_video` with the kind of each of the reader's outputs; 0 when one cannot be told. */
+static int wm_classify_outputs(IWMSyncReader *reader, DWORD outputs, int is_video[MAX_OUTPUTS]) {
+    if (outputs > MAX_OUTPUTS) {
+        printf("media_test: FAIL %lu outputs, at most %d are handled\n", (unsigned long)outputs, MAX_OUTPUTS);
+        return 0;
+    }
+    for (DWORD output = 0; output < outputs; output++) {
+        is_video[output] = wm_output_is_video(reader, output);
+        if (is_video[output] < 0) {
+            printf("media_test: FAIL media type of output %lu\n", (unsigned long)output);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int run_wm(const wchar_t *path, struct counts *counts) {
     create_sync_reader_fn create = (create_sync_reader_fn)GetProcAddress(LoadLibraryW(L"wmvcore.dll"),
                                                                          "WMCreateSyncReader");
     IWMSyncReader *reader = NULL;
     DWORD outputs = 0;
+    int is_video[MAX_OUTPUTS] = {0};
     HRESULT hr;
 
     if (!create || FAILED(hr = create(NULL, 0, &reader))) {
@@ -159,6 +179,7 @@ static int run_wm(const wchar_t *path, struct counts *counts) {
         printf("media_test: FAIL opening the clip 0x%08lx\n", (unsigned long)hr);
         return 0;
     }
+    if (!wm_classify_outputs(reader, outputs, is_video)) return 0;
     for (int i = 0; i < MAX_READS; i++) {
         INSSBuffer *buffer = NULL;
         QWORD time = 0, duration = 0;
@@ -173,7 +194,7 @@ static int run_wm(const wchar_t *path, struct counts *counts) {
             return 0;
         }
         if (SUCCEEDED(INSSBuffer_GetBufferAndLength(buffer, &data, &length)) && has_content(data, length)) {
-            if (wm_output_is_video(reader, output) == 1) counts->video_frames++;
+            if (output < outputs && is_video[output]) counts->video_frames++;
             else counts->audio_samples++;
         }
         INSSBuffer_Release(buffer);
@@ -187,8 +208,9 @@ int main(int argc, char **argv) {
     wchar_t path[MAX_PATH];
     struct counts counts = {0, 0};
     int min_frames, ok;
+    int use_mf = argc == 4 && !strcmp(argv[1], "mf");
 
-    if (argc != 4) {
+    if (!use_mf && !(argc == 4 && !strcmp(argv[1], "wm"))) {
         printf("usage: media_test.exe mf|wm <file> <min frames>\n");
         return 2;
     }
@@ -196,7 +218,7 @@ int main(int argc, char **argv) {
     MultiByteToWideChar(CP_UTF8, 0, argv[2], -1, path, MAX_PATH);
     CloseHandle(CreateThread(NULL, 0, watchdog, NULL, 0, NULL));
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
-    ok = argv[1][0] == 'm' ? run_mf(path, &counts) : run_wm(path, &counts);
+    ok = use_mf ? run_mf(path, &counts) : run_wm(path, &counts);
     if (!ok) return 1;
     if (counts.video_frames < min_frames || counts.audio_samples < 1) {
         printf("media_test: FAIL %d video frames (expected at least %d), %d audio samples\n", counts.video_frames,
