@@ -8,10 +8,11 @@ public struct GluonSettings: Codable, Equatable {
     public var overlayShim = true
     public var msync = true
     public var verboseLogging = false
+    public var performanceHud = false
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case overlayShim, msync, verboseLogging }
+    private enum CodingKeys: String, CodingKey { case overlayShim, msync, verboseLogging, performanceHud }
 
     /// A missing key or a value that is not a boolean keeps the default, so a damaged file changes nothing.
     public init(from decoder: Decoder) throws {
@@ -23,6 +24,7 @@ public struct GluonSettings: Codable, Equatable {
         overlayShim = flag(.overlayShim, defaults.overlayShim)
         msync = flag(.msync, defaults.msync)
         verboseLogging = flag(.verboseLogging, defaults.verboseLogging)
+        performanceHud = flag(.performanceHud, defaults.performanceHud)
     }
 
     /// The settings as the environment variables the launcher already understands, unless the user exported them.
@@ -30,6 +32,7 @@ public struct GluonSettings: Codable, Equatable {
         if !overlayShim && env.nonEmpty(EnvKey.noOverlayShim) == nil { env[EnvKey.noOverlayShim] = "1" }
         if !msync && env.nonEmpty(EnvKey.msync) == nil { env[EnvKey.msync] = "0" }
         if verboseLogging && env.nonEmpty(EnvKey.log) == nil { env[EnvKey.log] = "1" }
+        if performanceHud && env.nonEmpty(EnvKey.metalHud) == nil { env[EnvKey.metalHud] = "1" }
     }
 
     /// The settings saved in `appSupport`, or the defaults when there are none.
