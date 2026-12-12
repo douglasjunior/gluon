@@ -29,7 +29,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
 | Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
 | Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
-| BioShock | 7670 | D3D9 (32-bit, SteamStub DRM) | wined3d | Starts through Steam and plays its intro videos | Needs Valve's `Steam.dll` fetched by setup and placed at the Steam library root ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); menu, gameplay and the D3D10 mode not yet checked |
+| BioShock | 7670 | D3D9 (32-bit, SteamStub DRM) | wined3d | Starts through Steam and plays its intro videos | Needs Valve's `Steam.dll` fetched by setup and placed at the Steam library root ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); menu, gameplay and the D3D10 mode not yet checked; its D3D9 path can be chosen per game on Home ([ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md)) |
 
 ## Notes
 

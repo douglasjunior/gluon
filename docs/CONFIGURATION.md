@@ -34,7 +34,7 @@ a message on stderr.
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the game's output (defaults to `~/Library/Application Support/gluon/last-run.log`). |
-| `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks and automatic DirectX 12 detection. |
+| `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game. Without it the launcher loads the shim whenever Steam injects its overlay, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `gptk` in `$GLUON_APP_SUPPORT`, by default `~/Library/Application Support/gluon`). Also the destination of `scripts/import-gptk.sh`. |
@@ -78,6 +78,34 @@ the file.
 Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next time
 a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The
 same window has **Show logs in Finder**, **Restore Steam** and **Uninstall Gluon**.
+
+## Lower DirectX for a game
+
+Many games ship more than one Direct3D path (for example DirectX 9 and 10) and start on the highest. When the launcher
+starts a game it looks in the game's executable for the Direct3D DLL names (`d3d9`, `d3d10`, `d3d10_1`, `d3d10core`,
+`d3d11`) and saves what it found in `~/Library/Application Support/gluon/games/<appid>.json` (or
+`$GLUON_APP_SUPPORT/games/<appid>.json`), with the user's choice and the state of the suggestion below. Gluon.app also
+writes that file. Detection reads the executable again only when its path or modification time changes.
+
+| Key | Meaning |
+|---|---|
+| `directX` | The Direct3D generations the executable names, for example `[9, 10]`. |
+| `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
+| `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
+| `suggestionPending` | The launcher saw the game close early with an error on its highest path; Gluon.app offers the lower one. |
+| `suggestionDismissed` | The user answered "Not now"; the game is not offered again. |
+
+A game that lists more than one generation gets **Use DirectX 9 for this game** (naming the lower generation) on its
+card on Gluon.app's Home screen. When `useLowerDirectX` is on, the launcher hides the highest generation's DLLs
+(`d3d10,d3d10_1,d3d10core=d` for DirectX 10, `d3d11=d` for DirectX 11) in `WINEDLLOVERRIDES` and the game falls back to
+the next path by itself; the launcher prints a `gluon: lower DirectX chosen ...` line. An exported `WINEDLLOVERRIDES`
+still wins, and so does turning the option off. Without the option nothing is hidden. Changes apply the next time the
+game starts.
+
+When a game with a lower path closes within 30 seconds of starting, with a non-zero exit status or a Wine crash line in
+`last-run.log`, the launcher records `suggestionPending` and opens Gluon.app in the background, which offers the lower
+path in a notification (or a window when notifications are not allowed). [ADR
+0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Backends at a glance
 

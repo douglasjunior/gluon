@@ -121,6 +121,16 @@ swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`
 [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 
+## Lower DirectX path
+`DirectXDetector` finds the Direct3D generations a game executable names (`d3d9`, `d3d10*`, `d3d11`), and `LowerDirectX`
+keeps them in the game's `GameState` (`<app support>/games/<appid>.json`, in `GluonKit`, also read and written by
+Gluon.app through `GameStateStore`). When the user chose the lower path in Gluon.app, `EnvBuilder` hides the highest
+generation's DLLs through `WINEDLLOVERRIDES` and the game falls back by itself. After a game with a lower path exits
+early with an error, `Launcher.runLogged` records a pending suggestion (`FailedRunSuggestion`) and runs `open -g` on
+Gluon.app, which shows it as a notification (`OfferNotifications`, `DirectXOfferPresenter`) or a dialog. Home lists the
+option on each game's card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file and its keys:
+[CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
+
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
 ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those
