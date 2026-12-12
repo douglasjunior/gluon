@@ -11,10 +11,10 @@
  * the files ActiveProcess names, and Wine's ntdll runs lsteamclient behind them
  * (patches/wine-cx/steamclient-native-image.patch). */
 #define STEAM_CLIENT_DLL64 L"C:\\Program Files (x86)\\Steam\\steamclient64.dll"
-#define STEAM_CLIENT_DLL L"C:\\Program Files (x86)\\Steam\\steamclient.dll"
+#define STEAM_CLIENT_DLL   L"C:\\Program Files (x86)\\Steam\\steamclient.dll"
 /* Setup fetches Valve's files from the network; without them games that do not check the DLL still get lsteamclient. */
 #define LSTEAMCLIENT_DLL64 L"C:\\windows\\system32\\lsteamclient.dll"
-#define LSTEAMCLIENT_DLL L"C:\\windows\\syswow64\\lsteamclient.dll"
+#define LSTEAMCLIENT_DLL   L"C:\\windows\\syswow64\\lsteamclient.dll"
 
 static const wchar_t *client_dll(const wchar_t *valve, const wchar_t *fallback) {
     return GetFileAttributesW(valve) == INVALID_FILE_ATTRIBUTES ? fallback : valve;

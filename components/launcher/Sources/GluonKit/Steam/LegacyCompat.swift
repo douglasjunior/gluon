@@ -10,15 +10,16 @@ public enum LegacyCompat {
     /// The folder of the fetched files in Gluon's app-support folder.
     public static let appSupportFolder = "legacycompat"
 
+    /// Where a fetched file is used.
+    public enum Home: Equatable {
+        /// The root of the Steam library that holds the game, an ancestor of the game's folder.
+        case steamLibrary
+        /// `C:\Program Files (x86)\Steam` of the prefix, the folder `SteamClientDll` and `SteamClientDll64` name.
+        case prefixSteamFolder
+    }
+
     /// A file taken from Valve's package, and where it ends up.
     public struct File: Equatable {
-        public enum Home: Equatable {
-            /// The root of the Steam library that holds the game, an ancestor of the game's folder.
-            case steamLibrary
-            /// `C:\Program Files (x86)\Steam` of the prefix, the folder `SteamClientDll` and `SteamClientDll64` name.
-            case prefixSteamFolder
-        }
-
         public let name: String
         /// The member's path in Valve's `bins_misc_ubuntu12` zip.
         public let packageMember: String
