@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 readonly OUT="$ROOT/tests/samples/bin"
 readonly CC=x86_64-w64-mingw32-gcc
 # <sample name>:<comma-separated import libraries>
-readonly SAMPLES=("d3d9:d3d9" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:")
+readonly SAMPLES=("d3d9:d3d9" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid")
 
 build_sample() {
   local name="$1" libs="$2" lib
@@ -25,12 +25,30 @@ build_sample() {
   "$CC" -O1 -Wall -o "$OUT/${name}_test.exe" "$ROOT/tests/samples/${name}_test.c" ${link_flags[@]+"${link_flags[@]}"} -luuid
 }
 
+# The Steam client check runs as 64-bit and 32-bit: the sample loads a stand-in for Valve's steamclient DLL
+# (steamclient64.dll or steamclient.dll), which scripts/smoke.sh puts in the prefix's Steam folder.
+build_steam_samples() {
+  local bits compiler dll
+  for bits in 64 32; do
+    if [[ "$bits" == 64 ]]; then
+      compiler=x86_64-w64-mingw32-gcc dll=steamclient64.dll
+    else
+      compiler=i686-w64-mingw32-gcc dll=steamclient.dll
+    fi
+    log "steam_missing_iface ($bits-bit)"
+    mkdir -p "$OUT/standin$bits"
+    "$compiler" -O1 -Wall -o "$OUT/steam_missing_iface${bits}_test.exe" "$ROOT/tests/samples/steam_missing_iface_test.c"
+    "$compiler" -O0 -Wall -shared -o "$OUT/standin$bits/$dll" "$ROOT/tests/samples/steamclient_standin.c"
+  done
+}
+
 main() {
   local sample
   mkdir -p "$OUT"
   for sample in "${SAMPLES[@]}"; do
     build_sample "${sample%%:*}" "${sample#*:}"
   done
+  build_steam_samples
 }
 
 main "$@"
