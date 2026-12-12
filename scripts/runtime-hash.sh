@@ -11,7 +11,7 @@
 #     nettle, GnuTLS, FreeType, GStreamer with GLib and FFmpeg, Wine Mono, proton-lsteamclient and the Dobby
 #     submodule commit. wine-upstream is the other variant.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build scripts and their shared library
-#     (scripts/lib/common.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
+#     (scripts/lib/common.sh, scripts/lib/build-prefix.sh), patches/wine-cx, the native C components and the manifests copied into dist/gluon, and
 #     the submodule gitlinks.
 #   - RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a pack format change,
 #     or a toolchain change on the GitHub runner image that should invalidate old runtimes).
@@ -33,7 +33,7 @@ readonly INPUT_PATHS="
 scripts/build.sh scripts/build-wine-libs.sh scripts/build-gstreamer.sh scripts/build-steam.sh scripts/build-samples.sh
 scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/stage-mono.sh scripts/prepare-lsteamclient.sh scripts/deps.sh scripts/runtime-hash.sh
-scripts/lib/common.sh
+scripts/lib/common.sh scripts/lib/build-prefix.sh
 patches/wine-cx patches/lsteamclient
 components/native.mk components/enabler components/overlay-shim components/overlay-glfix components/overlay-loader components/lsteamclient
 components/steam-shim components/shared

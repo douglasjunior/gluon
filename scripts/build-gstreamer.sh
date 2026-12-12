@@ -18,12 +18,12 @@ set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/build-prefix.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/build-prefix.sh"
 
 readonly PFX="$GSTREAMER_PREFIX"
-readonly DL="$ROOT/build/dl"
-readonly LOGS="$LOGS_DIR"
-readonly OUT="${DIST:-$ROOT/dist/gluon}"
-readonly DEPS="$ROOT/scripts/deps.sh" # URLs and sha256 pins live in sbom.cdx.json
+readonly SRC_DIR="$ROOT/build/gstreamer-src"
+readonly CROSS_FILE="$ROOT/build/gstreamer-cross.ini"
 # Build order: each one needs the ones before it. FFmpeg comes before gst-libav, which links against it.
 readonly LIBS=(libffi pcre2 glib gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg
   gst-libav)
@@ -42,12 +42,6 @@ readonly WINE_LINKED_LIBS=(libgstreamer-1.0.0.dylib libgstvideo-1.0.0.dylib libg
 readonly STAGED_PLUGINS=(coreelements app playback typefindfunctions pbtypes audioconvert audioresample
   videoconvertscale audioparsers deinterlace videofilter wavparse id3demux avi isomp4 mpegpsdemux videoparsersbad asf
   libav)
-JOBS="$(cpu_count)"
-readonly JOBS
-
-# Sources are unpacked here and removed after the build.
-readonly SRC_DIR="$ROOT/build/gstreamer-src"
-readonly CROSS_FILE="$ROOT/build/gstreamer-cross.ini"
 
 # FFmpeg decoders, the ones Windows games' movies need: MPEG-1/2 video and MPEG-1/2 audio (program streams), Windows
 # Media Video 1/2/3 and VC-1 and Windows Media Audio 1/2/Pro (ASF), the MPEG-4 family of DivX/Xvid AVI files, H.264
@@ -78,77 +72,85 @@ make_rpath_relative() {
     [[ -f "$f" && ! -L "$f" ]] || continue
     id="$(otool -D "$f" | sed -n 2p)"
     case "$id" in "$PFX"/*) install_name_tool -id "@rpath/$(basename "$id")" "$f" ;; esac
-    for dep in $(macho_deps "$f"); do
+    while IFS= read -r dep; do
       case "$dep" in "$PFX"/*) install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$f" ;; esac
-    done
-    for rpath in $(otool -l "$f" | awk '$1 == "path" { print $2 }'); do
+    done < <(macho_deps "$f")
+    while IFS= read -r rpath; do
       case "$rpath" in "$PFX"/*) install_name_tool -delete_rpath "$rpath" "$f" ;; esac
-    done
+    done < <(otool -l "$f" | awk '$1 == "path" { print $2 }')
   done
+  # meson writes `-Wl,-rpath,${libdir}` into gstreamer-1.0.pc for every macOS target (`pkgconfig_libs` in its
+  # meson.build) and has no option to leave it out, so it is removed from the installed files.
   for pc in "$PFX"/lib/pkgconfig/*.pc; do
-    sed 's| -Wl,-rpath,[^ ]*||' "$pc" >"$pc.tmp" && mv "$pc.tmp" "$pc"
+    sed -i '' 's| -Wl,-rpath,[^ ]*||' "$pc"
   done
 }
 
-# meson_build <option>...: configures, builds and installs the meson project in the current directory. (The build
-# functions run where errexit is off, so each step is chained.)
+after_library_build() {
+  make_rpath_relative
+}
+
+# meson_build <option>...: configures, builds and installs the meson project in the current directory.
 meson_build() {
   meson setup build --cross-file "$CROSS_FILE" --prefix="$PFX" --libdir=lib --buildtype=release \
-    -Dauto_features=disabled "$@" \
-    && ninja -C build -j"$JOBS" && meson install -C build
+    -Dauto_features=disabled "$@"
+  ninja -C build -j"$JOBS"
+  meson install -C build
 }
 
-build_libffi() (
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory \
-    && make -j"$JOBS" && make install
-)
+build_libffi() {
+  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory
+  make -j"$JOBS"
+  make install
+}
 
 # GLib only uses the 8-bit PCRE2 library, so the 16 and 32-bit ones are not built.
-build_pcre2() (
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32 \
-    && make -j"$JOBS" && make install
-)
+build_pcre2() {
+  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32
+  make -j"$JOBS"
+  make install
+}
 
 # GLib needs a libintl on macOS. The proxy-libintl stub (LGPL-2.0-or-later) is what GLib itself falls back to; it does
 # no translation, which Gluon does not need. It is unpacked where GLib's own fallback expects it.
-build_glib() (
-  tar -C subprojects -xf "$("$DEPS" fetch proxy-libintl "$DL/$("$DEPS" get proxy-libintl file)")" \
-    && meson_build -Dtests=false -Dinstalled_tests=false -Dnls=disabled -Dman-pages=disabled -Dintrospection=disabled \
+build_glib() {
+  tar -C subprojects -xf "$("$DEPS" fetch proxy-libintl "$DL/$("$DEPS" get proxy-libintl file)")"
+  meson_build -Dtests=false -Dinstalled_tests=false -Dnls=disabled -Dman-pages=disabled -Dintrospection=disabled \
     -Dlibmount=disabled -Dselinux=disabled -Dxattr=false -Dlibelf=disabled -Dsysprof=disabled -Ddtrace=disabled \
     -Dsystemtap=disabled -Dglib_debug=disabled -Ddocumentation=false
-)
+}
 
-build_gstreamer() (
+build_gstreamer() {
   meson_build -Dgst_parse=false -Dtools=disabled -Dbenchmarks=disabled \
     -Dbash-completion=disabled -Dexamples=disabled -Dtests=disabled -Dintrospection=disabled -Dnls=disabled \
     -Ddoc=disabled
-)
+}
 
-build_gst_plugins_base() (
+build_gst_plugins_base() {
   meson_build -Dapp=enabled -Daudioconvert=enabled -Daudioresample=enabled -Dplayback=enabled -Dpbtypes=enabled \
     -Dtypefind=enabled -Dvideoconvertscale=enabled -Dorc=disabled -Dtools=disabled -Dexamples=disabled \
     -Dtests=disabled -Dintrospection=disabled -Dnls=disabled -Ddoc=disabled
-)
+}
 
-build_gst_plugins_good() (
+build_gst_plugins_good() {
   meson_build -Daudioparsers=enabled -Ddeinterlace=enabled -Dvideofilter=enabled -Dwavparse=enabled \
     -Did3demux=enabled -Davi=enabled -Disomp4=enabled -Dorc=disabled -Dexamples=disabled -Dtests=disabled \
     -Dnls=disabled -Ddoc=disabled
-)
+}
 
-build_gst_plugins_bad() (
+build_gst_plugins_bad() {
   meson_build -Dmpegdemux=enabled -Dvideoparsers=enabled -Dtools=disabled -Dexamples=disabled -Dtests=disabled \
     -Dintrospection=disabled -Dnls=disabled -Ddoc=disabled
-)
+}
 
 # The GPL plugins of gst-plugins-ugly (a52dec, mpeg2dec, x264, ...) are off by the `gpl` option and stay off.
-build_gst_plugins_ugly() (
+build_gst_plugins_ugly() {
   meson_build -Dasfdemux=enabled -Dgpl=disabled -Dtests=disabled -Dnls=disabled -Ddoc=disabled
-)
+}
 
 # An LGPL-2.1-or-later FFmpeg: no --enable-gpl, --enable-version3 or --enable-nonfree, and --disable-autodetect keeps
 # it from linking system libraries (Homebrew's included) it happens to find.
-build_ffmpeg() (
+build_ffmpeg() {
   local min args=() item
   min="$(min_macos)"
   for item in "${FFMPEG_DECODERS[@]}"; do args+=("--enable-decoder=$item"); done
@@ -159,13 +161,14 @@ build_ffmpeg() (
     --disable-doc --disable-debug --disable-static --enable-shared --disable-network --disable-swscale \
     --extra-cflags="-mmacosx-version-min=$min" \
     --extra-ldflags="-mmacosx-version-min=$min -Wl,-rpath,@loader_path -Wl,-rpath,@loader_path/.." \
-    "${args[@]}" \
-    && make -j"$JOBS" && make install
-)
+    "${args[@]}"
+  make -j"$JOBS"
+  make install
+}
 
-build_gst_libav() (
+build_gst_libav() {
   meson_build -Dtests=disabled -Ddoc=disabled
-)
+}
 
 # write_cross_file: the meson description of the x86_64 target. GStreamer's build tools (glib-mkenums, ...) and
 # configure-time tests run under Rosetta, so no exe wrapper is needed. pkg-config sees only the prefix.
@@ -202,112 +205,90 @@ pkg_config_path = ['$PFX/lib/pkgconfig']
 EOF
 }
 
-# build_library <name>: unpacks the pinned archive and runs the library's build_<name> in its source directory.
-build_library() {
-  local name="$1" version archive dir
-  version="$("$DEPS" get "$name" version)"
-  archive="$("$DEPS" fetch "$name" "$DL/$("$DEPS" get "$name" file)")"
-  tar -C "$SRC_DIR" -xf "$archive"
-  dir="$SRC_DIR/$name-$version"
-  log "$name (log: build/logs/$name.log)"
-  (cd "$dir" && "build_${name//-/_}" && make_rpath_relative) >"$LOGS/$name.log" 2>&1 \
-    || die "$name failed, see build/logs/$name.log"
-}
-
-build_all() {
-  local name min
-  rm -rf "$SRC_DIR"
-  mkdir -p "$SRC_DIR"
-  min="$(min_macos)"
-  write_cross_file "$min"
-  export CC="clang -arch x86_64" CXX="clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET="$min"
-  export CFLAGS="-O2 -mmacosx-version-min=$min" LDFLAGS="-mmacosx-version-min=$min -Wl,-rpath,@loader_path"
-  # Only the prefix: Homebrew's arm64 libraries must not be found.
+# Everything is x86_64 and relocatable: libraries and plugins carry @loader_path rpaths, and pkg-config sees only the
+# prefix (Homebrew's arm64 libraries must not be found).
+configure_build_environment() {
+  write_cross_file "$(min_macos)"
+  export_toolchain "-Wl,-rpath,@loader_path"
   export PKG_CONFIG_LIBDIR="$PFX/lib/pkgconfig:$PFX/share/pkgconfig"
   unset PKG_CONFIG_PATH
   export PATH="$PFX/bin:$PATH"
-  for name in "${LIBS[@]}"; do
-    build_library "$name"
-  done
-  rm -rf "$SRC_DIR"
 }
 
 # staged_libraries: the libraries that ship, one name per line: those Wine links plus everything the plugins and they
 # need, found by following install names (@rpath/<name>) through the prefix.
 staged_libraries() {
-  local pending=("${WINE_LINKED_LIBS[@]}") seen="" name dep f
+  local pending=("${WINE_LINKED_LIBS[@]}") seen="" name dep f next=0
   for name in "${STAGED_PLUGINS[@]}"; do
     f="$PFX/lib/gstreamer-1.0/libgst$name.dylib"
     [[ -f "$f" ]] || die "plugin $name was not built ($f)"
-    for dep in $(macho_deps "$f"); do pending+=("${dep#@rpath/}"); done
+    while IFS= read -r dep; do pending+=("${dep#@rpath/}"); done < <(macho_deps "$f")
   done
-  while [[ ${#pending[@]} -gt 0 ]]; do
-    name="${pending[0]}"
-    pending=("${pending[@]:1}")
+  while [[ $next -lt ${#pending[@]} ]]; do
+    name="${pending[$next]}"
+    next=$((next + 1))
     grep -q -x -F -- "$name" <<<"$seen" && continue
     seen+="$name"$'\n'
     [[ -f "$PFX/lib/$name" ]] || die "$name is needed but not in $PFX/lib"
-    for dep in $(macho_deps "$PFX/lib/$name"); do pending+=("${dep#@rpath/}"); done
+    while IFS= read -r dep; do pending+=("${dep#@rpath/}"); done < <(macho_deps "$PFX/lib/$name")
   done
   printf '%s' "$seen" | sort
 }
 
-# Copies the libraries and the plugins, strips local symbols and signs the copies (strip invalidates signatures).
+# stage <libraries>: copies the libraries (one name per line) and the plugins, strips local symbols and signs the
+# copies (strip invalidates signatures).
 stage() {
   local name f
   rm -rf "$OUT/lib/gstreamer-1.0"
   mkdir -p "$OUT/lib/gstreamer-1.0"
-  for name in $(staged_libraries); do
+  while IFS= read -r name; do
     cp -f "$PFX/lib/$name" "$OUT/lib/$name"
-  done
+    strip -x "$OUT/lib/$name"
+    codesign -f -s - "$OUT/lib/$name" >/dev/null 2>&1
+  done <<<"$1"
   for name in "${STAGED_PLUGINS[@]}"; do
-    cp -f "$PFX/lib/gstreamer-1.0/libgst$name.dylib" "$OUT/lib/gstreamer-1.0/"
-  done
-  for f in $(staged_libraries | sed "s|^|$OUT/lib/|") "$OUT"/lib/gstreamer-1.0/*.dylib; do
+    f="$OUT/lib/gstreamer-1.0/libgst$name.dylib"
+    cp -f "$PFX/lib/gstreamer-1.0/libgst$name.dylib" "$f"
     strip -x "$f"
     codesign -f -s - "$f" >/dev/null 2>&1
   done
 }
 
-# Fails when a staged file asks for a library that is not staged next to it (or one level up, for plugins) or searches
-# a directory outside the runtime, which would only work on the machine that built it.
+# check_staged_file <file>: fails when the file asks for a library that is not staged next to it (or one level up, for
+# plugins) or searches a directory outside the runtime, which would only work on the machine that built it.
+check_staged_file() {
+  local f="$1" dep dir rpath
+  dir="$(dirname "$f")"
+  while IFS= read -r rpath; do
+    case "$rpath" in @loader_path | @loader_path/..) ;; *) die "$f searches $rpath, outside the runtime" ;; esac
+  done < <(otool -l "$f" | awk '$1 == "path" { print $2 }')
+  while IFS= read -r dep; do
+    case "$dep" in
+      @rpath/*)
+        [[ -f "$dir/${dep#@rpath/}" || -f "$dir/../${dep#@rpath/}" ]] || die "$f needs ${dep#@rpath/}, not staged"
+        ;;
+      *) die "$f links $dep, which is not relocatable" ;;
+    esac
+  done < <(macho_deps "$f")
+}
+
+# check_staged <libraries>: check_staged_file for every staged library (one name per line) and plugin.
 check_staged() {
-  local f dep dir rpath
-  for f in "$OUT"/lib/gstreamer-1.0/*.dylib $(staged_libraries | sed "s|^|$OUT/lib/|"); do
-    dir="$(dirname "$f")"
-    for rpath in $(otool -l "$f" | awk '$1 == "path" { print $2 }'); do
-      case "$rpath" in @loader_path | @loader_path/..) ;; *) die "$f searches $rpath, outside the runtime" ;; esac
-    done
-    for dep in $(macho_deps "$f"); do
-      case "$dep" in
-        @rpath/*)
-          [[ -f "$dir/${dep#@rpath/}" || -f "$dir/../${dep#@rpath/}" ]] || die "$f needs ${dep#@rpath/}, not staged"
-          ;;
-        *) die "$f links $dep, which is not relocatable" ;;
-      esac
-    done
+  local name
+  while IFS= read -r name; do
+    check_staged_file "$OUT/lib/$name"
+  done <<<"$1"
+  for name in "${STAGED_PLUGINS[@]}"; do
+    check_staged_file "$OUT/lib/gstreamer-1.0/libgst$name.dylib"
   done
 }
 
-# The pinned archives, the build flags (this script) and the deployment target decide what the prefix holds.
-inputs_stamp() {
-  printf '%s+%s+macos%s\n' "$("$DEPS" hash "${LIBS[@]}" proxy-libintl)" "$(sha256_file "${BASH_SOURCE[0]}")" \
-    "$(min_macos)"
-}
-
 main() {
-  mkdir -p "$DL" "$LOGS" "$OUT/lib"
-  local stamp
-  stamp="$(inputs_stamp)"
-  if [[ "$(cat "$PFX/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
-    echo "GStreamer already built"
-  else
-    rm -rf "$PFX" && mkdir -p "$PFX"
-    build_all
-    printf '%s\n' "$stamp" >"$PFX/.gluon-stamp"
-  fi
-  stage
-  check_staged
+  local staged
+  build_prefix_if_stale "$(prefix_inputs_stamp "${BASH_SOURCE[0]}" "${LIBS[@]}" proxy-libintl)" "GStreamer"
+  staged="$(staged_libraries)"
+  stage "$staged"
+  check_staged "$staged"
   echo "GStreamer staged in $OUT/lib and $OUT/lib/gstreamer-1.0"
 }
 
