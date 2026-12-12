@@ -32,8 +32,9 @@ and 0035.
 - A new file or directory that changes the runtime must be an input of `scripts/runtime-hash.sh`; bump `RUNTIME_FORMAT`
   only when a rebuild is needed and no input changed (BUILDING.md, "Prebuilt runtime").
 - New script: same shape as its neighbours (header comment with `Usage:`, `set -euo pipefail`, `usage()` printed with
-  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The three scripts copied
-  into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`) do not source `scripts/lib`.
+  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The four scripts copied
+  into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`, `fetch-legacycompat.sh`) do not source
+  `scripts/lib`.
 - A library built from a pinned archive into a prefix goes in the `LIBS` list of `scripts/build-wine-libs.sh` or
   `scripts/build-gstreamer.sh` with a `build_<name>` function; the fetch, log, stamp and rebuild steps are in
   `scripts/lib/build-prefix.sh` (its header lists the contract), a runtime hash input like the scripts.

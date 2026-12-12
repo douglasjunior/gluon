@@ -1,6 +1,6 @@
 # 0014 — Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys
 
-- Status: Accepted
+- Status: Amended by [0039](0039-valve-legacycompat-files-fetched-from-valve.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement

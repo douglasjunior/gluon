@@ -41,6 +41,7 @@ public struct SetupCLI {
         usage: gluon-setup install-steam [--runtime <dir>] [--dry-run] [--skip-gptk] [--yes] [--set-default]
                                          [--with-wine11] [--uninstall-enabler] [--uninstall-wine11]
                gluon-setup import-gptk [--dist <dir>] <GPTK .dmg or extracted folder> | --open
+               gluon-setup fetch-legacycompat [--dry-run]
         """
     }
 
@@ -62,6 +63,7 @@ public struct SetupCLI {
         switch command {
         case "install-steam": return await installSteam(Array(args.dropFirst()))
         case "import-gptk": return await importGptk(Array(args.dropFirst()))
+        case "fetch-legacycompat": return await fetchLegacyCompat(Array(args.dropFirst()))
         case "-h", "--help":
             out(usage)
             return ExitCode.success
@@ -145,6 +147,25 @@ public struct SetupCLI {
                                        setDefault: options.setDefault, onLine: out)
                 if !options.dryRun { out("==> Undo with --uninstall-enabler (and --uninstall-wine11 for Wine 11).") }
             }
+            return ExitCode.success
+        } catch {
+            err("ERROR: \(error)")
+            return ExitCode.failure
+        }
+    }
+
+    // MARK: fetch-legacycompat
+
+    /// Fetches Valve's legacycompat files into Gluon's app-support folder (ADR 0039); no Steam or runtime is touched.
+    func fetchLegacyCompat(_ args: [String]) async -> Int32 {
+        guard args.allSatisfy({ $0 == "--dry-run" }) else {
+            err(usage)
+            return ExitCode.usage
+        }
+        let setup = SteamSetup(runtime: defaultRuntime(), paths: paths, steamApp: steamApp,
+                               dryRun: args.contains("--dry-run"))
+        do {
+            try await SetupFlow(setup).fetchLegacyCompat(onLine: out)
             return ExitCode.success
         } catch {
             err("ERROR: \(error)")

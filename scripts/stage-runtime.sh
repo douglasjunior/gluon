@@ -95,7 +95,7 @@ copy_tree() {
   "$ROOT/scripts/install-launcher.sh" "$OUT"
   mkdir -p "$OUT/scripts"
   local script
-  for script in install-steam.sh import-gptk.sh gluon-setup.sh; do
+  for script in install-steam.sh import-gptk.sh fetch-legacycompat.sh gluon-setup.sh; do
     install -m 755 "$ROOT/scripts/$script" "$OUT/scripts/$script"
   done
 }
@@ -234,7 +234,8 @@ audit_runtime() {
   for f in "$OUT/gluon" "$OUT/scripts/gluon-setup"; do
     if grep -q -e '/Users/' -e '/opt/homebrew' < <(strings -a "$f"); then echo "NOTE: $f embeds a host path (check)"; fi
   done
-  for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/gluon-setup.sh"; do
+  for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/fetch-legacycompat.sh" \
+    "$OUT/scripts/gluon-setup.sh"; do
     if grep -n -e '/Users/' -e '/opt/homebrew' -e 'dist/gluon/' "$f" | grep -v -e '^[0-9]*:#' >/dev/null; then
       echo "NOTE: $f mentions a repo path outside comments (check)"
       grep -n -e '/Users/' -e '/opt/homebrew' "$f" | head -3

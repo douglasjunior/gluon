@@ -1,24 +1,49 @@
 import Foundation
 
-/// The launcher's side-effect gateway for the prefix: filesystem mutations and Wine invocations.
+/// The launcher's side-effect gateway: filesystem mutations, Wine invocations and opening Gluon.app.
 /// With `dryRun` nothing is executed; each mutation is only recorded in `actions` (GLUON_DRY_RUN=1).
 public final class Ops {
-    typealias WineRunner = (_ cmd: [String], _ env: [String: String], _ quiet: Bool) -> Int32
+    typealias CommandRunner = (_ cmd: [String], _ env: [String: String], _ quiet: Bool) -> Int32
 
     let dryRun: Bool
     private(set) var actions: [String] = []
-    let stderr: (String) -> Void
-    private let wineRunner: WineRunner
+    /// The launcher's own stderr, which Steam shows in its console.
+    private let console: (String) -> Void
+    /// The run's log, when the launcher's notices belong ahead of the game's output (`logging(to:)`).
+    private let log: FileHandle?
+    private let runner: CommandRunner
 
     public convenience init(dryRun: Bool = false) {
         self.init(dryRun: dryRun, stderr: writeStderr)
     }
 
-    init(dryRun: Bool = false, stderr: @escaping (String) -> Void,
-         wineRunner: @escaping WineRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
+    init(dryRun: Bool = false, stderr: @escaping (String) -> Void, log: FileHandle? = nil,
+         runner: @escaping CommandRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
         self.dryRun = dryRun
-        self.stderr = stderr
-        self.wineRunner = wineRunner
+        console = stderr
+        self.log = log
+        self.runner = runner
+    }
+
+    /// The same gateway for a run that keeps a log: every notice goes to `log`, so the log opens with the launcher's
+    /// own decisions and the game's output follows. Made once, before the first notice; never for a dry run.
+    func logging(to log: FileHandle) -> Ops {
+        Ops(dryRun: dryRun, stderr: console, log: log, runner: runner)
+    }
+
+    // MARK: Notices
+
+    /// A line about what the launcher decided or could not do: the run's log when there is one, else stderr. Never
+    /// throws: a full disk or a closed pipe must not stop the game.
+    func notice(_ text: String) {
+        guard let log else { return console(text) }
+        try? log.write(contentsOf: Data(text.utf8))
+    }
+
+    /// A launcher error that ends the launch: also on stderr, where Steam shows it, even when a log keeps the notices.
+    func fatal(_ text: String) {
+        notice(text)
+        if log != nil { console(text) }
     }
 
     /// Records an action that has no filesystem helper of its own (dry run only).
@@ -43,6 +68,9 @@ public final class Ops {
     func rmdir(_ path: String) throws { try perform("rmdir \(path)") { try FileSystem.rmdir(path) } }
     func copyFile(_ src: String, _ dst: String) throws {
         try perform("copy \(src) \(dst)") { try FileSystem.copyFile(src, dst) }
+    }
+    func writeFile(_ path: String, _ text: String) throws {
+        try perform("write \(path)") { try FileSystem.writeText(text, to: path) }
     }
     func symlink(_ target: String, _ path: String) throws {
         try perform("symlink \(path) -> \(target)") { try FileSystem.symlink(target, path) }
@@ -74,6 +102,20 @@ public final class Ops {
             actions.append("exec " + cmd.joined(separator: " "))
             return 0
         }
-        return wineRunner(cmd, env, quiet)
+        return runner(cmd, env, quiet)
+    }
+
+    // MARK: Gluon.app
+
+    private static let open = "/usr/bin/open"
+
+    /// Starts Gluon.app (or tells it to look again when it runs) without taking the focus from the game's window.
+    func openInBackground(_ app: String) {
+        let cmd = [Ops.open, "-g", app]
+        if dryRun {
+            actions.append("exec " + cmd.joined(separator: " "))
+        } else {
+            _ = runner(cmd, [:], true)
+        }
     }
 }

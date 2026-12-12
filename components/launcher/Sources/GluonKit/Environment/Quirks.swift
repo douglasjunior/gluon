@@ -21,7 +21,8 @@ enum Quirks {
 
     // MARK: Pure decisions
 
-    /// GLUON_NO_QUIRKS=1 skips every per-app quirk and the automatic D3D12 detection.
+    /// GLUON_NO_QUIRKS=1 skips every per-app quirk, the automatic D3D12 routing (`D3D12Routing`) and the lower
+    /// DirectX state: it is the one switch for everything Gluon decides per game.
     static func isDisabled(env: [String: String]) -> Bool { env.isOn(EnvKey.noQuirks) }
 
     /// The quirk's environment entries that should be set: only those the user has not exported.
@@ -42,28 +43,21 @@ enum Quirks {
 
     /// Applies the per-app "exe_replace" quirk: the replacement command line, run from the replacement's folder, or nil
     /// when the quirk does not apply. Extra arguments are preserved.
-    static func replaceExe(env: [String: String], args: [String], stderr: (String) -> Void)
+    static func replaceExe(env: [String: String], args: [String], ops: Ops)
         -> (args: [String], cwd: String)? {
         let rules = table[Context.appId(env)]?.exeReplace ?? [:]
         if args.isEmpty || isDisabled(env: env) { return nil }
         for candidate in replacementCandidates(rules: rules, program: args[0]) where FileSystem.isFile(candidate) {
-            stderr("gluon: exe_replace \(args[0]) -> \(candidate)\n")
+            ops.notice("gluon: exe_replace \(args[0]) -> \(candidate)\n")
             return ([candidate] + args.dropFirst(), FileSystem.dirname(candidate))
         }
         return nil
     }
 
-    /// APP_QUIRKS env defaults, then automatic D3D12 detection (D3DMetal's dxgi/d3d11 for D3D12 titles).
-    /// An exported GLUON_D3D11 always wins; GLUON_NO_QUIRKS=1 skips everything.
-    static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) {
+    /// Sets the app's table defaults for the variables the user has not exported (an exported variable always wins).
+    /// GLUON_NO_QUIRKS=1 sets nothing.
+    static func applyDefaults(env: inout [String: String]) {
         if isDisabled(env: env) { return }
         for (key, value) in envDefaults(for: Context.appId(env), env: env) { env[key] = value }
-        if let program = args.first, env.nonEmpty(EnvKey.d3d11) == nil, FileSystem.isFile(program) {
-            let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
-            if !reason.isEmpty {
-                env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
-                ops.stderr("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
-            }
-        }
     }
 }
