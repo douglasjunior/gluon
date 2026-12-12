@@ -12,6 +12,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
 readonly SAMPLES="$ROOT/tests/samples/bin"
+readonly SAMPLE_MEDIA="$ROOT/tests/samples/media"
 if [[ "$(basename "$DIST")" == gluon ]]; then
   PFX="$ROOT/build/smoke-prefix"
 else
@@ -144,6 +145,10 @@ main() {
     gluon wined3d wined3d wined3d cmd /c ver
   run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
     gluon wined3d wined3d wined3d "$SAMPLES/text_metrics_test.exe"
+  run_check "GStreamer decodes MPEG-1 video and MP2 audio (Media Foundation)" 1 "" \
+    gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
+  run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
+    gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
