@@ -133,6 +133,16 @@ check_managed_exe() {
   [[ "${printed//$'\r'/}" == *"gluon-managed-ok 4"* ]] || { echo "the managed sample printed: $printed"; return 1; }
 }
 
+# A message that does not fit ntdll's 1024-byte debug buffer must be cut, not abort the process. dyld's dlerror() lists
+# every path it tried, so a long DYLD_FALLBACK_LIBRARY_PATH makes the error of a failed Vulkan loader load that long.
+check_long_debug_message() {
+  local path="" printed i
+  for i in $(seq 1 40); do path="$path/nonexistent/directory/for/the/loader/number$i:"; done
+  printed="$(WINEDEBUG=err+all DYLD_FALLBACK_LIBRARY_PATH="$path" \
+    gluon wined3d wined3d wined3d "$SAMPLES/debug_overflow_test.exe" 2>&1)" || true
+  [[ "$printed" == *"debug_overflow: OK"* ]] || { echo "${printed##*$'\n'}"; return 1; }
+}
+
 main() {
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
@@ -149,6 +159,7 @@ main() {
     gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
+  run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \

@@ -12,7 +12,7 @@ readonly CC=x86_64-w64-mingw32-gcc
 # <sample name>:<comma-separated import libraries>
 readonly SAMPLES=(
   "d3d9:d3d9" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:" "text_metrics:gdi32,user32"
-  "media:mfplat,mfreadwrite,mfuuid,ole32"
+  "media:mfplat,mfreadwrite,mfuuid,ole32" "debug_overflow:"
 )
 
 build_sample() {
