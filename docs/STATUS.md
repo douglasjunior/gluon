@@ -179,8 +179,8 @@ prefix the stub passes, but loading it as a builtin renamed copy of `lsteamclien
 `lsteamclient`'s allocator for Mafia II carves the `.data` of the module named `steamclient.dll`, which was
 `lsteamclient` itself (the experiment's `+steamclient` trace shows the page fault walking its interface list). Fixed
 as Proton does it: the native image is the module and the loader jumps its exports into `lsteamclient`
-([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Built and unit-tested; not yet
-validated through Steam on Mirror's Edge.
+([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)); Mirror's Edge now passes the stub
+through Steam and reaches its first level.
 
 ## User actions
 

@@ -86,8 +86,6 @@ Chosen option: "Mirror Proton", adapting only what macOS needs.
   Wine base.
 - Bad: setup must have fetched Valve's files for the DRM case, and each prefix holds a copy of them. Without them games
   start as before, with `lsteamclient` named directly.
-- Bad: validated only with the smoke stand-in (32- and 64-bit) so far, not yet with a real SteamStub game
-  ([STATUS.md](../STATUS.md)).
 
 ## More Information
 
