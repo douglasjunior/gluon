@@ -10,6 +10,7 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Gotham Knights | 1496790 | D3D12 (UE4) | D3DMetal (needs GPTK imported) | Reaches its first screen (the WB EULA) through Steam | A per-game quirk selects D3DMetal: the game is D3D12-only and nothing in its install shows it; about 19 fps on that screen while compiling pipelines (Metal HUD, Apple M5); gameplay not yet checked |
 
 ## Notes
 
