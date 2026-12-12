@@ -45,6 +45,9 @@ apply to agents exactly as to people.
 - Test games only through Steam, never by running the launcher or Wine directly, and leave Steam as you found it
   ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)). Do not attach debuggers to Steam or
   games.
+- When testing games, open one pull request per game, holding every fix that game needed. A fix found on one game
+  that also fixes others still goes in the pull request of the game where it was found, and that PR lists the other
+  games it covers.
 - Keep the Steam overlay on while testing a game; it breaks some games, and those breaks are bugs to fix.
 - Measure before you fix. Change one variable at a time, and when the numbers you need are inside Wine or a game,
   instrument a throwaway build in your own worktree, outside the runtime and never committed.
