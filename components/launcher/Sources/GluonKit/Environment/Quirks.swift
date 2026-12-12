@@ -53,17 +53,17 @@ enum Quirks {
         return nil
     }
 
-    /// APP_QUIRKS env defaults, then automatic D3D12 detection (D3DMetal's dxgi/d3d11 for D3D12 titles).
+    /// APP_QUIRKS env defaults, then automatic D3D12 detection from the command line or the install's files
+    /// (D3DMetal's dxgi/d3d11 for D3D12 titles).
     /// An exported GLUON_D3D11 always wins; GLUON_NO_QUIRKS=1 skips everything.
     static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) {
         if isDisabled(env: env) { return }
         for (key, value) in envDefaults(for: Context.appId(env), env: env) { env[key] = value }
-        if let program = args.first, env.nonEmpty(EnvKey.d3d11) == nil, FileSystem.isFile(program) {
-            let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
-            if !reason.isEmpty {
-                env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
-                ops.stderr("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
-            }
+        guard env.nonEmpty(EnvKey.d3d11) == nil else { return }
+        let reason = D3D12Detector.reason(ctx: ctx, env: env, args: args, ops: ops)
+        if !reason.isEmpty {
+            env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
+            ops.stderr("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
         }
     }
 }
