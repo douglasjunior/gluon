@@ -41,8 +41,9 @@ build system and the Steam Linux Runtime.
 | Component | Role | Origin |
 |---|---|---|
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
-| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c`; default `EmulateModeset` in `wine.inf` ([ADR 0045](adr/0045-emulate-display-mode-changes.md)); no crash dialog and the debugger's standard handles ([ADR 0049](adr/0049-no-wine-crash-dialog.md)) | `patches/wine-cx/` (`register-lsteamclient`, `vulkan-loader-name`, `emulate-modeset`, `no-crash-dialog`, `debugger-std-handles`) |
+| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c`; default `EmulateModeset` in `wine.inf` ([ADR 0045](adr/0045-emulate-display-mode-changes.md)); no crash dialog and the debugger's standard handles ([ADR 0049](adr/0049-no-wine-crash-dialog.md)); cut debug messages that do not fit instead of aborting ([ADR 0050](adr/0050-truncate-wine-debug-messages.md)) | `patches/wine-cx/` (`register-lsteamclient`, `vulkan-loader-name`, `emulate-modeset`, `no-crash-dialog`, `debugger-std-handles`, `debug-output-truncate`) |
 | x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), with Wine's own fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives); built as described in [BUILDING.md](BUILDING.md) |
+| GStreamer media backend | GLib, GStreamer 1.28 with the few plugins Wine's `decodebin` needs, and an LGPL FFmpeg with the decoders games use (MPEG-1/2, WMV, VC-1, H.264, MP2/MP3, WMA, AAC), so `winegstreamer` can play movies; libraries in `dist/gluon/lib`, plugins in `dist/gluon/lib/gstreamer-1.0`, built by `scripts/build-gstreamer.sh`; the launcher points GStreamer at them alone ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) | Reused (pinned archives), Proton's approach |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
 | x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |
@@ -57,7 +58,7 @@ build system and the Steam Linux Runtime.
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
-| Test samples | D3D9/D3D11/D3D12 offscreen readback tests, mingw-w64 | Rewritten (`tests/samples/`) |
+| Test samples | D3D9/D3D11/D3D12 offscreen readback tests, text metrics and media decoding checks, mingw-w64 | Rewritten (`tests/samples/`) |
 
 ## Wine variants
 Two Wine bases can be built side by side and selected per game in Steam's compatibility picker. Both use the same Swift

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Builds the environment Wine is started with: tuning defaults, per-app quirks, backend selection, DLL routing,
-/// library paths and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
+/// library paths, GStreamer and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
 /// `DllRouting`; this type reads the filesystem to feed them and applies the results to the environment.
 enum EnvBuilder {
 
@@ -21,6 +21,7 @@ enum EnvBuilder {
         let icd = kosmicKrispICD(ctx)
         if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)
+        applyGStreamer(ctx: ctx, env: &env, ops: ops)
         applyOverlay(lib: ctx.lib, env: &env)
         if env.nonEmpty(EnvKey.steamStatusFile) == nil {
             env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Context.steamStatusFileName)
@@ -126,6 +127,25 @@ enum EnvBuilder {
             if hasSteamClient(candidate) { return candidate }
         }
         return nil
+    }
+
+    // MARK: GStreamer
+
+    /// The media backend of winegstreamer: only the plugins the runtime ships (a GStreamer installed on the Mac is
+    /// arm64 and must never be searched), and a registry beside the game's prefix, so scanning the plugins costs
+    /// the first start only and nothing is written to ~/.cache. A runtime without plugins is left alone.
+    private static func applyGStreamer(ctx: Context, env: inout [String: String], ops: Ops) {
+        let plugins = FileSystem.join(ctx.lib, GStreamerEnvironment.directoryName)
+        guard FileSystem.isDir(plugins) else { return }
+        let base = env.nonEmpty(EnvKey.steamCompatDataPath) ?? ctx.cacheDir
+        let registryDir = FileSystem.join(base, GStreamerEnvironment.directoryName)
+        do {
+            try ops.createDirectories(registryDir)
+        } catch {
+            // GStreamer creates the directory itself when it writes the registry.
+        }
+        let variables = GStreamerEnvironment.variables(pluginDirectory: plugins, registryDirectory: registryDir)
+        env.merge(variables) { _, new in new }
     }
 
     // MARK: Steam overlay

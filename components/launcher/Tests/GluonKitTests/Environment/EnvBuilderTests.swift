@@ -122,4 +122,36 @@ final class EnvBuilderTests: XCTestCase {
         let custom = FileSystem.join(tmp, "custom-status.jsonl")
         XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
     }
+
+    func testGStreamerLoadsOnlyTheShippedPluginsAndKeepsItsRegistryInTheCompatData() {
+        let plugins = FileSystem.join(tmp, "rt/lib/gstreamer-1.0")
+        mkdir(plugins)
+        let compat = FileSystem.join(tmp, "cd")
+        // a host GStreamer installation is never searched, and the registry does not go to ~/.cache
+        let host = "/opt/homebrew/lib/gstreamer-1.0"
+        let e = envFor(["STEAM_COMPAT_DATA_PATH": compat, "GST_PLUGIN_SYSTEM_PATH_1_0": host])
+        XCTAssertEqual(e["GST_PLUGIN_SYSTEM_PATH_1_0"], plugins)
+        XCTAssertEqual(e["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.bin"))
+    }
+
+    func testGStreamerRegistryFallsBackToTheCacheOutsideSteam() {
+        mkdir(FileSystem.join(tmp, "rt/lib/gstreamer-1.0"))
+        XCTAssertEqual(envFor([:])["GST_REGISTRY_1_0"],
+                       FileSystem.join(tmp, "home/Library/Caches/gluon/gstreamer-1.0/registry.bin"))
+    }
+
+    func testGStreamerIsLeftAloneWhenTheRuntimeHasNoPlugins() {
+        let e = envFor(["GST_PLUGIN_SYSTEM_PATH_1_0": "/x"])
+        XCTAssertEqual(e["GST_PLUGIN_SYSTEM_PATH_1_0"], "/x")
+        XCTAssertNil(e["GST_REGISTRY_1_0"])
+    }
+
+    func testGStreamerRegistryDirectoryIsCreated() {
+        mkdir(FileSystem.join(tmp, "rt/lib/gstreamer-1.0"))
+        let compat = FileSystem.join(tmp, "cd")
+        let c = makeContext(tmp, ["SteamAppId": "845070", "STEAM_COMPAT_DATA_PATH": compat])
+        let ops = Ops(dryRun: true, stderr: { _ in })
+        _ = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: ops)
+        XCTAssertTrue(ops.actions.contains("mkdir -p " + FileSystem.join(compat, "gstreamer-1.0")))
+    }
 }

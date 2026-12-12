@@ -54,4 +54,6 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
+| [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |
 | [0049](0049-no-wine-crash-dialog.md) | Do not open Wine's crash dialog, and keep winedbg's backtrace | Accepted | 2026-12-12 |
+| [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |

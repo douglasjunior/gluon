@@ -16,10 +16,11 @@ readonly DEPS="$ROOT/scripts/deps.sh"
 JOBS="$(cpu_count)"
 readonly JOBS
 
-# FreeType is required, so a configure that does not find it fails instead of building a Wine without fonts.
+# FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
+# fonts or without a media backend.
 readonly WINE_CONFIGURE_ARGS=(
-  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --without-x --without-dbus
-  --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
+  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --with-gstreamer --without-x
+  --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
   --without-v4l2 --without-wayland --disable-tests
 )
 # Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
@@ -87,7 +88,7 @@ select_variant() {
 
 check_prerequisites() {
   local missing="" tool
-  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang; do
+  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang meson ninja nasm; do
     command -v "$tool" >/dev/null || missing="$missing $tool"
   done
   [[ -z "$missing" ]] || die "missing tools:$missing (ask the user to approve installing them; see docs/STATUS.md)"
@@ -115,7 +116,7 @@ wine_stamp() {
   local configured
   configured="$({
     printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64"
-    cat "$WINE_LIBS_PREFIX/.gluon-stamp"
+    cat "$WINE_LIBS_PREFIX/.gluon-stamp" "$GSTREAMER_PREFIX/.gluon-stamp"
   } | shasum -a 256 | cut -d' ' -f1)"
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
@@ -162,21 +163,35 @@ prepare_wine_source() {
   printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
-# The x86_64 libraries Wine dlopens (TLS, fonts); configure_wine points pkg-config at them.
+# The x86_64 libraries Wine dlopens (TLS, fonts) and the GStreamer media backend winegstreamer links against;
+# configure_wine points pkg-config at them.
 build_wine_libs() {
   log "Building the x86_64 libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
   "$ROOT/scripts/build-wine-libs.sh" >/dev/null || die "wine libraries build failed, see build/logs/"
+  log "Building GStreamer (logs: build/logs/{glib,gstreamer,gst-*,ffmpeg}.log)"
+  "$ROOT/scripts/build-gstreamer.sh" >/dev/null || die "GStreamer build failed, see build/logs/"
 }
 
 configure_wine() {
   [[ ! -f Makefile ]] || return 0
-  export PKG_CONFIG_PATH="$WINE_LIBS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  local pc="$WINE_LIBS_PREFIX/lib/pkgconfig:$GSTREAMER_PREFIX/lib/pkgconfig"
+  export PKG_CONFIG_PATH="$pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
   log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
     "$WINE_SRC/configure" --prefix="$DIST" "${WINE_CONFIGURE_ARGS[@]}" \
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
     i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
+}
+
+# winegstreamer.so is the one Wine module that links the GStreamer libraries (@rpath install names, see
+# build-gstreamer.sh), which are in lib/, two directories above it. Its rpath is added here and not for every module
+# through LDFLAGS: dyld lists every rpath it tried in dlerror(), and the longer that list, the sooner a failed dlopen
+# message gets long.
+add_gstreamer_rpath() {
+  local lib="$DIST/lib/wine/x86_64-unix/winegstreamer.so"
+  install_name_tool -add_rpath @loader_path/../.. "$lib" || die "cannot add the GStreamer rpath to $lib"
+  codesign -f -s - "$lib" >/dev/null 2>&1 || die "cannot sign $lib"
 }
 
 # Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
@@ -197,6 +212,7 @@ build_wine() {
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
   run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
+  add_gstreamer_rpath
   printf '%s\n' "$stamp" >"$WINE_STAMP"
   cd "$ROOT"
 }

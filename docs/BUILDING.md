@@ -11,9 +11,9 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
   `build.sh` checks `arch -x86_64`).
-- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that MinGW, which shapes the shipped DLLs, is
-  the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if
-  you build optional graphics components (such as DXVK or KosmicKrisp) from source.
+- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd meson ninja nasm`. CI checks that MinGW, which shapes the
+  shipped DLLs, is the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson`, `ninja` and
+  `nasm` build GStreamer and FFmpeg (below) and the optional graphics components (such as DXVK or KosmicKrisp).
 - The native macOS Steam client, to test through Steam.
 
 The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew
@@ -40,6 +40,17 @@ an error, and its stamp includes the libraries and the configure arguments. `mak
 (`load_mac_fonts` in `dlls/win32u/freetype.c`) and read through FreeType
 ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)).
 
+`scripts/build-gstreamer.sh` (also run by `build.sh`, after the script above) builds the media backend of Wine's
+`winegstreamer`: GLib, GStreamer with the plugins listed in the script, and an LGPL FFmpeg with the decoders games need
+plus gst-libav, all for x86_64 from pinned archives with meson, ninja and nasm. They go to `build/gstreamer-x86_64`
+under a stamp of the pins and the script, and are staged in `dist/gluon/lib` (libraries) and
+`dist/gluon/lib/gstreamer-1.0` (plugins) with `@rpath` install names and `@loader_path` rpaths, which the script checks.
+Wine is configured `--with-gstreamer`, so a missing GStreamer is a configure error, and its stamp includes this prefix.
+The launcher points GStreamer at the staged plugins only ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md),
+[CONFIGURATION.md](CONFIGURATION.md)). Compiling GStreamer and FFmpeg adds a few minutes to the first build. To change a
+decoder or plugin, edit its list at the top of the script. `tests/samples/media/generate.sh` rebuilds the two clips
+`smoke.sh` decodes.
+
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for
 `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
 existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
@@ -52,8 +63,8 @@ GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh     # test the Wine 11 variant
 ```
 
 Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears only when GPTK is imported, otherwise
-`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples are built from `tests/samples/` with mingw-w64
-(`scripts/build-samples.sh`).
+`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples, the text metrics sample and the media sample (which decodes
+MPEG-1 and WMV clips through GStreamer) are built from `tests/samples/` with mingw-w64 (`scripts/build-samples.sh`).
 
 ## Import Apple's Game Porting Toolkit: `scripts/import-gptk.sh`
 
