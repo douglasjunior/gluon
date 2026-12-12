@@ -32,7 +32,12 @@ distribution documentation, given in [LICENSES.md](../LICENSES.md).
 
 The launcher no longer disables `winedbg.exe`. The override was added because a crash made winedbg wait for good while
 spawning `conhost.exe`; winedbg's first step is a "Program Error" dialog, which was invisible without fonts. With
-FreeType the dialog is a normal 410x316 window and winedbg spawns no `conhost.exe` while it waits.
+FreeType the dialog has a size, but a fullscreen game window stays in front of it: the game looks frozen and Steam keeps
+it running until the user finds the dialog. `WineSettings.ensure` therefore writes
+`HKCU\Software\Wine\WineDbg\ShowCrashDialog = 0` in every prefix, the setting `winetricks nocrashdialog` applies. With
+it `winedbg --auto` ends the crashed process without asking: Grand Theft Auto: San Andreas, aborting on a missing
+`winegstreamer` export, exits about 7 s later through Steam with no Wine process left, and its last-run.log keeps the
+abort line.
 
 ### Consequences
 
@@ -41,6 +46,8 @@ FreeType the dialog is a normal 410x316 window and winedbg spawns no `conhost.ex
 - Bad: the runtime grows by about 0.75 MB for `libfreetype` and 0.9 MB for Wine's fonts, and FreeType joins the
   pinned components Gluon must keep up to date.
 - Bad: with no PNG support FreeType cannot load embedded color bitmap fonts, so color emoji fonts are not drawn.
+- Bad: a crash shows no dialog; the game just closes, and its last-run.log has the abort or page-fault line but
+  not winedbg's backtrace.
 
 ## More Information
 

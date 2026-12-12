@@ -9,11 +9,20 @@ enum WineSettings {
     static let emulateModeset = RegistryValue(
         key: #"HKCU\Software\Wine\X11 Driver"#, name: "EmulateModeset", type: "REG_SZ", data: "Y")
 
+    /// Keeps winedbg from showing its "Program Error" dialog when a game crashes. A fullscreen game window stays in
+    /// front of the dialog, so the game looks frozen and Steam keeps it running until someone finds the dialog;
+    /// without it `winedbg --auto` ends the process and Steam sees the game exit (ADR 0038).
+    static let noCrashDialog = RegistryValue(
+        key: #"HKCU\Software\Wine\WineDbg"#, name: "ShowCrashDialog", type: "REG_DWORD", data: "0")
+
+    static let all = [emulateModeset, noCrashDialog]
+
     /// Writes the settings user.reg lacks. user.reg is checked on every launch, so a prefix that Wine updated or
     /// that an older Gluon created gets them too, and a prefix that has them costs no `wine reg add`.
     static func ensure(wine: [String], env: [String: String], prefix: String, ops: Ops) {
         let userReg = FileSystem.readBytes(FileSystem.join(prefix, "user.reg")) ?? []
-        if userReg.containsUTF8("\"EmulateModeset\"=\"Y\"") { return }
-        ops.wine(emulateModeset.addCommand(wine: wine), env: env, quiet: true)
+        for value in all where !userReg.containsUTF8(value.userRegLine) {
+            ops.wine(value.addCommand(wine: wine), env: env, quiet: true)
+        }
     }
 }
