@@ -2,23 +2,18 @@ import Foundation
 
 /// Registry values Steam-aware Windows games read, written through `wine reg add`.
 enum SteamRegistry {
-    struct Value: Equatable {
-        var key: String
-        var name: String
-        var type: String
-        var data: String
-    }
-
     // MARK: Pure: what to write
 
-    static let activeProcessValues: [Value] = {
+    static let activeProcessValues: [RegistryValue] = {
         let key = #"HKCU\Software\Valve\Steam\ActiveProcess"#
         return [
-            Value(key: key, name: "SteamClientDll64", type: "REG_SZ", data: #"C:\windows\system32\lsteamclient.dll"#),
-            Value(key: key, name: "SteamClientDll", type: "REG_SZ", data: #"C:\windows\syswow64\lsteamclient.dll"#),
-            Value(key: key, name: "pid", type: "REG_DWORD", data: "1"),
-            Value(key: key, name: "ActiveUser", type: "REG_DWORD", data: "1"),
-            Value(key: key, name: "Universe", type: "REG_SZ", data: "Public"),
+            RegistryValue(key: key, name: "SteamClientDll64", type: "REG_SZ",
+                          data: #"C:\windows\system32\lsteamclient.dll"#),
+            RegistryValue(key: key, name: "SteamClientDll", type: "REG_SZ",
+                          data: #"C:\windows\syswow64\lsteamclient.dll"#),
+            RegistryValue(key: key, name: "pid", type: "REG_DWORD", data: "1"),
+            RegistryValue(key: key, name: "ActiveUser", type: "REG_DWORD", data: "1"),
+            RegistryValue(key: key, name: "Universe", type: "REG_SZ", data: "Public"),
         ]
     }()
 
@@ -27,18 +22,15 @@ enum SteamRegistry {
         "Z:" + hostPath.replacingOccurrences(of: "/", with: "\\")
     }
 
-    static func steamPathValues(windowsSteamPath win: String) -> [Value] {
+    static func steamPathValues(windowsSteamPath win: String) -> [RegistryValue] {
         [
-            Value(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", type: "REG_SZ", data: win),
-            Value(key: #"HKCU\Software\Valve\Steam"#, name: "SteamExe", type: "REG_SZ", data: win + #"\steam.exe"#),
-            Value(key: #"HKLM\Software\Wow6432Node\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
-            Value(key: #"HKLM\Software\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
+            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", type: "REG_SZ", data: win),
+            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamExe", type: "REG_SZ",
+                          data: win + #"\steam.exe"#),
+            RegistryValue(key: #"HKLM\Software\Wow6432Node\Valve\Steam"#, name: "InstallPath", type: "REG_SZ",
+                          data: win),
+            RegistryValue(key: #"HKLM\Software\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
         ]
-    }
-
-    /// The `wine reg add` command line for one value.
-    static func regAddCommand(_ value: Value, wine: [String]) -> [String] {
-        wine + ["reg", "add", value.key, "/v", value.name, "/t", value.type, "/d", value.data, "/f"]
     }
 
     // MARK: Effects
@@ -74,7 +66,7 @@ enum SteamRegistry {
         return steam
     }
 
-    private static func write(_ values: [Value], wine: [String], env: [String: String], ops: Ops) {
-        for value in values { ops.wine(regAddCommand(value, wine: wine), env: env, quiet: true) }
+    private static func write(_ values: [RegistryValue], wine: [String], env: [String: String], ops: Ops) {
+        for value in values { ops.wine(value.addCommand(wine: wine), env: env, quiet: true) }
     }
 }

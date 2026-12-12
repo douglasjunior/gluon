@@ -44,6 +44,7 @@ run_check() {
 }
 
 # gluon <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of `gluon run`...>
+# winedbg is disabled so that a sample that crashes fails the check instead of waiting on Wine's crash dialog.
 gluon() {
   GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="$PFX" \
     WINEDLLOVERRIDES="winedbg.exe=d;${WINEDLLOVERRIDES:-}" "$DIST/gluon" run "${@:4}"
@@ -141,6 +142,8 @@ main() {
 
   run_check "wine cmd /c ver" 1 "" \
     gluon wined3d wined3d wined3d cmd /c ver
+  run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
+    gluon wined3d wined3d wined3d "$SAMPLES/text_metrics_test.exe"
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \

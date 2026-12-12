@@ -256,6 +256,37 @@
     },
     {
       "type": "library",
+      "bom-ref": "freetype",
+      "name": "freetype",
+      "version": "2.13.3",
+      "description": "FreeType font rasterizer (Wine font engine, built without optional codecs)",
+      "purl": "pkg:generic/freetype@2.13.3?download_url=https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "FTL OR GPL-2.0-only"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "proton-lsteamclient",
       "name": "proton-lsteamclient",
       "version": "164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca",

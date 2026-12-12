@@ -31,6 +31,14 @@ Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through
 `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
+`scripts/build-wine-libs.sh` (run by `build.sh`) builds the x86_64 libraries Wine loads at run time: GnuTLS with nettle
+for schannel and FreeType for fonts. They go to `build/wine-libs-x86_64`, are cached under a stamp of their pins and
+build flags, and are staged in `dist/gluon/lib`, where the launcher's `DYLD_FALLBACK_LIBRARY_PATH` lets Wine's `dlopen`
+find them. `build.sh` configures Wine against that prefix with `--with-freetype`, so a Wine built without FreeType is
+an error, and its stamp includes the libraries and the configure arguments. `make install` puts Wine's fonts in
+`dist/gluon/share/wine/fonts`, which Wine loads directly; fonts installed on the Mac are found through CoreText
+([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)).
+
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for
 `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
 existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).

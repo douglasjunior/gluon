@@ -16,6 +16,12 @@ readonly DEPS="$ROOT/scripts/deps.sh"
 JOBS="$(cpu_count)"
 readonly JOBS
 
+# FreeType is required, so a configure that does not find it fails instead of building a Wine without fonts.
+readonly WINE_CONFIGURE_ARGS=(
+  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --without-x --without-dbus
+  --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
+  --without-v4l2 --without-wayland --disable-tests
+)
 # Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
 # slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
 # -mstackrealign keeps SSE spills safe in 32-bit code called with Windows' 4-byte stack alignment.
@@ -54,7 +60,7 @@ parse_args() {
   done
 }
 
-# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-gnutls.sh, stage-graphics.sh,
+# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-wine-libs.sh, stage-graphics.sh,
 # stage-mono.sh and build-steam.sh, which is why they are exported.
 select_variant() {
   if [[ "$VARIANT" == cx ]]; then
@@ -103,11 +109,15 @@ lsteamclient_source_stamp() {
   source_stamp "$ver" "$sha" "$ROOT/patches/lsteamclient"
 }
 
-# Includes the deployment target and the PE compiler flags: Wine built for another macOS or with other flags is rebuilt
-# from a fresh tree.
-wine_source_stamp() {
-  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+pe:$PE_CFLAGS_I386|$PE_CFLAGS_X86_64" "$WINE_TARBALL_SHA" \
-    "$PATCH_DIR"
+# Everything that decides what Wine is configured and built from. A Wine built for another macOS, with other configure
+# arguments, other PE compiler flags or against other x86_64 libraries is rebuilt from a fresh tree.
+wine_stamp() {
+  local configured
+  configured="$({
+    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64"
+    cat "$WINE_LIBS_PREFIX/.gluon-stamp"
+  } | shasum -a 256 | cut -d' ' -f1)"
+  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
 
 sync_lsteamclient_source() {
@@ -152,10 +162,11 @@ prepare_wine_source() {
   printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
-build_gnutls() {
-  log "Building x86_64 GnuTLS for schannel (log: build/logs/gnutls.log)"
-  "$ROOT/scripts/build-gnutls.sh" >/dev/null || die "gnutls build failed, see build/logs/gnutls.log"
-  export PKG_CONFIG_PATH="$ROOT/build/deps-x86_64/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+# The x86_64 libraries Wine dlopens (TLS, fonts); configure finds their headers and sonames through pkg-config.
+build_wine_libs() {
+  log "Building the x86_64 libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
+  "$ROOT/scripts/build-wine-libs.sh" >/dev/null || die "wine libraries build failed, see build/logs/"
+  export PKG_CONFIG_PATH="$WINE_LIBS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 }
 
 configure_wine() {
@@ -163,10 +174,7 @@ configure_wine() {
   log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
-    "$WINE_SRC/configure" --prefix="$DIST" --enable-archs=i386,x86_64 --with-mingw \
-    --host=x86_64-apple-darwin --without-x --without-freetype --without-dbus \
-    --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane \
-    --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests \
+    "$WINE_SRC/configure" --prefix="$DIST" "${WINE_CONFIGURE_ARGS[@]}" \
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
     i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
 }
@@ -176,12 +184,12 @@ configure_wine() {
 # gives a fresh tree; a build that failed or was interrupted resumes on the same tree.
 build_wine() {
   local stamp
-  stamp="$(wine_source_stamp)"
+  build_wine_libs
+  stamp="$(wine_stamp)"
   if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$stamp" ]]; then
     return 0
   fi
   prepare_wine_source "$stamp"
-  build_gnutls
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
   configure_wine
