@@ -12,6 +12,7 @@ public enum EnvKey {
     public static let noOverlayShim = "GLUON_NO_OVERLAY_SHIM"
     public static let overlayShim = "GLUON_OVERLAY_SHIM"
     public static let overlayGlFix = "GLUON_OVERLAY_GLFIX"
+    public static let gameDyldInsertLibraries = "GLUON_GAME_DYLD_INSERT_LIBRARIES"
     public static let noQuirks = "GLUON_NO_QUIRKS"
     public static let gptkDir = "GLUON_GPTK_DIR"
     public static let appSupport = "GLUON_APP_SUPPORT"

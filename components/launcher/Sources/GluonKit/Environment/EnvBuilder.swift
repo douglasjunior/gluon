@@ -144,5 +144,10 @@ enum EnvBuilder {
             FileSystem.isFile(glFix) && !inserted.contains(glFix) {
             env[EnvKey.steamDyldInsertLibraries] = inserted + ":" + glFix
         }
+        // The loader that brings those libraries into the game's process (and only there: gluon_bridge.exe hands
+        // this variable to Wine for the game, so wineserver and Wine's helpers never load the overlay). The game
+        // gets it whether or not it uses Steamworks.
+        let loader = FileSystem.join(lib, "libgluon_overlay_loader.dylib")
+        if !inserted.isEmpty && FileSystem.isFile(loader) { env[EnvKey.gameDyldInsertLibraries] = loader }
     }
 }
