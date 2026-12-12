@@ -24,20 +24,16 @@ Chosen option: "Build FreeType like GnuTLS and ship it with Wine's fonts". FreeT
 `scripts/build-wine-libs.sh`, which now owns every x86_64 library Wine loads at run time (nettle, GnuTLS, FreeType).
 Wine is configured `--with-freetype`, which makes a missing FreeType a configure error. The runtime gets
 `lib/libfreetype.6.dylib`, found through `DYLD_FALLBACK_LIBRARY_PATH` like GnuTLS, and Wine's `fonts/*.ttf` (Tahoma,
-MS Sans Serif, System, Marlett and others) in `share/wine/fonts`. Fonts installed on the Mac come from Wine's CoreText
-discovery in `win32u/freetype.c`, so Gluon ships no other fonts.
+MS Sans Serif, System, Marlett and others) in `share/wine/fonts`. The fonts installed on the Mac are listed by CoreText
+in Wine's `load_mac_fonts` (`dlls/win32u/freetype.c`, used because Wine is built without fontconfig) and read through
+FreeType, so Gluon ships no other fonts.
 
 FreeType is licensed under the FTL or GPL-2.0-only; Gluon uses the FTL, which asks for an acknowledgement in the
 distribution documentation, given in [LICENSES.md](../LICENSES.md).
 
 The launcher no longer disables `winedbg.exe`. The override was added because a crash made winedbg wait for good while
-spawning `conhost.exe`; winedbg's first step is a "Program Error" dialog, which was invisible without fonts. With
-FreeType the dialog has a size, but a fullscreen game window stays in front of it: the game looks frozen and Steam keeps
-it running until the user finds the dialog. `WineSettings.ensure` therefore writes
-`HKCU\Software\Wine\WineDbg\ShowCrashDialog = 0` in every prefix, the setting `winetricks nocrashdialog` applies. With
-it `winedbg --auto` ends the crashed process without asking: Grand Theft Auto: San Andreas, aborting on a missing
-`winegstreamer` export, exits about 7 s later through Steam with no Wine process left, and its last-run.log keeps the
-abort line.
+spawning `conhost.exe`; winedbg's first step is a "Program Error" dialog, which was invisible without fonts. How crashes
+are handled with fonts is in [0049](0049-no-wine-crash-dialog.md).
 
 ### Consequences
 
@@ -46,10 +42,8 @@ abort line.
 - Bad: the runtime grows by about 0.75 MB for `libfreetype` and 0.9 MB for Wine's fonts, and FreeType joins the
   pinned components Gluon must keep up to date.
 - Bad: with no PNG support FreeType cannot load embedded color bitmap fonts, so color emoji fonts are not drawn.
-- Bad: a crash shows no dialog; the game just closes, and its last-run.log has the abort or page-fault line but
-  not winedbg's backtrace.
 
 ## More Information
 
 [ARCHITECTURE.md](../ARCHITECTURE.md), [BUILDING.md](../BUILDING.md), [LICENSES.md](../LICENSES.md),
-[0020](0020-pin-dependencies-with-submodules-and-sbom.md).
+[0020](0020-pin-dependencies-with-submodules-and-sbom.md), [0049](0049-no-wine-crash-dialog.md).
