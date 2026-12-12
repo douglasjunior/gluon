@@ -159,7 +159,12 @@ main() {
     gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
-  run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
+  if check_long_debug_message_out="$(check_long_debug_message 2>&1)"; then
+    report PASS "a long debug message does not abort Wine"
+  else
+    report FAIL "a long debug message does not abort Wine" "$(tail -n 1 <<< "$check_long_debug_message_out")"
+    required_failed=1
+  fi
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
