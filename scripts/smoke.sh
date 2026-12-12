@@ -238,7 +238,26 @@ check_long_debug_message() {
   [[ "$printed" == *"...[truncated]"* ]] || { echo "the long message was not cut"; return 1; }
 }
 
+# One run at a time per checkout: the checks share the prefix, build/smoke-* and the Wine server, and two runs
+# corrupt each other's results (a marker file with the lines of both, a compile that finds its output replaced).
+lock_smoke_run() {
+  local lock="$ROOT/build/smoke.lock" holder
+  mkdir -p "$ROOT/build"
+  if ! mkdir "$lock" 2>/dev/null; then
+    holder="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+      echo "another smoke.sh run (pid $holder) is using this checkout's prefix; wait for it"
+      exit 1
+    fi
+    rm -rf "$lock"
+    mkdir "$lock"
+  fi
+  echo $$ >"$lock/pid"
+  trap 'rm -rf "$ROOT/build/smoke.lock"' EXIT
+}
+
 main() {
+  lock_smoke_run
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
     exit 1

@@ -367,8 +367,15 @@ static int run_case_in_this_process(const char *name) {
     return 2;
 }
 
-/* Spawns this binary for each case, with a fresh marker file, and fails with the case's name. */
+/* Spawns this binary for each case, with a fresh marker file in a directory of its own (two runs never share files),
+ * and fails with the case's name. */
 static int run_every_case(const char *self) {
+    char directory[MAX_PATH_TEXT];
+    const char *temporary = getenv("TMPDIR");
+    int status = 0;
+
+    snprintf(directory, sizeof directory, "%s/overlay_loader_test.XXXXXX", temporary != NULL ? temporary : "/tmp");
+    if (mkdtemp(directory) == NULL) return 2;
     for (size_t i = 0; i < sizeof k_cases / sizeof k_cases[0]; i++) {
         char marker[MAX_PATH_TEXT], log[MAX_PATH_TEXT], variable[MAX_PATH_TEXT + 32];
         char *const argv[] = {(char *)self,
@@ -378,7 +385,7 @@ static int run_every_case(const char *self) {
                               (char *)g_sample,
                               (char *)k_cases[i].name,
                               NULL};
-        snprintf(marker, sizeof marker, "%s.%zu", self, i);
+        snprintf(marker, sizeof marker, "%s/marker.%zu", directory, i);
         snprintf(log, sizeof log, "%s.log", marker);
         snprintf(variable, sizeof variable, "GLUON_STANDIN_MARKER=%s", marker);
         remove(marker);
@@ -386,14 +393,16 @@ static int run_every_case(const char *self) {
         const char *const variables[] = {variable, NULL};
         if (run(argv, variables) != 0) {
             fprintf(stderr, "FAIL %s\n", k_cases[i].name);
-            return 1;
+            status = 1;
+            break;
         }
         remove(marker);
         remove(log);
         g_gluon_tests_run++;
     }
-    printf("overlay_loader: %d tests passed\n", g_gluon_tests_run);
-    return 0;
+    if (status == 0) printf("overlay_loader: %d tests passed\n", g_gluon_tests_run);
+    rmdir(directory);
+    return status;
 }
 
 int main(int argc, char **argv) {
