@@ -6,8 +6,8 @@
 # run_logged, comment_block and a few small utilities. It sets no shell options and has no side effects besides
 # defining these names.
 #
-# Not used by the scripts that are copied into a staged runtime (gluon-setup.sh, install-steam.sh, import-gptk.sh):
-# those have to stay self-contained because scripts/lib does not ship with the runtime.
+# Not used by the scripts that are copied into a staged runtime (gluon-setup.sh, install-steam.sh, import-gptk.sh,
+# fetch-legacycompat.sh): those have to stay self-contained because scripts/lib does not ship with the runtime.
 # Bash 3.2 compatible (macOS /bin/bash).
 
 [[ -z "${_GLUON_COMMON_SH:-}" ]] || return 0

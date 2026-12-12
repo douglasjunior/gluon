@@ -4,9 +4,9 @@ import XCTest
 final class SetupJobPlanTests: XCTestCase {
     func testInstallStepsOptionallyIncludeTheDefaultRow() {
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: false),
-                       ["quit", "register", "enabler", "reopen"])
+                       ["quit", "legacycompat", "register", "enabler", "reopen"])
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: true),
-                       ["quit", "register", "enabler", "default", "reopen"])
+                       ["quit", "legacycompat", "register", "enabler", "default", "reopen"])
     }
 
     func testRemovalStepsDependOnTheKind() {
