@@ -1,6 +1,6 @@
 ---
 name: native-components
-description: Rules and checks for Gluon's C and Objective-C code that runs inside Steam, Wine or games (enabler, overlay shim, overlay GL fix, lsteamclient status report, steam-shim bridge, components/shared) - never breaking the host process, exported symbols, locks, shared helpers, Makefiles, formatting and unit tests. Use when writing, editing or reviewing any .c, .m or .h file under components/ or a component Makefile.
+description: Rules and checks for Gluon's C and Objective-C code that runs inside Steam, Wine or games (enabler, overlay shim, overlay GL fix, overlay loader, lsteamclient status report, steam-shim bridge, components/shared) - never breaking the host process, exported symbols, locks, shared helpers, Makefiles, formatting and unit tests. Use when writing, editing or reviewing any .c, .m or .h file under components/ or a component Makefile.
 ---
 
 # Native components
@@ -48,7 +48,7 @@ export nothing, the shim exactly its two entry points. A new entry point changes
 
 ## Checks before committing
 
-- `make -C components/<name> test` for `enabler`, `overlay-shim` and `steam-shim` (also run by CI and `smoke.sh`).
+- `make -C components/<name> test` for `enabler`, `overlay-shim`, `overlay-loader` and `steam-shim` (also run by CI and `smoke.sh`).
 - `./scripts/lint.sh`: `clang-tidy` through each component's `make tidy` (function size limits in `.clang-tidy`;
   extract a named step instead of raising a limit) and `clang-format --dry-run` on every tracked `.c`, `.h`, `.m` under
   `components/`. Apply the format with the pinned binary in `build/lint-tools/bin/clang-format -i <files>`.

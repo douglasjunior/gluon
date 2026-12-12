@@ -53,7 +53,8 @@ build system and the Steam Linux Runtime.
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
-| Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
+| Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by the overlay loader via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
+| Overlay loader | Brings Steam's overlay libraries, Gluon's GL fix and the shim into the game's process, with or without Steamworks | Gluon `components/overlay-loader` ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)), built into `lib/libgluon_overlay_loader.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
@@ -95,7 +96,7 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 | `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
 | `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
-| `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
+| `components/{enabler,overlay-shim,overlay-glfix,overlay-loader,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
 | `scripts/` | one entry point per task, shared helpers in `scripts/lib/common.sh` (not used by the three scripts copied into the runtime) |
 
 Pure decisions (what to set, which backend, which quirk) are separate from side effects (filesystem, Wine, Steam) so
@@ -125,8 +126,13 @@ The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
 ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those
 roots, never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/`
 ([ADR 0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)). The overlay (Shift+Tab, FPS counter) works
-through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md));
-opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
+through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md)).
+Steam hands its overlay libraries to the compatibility tool as `STEAM_DYLD_INSERT_LIBRARIES` and leaves loading them to
+it. The launcher passes the path of `libgluon_overlay_loader.dylib` to `gluon_bridge.exe` (`GLUON_GAME_DYLD_INSERT_LIBRARIES`),
+and the bridge makes Wine start the game, and only the game, with it as `DYLD_INSERT_LIBRARIES`; the loader then loads
+the overlay libraries and the shim in the game's process, so a game without Steamworks gets the overlay too, and
+wineserver and Wine's helpers never load it ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)).
+Opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Graphics backends
 
