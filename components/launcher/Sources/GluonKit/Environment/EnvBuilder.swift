@@ -83,7 +83,7 @@ enum EnvBuilder {
             let search = routing.dllPath + [env.nonEmpty(EnvKey.wineDllPath)].compactMap { $0 }
             env[EnvKey.wineDllPath] = search.joined(separator: ":")
         }
-        overrides += ["lsteamclient=b", "steamclient=b", "steamclient64=b"]
+        overrides += ["lsteamclient=b"]
         // No freetype in the Wine build: winedbg would loop spawning conhost.exe on a crash.
         if !(env[EnvKey.wineDllOverrides] ?? "").contains("winedbg") { overrides += ["winedbg.exe=d"] }
         // No Mono/Gecko is shipped; without this prefix updates and first boot hang waiting for the installer prompt.

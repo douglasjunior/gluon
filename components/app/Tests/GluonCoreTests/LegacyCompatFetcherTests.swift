@@ -33,9 +33,10 @@ final class LegacyCompatFetcherTests: XCTestCase {
         }
     }
 
-    /// A package zip with Valve's legacycompat layout, and the manifest entry that describes it.
+    /// A package zip with Valve's layout (`legacycompat/` holds Steam.dll and links to the steamclient DLLs at the
+    /// zip's root), and the manifest entry that describes it.
     private func publish(_ cdn: FakeCDN, steamDLL: String, members: [String] = ["Steam.dll", "SteamService.exe"],
-                         sha2: String? = nil) throws {
+                         roots: [String] = ["steamclient.dll", "steamclient64.dll"], sha2: String? = nil) throws {
         let source = tmp.appendingPathComponent("zip-" + UUID().uuidString)
         try fileManager.createDirectory(at: source.appendingPathComponent("legacycompat"),
                                         withIntermediateDirectories: true)
@@ -45,12 +46,16 @@ final class LegacyCompatFetcherTests: XCTestCase {
             // Valve's zip stores world-writable files.
             try fileManager.setAttributes([.posixPermissions: 0o666], ofItemAtPath: member.path)
         }
-        try Data("client".utf8).write(to: source.appendingPathComponent("steamclient.dll"))
+        for name in roots {
+            try Data(("valve " + name).utf8).write(to: source.appendingPathComponent(name))
+            try fileManager.createSymbolicLink(atPath: source.appendingPathComponent("legacycompat/" + name).path,
+                                               withDestinationPath: "../" + name)
+        }
         let zip = tmp.appendingPathComponent("package-" + UUID().uuidString + ".zip")
         let result = Process()
         result.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         result.currentDirectoryURL = source
-        result.arguments = ["-q", "-r", zip.path, "."]
+        result.arguments = ["-q", "-r", "-y", zip.path, "."]
         try result.run()
         result.waitUntilExit()
         let data = try Data(contentsOf: zip)
@@ -79,15 +84,18 @@ final class LegacyCompatFetcherTests: XCTestCase {
         try? String(contentsOf: paths.legacyCompatDir.appendingPathComponent(name), encoding: .utf8)
     }
 
-    func testFetchKeepsOnlyTheFilesGluonInstalls() async throws {
+    func testFetchKeepsOnlyTheFilesGluonInstallsIncludingTheSteamclientDllsFromTheZipRoot() async throws {
         let cdn = FakeCDN()
         try publish(cdn, steamDLL: "valve v1")
         var lines: [String] = []
         let outcome = try await fetcher(cdn).run(onLine: { lines.append($0) })
         XCTAssertEqual(outcome, .fetched)
         XCTAssertEqual(fetched("Steam.dll"), "valve v1")
+        XCTAssertEqual(fetched("steamclient.dll"), "valve steamclient.dll")
+        XCTAssertEqual(fetched("steamclient64.dll"), "valve steamclient64.dll")
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: paths.legacyCompatDir.path).sorted(),
-                       ["Steam.dll", LegacyCompatRecord.fileName])
+                       [LegacyCompatRecord.fileName, "Steam.dll", "steamclient.dll", "steamclient64.dll"].sorted())
+        XCTAssertFalse(FileSystem.isLink(paths.legacyCompatDir.appendingPathComponent("steamclient.dll").path))
         XCTAssertTrue(lines.contains { $0.contains("Fetched") })
         let mode = try fileManager.attributesOfItem(atPath: paths.legacyCompatDir.appendingPathComponent("Steam.dll").path)
         XCTAssertEqual(mode[.posixPermissions] as? Int, 0o644)
@@ -150,6 +158,18 @@ final class LegacyCompatFetcherTests: XCTestCase {
             XCTFail("a package without Steam.dll must fail")
         } catch let error as SetupError {
             XCTAssertTrue(error.message.contains("Steam.dll"), error.message)
+        }
+        XCTAssertFalse(paths.legacyCompatDir.entryExists)
+    }
+
+    func testAPackageWithoutASteamclientDllIsAnError() async throws {
+        let cdn = FakeCDN()
+        try publish(cdn, steamDLL: "x", roots: ["steamclient.dll"])
+        do {
+            _ = try await fetcher(cdn).run()
+            XCTFail("a package without steamclient64.dll must fail")
+        } catch let error as SetupError {
+            XCTAssertTrue(error.message.contains("steamclient64.dll"), error.message)
         }
         XCTAssertFalse(paths.legacyCompatDir.entryExists)
     }

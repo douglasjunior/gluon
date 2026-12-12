@@ -38,7 +38,7 @@ public struct LegacyCompatFetcher {
         try LegacyCompatRecord(package: package).encoded()
             .write(to: staged.appendingPathComponent(LegacyCompatRecord.fileName))
         try replaceFetched(with: staged)
-        log("   Fetched \(LegacyCompat.files.joined(separator: ", ")) into \(paths.legacyCompatDir.path).")
+        log("   Fetched \(LegacyCompat.files.map(\.name).joined(separator: ", ")) into \(paths.legacyCompatDir.path).")
         return .fetched
     }
 
@@ -69,20 +69,21 @@ public struct LegacyCompatFetcher {
         }
     }
 
-    /// Extracts only the wanted members, flat (Valve's package also holds symlinks and unrelated binaries).
+    /// Extracts only the wanted members, flat (Valve's package also holds symlinks and unrelated binaries; the
+    /// `legacycompat/steamclient*.dll` entries are links to the copies at the zip's root, which are extracted instead).
     private func extract(_ archive: URL, to folder: URL) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let members = LegacyCompat.files.map { "legacycompat/" + $0 }
+        let members = LegacyCompat.files.map(\.packageMember)
         let result = try await ProcessRunner.run(
             "/usr/bin/unzip", ["-o", "-j", "-q", "-d", folder.path, archive.path] + members, timeout: 120)
-        for name in LegacyCompat.files {
-            let file = folder.appendingPathComponent(name)
+        for entry in LegacyCompat.files {
+            let file = folder.appendingPathComponent(entry.name)
             if file.isRegularFile {
                 // Valve's zip stores world-writable modes.
                 try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
                 continue
             }
-            throw SetupError("Valve's \(ValveClient.legacyCompatPackage) package has no legacycompat/\(name)"
+            throw SetupError("Valve's \(ValveClient.legacyCompatPackage) package has no \(entry.packageMember)"
                 + (result.ok ? "" : ": " + result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
     }
@@ -95,7 +96,7 @@ public struct LegacyCompatFetcher {
     }
 
     private func filesPresent() -> Bool {
-        LegacyCompat.files.allSatisfy { paths.legacyCompatDir.appendingPathComponent($0).isRegularFile }
+        LegacyCompat.files.allSatisfy { paths.legacyCompatDir.appendingPathComponent($0.name).isRegularFile }
     }
 
     private func replaceFetched(with staged: URL) throws {
