@@ -147,6 +147,10 @@ main() {
     report FAIL "Wine Mono runs a .NET exe" "$(tail -n 1 <<< "$check_managed_exe_out")"
     required_failed=1
   fi
+  run_check "Wine Gecko hosts an HTML document (64-bit)" 1 "" \
+    gluon wined3d wined3d wined3d "$SAMPLES/mshtml_test.exe"
+  run_check "Wine Gecko hosts an HTML document (32-bit)" 1 "" \
+    gluon wined3d wined3d wined3d "$SAMPLES/mshtml_test32.exe"
   if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
     report PASS "lsteamclient missing-interface report"
   else
