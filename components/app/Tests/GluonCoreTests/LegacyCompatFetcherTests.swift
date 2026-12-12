@@ -19,6 +19,8 @@ final class LegacyCompatFetcherTests: XCTestCase {
     /// A fake CDN: the manifest it serves, the package files by name, and the URLs requested so far.
     private final class FakeCDN {
         var manifest = ""
+        /// Served instead of `manifest` when set.
+        var manifestBytes: Data?
         var packages: [String: Data] = [:]
         var requested: [String] = []
         var offline = false
@@ -27,7 +29,7 @@ final class LegacyCompatFetcherTests: XCTestCase {
             requested.append(url.lastPathComponent)
             if offline { throw URLError(.notConnectedToInternet) }
             let body = url.lastPathComponent == ValveClient.manifestName
-                ? Data(manifest.utf8) : packages[url.lastPathComponent]
+                ? (manifestBytes ?? Data(manifest.utf8)) : packages[url.lastPathComponent]
             guard let body else { throw URLError(.fileDoesNotExist) }
             try body.write(to: file)
         }
@@ -59,7 +61,7 @@ final class LegacyCompatFetcherTests: XCTestCase {
         try result.run()
         result.waitUntilExit()
         let data = try Data(contentsOf: zip)
-        let file = "bins_misc_ubuntu12.zip." + AnchorSync.sha256Hex(data).prefix(8)
+        let file = "bins_misc_ubuntu12.zip." + Hashing.sha256Hex(data).prefix(8)
         cdn.packages[file] = data
         cdn.manifest = """
             "ubuntu12"
@@ -68,7 +70,7 @@ final class LegacyCompatFetcherTests: XCTestCase {
             \t{
             \t\t"file"\t\t"\(file)"
             \t\t"size"\t\t"\(data.count)"
-            \t\t"sha2"\t\t"\(sha2 ?? AnchorSync.sha256Hex(data))"
+            \t\t"sha2"\t\t"\(sha2 ?? Hashing.sha256Hex(data))"
             \t}
             }
             """
@@ -183,6 +185,17 @@ final class LegacyCompatFetcherTests: XCTestCase {
         } catch let error as SetupError {
             XCTAssertTrue(error.message.contains("bins_misc_ubuntu12"), error.message)
         }
+    }
+
+    func testAnUnreadableManifestIsAReadErrorNotAMissingPackage() async throws {
+        let cdn = FakeCDN()
+        cdn.manifestBytes = Data([0xFF, 0xFE, 0xFD])  // not UTF-8
+        do {
+            _ = try await fetcher(cdn).run()
+            XCTFail("a manifest that cannot be read must fail")
+        } catch is SetupError {
+            XCTFail("the read error itself is expected, not a claim that the package is missing")
+        } catch {}
     }
 
     func testBeingOfflineIsAnErrorThatLeavesTheFilesAlone() async throws {

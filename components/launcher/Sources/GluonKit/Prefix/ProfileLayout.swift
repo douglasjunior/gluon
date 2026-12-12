@@ -74,7 +74,7 @@ struct ProfileLayout {
             if !FileSystem.entryExists(steam) { try ops.symlink(primary, steam) }
             return true
         } catch {
-            ops.stderr("gluon: could not link steamuser to \(primary): \(error)\n")
+            ops.notice("gluon: could not link steamuser to \(primary): \(error)\n")
             return false
         }
     }
@@ -98,7 +98,7 @@ struct ProfileLayout {
                 try ops.symlink(primary, path)
             }
         } catch {
-            ops.stderr("gluon: could not link profile \(name) to \(primary): \(error)\n")
+            ops.notice("gluon: could not link profile \(name) to \(primary): \(error)\n")
         }
     }
 
@@ -128,7 +128,7 @@ struct ProfileLayout {
             try ops.unlink(path)
             try ops.mkdir(path)
         } catch {
-            ops.stderr("gluon: could not make \(path) a real directory: \(error)\n")
+            ops.notice("gluon: could not make \(path) a real directory: \(error)\n")
         }
     }
 
@@ -152,7 +152,7 @@ struct ProfileLayout {
             do {
                 try mapLegacyPath(path, to: modern, backup: backup)
             } catch {
-                ops.stderr("gluon: could not map \(legacy) to \(target): \(error)\n")
+                ops.notice("gluon: could not map \(legacy) to \(target): \(error)\n")
             }
         }
     }

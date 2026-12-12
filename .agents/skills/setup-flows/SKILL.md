@@ -32,8 +32,9 @@ CONTRIBUTING.md ("Keep logic apart from effects"). The flows are short; read `St
 - Valve's files are fetched by `LegacyCompatFetcher` (`GluonCore/LegacyCompat`), only from the setup side, only into
   `Paths.legacyCompatDir`, verified against Valve's manifest; the launcher never touches the network
   ([0039](../../../docs/adr/0039-valve-legacycompat-files-fetched-from-valve.md)). Failure to fetch never fails an
-  install. The launcher places the file only at a Steam library root and records it (`legacycompat-placements.txt`);
-  uninstall removes exactly the recorded files, never one Gluon did not write.
+  install. The launcher places the file only at a Steam library root and records it with its hash
+  (`LegacyCompat.placementsFile`); uninstall removes exactly the recorded files that still match, never one Gluon did
+  not write or the user changed.
 - `config.vdf` is edited only through `SteamCompatMap` (`components/launcher/Sources/GluonKit/Steam`), only while
   Steam is not running, only inside `CompatToolMapping`, with a backup in `Paths.backupsDir` first. Steam rewrites the
   file on exit, so an edit made while it runs is lost; return a skipped outcome instead of failing.

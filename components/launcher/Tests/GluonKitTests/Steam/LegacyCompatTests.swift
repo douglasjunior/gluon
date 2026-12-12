@@ -19,9 +19,9 @@ final class LegacyCompatTests: XCTestCase {
         FileSystem.readBytes(path).map { String(decoding: $0, as: UTF8.self) }
     }
 
-    private func place(_ ops: Ops? = nil) throws {
-        try LegacyCompat.place(appSupport: appSupport, installPath: installPath,
-                               ops: ops ?? Ops(stderr: { _ in }))
+    @discardableResult
+    private func place(_ ops: Ops? = nil) -> LegacyCompat.Placement {
+        LegacyCompat.place(appSupport: appSupport, installPath: installPath, ops: ops ?? Ops(stderr: { _ in }))
     }
 
     func testTheLibraryRootIsTheFolderThatHoldsSteamapps() {
@@ -33,66 +33,128 @@ final class LegacyCompatTests: XCTestCase {
         XCTAssertNil(LegacyCompat.libraryRoot(installPath: ""))
     }
 
-    func testPlaceCopiesTheFileToTheLibraryRootAndRecordsIt() throws {
+    func testPlaceCopiesTheFileToTheLibraryRootAndRecordsIt() {
         write(fetched, "valve")
-        try place()
+        place()
         XCTAssertEqual(text(placed), "valve")
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
     }
 
-    func testPlaceDoesNothingBeforeTheFetchOrOutsideALibrary() throws {
+    func testPlaceDoesNothingBeforeTheFetchOrOutsideALibrary() {
         mkdir(library)
-        try place()
+        place()
         XCTAssertFalse(FileSystem.entryExists(placed))
         write(fetched, "valve")
-        try LegacyCompat.place(appSupport: appSupport, installPath: "/nonexistent/games/X", ops: Ops(stderr: { _ in }))
+        XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, installPath: "/nonexistent/games/X",
+                                          ops: Ops(stderr: { _ in })), .complete)
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
-    func testPlaceUpdatesItsOwnFileAndLeavesAnUpToDateOneAlone() throws {
+    func testPlaceUpdatesItsOwnFileAndLeavesAnUpToDateOneAlone() {
         write(fetched, "v1")
-        try place()
+        place()
         write(fetched, "v2")
-        try place()
+        place()
         XCTAssertEqual(text(placed), "v2")
         let again = Ops(dryRun: true, stderr: { _ in })
-        try place(again)
+        place(again)
         XCTAssertEqual(again.actions, [])
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
     }
 
-    func testPlaceNeverOverwritesOrClaimsAFileItDidNotWrite() throws {
+    func testPlaceNeverOverwritesOrClaimsAFileItDidNotWrite() {
         write(fetched, "valve")
         write(placed, "someone else's")
-        try place()
+        place()
         XCTAssertEqual(text(placed), "someone else's")
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
         write(placed, "valve")  // identical content that Gluon did not write is not Gluon's to remove either
-        try place()
+        place()
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
-    func testDryRunReportsTheCopyAndTheRecordAndWritesNothing() throws {
+    func testDryRunReportsTheCopyAndTheRecordAndWritesNothing() {
         write(fetched, "valve")
         mkdir(library)
         let ops = Ops(dryRun: true, stderr: { _ in })
-        try place(ops)
+        place(ops)
         XCTAssertEqual(ops.actions.first, "copy \(fetched) \(placed)")
         XCTAssertEqual(ops.actions.count, 2)
         XCTAssertFalse(FileSystem.entryExists(placed))
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
-    func testRemoveDeletesExactlyWhatWasPlaced() throws {
+    func testRemoveDeletesExactlyWhatWasPlaced() {
         write(fetched, "valve")
-        try place()
+        place()
         let other = FileSystem.join(tmp, "lib2/Steam.dll")
         write(other, "not ours")
-        XCTAssertEqual(LegacyCompat.removePlacements(appSupport: appSupport), [placed])
+        XCTAssertEqual(LegacyCompat.removePlacements(appSupport: appSupport).removed, [placed])
         XCTAssertFalse(FileSystem.entryExists(placed))
         XCTAssertEqual(text(other), "not ours")
+        XCTAssertFalse(FileSystem.entryExists(LegacyCompat.placementsFile(appSupport: appSupport)))
+        XCTAssertEqual(LegacyCompat.removePlacements(appSupport: appSupport), LegacyCompat.Removal())
+    }
+
+    func testRemoveLeavesAFileTheUserReplacedAndForgetsIt() {
+        write(fetched, "valve")
+        place()
+        write(placed, "the user's own Steam.dll")
+        let removal = LegacyCompat.removePlacements(appSupport: appSupport)
+        XCTAssertEqual(removal, LegacyCompat.Removal(removed: [], changed: [placed], failed: []))
+        XCTAssertEqual(text(placed), "the user's own Steam.dll")
+        XCTAssertFalse(FileSystem.entryExists(LegacyCompat.placementsFile(appSupport: appSupport)))
+    }
+
+    func testRemoveKeepsAFileItCouldNotDeleteInTheRecordAndReportsIt() throws {
+        write(fetched, "valve")
+        place()
+        chmod(library, 0o555)  // the folder is read-only: the file cannot be unlinked
+        defer { chmod(library, 0o755) }
+        let removal = LegacyCompat.removePlacements(appSupport: appSupport)
+        XCTAssertEqual(removal, LegacyCompat.Removal(removed: [], changed: [], failed: [placed]))
+        XCTAssertTrue(FileSystem.isFile(placed))
+        XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
+        chmod(library, 0o755)
+        XCTAssertEqual(LegacyCompat.removePlacements(appSupport: appSupport).removed, [placed])
+    }
+
+    func testAnUpdatedValveFileReplacesOnlyAnUnchangedPlacement() {
+        write(fetched, "v1")
+        place()
+        write(placed, "edited by the user")
+        write(fetched, "v2")
+        place()
+        XCTAssertEqual(text(placed), "edited by the user")
+    }
+
+    // MARK: Failure
+
+    func testPlaceReportsAnUnwritableLibraryRootAndDoesNotThrow() {
+        write(fetched, "valve")
+        chmod(library, 0o555)
+        defer { chmod(library, 0o755) }
+        var notices: [String] = []
+        XCTAssertEqual(place(Ops(stderr: { notices.append($0) })), .failed)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertTrue(notices[0].hasPrefix("gluon: could not place Steam.dll in \(library)"))
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
-        XCTAssertEqual(LegacyCompat.removePlacements(appSupport: appSupport), [])
+    }
+
+    func testPrefixPreparationGoesOnWhenThePlacementFails() throws {
+        write(fetched, "valve")
+        let context = makeContext(tmp, ["GLUON_APP_SUPPORT": appSupport, "SteamAppId": "5",
+                                        "STEAM_COMPAT_INSTALL_PATH": installPath])
+        let prefix = FileSystem.join(tmp, "pfx")
+        mkdir(FileSystem.join(prefix, "drive_c"))
+        chmod(library, 0o555)
+        defer { chmod(library, 0o755) }
+        let ops = Ops(stderr: { _ in }, runner: { _, _, _ in 0 })
+        let outcome = try PrefixSetup.prepare(
+            PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
+                                backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d)),
+            ops: ops)
+        XCTAssertTrue(outcome.legacyCompatFailed)
     }
 
     // MARK: Valve's steamclient DLLs in the prefix
@@ -106,8 +168,9 @@ final class LegacyCompatTests: XCTestCase {
         }
     }
 
-    private func placeInPrefix(_ ops: Ops? = nil) throws {
-        try LegacyCompat.placeInPrefix(appSupport: appSupport, prefix: prefix, ops: ops ?? Ops(stderr: { _ in }))
+    @discardableResult
+    private func placeInPrefix(_ ops: Ops? = nil) -> LegacyCompat.Placement {
+        LegacyCompat.placeInPrefix(appSupport: appSupport, prefix: prefix, ops: ops ?? Ops(stderr: { _ in }))
     }
 
     func testTheListHoldsSteamDllForTheLibraryAndTheSteamclientDllsForThePrefix() {
@@ -118,39 +181,51 @@ final class LegacyCompatTests: XCTestCase {
                        ["legacycompat/Steam.dll", "steamclient.dll", "steamclient64.dll"])
     }
 
-    func testThePrefixGetsValvesSteamclientDllsWhereTheRegistryPointsAndNothingIsRecorded() throws {
+    func testThePrefixGetsValvesSteamclientDllsWhereTheRegistryPointsAndNothingIsRecorded() {
         fetchClients()
-        try placeInPrefix()
+        placeInPrefix()
         XCTAssertEqual(text(FileSystem.join(prefixSteam, "steamclient.dll")), "valvesteamclient.dll")
         XCTAssertEqual(text(FileSystem.join(prefixSteam, "steamclient64.dll")), "valvesteamclient64.dll")
         XCTAssertFalse(FileSystem.entryExists(FileSystem.join(prefixSteam, "Steam.dll")))
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
-    func testThePrefixIsLeftAloneBeforeTheFetch() throws {
-        try placeInPrefix()
+    func testThePrefixIsLeftAloneBeforeTheFetch() {
+        placeInPrefix()
         XCTAssertFalse(FileSystem.entryExists(prefixSteam))
     }
 
-    func testThePrefixCopyIsKeptWhileCurrentAndReplacedWhenTheFetchedFileChanges() throws {
+    func testThePrefixCopyIsKeptWhileCurrentAndReplacedWhenTheFetchedFileChanges() {
         fetchClients("v1")
-        try placeInPrefix()
+        placeInPrefix()
         let again = Ops(dryRun: true, stderr: { _ in })
-        try placeInPrefix(again)
+        placeInPrefix(again)
         XCTAssertEqual(again.actions, [])
         fetchClients("v2")
-        try placeInPrefix()
+        placeInPrefix()
         XCTAssertEqual(text(FileSystem.join(prefixSteam, "steamclient64.dll")), "v2steamclient64.dll")
     }
 
-    func testThePrefixCopyIsReportedByADryRun() throws {
+    func testThePrefixCopyIsReportedByADryRun() {
         fetchClients()
         let ops = Ops(dryRun: true, stderr: { _ in })
-        try placeInPrefix(ops)
+        placeInPrefix(ops)
         XCTAssertTrue(ops.actions.contains("mkdir -p \(prefixSteam)"))
         XCTAssertTrue(ops.actions.contains("copy \(LegacyCompat.sourceDir(appSupport: appSupport))/steamclient.dll "
             + "\(prefixSteam)/steamclient.dll"))
         XCTAssertFalse(FileSystem.entryExists(prefixSteam))
+    }
+
+    func testAFailedPrefixCopyIsANoticeAndFailedNotAnError() {
+        fetchClients()
+        mkdir(FileSystem.join(prefix, "drive_c"))
+        chmod(FileSystem.join(prefix, "drive_c"), 0o555)
+        defer { chmod(FileSystem.join(prefix, "drive_c"), 0o755) }
+        var notices: [String] = []
+        XCTAssertEqual(placeInPrefix(Ops(stderr: { notices.append($0) })), .failed)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertTrue(notices[0].hasPrefix("gluon: could not place steamclient.dll, steamclient64.dll in \(prefixSteam)"))
+        XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
     func testTheLauncherPutsTheSteamclientDllsInThePrefix() {

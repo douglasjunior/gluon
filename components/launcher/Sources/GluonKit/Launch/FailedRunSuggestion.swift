@@ -1,10 +1,9 @@
 import Foundation
 
-/// After a game that ships a lower Direct3D path closes early with an error, Gluon.app is asked to offer that path
-/// (ADR 0048). The decision is a pure function; `offer` is the part that touches the disk and starts the app.
+/// After a game that ships a lower Direct3D path closes early, Gluon.app is asked to offer that path (ADR 0048). The
+/// decision (`shouldSuggest`) is a pure function; `afterRun` reads the log, records the offer and starts the app.
 enum FailedRunSuggestion {
-    /// A run shorter than this counts as "closed at start-up". It is deliberately short, so a crash during play never
-    /// triggers an offer; to be refined from measured start-up times of failing games.
+    /// A run shorter than this counts as "closed at start-up", so a crash during play never triggers an offer.
     static let earlyExitSeconds: TimeInterval = 30
 
     /// Lines Wine prints when the game's process dies from a fault.
@@ -23,11 +22,13 @@ enum FailedRunSuggestion {
         var failed: Bool { status != 0 || FailedRunSuggestion.crashMarkers.contains { logTail.contains($0) } }
     }
 
-    /// Whether to record an offer of the lower path: the game has one, runs on the preferred one, was neither switched
-    /// nor dismissed (nor already offered), and this run failed early.
-    static func shouldSuggest(_ game: GameState, after run: Run) -> Bool {
+    /// Whether to record an offer of the lower path: the game has one, ran on the preferred one, was neither switched
+    /// nor dismissed (nor already offered), and this run failed early. `otherCause` is a reason the launcher itself
+    /// knows for a failure that has nothing to do with DirectX (Valve's `Steam.dll` could not be placed, or the game
+    /// was routed to D3DMetal by D3D12 detection); the lower path would not help, so it is not offered.
+    static func shouldSuggest(_ game: GameState, otherCause: Bool, after run: Run) -> Bool {
         game.hasLowerPath && !game.useLowerDirectX && !game.suggestionDismissed && !game.suggestionPending
-            && run.elapsed < earlyExitSeconds && run.failed
+            && !otherCause && run.elapsed < earlyExitSeconds && run.failed
     }
 
     /// The Gluon.app that holds the runtime at `root` (the tool folder Steam runs is a link to
@@ -38,23 +39,39 @@ enum FailedRunSuggestion {
         return app.hasSuffix(".app") ? app : nil
     }
 
-    /// Records the offer in the game's state and opens Gluon.app so it can show it. Never throws: the offer is a
-    /// convenience and the game's exit status is not affected by it.
-    static func offer(after run: Run, appId: String, ctx: Context, ops: Ops) {
-        let appSupport = ctx.appSupportDir
-        var game = GameState.load(appSupport: appSupport, appId: appId)
-        guard shouldSuggest(game, after: run), let lower = game.lower, let preferred = game.preferred else { return }
-        game.suggestionPending = true
+    /// What the launcher knew when it started a game, and where the run's output goes.
+    struct Start {
+        /// The game's state as the run starts it, with the Direct3D generations it ran on.
+        var game: GameState
+        /// See `shouldSuggest`.
+        var otherCause: Bool
+        var logPath: String
+    }
+
+    /// The end of a run: when it qualifies, records the offer in the game's file and opens Gluon.app so it can show
+    /// it. The offer is a convenience, so nothing here throws or changes the game's exit status.
+    static func afterRun(_ start: Start, elapsed: TimeInterval, status: Int32, ctx: Context, ops: Ops) {
+        // The tail is Latin-1 because that never fails, even when it starts inside a multi-byte character, and the
+        // markers are ASCII.
+        let tail = FileSystem.readTail(start.logPath, limit: logTailBytes).flatMap {
+            String(bytes: $0, encoding: .isoLatin1)
+        }
+        let run = Run(elapsed: elapsed, status: status, logTail: tail ?? "")
+        guard shouldSuggest(start.game, otherCause: start.otherCause, after: run),
+              let lower = start.game.lower else { return }
+        // The app may have saved its own fields during the run, so only the launcher's field is changed.
+        let appId = Context.appId(ctx.env)
+        var current = GameState.load(appSupport: ctx.appSupportDir, appId: appId)
+        current.suggestionPending = true
         do {
-            try game.save(appSupport: appSupport, appId: appId, ops: ops)
+            try current.save(appSupport: ctx.appSupportDir, appId: appId, ops: ops)
         } catch {
-            ops.stderr("gluon: cannot save the DirectX \(lower.rawValue) suggestion: \(error)\n")
+            ops.notice("gluon: cannot save the DirectX \(lower.rawValue) suggestion: \(error)\n")
             return
         }
-        ops.stderr("gluon: the game closed early on Direct3D \(preferred.rawValue); "
-                   + "offering Direct3D \(lower.rawValue) in Gluon.app\n")
+        ops.notice("gluon: the game closed early; offering DirectX \(lower.rawValue) in Gluon.app\n")
         guard let app = gluonApp(runtimeRoot: ctx.root) else {
-            ops.stderr("gluon: this runtime is not inside Gluon.app, the offer waits until the app is opened\n")
+            ops.notice("gluon: this runtime is not inside Gluon.app, the offer waits until the app is opened\n")
             return
         }
         ops.openInBackground(app)

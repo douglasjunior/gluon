@@ -42,7 +42,8 @@ public enum FileSystem {
         return [UInt8](data ?? Data())
     }
 
-    /// The last `limit` bytes of the file (all of it when it is shorter).
+    /// The last `limit` bytes of the file (all of it when it is shorter). Best effort: the caller only searches the
+    /// text, so a failed seek or read leaves less (or all) of the file rather than an error; nil means unopenable.
     static func readTail(_ path: String, limit: Int) -> [UInt8]? {
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
@@ -76,8 +77,12 @@ public enum FileSystem {
         }
     }
 
+    /// Replaces the file in one step (a temporary file, then a rename), so a reader never sees half a file and a
+    /// failed write keeps the old one.
     static func writeText(_ text: String, to path: String) throws {
-        do { try Data(text.utf8).write(to: URL(fileURLWithPath: path)) } catch { throw OSErr("\(error)") }
+        do {
+            try Data(text.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        } catch { throw OSErr("\(error)") }
     }
 
     static func mkdir(_ path: String) throws {

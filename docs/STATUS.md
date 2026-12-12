@@ -41,10 +41,11 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
   [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game)).
-  Covered by unit tests only: it has not been run through Steam. Still to check there: that Wine honors the hiding
-  entry on BioShock (the earlier test set the override by hand), that `open -g` reopens a running Gluon.app, brings
-  it to the front and shows the offer dialog, the 30 s early-exit threshold against real failing starts, and that
-  hiding `d3d11` or `d3d10core` does not break a game that loads them for other work.
+  Validated through Steam on BioShock: detection saved `[9, 10]` for the game, and with `useLowerDirectX` on the game
+  starts on its D3D9 path. Not validated: the offer dialog live from an installed Gluon.app, `open -g` reopening a
+  running Gluon.app and bringing it to the front, and the early-exit threshold (to refine from measured start-up times
+  of failing games) against real failing starts. Open: hiding `d3d11` or `d3d10core` may break a game that loads them
+  for other work.
 - **Optional:** a dev-only "Gluon (Wine 11)" variant (`dist/gluon-wine11`, not shipped): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares

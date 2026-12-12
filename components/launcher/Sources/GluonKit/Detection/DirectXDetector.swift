@@ -45,8 +45,9 @@ enum DirectXDetector {
     private static func name(before dot: Int, in image: [UInt8], width: Int) -> String? {
         var characters: [UInt8] = []
         var position = dot - width
+        // For UTF-16 the byte after each character (still before `dot`) must be its zero high byte.
         while position >= 0, characters.count <= maxNameLength, isNameCharacter(image[position]),
-              width == 1 || (position + 1 < image.count && image[position + 1] == 0) {
+              width == 1 || image[position + 1] == 0 {
             characters.append(lower(image[position]))
             position -= width
         }

@@ -16,8 +16,7 @@ public struct LegacyCompatFetcher {
 
     public init(paths: Paths = Paths()) { self.paths = paths }
 
-    public func run(onLine: ((String) -> Void)? = nil) async throws -> Outcome {
-        let log: (String) -> Void = { onLine?($0) }
+    public func run(onLine: (String) -> Void = { _ in }) async throws -> Outcome {
         let work = FileManager.default.temporaryDirectory
             .appendingPathComponent("gluon-legacycompat-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -26,10 +25,10 @@ public struct LegacyCompatFetcher {
         let package = try await currentPackage(work: work)
         guard LegacyCompatRecord.needsFetch(installed: installedRecord(), filesPresent: filesPresent(),
                                             available: package) else {
-            log("   Valve's compatibility files are up to date.")
+            onLine("   Valve's compatibility files are up to date.")
             return .upToDate
         }
-        log("   Downloading \(package.file) (\(package.size / 1_000_000) MB) from Valve.")
+        onLine("   Downloading \(package.file) (\(package.size / 1_000_000) MB) from Valve.")
         let archive = work.appendingPathComponent(package.file)
         try await fetch(ValveClient.url(of: package.file), to: archive)
         try verify(archive, against: package)
@@ -38,7 +37,8 @@ public struct LegacyCompatFetcher {
         try LegacyCompatRecord(package: package).encoded()
             .write(to: staged.appendingPathComponent(LegacyCompatRecord.fileName))
         try replaceFetched(with: staged)
-        log("   Fetched \(LegacyCompat.files.map(\.name).joined(separator: ", ")) into \(paths.legacyCompatDir.path).")
+        let names = LegacyCompat.files.map(\.name).joined(separator: ", ")
+        onLine("   Fetched \(names) into \(paths.legacyCompatDir.path).")
         return .fetched
     }
 
@@ -47,7 +47,7 @@ public struct LegacyCompatFetcher {
     private func currentPackage(work: URL) async throws -> ValveClientPackage {
         let file = work.appendingPathComponent(ValveClient.manifestName)
         try await fetch(ValveClient.url(of: ValveClient.manifestName), to: file)
-        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let text = try String(contentsOf: file, encoding: .utf8)
         guard let package = ValveClient.package(named: ValveClient.legacyCompatPackage, in: text) else {
             throw SetupError("Valve's client manifest has no \(ValveClient.legacyCompatPackage) package")
         }
@@ -64,7 +64,7 @@ public struct LegacyCompatFetcher {
 
     private func verify(_ archive: URL, against package: ValveClientPackage) throws {
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
-        guard data.count == package.size, AnchorSync.sha256Hex(data) == package.sha2 else {
+        guard data.count == package.size, Hashing.sha256Hex(data) == package.sha2 else {
             throw SetupError("\(package.file) does not match Valve's size and checksum; refusing it")
         }
     }
@@ -78,13 +78,12 @@ public struct LegacyCompatFetcher {
             "/usr/bin/unzip", ["-o", "-j", "-q", "-d", folder.path, archive.path] + members, timeout: 120)
         for entry in LegacyCompat.files {
             let file = folder.appendingPathComponent(entry.name)
-            if file.isRegularFile {
-                // Valve's zip stores world-writable modes.
-                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-                continue
+            guard file.isRegularFile else {
+                throw SetupError("Valve's \(ValveClient.legacyCompatPackage) package has no \(entry.packageMember)"
+                    + (result.ok ? "" : ": " + result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
             }
-            throw SetupError("Valve's \(ValveClient.legacyCompatPackage) package has no \(entry.packageMember)"
-                + (result.ok ? "" : ": " + result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
+            // Valve's zip stores world-writable modes.
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
         }
     }
 
@@ -102,6 +101,8 @@ public struct LegacyCompatFetcher {
     private func replaceFetched(with staged: URL) throws {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: paths.appSupport, withIntermediateDirectories: true)
+        // Not atomic: a crash between the two calls leaves no folder, which the next setup sees as "not fetched" and
+        // fetches again; the launcher places nothing from a missing folder.
         if paths.legacyCompatDir.entryExists { try fileManager.removeItem(at: paths.legacyCompatDir) }
         try fileManager.moveItem(at: staged, to: paths.legacyCompatDir)
     }

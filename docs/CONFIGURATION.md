@@ -33,7 +33,7 @@ a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr).
 | `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (defaults to `~/Library/Application Support/gluon/last-run.log`). |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
@@ -97,7 +97,7 @@ writes that file. Detection reads the executable again only when its path or mod
 | `directX` | The Direct3D generations the executable names, for example `[9, 10]`. |
 | `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
-| `suggestionPending` | The launcher saw the game close early with an error on its highest path; Gluon.app offers the lower one. |
+| `suggestionPending` | The launcher saw the game close early; Gluon.app offers the lower path. |
 | `suggestionDismissed` | The user answered "Not now"; the game is not offered again. |
 
 A game that lists more than one generation gets **Use DirectX 9 for this game** (naming the lower generation) on its
@@ -107,11 +107,34 @@ the next path by itself; the launcher prints a `gluon: lower DirectX chosen ...`
 still wins, and so does turning the option off. Without the option nothing is hidden. Changes apply the next time the
 game starts.
 
-When a game with a lower path closes within 30 seconds of starting, with a non-zero exit status or a Wine crash line in
-`last-run.log`, the launcher records `suggestionPending` and opens Gluon.app in the background, which comes to the front and offers the lower
-path in a dialog, never a notification. The dialog says how to switch back: on the Home screen, in the game's card,
-turn off **Use DirectX 9 for this game**, which stays there whatever the answer. [ADR
-0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+A game that closes early looks like a failed start. "Early" is within 30 seconds of starting (`earlyExitSeconds`), and
+"failed" is a non-zero exit status or an `Unhandled page fault` / `Unhandled exception` line in the last 64 KiB of
+`last-run.log`. The launcher then records `suggestionPending` and opens Gluon.app in the background, which comes to the
+front and offers the lower path in a dialog, never a notification: "<Game> closed early. It also supports DirectX 9."
+It makes no offer when the launcher itself knows another cause for the failure (Valve's `Steam.dll` could not be
+placed, or D3D12 detection routed the game), because the lower path would not help. The dialog says how to switch back:
+on the Home screen, in the game's card, turn off **Use DirectX 9 for this game**, which stays there whatever the
+answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+
+## Valve's legacycompat files
+
+Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll`, which macOS Steam does not have
+([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
+[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's `bins_misc_ubuntu12`
+client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and SHA-256 against Valve's
+manifest and keeps `Steam.dll`, `steamclient.dll` and `steamclient64.dll` in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the
+package it came from). `./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
+
+The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains
+`steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when no file of that name is there, and writes one
+`<sha256>\t<path>` line per file it wrote to `legacycompat-placements.txt` in the same app-support folder. Uninstall
+deletes only the recorded files whose content still has the recorded hash; a file that changed is left and forgotten,
+and one that cannot be deleted stays in the record and is reported. A placement that fails (a read-only library, a
+volume that is gone) is a `gluon:` notice in `last-run.log` and the game starts anyway.
+
+The launcher also copies `steamclient.dll` and `steamclient64.dll` into `drive_c/Program Files (x86)/Steam` of the prefix
+when they are missing or the fetched ones changed. They are not recorded: the prefix is Gluon's own. The same failure
+rule applies; without them `gluon_bridge.exe` names `lsteamclient.dll` in `ActiveProcess`.
 
 ## Backends at a glance
 

@@ -42,28 +42,32 @@ enum Quirks {
 
     /// Applies the per-app "exe_replace" quirk: the replacement command line, run from the replacement's folder, or nil
     /// when the quirk does not apply. Extra arguments are preserved.
-    static func replaceExe(env: [String: String], args: [String], stderr: (String) -> Void)
+    static func replaceExe(env: [String: String], args: [String], ops: Ops)
         -> (args: [String], cwd: String)? {
         let rules = table[Context.appId(env)]?.exeReplace ?? [:]
         if args.isEmpty || isDisabled(env: env) { return nil }
         for candidate in replacementCandidates(rules: rules, program: args[0]) where FileSystem.isFile(candidate) {
-            stderr("gluon: exe_replace \(args[0]) -> \(candidate)\n")
+            ops.notice("gluon: exe_replace \(args[0]) -> \(candidate)\n")
             return ([candidate] + args.dropFirst(), FileSystem.dirname(candidate))
         }
         return nil
     }
 
     /// APP_QUIRKS env defaults, then automatic D3D12 detection (D3DMetal's dxgi/d3d11 for D3D12 titles).
-    /// An exported GLUON_D3D11 always wins; GLUON_NO_QUIRKS=1 skips everything.
-    static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) {
-        if isDisabled(env: env) { return }
+    /// An exported GLUON_D3D11 always wins; GLUON_NO_QUIRKS=1 skips everything. Returns whether detection routed the
+    /// game to D3DMetal.
+    @discardableResult
+    static func apply(ctx: Context, env: inout [String: String], args: [String], ops: Ops) -> Bool {
+        if isDisabled(env: env) { return false }
         for (key, value) in envDefaults(for: Context.appId(env), env: env) { env[key] = value }
         if let program = args.first, env.nonEmpty(EnvKey.d3d11) == nil, FileSystem.isFile(program) {
             let reason = D3D12Detector.detect(ctx: ctx, env: env, exe: program, ops: ops)
             if !reason.isEmpty {
                 env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
-                ops.stderr("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
+                ops.notice("gluon: D3D12 title detected (\(reason)), using D3DMetal dxgi\n")
+                return true
             }
         }
+        return false
     }
 }

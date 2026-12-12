@@ -3,8 +3,8 @@ import Foundation
 /// What Gluon keeps about one game, saved as `games/<appid>.json` in Gluon's app-support folder. The launcher writes
 /// what it detects and records a suggestion after a failed run; Gluon.app writes the user's choice. Unlike the scan
 /// caches under `~/Library/Caches/gluon`, the choice and the dismissal are preferences and must survive a cache wipe.
+/// This type is the only reader and writer of those files (`GameState+Files.swift`).
 public struct GameState: Codable, Equatable {
-    public static let folderName = "games"
 
     /// The Direct3D generations the game's executable names (ascending), and the executable they were read from.
     public var directX: [DirectXVersion] = []
@@ -50,50 +50,28 @@ public struct GameState: Codable, Equatable {
     /// The generation it falls back to when the preferred one is hidden.
     public var lower: DirectXVersion? { directX.dropLast().last }
 
+    /// The user's choice of the lower path; making it ends any pending offer.
+    public mutating func chooseLowerDirectX(_ on: Bool) {
+        useLowerDirectX = on
+        suggestionPending = false
+    }
+
+    /// "Not now": the offer is withdrawn and not made again.
+    public mutating func dismissOffer() {
+        suggestionPending = false
+        suggestionDismissed = true
+    }
+
     /// The generation whose DLLs the launcher hides: the preferred one, when the user chose the lower path.
     var hidden: DirectXVersion? { useLowerDirectX && hasLowerPath ? preferred : nil }
 
-    // MARK: Files
+    // MARK: JSON
 
-    /// Steam app ids are numbers; anything else would be a path component the launcher must not build.
-    public static func isValid(appId: String) -> Bool {
-        !appId.isEmpty && appId.allSatisfy { $0.isASCII && $0.isNumber }
-    }
-
-    public static func fileName(appId: String) -> String { appId + ".json" }
-
-    /// The app id a file in the games folder belongs to, or nil for any other name.
-    public static func appId(fileName: String) -> String? {
-        guard fileName.hasSuffix(".json") else { return nil }
-        let id = String(fileName.dropLast(".json".count))
-        return isValid(appId: id) ? id : nil
-    }
-
-    static func path(appSupport: String, appId: String) -> String {
-        FileSystem.join(appSupport, folderName, fileName(appId: appId))
-    }
-
-    /// The saved state of `appId`, or the defaults when there is none (or `appId` is not a Steam app id).
-    static func load(appSupport: String, appId: String) -> GameState {
-        guard isValid(appId: appId),
-              let bytes = FileSystem.readBytes(path(appSupport: appSupport, appId: appId)) else { return GameState() }
-        return decode(Data(bytes))
-    }
-
-    /// Saves the state through `ops`, so a dry run only reports it.
-    func save(appSupport: String, appId: String, ops: Ops) throws {
-        guard GameState.isValid(appId: appId), let text = String(data: try encoded(), encoding: .utf8) else { return }
-        try ops.createDirectories(FileSystem.join(appSupport, GameState.folderName))
-        try ops.writeFile(GameState.path(appSupport: appSupport, appId: appId), text)
-    }
-
-    // MARK: JSON, shared with Gluon.app
-
-    public static func decode(_ data: Data) -> GameState {
+    static func decode(_ data: Data) -> GameState {
         (try? JSONDecoder().decode(GameState.self, from: data)) ?? GameState()
     }
 
-    public func encoded() throws -> Data {
+    func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)

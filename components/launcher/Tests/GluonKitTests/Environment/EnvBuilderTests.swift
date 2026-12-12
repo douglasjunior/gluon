@@ -94,7 +94,7 @@ final class EnvBuilderTests: XCTestCase {
     func testNoQuirksForUnlistedApps() {
         let r = build(["SteamAppId": "424242"])
         XCTAssertEqual(r.backends, Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: r.backends.d3d12))
-        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "424242"], args: ["/g/REDprelauncher.exe"], stderr: { _ in }))
+        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "424242"], args: ["/g/REDprelauncher.exe"], ops: quietOps()))
     }
 
     func testSteamClientIsLocatedUnderTheDefaultSteamFolder() {

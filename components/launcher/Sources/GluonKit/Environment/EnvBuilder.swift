@@ -8,6 +8,8 @@ enum EnvBuilder {
     struct Result {
         var env: [String: String]
         var backends: Backends
+        /// Automatic D3D12 detection sent the game to D3DMetal.
+        var d3d12Detected: Bool
     }
 
     /// tune + quirks + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
@@ -16,13 +18,13 @@ enum EnvBuilder {
                       ops: Ops) -> Result {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
-        Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
+        let d3d12Detected = Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)
         if let hidden = hiding {
             routing.overrides = LowerDirectX.hiding(hidden, in: routing.overrides)
-            ops.stderr(LowerDirectX.notice(hiding: hidden))
+            ops.notice(LowerDirectX.notice(hiding: hidden))
         }
         applyDllRouting(routing, env: &env)
         let icd = kosmicKrispICD(ctx)
@@ -36,7 +38,7 @@ enum EnvBuilder {
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
         }
-        return Result(env: env, backends: backends)
+        return Result(env: env, backends: backends, d3d12Detected: d3d12Detected)
     }
 
     // MARK: Tuning
@@ -78,7 +80,7 @@ enum EnvBuilder {
             hasGPTK: FileSystem.isDir(ctx.gptk))
         let requested = Backends.requested(env: env)
         let outcome = BackendSelection.resolve(requested: requested.backends, capabilities: capabilities)
-        (requested.notices + outcome.notices).forEach(ops.stderr)
+        (requested.notices + outcome.notices).forEach(ops.notice)
         env[EnvKey.resolvedBackends] = outcome.backends.summary
         return outcome.backends
     }
