@@ -59,7 +59,8 @@ loader, not by `lsteamclient`).
    `GLUON_OVERLAY_GLFIX` keep their meaning. The launcher never sets `DYLD_INSERT_LIBRARIES`.
 3. `gluon_bridge.exe` copies that variable into `__CX_UNIX_DYLD_INSERT_LIBRARIES` just before it creates the game's
    process. Wine's helpers exist before that point or are not children of the bridge, so only the game, and the
-   processes the game starts, get the loader. The `run` and `runinprefix` verbs do not use the bridge and get no
+   processes the game starts, get the loader. The game's children inherit it, among them Wine's own `explorer.exe` and
+   `conhost.exe`, so the loader does nothing in a process whose Windows program is under `C:\windows\`. The `run` and `runinprefix` verbs do not use the bridge and get no
    overlay.
 4. Patch `0004-macos-overlay-loader.patch` is removed and the series renumbered; the callback forwarding patch (now
    `0004`) still finds `gluon_overlay_shim_set_active` in the global namespace, so Steamworks games keep input

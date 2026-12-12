@@ -74,6 +74,24 @@ static void test_nothing_to_load_is_not_an_error(void) {
     GLUON_ASSERT(gluon_overlay_load("", "") == 0);
 }
 
+/* Wine starts its own programs (explorer, conhost, ...) from its Windows directory, as children of the game, and they
+ * inherit the game's DYLD_INSERT_LIBRARIES; only the game's own programs get the overlay. */
+static void test_programs_in_wines_windows_directory_are_wines_own(void) {
+    GLUON_ASSERT(gluon_overlay_is_wine_program("C:\\windows\\system32\\explorer.exe"));
+    GLUON_ASSERT(gluon_overlay_is_wine_program("c:\\WINDOWS\\system32\\conhost.exe"));
+    GLUON_ASSERT(gluon_overlay_is_wine_program("C:\\windows\\syswow64\\cmd.exe"));
+}
+
+static void test_the_games_programs_are_not_wines_own(void) {
+    GLUON_ASSERT(!gluon_overlay_is_wine_program("/Users/me/steamapps/common/Game/game.exe"));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program("Z:\\Users\\me\\Game\\game.exe"));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program("C:\\Program Files\\Game\\game.exe"));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program("C:\\windowsfoo\\game.exe"));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program("game.exe"));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program(""));
+    GLUON_ASSERT(!gluon_overlay_is_wine_program(NULL));
+}
+
 typedef struct {
     const char *name;
     void (*run)(void);
@@ -87,6 +105,8 @@ static const Case k_cases[] = {
     {"no_shim", test_without_a_shim_the_overlay_still_loads_and_nothing_installs},
     {"shim_in_list", test_a_shim_already_in_the_list_is_not_loaded_twice},
     {"nothing", test_nothing_to_load_is_not_an_error},
+    {"wine_own", test_programs_in_wines_windows_directory_are_wines_own},
+    {"game_programs", test_the_games_programs_are_not_wines_own},
 };
 
 int main(int argc, char **argv) {
