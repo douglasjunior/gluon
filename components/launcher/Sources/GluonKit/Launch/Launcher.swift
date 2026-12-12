@@ -44,7 +44,8 @@ public enum Launcher {
                 )
             }
             if verb == .waitForExitAndRun {
-                return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env),
+                return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env,
+                                                described: game != nil),
                                      ctx: ctx, ops: ops)
             }
             return runDirect(wine + args, env: env, ops: ops)
@@ -66,6 +67,8 @@ public enum Launcher {
         /// Set when a quirk replaced the program; the replacement runs from its own folder.
         let replacedExeFolder: String?
         let env: [String: String]
+        /// `GameState` describes this game, so a failed run may lead to an offer of its lower DirectX path.
+        let described: Bool
     }
 
     /// `waitforexitandrun`: the game goes through the bridge (when shipped) and its output goes to last-run.log.
@@ -85,7 +88,16 @@ public enum Launcher {
         if fd < 0 { throw OSErr.errno(errno, logPath) }
         let log = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         if spec.replacedExeFolder != nil { log.write(Data("gluon: exe_replace -> \(spec.args[0])\n".utf8)) }
-        return Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
+        let started = ProcessInfo.processInfo.systemUptime
+        let status = Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
+        if spec.described {
+            let tail = FileSystem.readTail(logPath, limit: FailedRunSuggestion.logTailBytes) ?? []
+            // Latin-1 never fails, even when the tail starts inside a multi-byte character; the markers are ASCII.
+            let run = FailedRunSuggestion.Run(elapsed: ProcessInfo.processInfo.systemUptime - started, status: status,
+                                              logTail: String(bytes: tail, encoding: .isoLatin1) ?? "")
+            FailedRunSuggestion.offer(after: run, appId: Context.appId(spec.env), ctx: ctx, ops: ops)
+        }
+        return status
     }
 
     private static func report(env: [String: String], cmd: [String], cwd: String?, log: String?, ops: Ops) -> Int32 {
