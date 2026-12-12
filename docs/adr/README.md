@@ -50,10 +50,11 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
 | [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Accepted | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
-| [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Accepted | 2026-12-11 |
+| [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0043 | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
 | [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Accepted | 2026-12-11 |
 | [0042](0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md) | D3DMetal routing falls back to DXMT for 32-bit processes | Accepted | 2026-12-12 |
+| [0043](0043-ship-wine-gecko.md) | Ship Wine Gecko in the runtime | Accepted | 2026-12-12 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |

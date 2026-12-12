@@ -295,6 +295,10 @@ main() {
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
+  run_check "Wine Gecko hosts an HTML document (64-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test.exe"
+  run_check "Wine Gecko hosts an HTML document (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test32.exe"
   run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
   run_check "Steam overlay loads in a game without Steamworks" 1 "" \
     check_overlay_loading "$SAMPLES/text_metrics_test.exe"

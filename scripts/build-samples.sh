@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compiles the test samples (offscreen D3D, text metrics, media decoding) with mingw-w64 into tests/samples/bin/.
+# Compiles the test samples (offscreen D3D, text metrics, media decoding, MSHTML) with mingw-w64 into tests/samples/bin/.
 #
 # Usage: scripts/build-samples.sh
 set -euo pipefail
@@ -12,10 +12,10 @@ readonly OUT="$ROOT/tests/samples/bin"
 # a console program)
 readonly SAMPLES=(
   "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
-  "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32" "debug_overflow:"
+  "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32" "debug_overflow:" "mshtml:ole32,oleaut32,user32"
 )
 # Samples also built as 32-bit executables (<name>_test32.exe), for the i386 side of the runtime. Same format.
-readonly SAMPLES_I386=("d3d10:d3d10,dxgi")
+readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "mshtml:ole32,oleaut32,user32")
 
 # build_sample <name> <libs> <mingw triplet> <output suffix> [windows]
 build_sample() {

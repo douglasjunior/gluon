@@ -95,9 +95,6 @@ enum EnvBuilder {
             env[EnvKey.wineDllPath] = search.joined(separator: ":")
         }
         overrides += ["lsteamclient=b", "steamclient=b", "steamclient64=b"]
-        // Wine Mono ships in the runtime (scripts/stage-mono.sh) but Gecko does not: disabling mshtml keeps prefix
-        // creation from waiting on Gecko's installer prompt.
-        overrides += ["mshtml="]
         env[EnvKey.wineDllOverrides] = overrides.joined(separator: ";") + ";" + (env[EnvKey.wineDllOverrides] ?? "")
     }
 

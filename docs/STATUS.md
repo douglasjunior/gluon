@@ -15,8 +15,10 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
   text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
-- **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
-  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled.
+- **Wine add-ons:** Wine Mono 10.4.1 and Wine Gecko 2.47.4 (32-bit and 64-bit) are shipped as shared installs in
+  `share/wine/mono/` and `share/wine/gecko/`, so managed and mixed-mode games and programs with an embedded HTML view
+  start without a download ([0037](adr/0037-ship-wine-mono.md), [0043](adr/0043-ship-wine-gecko.md)). Neither `mscoree`
+  nor `mshtml` is disabled. Unpacked they take about 237 MB (Mono), 107 MB (Gecko x86) and 119 MB (Gecko x86_64).
 - **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`

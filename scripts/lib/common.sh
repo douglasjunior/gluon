@@ -98,6 +98,7 @@ absolute_path() {
 readonly GLUON_RUNTIME_COMPONENTS=(
   wine-cx dxmt dxvk vkd3d-proton nettle gnutls freetype glib libffi pcre2 proxy-libintl gstreamer gst-plugins-base
   gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg gst-libav proton-lsteamclient dobby wine-mono
+  wine-gecko-x86 wine-gecko-x86_64
 )
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
