@@ -12,7 +12,6 @@ public enum EnvKey {
     public static let noOverlayShim = "GLUON_NO_OVERLAY_SHIM"
     public static let overlayShim = "GLUON_OVERLAY_SHIM"
     public static let overlayGlFix = "GLUON_OVERLAY_GLFIX"
-    public static let gameDyldInsertLibraries = "GLUON_GAME_DYLD_INSERT_LIBRARIES"
     public static let noQuirks = "GLUON_NO_QUIRKS"
     public static let gptkDir = "GLUON_GPTK_DIR"
     public static let appSupport = "GLUON_APP_SUPPORT"
@@ -34,6 +33,9 @@ public enum EnvKey {
     static let dxmtShaderCachePath = "DXMT_SHADER_CACHE_PATH"
     static let dxmtLogLevel = "DXMT_LOG_LEVEL"
     static let vkDriverFiles = "VK_DRIVER_FILES"
+
+    // Handed to gluon_bridge.exe, which sets it as DYLD_INSERT_LIBRARIES for the game only
+    static let gameDyldInsertLibraries = "GLUON_GAME_DYLD_INSERT_LIBRARIES"
 
     // GStreamer, the media backend of Wine's winegstreamer
     static let gstPluginSystemPath = "GST_PLUGIN_SYSTEM_PATH_1_0"

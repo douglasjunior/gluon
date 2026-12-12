@@ -99,34 +99,49 @@ final class EnvBuilderTests: XCTestCase {
 
     func testOverlayShimAndGlFixNeedSteamInsertedLibraries() {
         let lib = FileSystem.join(tmp, "rt/lib")
-        write(FileSystem.join(lib, "libgluon_overlay_shim.dylib"))
-        write(FileSystem.join(lib, "libgluon_overlay_glfix.dylib"))
+        write(FileSystem.join(lib, OverlayLibrary.shim))
+        write(FileSystem.join(lib, OverlayLibrary.glFix))
         XCTAssertNil(envFor([:])["GLUON_OVERLAY_SHIM"])
         var e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])
-        XCTAssertEqual(e["GLUON_OVERLAY_SHIM"], FileSystem.join(lib, "libgluon_overlay_shim.dylib"))
+        XCTAssertEqual(e["GLUON_OVERLAY_SHIM"], FileSystem.join(lib, OverlayLibrary.shim))
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"],
-                       "/steam/overlay.dylib:" + FileSystem.join(lib, "libgluon_overlay_glfix.dylib"))
+                       "/steam/overlay.dylib:" + FileSystem.join(lib, OverlayLibrary.glFix))
         e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "GLUON_NO_OVERLAY_SHIM": "1",
                     "GLUON_OVERLAY_GLFIX": "0"])
         XCTAssertNil(e["GLUON_OVERLAY_SHIM"])
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"], "/steam/overlay.dylib")
     }
 
-    func testOverlayLoaderIsInsertedOnlyIntoTheGameWhenSteamPassesOverlayLibraries() {
-        let loader = FileSystem.join(tmp, "rt/lib", "libgluon_overlay_loader.dylib")
+    private func writeOverlayLoader() -> String {
+        let loader = FileSystem.join(tmp, "rt/lib", OverlayLibrary.loader)
         write(loader)
-        // No overlay from Steam: nothing to load, and the loader is not offered.
+        return loader
+    }
+
+    func testOverlayLoaderIsOfferedToTheGameWhenSteamPassesOverlayLibraries() {
+        let loader = writeOverlayLoader()
+        XCTAssertEqual(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["GLUON_GAME_DYLD_INSERT_LIBRARIES"],
+                       loader)
+    }
+
+    func testOverlayLoaderIsOfferedWithOrWithoutSteamworks() {
+        let loader = writeOverlayLoader()
+        let e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "SteamAppId": "12120"])
+        XCTAssertEqual(e["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
+    }
+
+    func testOverlayLoaderIsNotOfferedWithoutOverlayLibraries() {
+        _ = writeOverlayLoader()
         XCTAssertNil(envFor([:])["GLUON_GAME_DYLD_INSERT_LIBRARIES"])
-        // The overlay reaches a game with or without Steamworks (no SteamAppId-specific input is needed).
-        var e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])
-        XCTAssertEqual(e["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
-        // Wine, wineserver and the helpers never get it from the launcher's own environment.
-        XCTAssertNil(e["DYLD_INSERT_LIBRARIES"])
-        e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "SteamAppId": "12120"])
-        XCTAssertEqual(e["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
-        // A loader missing from the runtime leaves the game alone.
-        try? FileManager.default.removeItem(atPath: loader)
+    }
+
+    func testOverlayLoaderMissingFromTheRuntimeLeavesTheGameAlone() {
         XCTAssertNil(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["GLUON_GAME_DYLD_INSERT_LIBRARIES"])
+    }
+
+    func testTheLauncherNeverInsertsLibrariesIntoWineItself() {
+        _ = writeOverlayLoader()
+        XCTAssertNil(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["DYLD_INSERT_LIBRARIES"])
     }
 
     func testSteamStatusFileDefaultsAndUserValueWins() {
@@ -161,14 +176,5 @@ final class EnvBuilderTests: XCTestCase {
         let e = envFor(["GST_PLUGIN_SYSTEM_PATH_1_0": "/x"])
         XCTAssertEqual(e["GST_PLUGIN_SYSTEM_PATH_1_0"], "/x")
         XCTAssertNil(e["GST_REGISTRY_1_0"])
-    }
-
-    func testGStreamerRegistryDirectoryIsCreated() {
-        mkdir(FileSystem.join(tmp, "rt/lib/gstreamer-1.0"))
-        let compat = FileSystem.join(tmp, "cd")
-        let c = makeContext(tmp, ["SteamAppId": "845070", "STEAM_COMPAT_DATA_PATH": compat])
-        let ops = Ops(dryRun: true, stderr: { _ in })
-        _ = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: ops)
-        XCTAssertTrue(ops.actions.contains("mkdir -p " + FileSystem.join(compat, "gstreamer-1.0")))
     }
 }

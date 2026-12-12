@@ -21,7 +21,7 @@ enum EnvBuilder {
         let icd = kosmicKrispICD(ctx)
         if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)
-        applyGStreamer(ctx: ctx, env: &env, ops: ops)
+        applyGStreamer(ctx: ctx, env: &env)
         applyOverlay(lib: ctx.lib, env: &env)
         if env.nonEmpty(EnvKey.steamStatusFile) == nil {
             env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Context.steamStatusFileName)
@@ -133,17 +133,13 @@ enum EnvBuilder {
 
     /// The media backend of winegstreamer: only the plugins the runtime ships (a GStreamer installed on the Mac is
     /// arm64 and must never be searched), and a registry beside the game's prefix, so scanning the plugins costs
-    /// the first start only and nothing is written to ~/.cache. A runtime without plugins is left alone.
-    private static func applyGStreamer(ctx: Context, env: inout [String: String], ops: Ops) {
-        let plugins = FileSystem.join(ctx.lib, GStreamerEnvironment.directoryName)
+    /// the first start only and nothing is written to ~/.cache. GStreamer creates the registry's directory when it
+    /// writes the file. A runtime without plugins is left alone.
+    private static func applyGStreamer(ctx: Context, env: inout [String: String]) {
+        let plugins = FileSystem.join(ctx.lib, GStreamerEnvironment.pluginDirectoryName)
         guard FileSystem.isDir(plugins) else { return }
         let base = env.nonEmpty(EnvKey.steamCompatDataPath) ?? ctx.cacheDir
-        let registryDir = FileSystem.join(base, GStreamerEnvironment.directoryName)
-        do {
-            try ops.createDirectories(registryDir)
-        } catch {
-            // GStreamer creates the directory itself when it writes the registry.
-        }
+        let registryDir = FileSystem.join(base, GStreamerEnvironment.registryDirectoryName)
         let variables = GStreamerEnvironment.variables(pluginDirectory: plugins, registryDirectory: registryDir)
         env.merge(variables) { _, new in new }
     }
@@ -153,13 +149,13 @@ enum EnvBuilder {
     private static func applyOverlay(lib: String, env: inout [String: String]) {
         let inserted = env[EnvKey.steamDyldInsertLibraries] ?? ""
         // Steam overlay on D3DMetal 4 / HDR: Gluon's overlay shim. A user-set GLUON_OVERLAY_SHIM wins.
-        let shim = FileSystem.join(lib, "libgluon_overlay_shim.dylib")
+        let shim = FileSystem.join(lib, OverlayLibrary.shim)
         if !inserted.isEmpty && !env.isOn(EnvKey.noOverlayShim) && env.nonEmpty(EnvKey.overlayShim) == nil
             && FileSystem.isFile(shim) {
             env[EnvKey.overlayShim] = shim
         }
         // Overlay GL fix: cheap glBufferSubData for Valve's overlay on OpenGL games. GLUON_OVERLAY_GLFIX=0 opts out.
-        let glFix = FileSystem.join(lib, "libgluon_overlay_glfix.dylib")
+        let glFix = FileSystem.join(lib, OverlayLibrary.glFix)
         if !inserted.isEmpty && env.isOn(EnvKey.overlayGlFix, default: true) &&
             FileSystem.isFile(glFix) && !inserted.contains(glFix) {
             env[EnvKey.steamDyldInsertLibraries] = inserted + ":" + glFix
@@ -167,7 +163,7 @@ enum EnvBuilder {
         // The loader that brings those libraries into the game's process (and only there: gluon_bridge.exe hands
         // this variable to Wine for the game, so wineserver and Wine's helpers never load the overlay). The game
         // gets it whether or not it uses Steamworks.
-        let loader = FileSystem.join(lib, "libgluon_overlay_loader.dylib")
+        let loader = FileSystem.join(lib, OverlayLibrary.loader)
         if !inserted.isEmpty && FileSystem.isFile(loader) { env[EnvKey.gameDyldInsertLibraries] = loader }
     }
 }
