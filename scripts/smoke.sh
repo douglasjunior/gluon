@@ -44,10 +44,10 @@ run_check() {
 }
 
 # gluon <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of `gluon run`...>
-# winedbg is disabled so that a sample that crashes fails the check instead of waiting on Wine's crash dialog.
+# $SMOKE_PREFIX selects another compat data folder than the shared $PFX.
 gluon() {
-  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="$PFX" \
-    WINEDLLOVERRIDES="winedbg.exe=d;${WINEDLLOVERRIDES:-}" "$DIST/gluon" run "${@:4}"
+  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="${SMOKE_PREFIX:-$PFX}" \
+    "$DIST/gluon" run "${@:4}"
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
@@ -117,6 +117,34 @@ check_missing_interface() {
   return "$rc"
 }
 
+# A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
+# (ADR 0049). A fresh prefix is used so that a registry left by an older run cannot hide a missing default.
+check_wine_inf_defaults() {
+  local fresh="$ROOT/build/smoke-prefix-fresh" modeset dialog
+  rm -rf "$fresh"
+  mkdir -p "$fresh"
+  modeset="$(SMOKE_PREFIX="$fresh" gluon wined3d wined3d wined3d reg query 'HKCU\Software\Wine\X11 Driver' /v EmulateModeset)" ||
+    { echo "$modeset"; return 1; }
+  dialog="$(SMOKE_PREFIX="$fresh" gluon wined3d wined3d wined3d reg query 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog)" ||
+    { echo "$dialog"; return 1; }
+  [[ "$modeset" =~ EmulateModeset[[:space:]]+REG_SZ[[:space:]]+Y ]] || { echo "EmulateModeset is not Y: $modeset"; return 1; }
+  [[ "$dialog" =~ ShowCrashDialog[[:space:]]+REG_DWORD[[:space:]]+0x0 ]] || { echo "ShowCrashDialog is not 0: $dialog"; return 1; }
+}
+
+# A fullscreen GUI program that crashes, run the way Steam runs a game (output in a log file): the run ends instead of
+# waiting for a crash dialog, with the crash status, and winedbg's backtrace is in the log (ADR 0049). perl's alarm
+# stops a hang, as macOS has no timeout command.
+check_crash_backtrace() {
+  local log="$ROOT/build/smoke-crash.log" status=0
+  rm -f "$log"
+  GLUON_LOG_FILE="$log" GLUON_D3D9=wined3d GLUON_D3D11=wined3d GLUON_D3D12=wined3d STEAM_COMPAT_DATA_PATH="$PFX" \
+    perl -e 'alarm 90; exec @ARGV' "$DIST/gluon" waitforexitandrun "$SAMPLES/fullscreen_crash_test.exe" 200 || status=$?
+  [[ "$status" != 0 ]] || { echo "the crashing sample exited with status 0"; return 1; }
+  [[ "$status" != 142 ]] || { echo "the crashing sample was still running after 90 s (a crash dialog?)"; return 1; }
+  grep -q 'fullscreen_crash: crashing' "$log" || { echo "the sample did not reach its crash: $(tail -n 1 "$log")"; return 1; }
+  grep -q '^Backtrace:' "$log" || { echo "no winedbg backtrace in the log: $(tail -n 1 "$log")"; return 1; }
+}
+
 # Wine Mono's own C# compiler builds tests/samples/managed_test.cs, then Wine runs the result: a managed executable
 # starts only if mscoree finds the shared Wine Mono (a missing one fails with "mscoree.dll not found" or, with
 # mscoree enabled, an installer prompt that never returns).
@@ -158,6 +186,18 @@ main() {
     report PASS "32-bit Windows code uses SSE math"
   else
     report FAIL "32-bit Windows code uses SSE math" "$(tail -n 1 <<< "$check_pe_sse_math_out")"
+    required_failed=1
+  fi
+  if check_wine_inf_defaults_out="$(check_wine_inf_defaults 2>&1)"; then
+    report PASS "wine.inf defaults reach a new prefix"
+  else
+    report FAIL "wine.inf defaults reach a new prefix" "$(tail -n 1 <<< "$check_wine_inf_defaults_out")"
+    required_failed=1
+  fi
+  if check_crash_backtrace_out="$(check_crash_backtrace 2>&1)"; then
+    report PASS "a crash ends the run with winedbg's backtrace in the log"
+  else
+    report FAIL "a crash ends the run with winedbg's backtrace in the log" "$(tail -n 1 <<< "$check_crash_backtrace_out")"
     required_failed=1
   fi
   if check_managed_exe_out="$(check_managed_exe 2>&1)"; then
