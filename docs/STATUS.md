@@ -48,6 +48,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
+- **Steam CEG games do not start** (Just Cause 2): macOS Steam never fills the per-user executable for a Windows game
+  ([diagnosis](#steam-ceg-on-macos-just-cause-2)).
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog
@@ -111,6 +113,14 @@ Metal-backed OpenGL each one forces a command-buffer submit. Fixed by the OpenGL
 [0027](adr/0027-own-overlay-shim.md). Minimize/restore, App Nap, msync and wined3d `csmt` were tested and are not the
 cause.
 
+### Steam CEG on macOS (Just Cause 2)
+
+Just Cause 2 crashed on its first instructions (`Unhandled privileged instruction at 0x449000`) because its executable
+still has the holes CEG fills. The cause and the measurements are in
+[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation): macOS Steam requests the custom
+binary, but its GUID extraction is a stub, so no request reaches Valve. Missing to implement it: the three GUIDs the
+Linux client sends for this game, to derive the extraction rules (see "User actions").
+
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
@@ -124,5 +134,10 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
 - **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
+- **Capture CEG ground truth on Linux (Just Cause 2):** with Steam for Linux (a Steam Deck, a Linux PC, or WSL2 with
+  WSLg on Windows), install Just Cause 2, force Proton in its Compatibility properties and start it once. Then send
+  `grep -rh "RequestCustomBinary\|OnDRMDownloadJobFinish\|BYieldingDownloadFile" ~/.steam/steam/logs/` and the
+  SHA-256 of `steamapps/common/Just Cause 2/JustCause2.exe` before and after the launch. If the log lines are not
+  written there, the processed `JustCause2.exe` itself still lets the extraction be checked.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.
