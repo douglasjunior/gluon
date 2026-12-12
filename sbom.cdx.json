@@ -375,6 +375,82 @@
           "value": "archive"
         }
       ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-gecko-x86",
+      "name": "wine-gecko-x86",
+      "version": "2.47.4",
+      "description": "Wine Gecko prebuilt release, x86 (the browser engine behind mshtml; the version Wine CX 26.3 expects), staged as a shared install in share/wine/gecko",
+      "purl": "pkg:generic/wine-gecko-x86@2.47.4?download_url=https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        },
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-gecko-x86_64",
+      "name": "wine-gecko-x86_64",
+      "version": "2.47.4",
+      "description": "Wine Gecko prebuilt release, x86_64 (the browser engine behind mshtml; the version Wine CX 26.3 expects), staged as a shared install in share/wine/gecko",
+      "purl": "pkg:generic/wine-gecko-x86_64@2.47.4?download_url=https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        },
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
     }
   ]
 }
