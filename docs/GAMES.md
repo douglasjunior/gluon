@@ -10,6 +10,7 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Deep Rock Galactic | 548430 | D3D11 and D3D12 (UE4; picked by launch option) | DXMT (D3D11), D3DMetal (D3D12, needs GPTK imported) | Reaches the title screen through Steam in both | About 120 fps with D3D11 (vsync cap) and 89 fps with D3D12 on the title screen (Metal HUD, Apple M5); the D3D12 option is detected from its `-dx12` argument ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)); gameplay not yet checked |
 
 ## Notes
 
