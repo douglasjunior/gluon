@@ -22,6 +22,9 @@ else
   PFX="$ROOT/build/smoke-prefix-$(basename "$DIST")"
 fi
 readonly PFX
+# A second prefix, created under DXMT's routing: wineboot copies the builtins it can find into a new prefix, so a
+# prefix created under another routing would mask a DLL that DXMT's routing cannot reach.
+readonly PFX_DXMT="$PFX-dxmt"
 required_failed=0
 
 report() { printf '%-4s %s%s\n' "$1" "$2" "${3:+ — $3}"; }
@@ -262,7 +265,7 @@ main() {
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
     exit 1
   fi
-  mkdir -p "$PFX"
+  mkdir -p "$PFX" "$PFX_DXMT"
   export WINEDEBUG=-all
 
   run_check "wine cmd /c ver" 1 "" \
@@ -274,6 +277,10 @@ main() {
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
   run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
+  run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
+  run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
