@@ -99,6 +99,8 @@ No crashes were seen with msync.
   reserves the low address space itself (no `-pagezero_size` hacks needed for Rosetta). PE game code is mapped by Wine,
   so Rosetta translates it via JIT; this is inherent. Nothing in the launcher forces JIT-only paths. Candidate:
   `ROSETTA_ADVERTISE_AVX=1` (macOS 15+) for AVX-using titles; untested.
+- **PE compiler flags:** Wine's Windows code is built with SSE math, as Proton builds it, because Rosetta translates x87
+  slowly ([ADR 0044](adr/0044-build-wine-pe-code-with-sse-math.md)).
 - **Retina:** winemac.drv `RetinaMode` is off by default (`HKCU\Software\Wine\Mac Driver`), i.e. the game renders at
   point resolution and macOS upscales. That is the fastest setting and the one we ship; `RetinaMode=y` renders at native
   pixels (~4x pixels on a 2x display) and costs GPU time. Not benchmarked (display was asleep).

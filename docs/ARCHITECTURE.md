@@ -48,6 +48,7 @@ build system and the Steam Linux Runtime.
 | DXMT | D3D10/11 → Metal (default D3D10/D3D11) | Reused (release binaries, pinned) |
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (opt-in; KosmicKrisp is not staged) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
+| Wine Mono | .NET Framework replacement for managed code and mixed-mode executables; a shared install in `share/wine/mono/` that Wine finds in its data directory, so prefixes never ask to download it ([ADR 0037](adr/0037-ship-wine-mono.md)). Gecko (`mshtml`) is not shipped and stays disabled | Reused (release archive, pinned as `wine-mono` in `sbom.cdx.json`), staged by `scripts/stage-mono.sh` |
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
@@ -72,8 +73,8 @@ launcher (`components/launcher`); the build writes the variant name into `<dist>
 | D3D11 | DXMT | DXMT |
 | D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
 
-`scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `build-steam.sh` and
-`build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables.
+`scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `stage-mono.sh`, `build-steam.sh`
+and `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables.
 `scripts/smoke.sh` and `scripts/import-gptk.sh` accept the target dist (`GLUON_DIST=...`, `--dist <dir>`).
 `scripts/install-steam.sh --with-wine11` links the second tool.
 
