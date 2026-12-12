@@ -30,7 +30,8 @@ must do, CONTRIBUTING.md ("Writing code").
 - **Named limits.** Capacities and bounds are named constants (shim: `overlay-shim/overlay_limits.h`); a full table
   drops or evicts and logs once (`gluon_overlay_log_overflow_once`). Steam build data lives only in the anchor files.
 - **One log helper per component:** `gluon_log_info/warn/error` in the enabler (`core/enabler_log.h`),
-  `gluon_overlay_log` in the shim (`overlay_log.h`). No direct `fprintf(stderr, ...)` or `NSLog` from feature code.
+  `gluon_overlay_log` in the shim (`overlay_log.h`, a wrapper of `components/shared/gluon_log.h`, which the overlay
+  loader uses directly). No direct `fprintf(stderr, ...)` or `NSLog` from feature code.
 
 ## Exports
 
@@ -43,6 +44,8 @@ export nothing, the shim exactly its two entry points. A new entry point changes
 - Enabler: add it to `PURE_SRCS` or `RUNTIME_SRCS` in `components/enabler/Makefile`; nothing else lists sources.
 - Overlay shim: every `*.c` and `*.m` is built; add it to `OBJC_TEST_SRCS` or `PURE_TEST_SRCS` in its Makefile when
   tests need it.
+- Overlay loader: add the file to `SRCS` in its Makefile. Shared C code a component compiles in (`macho_rebind.c`,
+  `gluon_log.c`) has a variable in `components/native.mk`.
 - steam-shim: `gluon_bridge.exe` is built with MinGW; testable logic goes in plain C (`command_line.c`) so its tests
   run on the Mac.
 
