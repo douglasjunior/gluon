@@ -43,9 +43,18 @@ run_check() {
   rm -f "$tmp"
 }
 
+# env_prefix <prefix> <command...>: runs the command with `gluon` using that prefix instead of the shared one.
+# shellcheck disable=SC2329 # only run through run_check
+env_prefix() {
+  local pfx="$1"
+  shift
+  mkdir -p "$pfx"
+  GLUON_SMOKE_PREFIX="$pfx" "$@"
+}
+
 # gluon <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of `gluon run`...>
 gluon() {
-  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="$PFX" \
+  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="${GLUON_SMOKE_PREFIX:-$PFX}" \
     WINEDLLOVERRIDES="winedbg.exe=d;${WINEDLLOVERRIDES:-}" "$DIST/gluon" run "${@:4}"
 }
 
@@ -116,6 +125,12 @@ main() {
 
   run_check "wine cmd /c ver" 1 "" \
     gluon wined3d wined3d wined3d cmd /c ver
+  # wineboot copies the builtins it can find into a new prefix, so a prefix created under another routing would
+  # mask a DLL that DXMT's routing cannot reach. These items get their own prefix, created under DXMT's routing.
+  run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    env_prefix "$PFX-dxmt" gluon dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
+  run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    env_prefix "$PFX-dxmt" gluon dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
