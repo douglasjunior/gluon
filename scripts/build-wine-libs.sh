@@ -37,7 +37,8 @@ build_nettle() (
 
 build_gnutls() (
   PKG_CONFIG_PATH="$PFX/lib/pkgconfig" ./configure --host=x86_64-apple-darwin --prefix="$PFX" \
-    --with-nettle-mini --with-included-libtasn1 --with-included-unistring --without-p11-kit --without-zstd --without-brotli --without-idn --without-tpm --without-tpm2 \
+    --with-nettle-mini --with-included-libtasn1 --with-included-unistring --without-p11-kit --without-zstd \
+    --without-brotli --without-idn --without-tpm --without-tpm2 \
     --disable-guile --disable-doc --disable-tests --disable-tools --disable-cxx --disable-libdane --disable-nls \
     --disable-static --disable-openssl-compatibility --disable-dependency-tracking --disable-full-test-suite \
     && make -j"$JOBS" && make install

@@ -162,15 +162,15 @@ prepare_wine_source() {
   printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
-# The x86_64 libraries Wine dlopens (TLS, fonts); configure finds their headers and sonames through pkg-config.
+# The x86_64 libraries Wine dlopens (TLS, fonts); configure_wine points pkg-config at them.
 build_wine_libs() {
   log "Building the x86_64 libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
   "$ROOT/scripts/build-wine-libs.sh" >/dev/null || die "wine libraries build failed, see build/logs/"
-  export PKG_CONFIG_PATH="$WINE_LIBS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 }
 
 configure_wine() {
   [[ ! -f Makefile ]] || return 0
+  export PKG_CONFIG_PATH="$WINE_LIBS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
   log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
