@@ -1,7 +1,7 @@
 import Foundation
 
 /// Automatic D3D12 routing: a game `D3D12Detector` takes for a D3D12 title gets D3DMetal's dxgi/d3d11. It runs after
-/// the per-game table (`Quirks`), so an exported or table-set GLUON_D3D11 always wins. `decide` is the pure rule;
+/// the per-game table (`Quirks`), so an exported or table-set GLUON_D3D11 always wins. `shouldDetect` is the pure rule;
 /// `apply` runs the detector and sets the variable.
 enum D3D12Routing {
     enum Outcome: Equatable {
