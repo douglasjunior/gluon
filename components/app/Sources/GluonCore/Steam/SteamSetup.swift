@@ -31,6 +31,8 @@ public struct SteamSetup {
     /// `open -n <app> --env ...`; injectable for tests.
     public var openApp: (_ app: String, _ env: [String: String]) async -> Bool
     public var hardenedRuntime: (String) async -> Bool
+    /// Fetches Valve's legacycompat files (network); injectable so tests never reach Valve.
+    public var fetchLegacyCompat: (_ onLine: @escaping (String) -> Void) async throws -> LegacyCompatFetcher.Outcome
 
     public init(runtime: URL, paths: Paths = Paths(), steamApp: String = SteamSetup.defaultSteamApp,
                 dryRun: Bool = false, wine11Runtime: URL? = nil) {
@@ -51,6 +53,7 @@ public struct SteamSetup {
             let result = try? await ProcessRunner.run("/usr/bin/open", ["-n", app] + envArguments, timeout: 15)
             return result?.ok ?? false
         }
+        fetchLegacyCompat = { onLine in try await LegacyCompatFetcher(paths: paths).run(onLine: onLine) }
         hardenedRuntime = { app in
             let result = try? await ProcessRunner.run("/usr/bin/codesign", ["-dv", app + "/Contents/MacOS/steam_osx"],
                                                       timeout: 10)
@@ -64,6 +67,8 @@ public struct SteamSetup {
     public static let toolsFolder = "compatibilitytools.d"
     public var toolsDir: URL { paths.steamSupport.appendingPathComponent(Self.toolsFolder) }
     public var configFile: URL { paths.steamSupport.appendingPathComponent(SteamCompatMap.configPath) }
+    /// The record of the Valve files the launcher placed in Steam libraries.
+    public var legacyCompatPlacements: URL { paths.appSupport.appendingPathComponent(LegacyCompat.placementsFileName) }
     public var anchorsDestination: URL { paths.installedAnchorsDir }
     var appURL: URL { URL(fileURLWithPath: steamApp) }
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }

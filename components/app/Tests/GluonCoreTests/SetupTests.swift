@@ -16,7 +16,13 @@ final class SetupTests: XCTestCase {
     }
 
     struct Env { var home: URL; var runtime: URL; var app: URL; var paths: Paths; var signed: Box }
-    final class Box { var signed: [String] = []; var running = false; var opened: [(String, [String: String])] = [] }
+    final class Box {
+        var signed: [String] = []
+        var running = false
+        var opened: [(String, [String: String])] = []
+        var legacyCompatFetches = 0
+        var legacyCompatFailure: Error?
+    }
 
     /// Fake runtime (gluon, enabler, signatures) and fake Steam.app (Info.plist).
     func makeEnv() throws -> (Env, SteamSetup) {
@@ -36,6 +42,11 @@ final class SetupTests: XCTestCase {
         s.steamRunning = { box.running }
         s.openApp = { a, e in box.opened.append((a, e)); return true }
         s.hardenedRuntime = { _ in false }
+        s.fetchLegacyCompat = { _ in
+            box.legacyCompatFetches += 1
+            if let failure = box.legacyCompatFailure { throw failure }
+            return .fetched
+        }
         return (Env(home: home, runtime: rt, app: app, paths: paths, signed: box), s)
     }
 
@@ -272,7 +283,8 @@ final class SetupTests: XCTestCase {
         _ = try config(e.paths, gameEntry)
         var steps: [InstallStep] = [], out: [String] = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
-        XCTAssertEqual(steps, [.register, .enabler, .setDefault])
+        XCTAssertEqual(steps, [.legacyCompat, .register, .enabler, .setDefault])
+        XCTAssertEqual(e.signed.legacyCompatFetches, 1)
         XCTAssertTrue(out.contains { $0.hasPrefix("==> Registering Gluon") })
         XCTAssertTrue(s.link("gluon_proton").isSymlink)
         XCTAssertTrue(s.enablerDestination.isRegularFile)
@@ -287,6 +299,8 @@ final class SetupTests: XCTestCase {
         // A dry run walks every step and says what it would do, asking nothing.
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would link \(s.link("gluon_proton").path)") })
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would change \(s.steamApp)") })
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would download Valve's compatibility files") })
+        XCTAssertEqual(e.signed.legacyCompatFetches, 0)
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would edit \(s.configFile.path)") })
         XCTAssertFalse(s.toolsDir.entryExists)
         XCTAssertFalse(s.enablerDestination.entryExists)
@@ -305,6 +319,24 @@ final class SetupTests: XCTestCase {
         out = []
         try await SetupFlow(s).install(skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.contains("Steam is running; quit it") })
+    }
+
+    func testInstallGoesOnWhenValvesFilesCannotBeFetched() async throws {
+        let (e, s) = try makeEnv()
+        e.signed.legacyCompatFailure = SetupError("could not download steam_client_ubuntu12 from Valve: offline")
+        var out: [String] = []
+        try await SetupFlow(s).install(skipGptk: true, onLine: { out.append($0) })
+        XCTAssertTrue(out.contains { $0.contains("Could not get them: could not download") })
+        XCTAssertTrue(s.link("gluon_proton").isSymlink)
+        XCTAssertTrue(s.enablerDestination.isRegularFile)
+    }
+
+    func testFetchingValvesFilesAloneReportsItsFailure() async throws {
+        let (e, s) = try makeEnv()
+        try await SetupFlow(s).fetchLegacyCompat()
+        XCTAssertEqual(e.signed.legacyCompatFetches, 1)
+        e.signed.legacyCompatFailure = SetupError("offline")
+        do { try await SetupFlow(s).fetchLegacyCompat(); XCTFail() } catch { XCTAssertEqual("\(error)", "offline") }
     }
 
     func testInstallRequiresBuiltRuntime() async throws {
@@ -326,6 +358,23 @@ final class SetupTests: XCTestCase {
         try await SetupFlow(s).uninstallWine11()
         XCTAssertFalse(s.link("gluon_proton_wine11").entryExists)
         XCTAssertTrue(s.link("gluon_proton").entryExists)
+    }
+
+    func testUninstallRemovesTheValveFilesGluonPlacedInSteamLibraries() async throws {
+        let (e, s) = try makeEnv()
+        let library = tmp(), foreign = tmp().appendingPathComponent("Steam.dll")
+        let placed = library.appendingPathComponent("Steam.dll")
+        try write("valve", placed)
+        try write("not ours", foreign)
+        try write(placed.path + "\n", e.paths.appSupport.appendingPathComponent("legacycompat-placements.txt"))
+        var dry = s; dry.dryRun = true
+        var out: [String] = []
+        try await SetupFlow(dry).uninstall(onLine: { out.append($0) })
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would remove the Valve files Gluon placed") })
+        XCTAssertTrue(placed.isRegularFile)
+        try await SetupFlow(s).uninstall()
+        XCTAssertFalse(placed.entryExists)
+        XCTAssertTrue(foreign.isRegularFile)
     }
 
     func testUninstallFlowRestoresEverything() async throws {
@@ -409,6 +458,20 @@ final class SetupTests: XCTestCase {
         let bad = await cli.run(["install-steam", "--bogus"]); XCTAssertEqual(bad, 2)
         let missing = await cli.run(["install-steam", "--runtime", "/nonexistent"]); XCTAssertEqual(missing, 1)
         let unknown = await cli.run(["nope"]); XCTAssertEqual(unknown, 2)
+    }
+
+    func testCLIFetchLegacyCompatDryRunNeedsNoNetwork() async throws {
+        let (e, _) = try makeEnv()
+        var out: [String] = [], err: [String] = []
+        let cli = SetupCLI(env: ["GLUON_ROOT": tmp().path], paths: e.paths, steamApp: e.app.path,
+                           out: { out.append($0) }, err: { err.append($0) })
+        let code = await cli.run(["fetch-legacycompat", "--dry-run"])
+        XCTAssertEqual(code, 0)
+        XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would download Valve's compatibility files") })
+        XCTAssertFalse(e.paths.legacyCompatDir.entryExists)
+        let bad = await cli.run(["fetch-legacycompat", "--bogus"])
+        XCTAssertEqual(bad, 2)
+        XCTAssertTrue(err.last?.contains("fetch-legacycompat") ?? false)
     }
 
     func testCopyAnchorsReplacesStaleAndKeepsUserFiles() throws {

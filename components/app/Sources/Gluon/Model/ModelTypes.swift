@@ -1,4 +1,5 @@
 import Foundation
+import GluonCore
 
 /// The screens of the wizard and the Home screen.
 enum Route {
@@ -25,6 +26,8 @@ enum Presented: Equatable {
     case cancel
     case removeConfirm
     case appManagement
+    /// A game closed with an error and has a lower DirectX path to offer.
+    case directXOffer(DirectXOffer)
 }
 
 enum TaskStatus {

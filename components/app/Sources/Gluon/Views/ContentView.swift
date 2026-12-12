@@ -39,7 +39,10 @@ struct ContentView: View {
         // info.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if model.route == .home { model.syncHome() }
+            model.refreshOffers()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .gluonOpenedAgain)) { _ in model.refreshOffers() }
+        .onChange(of: model.presented) { _ in model.showNextOffer() }
     }
 
     @ViewBuilder private var screen: some View {
@@ -77,6 +80,7 @@ struct ContentView: View {
         if model.presented == .removeConfirm { removeDialog }
         if model.presented == .settings { SettingsView() }
         if model.presented == .appManagement { AppManagementDialog() }
+        if case .directXOffer(let offer) = model.presented { DirectXOfferDialog(offer: offer) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {

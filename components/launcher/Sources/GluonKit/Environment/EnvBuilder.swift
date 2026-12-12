@@ -10,14 +10,21 @@ enum EnvBuilder {
         var backends: Backends
     }
 
-    /// tune + quirks + backend selection + dll overrides + library paths.
-    static func build(ctx: Context, env input: [String: String], args: [String], ops: Ops) -> Result {
+    /// tune + quirks + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
+    /// asked to hide for this game (`LowerDirectX`).
+    static func build(ctx: Context, env input: [String: String], args: [String], hiding: DirectXVersion? = nil,
+                      ops: Ops) -> Result {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
-        applyDllRouting(DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk), env: &env)
+        var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)
+        if let hidden = hiding {
+            routing.overrides = LowerDirectX.hiding(hidden, in: routing.overrides)
+            ops.stderr(LowerDirectX.notice(hiding: hidden))
+        }
+        applyDllRouting(routing, env: &env)
         let icd = kosmicKrispICD(ctx)
         if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
         applyLibraryPaths(ctx: ctx, env: &env)

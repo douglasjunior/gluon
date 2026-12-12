@@ -78,9 +78,14 @@ final class AppModel: ObservableObject {
     /// True once the search for Steam has finished, so "Steam not found" is never shown while still looking.
     @Published var steamChecked = false
     @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
+    /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
+    @Published var gameStates: [String: GameState] = [:]
+    /// Offers that wait for the open dialog to close, oldest first.
+    @Published var offerQueue: [DirectXOffer] = []
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
+    lazy var offerPresenter = makeOfferPresenter()
     var afterQuitConfirm: (() -> Void)?
 
     // MARK: Derived state
@@ -116,6 +121,7 @@ final class AppModel: ObservableObject {
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
         route = state.setupComplete ? .home : .welcome
         if route == .home { syncHome() }
+        startOffers()
         Task {
             steamInstalls = await SteamLocator.locate(home: paths.home)
             steamChecked = true

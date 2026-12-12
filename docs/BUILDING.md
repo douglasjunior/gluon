@@ -59,6 +59,22 @@ for the staged runtime inside `Gluon.app`, to `~/Library/Application Support/glu
 modified. `GLUON_GPTK_DIR` overrides the destination; the launcher looks in `$GLUON_GPTK_DIR`, `lib/gptk` and the
 Application Support folder. D3DMetal only works on the default variant, not `dist/gluon-wine11`.
 
+## Fetch Valve's legacycompat files: `scripts/fetch-legacycompat.sh`
+
+```bash
+./scripts/fetch-legacycompat.sh --dry-run    # says what it would download
+./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll
+```
+
+Games with the original SteamStub DRM (BioShock) load Valve's `Steam.dll`, which macOS Steam does not have. The command
+downloads Valve's `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`,
+checks its size and SHA-256 against Valve's manifest, and keeps only `Steam.dll` in
+`~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). The launcher copies it to the root of
+the Steam library holding the game on the next start, and uninstalling removes the copies it made. Gluon.app does the
+same as its first setup step; a repeated run downloads again only when
+Valve's package changed ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). The file is never
+committed or shipped.
+
 ## Register in Steam: `scripts/install-steam.sh`
 
 ```text

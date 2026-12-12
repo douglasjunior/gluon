@@ -1,4 +1,5 @@
 import Foundation
+import GluonKit
 
 /// The install and uninstall flows: the `SteamSetup` steps in order, with their questions and log lines, shared by the
 /// app and the `gluon-setup` CLI. The app keeps the `autoYes` default (its own UI is the consent); the CLI asks on the
@@ -64,6 +65,12 @@ public struct SetupFlow {
         try await perform("remove the Gluon links from \(setup.toolsDir.path)", out) {
             try setup.removeToolLinks(ids)
         }
+        out.heading("Removing the Valve files Gluon placed in your Steam libraries")
+        let record = setup.legacyCompatPlacements.path
+        try await perform("remove the Valve files Gluon placed (listed in \(record))", out) {
+            let removed = LegacyCompat.removePlacements(appSupport: setup.paths.appSupport.path)
+            removed.forEach { out.log("   Removed \($0)") }
+        }
         out.heading("Restoring Steam.app")
         let restored = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",
                                          out) {
@@ -82,6 +89,28 @@ public struct SetupFlow {
         }
     }
 
+    // MARK: Valve's legacycompat files
+
+    /// Fetches Valve's legacycompat files (ADR 0039); a failure is the caller's.
+    public func fetchLegacyCompat(onLine: ((String) -> Void)? = nil) async throws {
+        let out = Output(log: { onLine?($0) })
+        out.heading("Getting Valve's compatibility files (for games with Steam's original copy protection)")
+        try await perform("download Valve's compatibility files from \(ValveClient.cdn.absoluteString)", out) {
+            _ = try await setup.fetchLegacyCompat(out.log)
+        }
+    }
+
+    /// The install step: Gluon works without the files, so being offline is reported and setup goes on.
+    private func fetchLegacyCompatIfPossible(_ out: Output) async throws {
+        do {
+            try await fetchLegacyCompat(onLine: out.log)
+        } catch {
+            try Task.checkCancellation()
+            out.log("   Could not get them: \(error). Games with Steam's original copy protection stay unplayable "
+                + "until a later setup succeeds (gluon-setup fetch-legacycompat).")
+        }
+    }
+
     // MARK: Install
 
     public func install(skipGptk: Bool = false, withWine11: Bool = false, setDefault: Bool = false,
@@ -92,6 +121,8 @@ public struct SetupFlow {
         }
 
         if !skipGptk { await checkGptk(out) }
+        onStep?(.legacyCompat)
+        try await fetchLegacyCompatIfPossible(out)
         onStep?(.register)
         try await registerGluon(out)
         if withWine11 { try await registerWine11(out) }

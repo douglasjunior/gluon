@@ -17,6 +17,7 @@ extension AppModel {
     func refreshHome() {
         let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
         games = currentGames
+        refreshGameStates()
         gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
         refreshConfigDefault()
         let statusURL = paths.steamStatusFile

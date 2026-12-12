@@ -7,7 +7,8 @@ public struct Paths {
     private static let anchorsFolderName = "anchors"
     /// Entries of `appSupport` that "Uninstall Gluon" deletes (Steam backups are kept).
     public static let userDataNames = [stateFileName, GluonSettings.fileName, GptkLocation.appSupportFolder,
-                                       anchorsFolderName, Context.steamStatusFileName]
+                                       anchorsFolderName, LegacyCompat.appSupportFolder, Context.steamStatusFileName,
+                                       GameState.folderName]
 
     public var home: URL
 
@@ -48,6 +49,10 @@ public struct Paths {
     public static func runtimeAnchorsDir(_ runtime: URL) -> URL {
         runtime.appendingPathComponent("share/gluon/anchors")
     }
+    /// One `<appid>.json` per game (`GameState`), written by the launcher and by this app.
+    public var gamesDir: URL { appSupport.appendingPathComponent(GameState.folderName) }
+    /// Valve's legacycompat files fetched by setup, which the launcher copies into each prefix.
+    public var legacyCompatDir: URL { appSupport.appendingPathComponent(LegacyCompat.appSupportFolder) }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
     public var steamSupport: URL {
@@ -55,7 +60,7 @@ public struct Paths {
     }
     public var downloads: URL { home.appendingPathComponent("Downloads") }
 
-    /// Deletes the state, settings and imported toolkit that Gluon keeps in `appSupport`.
+    /// Deletes the state, settings, imported toolkit and fetched Valve files that Gluon keeps in `appSupport`.
     public func removeUserData() {
         for name in Self.userDataNames {
             try? FileManager.default.removeItem(at: appSupport.appendingPathComponent(name))

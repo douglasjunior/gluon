@@ -56,6 +56,7 @@ build system and the Steam Linux Runtime.
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
+| Valve's legacycompat files | `Steam.dll`, which games with the original SteamStub DRM load; never shipped: `gluon-setup` (and the app's first install step) fetches it from Valve's client CDN into `~/Library/Application Support/gluon/legacycompat`, and the launcher puts it at the root of the Steam library that holds the game (undone on uninstall) | Fetched from Valve on the user's Mac ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)) |
 | Test samples | D3D9/D3D11/D3D12 offscreen readback tests, mingw-w64 | Rewritten (`tests/samples/`) |
 
 ## Wine variants
@@ -90,8 +91,8 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 
 | Path | Layers |
 |---|---|
-| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
-| `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
+| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12, Direct3D generations), `Support/` (filesystem, spawning, env keys) |
+| `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan, Valve's client manifest), `System/`, `Steam/`, `GPTK/`, `LegacyCompat/` (the fetch from Valve), `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
 | `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
 | `scripts/` | one entry point per task, shared helpers in `scripts/lib/common.sh` (not used by the three scripts copied into the runtime) |
@@ -113,10 +114,22 @@ first existing candidate relative to its directory, extra args are kept, cwd bec
 swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
 `D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
 `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
-`SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
+`LegacyCompat.place` copies the fetched Valve files to the root of the game's Steam library (the folder holding
+`steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when missing, and records each file so uninstall removes exactly those
+(through `Ops`, so a dry run reports it). `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:
 [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
+
+## Lower DirectX path
+`DirectXDetector` finds the Direct3D generations a game executable names (`d3d9`, `d3d10*`, `d3d11`), and `LowerDirectX`
+keeps them in the game's `GameState` (`<app support>/games/<appid>.json`, in `GluonKit`, also read and written by
+Gluon.app through `GameStateStore`). When the user chose the lower path in Gluon.app, `EnvBuilder` hides the highest
+generation's DLLs through `WINEDLLOVERRIDES` and the game falls back by itself. After a game with a lower path exits
+early with an error, `Launcher.runLogged` records a pending suggestion (`FailedRunSuggestion`) and runs `open -g` on
+Gluon.app, which activates and shows it in a dialog (`DirectXOfferPresenter`). Home lists the
+option on each game's card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file and its keys:
+[CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
 
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix

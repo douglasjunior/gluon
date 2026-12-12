@@ -42,6 +42,15 @@ public enum FileSystem {
         return [UInt8](data ?? Data())
     }
 
+    /// The last `limit` bytes of the file (all of it when it is shorter).
+    static func readTail(_ path: String, limit: Int) -> [UInt8]? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return nil }
+        try? handle.seek(toOffset: size > UInt64(limit) ? size - UInt64(limit) : 0)
+        return [UInt8]((try? handle.readToEnd()) ?? Data())
+    }
+
     /// Entries in readdir order (action logs and the D3D12 scan depend on it), without . and ..
     static func directoryEntries(_ path: String) throws -> [String] {
         guard let dir = opendir(path) else { throw OSErr.errno(Foundation.errno, path) }
@@ -65,6 +74,10 @@ public enum FileSystem {
         if Darwin.mkdir(path, 0o777) != 0 && !(Foundation.errno == EEXIST && isDir(path)) {
             throw OSErr.errno(Foundation.errno, path)
         }
+    }
+
+    static func writeText(_ text: String, to path: String) throws {
+        do { try Data(text.utf8).write(to: URL(fileURLWithPath: path)) } catch { throw OSErr("\(error)") }
     }
 
     static func mkdir(_ path: String) throws {
