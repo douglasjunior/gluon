@@ -1,24 +1,28 @@
 /*
- * Long debug message sample. Wine logs a failed load of the Vulkan loader with ERR(), and on macOS dlerror() lists every
- * path dyld tried, which with a long DYLD_FALLBACK_LIBRARY_PATH is more than the 1024 bytes of ntdll's debug buffer.
- * Wine used to abort() the process on such a message. Calls into the Vulkan loader, which makes win32u try (and, in a
- * runtime without a Vulkan driver, fail) to load it, and prints "debug_overflow: OK" when the process is still alive.
- * Run it with WINEDEBUG=err+all and a long DYLD_FALLBACK_LIBRARY_PATH.
+ * Long debug message sample. A message longer than the 1024 bytes of ntdll's debug buffer used to abort() the process;
+ * on macOS dlerror() lists every path dyld tried, so a failed dlopen logged with ERR() could be that long. Writes one
+ * 4000-byte line through ntdll's __wine_dbg_output, the function every ERR(), WARN() and TRACE() ends in, and prints
+ * "debug_overflow: OK" when the process is still alive. The line comes out cut and ends in "...[truncated]".
  */
 #include <windows.h>
 #include <stdio.h>
+#include <string.h>
 
-typedef LONG(WINAPI *enumerate_extensions_fn)(const char *, UINT *, void *);
+#define LINE_LENGTH 4000
+
+typedef int(__cdecl *debug_output_fn)(const char *);
 
 int main(void) {
-    HMODULE loader = LoadLibraryA("vulkan-1.dll");
-    enumerate_extensions_fn enumerate;
-    UINT count = 0;
-    LONG result = -1;
+    static char line[LINE_LENGTH + 2];
+    debug_output_fn output = (debug_output_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "__wine_dbg_output");
 
-    enumerate = loader ? (enumerate_extensions_fn)GetProcAddress(loader, "vkEnumerateInstanceExtensionProperties")
-                       : NULL;
-    if (enumerate) result = enumerate(NULL, &count, NULL);
-    printf("debug_overflow: OK (vkEnumerateInstanceExtensionProperties returned %ld)\n", (long)result);
+    if (!output) {
+        printf("debug_overflow: FAIL ntdll has no __wine_dbg_output\n");
+        return 1;
+    }
+    memset(line, 'x', LINE_LENGTH);
+    line[LINE_LENGTH] = '\n';
+    output(line);
+    printf("debug_overflow: OK\n");
     return 0;
 }

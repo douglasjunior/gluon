@@ -30,9 +30,10 @@ only moves the limit while paths on a user's Mac have none; the length of `dlerr
 ### Consequences
 
 - Good: a long path or library search list loses the end of one log line instead of the process.
-- Good: `scripts/smoke.sh` ("a long debug message does not abort Wine") runs Wine with `WINEDEBUG=err+all` and a long
-  `DYLD_FALLBACK_LIBRARY_PATH` and requires the process to finish; it failed with the abort before the patch.
-- Bad: one more Wine patch to carry until upstream changes `append_output`.
+- Good: `scripts/smoke.sh` ("a long debug message does not abort Wine") runs a sample that writes a 4000-byte line
+  through `__wine_dbg_output` and requires the process to finish and the line to end in the truncation marker; it
+  failed with the abort before the patch.
+- Bad: one more Wine patch to carry (upstream Wine aborts on such a message as of Wine 11.0).
 
 ## More Information
 

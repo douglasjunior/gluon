@@ -4,6 +4,9 @@
 # Usage: ./scripts/smoke.sh   (GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh tests the upstream Wine 11 variant)
 #
 # No `set -e` on purpose: a failing check must be reported and the run must go on with the next one.
+#
+# The check_* functions are run by run_check, which shellcheck cannot follow.
+# shellcheck disable=SC2329
 set -uo pipefail
 
 # shellcheck source=lib/common.sh
@@ -44,11 +47,42 @@ run_check() {
   rm -f "$tmp"
 }
 
-# gluon <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of `gluon run`...>
-# $SMOKE_PREFIX selects another compat data folder than the shared $PFX.
+# gluon <verb> <compat data path> <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of the verb...>
 gluon() {
-  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="${SMOKE_PREFIX:-$PFX}" \
-    "$DIST/gluon" run "${@:4}"
+  local verb="$1" compat_data="$2"
+  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$DIST/gluon" "$verb" "${@:6}"
+}
+
+# gluon_wined3d <arguments of `gluon run`...>: runs in the shared prefix with wined3d for every Direct3D version, which
+# needs no graphics driver.
+gluon_wined3d() {
+  gluon run "$PFX" wined3d wined3d wined3d "$@"
+}
+
+# with_timeout <seconds> <compat data path> <command...>: runs the command (a function or a program) and, when it is
+# still running after the time, kills the Wine processes of that compat data path and returns 124. macOS has no
+# timeout command.
+with_timeout() {
+  local seconds="$1" compat_data="$2" pid watchdog status timed_out second
+  shift 2
+  timed_out="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-timeout.XXXXXX")"
+  rm -f "$timed_out"
+  "$@" &
+  pid=$!
+  (
+    for ((second = 0; second < seconds; second++)); do
+      kill -0 "$pid" 2>/dev/null || exit 0
+      sleep 1
+    done
+    touch "$timed_out"
+    WINEPREFIX="$compat_data/pfx" "$DIST/bin/wineserver" -k
+  ) &
+  watchdog=$!
+  wait "$pid" && status=0 || status=$?
+  wait "$watchdog" || true
+  [[ ! -e "$timed_out" ]] || status=124
+  rm -f "$timed_out"
+  return "$status"
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
@@ -96,7 +130,7 @@ check_missing_interface() {
   stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
   rm -f "$status_tmp"
   if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
-      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
+      gluon_wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
     tail -n 5 "$stderr_tmp"
     rc=1
   fi
@@ -124,24 +158,24 @@ check_wine_inf_defaults() {
   local fresh="$ROOT/build/smoke-prefix-fresh" modeset dialog
   rm -rf "$fresh"
   mkdir -p "$fresh"
-  modeset="$(SMOKE_PREFIX="$fresh" gluon wined3d wined3d wined3d reg query 'HKCU\Software\Wine\X11 Driver' /v EmulateModeset)" ||
+  modeset="$(gluon run "$fresh" wined3d wined3d wined3d reg query 'HKCU\Software\Wine\X11 Driver' /v EmulateModeset)" ||
     { echo "$modeset"; return 1; }
-  dialog="$(SMOKE_PREFIX="$fresh" gluon wined3d wined3d wined3d reg query 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog)" ||
+  dialog="$(gluon run "$fresh" wined3d wined3d wined3d reg query 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog)" ||
     { echo "$dialog"; return 1; }
   [[ "$modeset" =~ EmulateModeset[[:space:]]+REG_SZ[[:space:]]+Y ]] || { echo "EmulateModeset is not Y: $modeset"; return 1; }
   [[ "$dialog" =~ ShowCrashDialog[[:space:]]+REG_DWORD[[:space:]]+0x0 ]] || { echo "ShowCrashDialog is not 0: $dialog"; return 1; }
 }
 
 # A fullscreen GUI program that crashes, run the way Steam runs a game (output in a log file): the run ends instead of
-# waiting for a crash dialog, with the crash status, and winedbg's backtrace is in the log (ADR 0049). perl's alarm
-# stops a hang, as macOS has no timeout command.
+# waiting for a crash dialog, with the crash status, and winedbg's backtrace is in the log (ADR 0049). A hang is cut
+# after 90 s.
 check_crash_backtrace() {
   local log="$ROOT/build/smoke-crash.log" status=0
   rm -f "$log"
-  GLUON_LOG_FILE="$log" GLUON_D3D9=wined3d GLUON_D3D11=wined3d GLUON_D3D12=wined3d STEAM_COMPAT_DATA_PATH="$PFX" \
-    perl -e 'alarm 90; exec @ARGV' "$DIST/gluon" waitforexitandrun "$SAMPLES/fullscreen_crash_test.exe" 200 || status=$?
+  GLUON_LOG_FILE="$log" with_timeout 90 "$PFX" \
+    gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/fullscreen_crash_test.exe" 200 || status=$?
   [[ "$status" != 0 ]] || { echo "the crashing sample exited with status 0"; return 1; }
-  [[ "$status" != 142 ]] || { echo "the crashing sample was still running after 90 s (a crash dialog?)"; return 1; }
+  [[ "$status" != 124 ]] || { echo "the crashing sample was still running after 90 s (a crash dialog?)"; return 1; }
   grep -q 'fullscreen_crash: crashing' "$log" || { echo "the sample did not reach its crash: $(tail -n 1 "$log")"; return 1; }
   grep -q '^Backtrace:' "$log" || { echo "no winedbg backtrace in the log: $(tail -n 1 "$log")"; return 1; }
 }
@@ -153,16 +187,19 @@ check_crash_backtrace() {
 # directory is the install directory Steam would pass.
 # check_overlay_loading <sample exe> [VAR=value...]
 check_overlay_loading() {
-  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads
+  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads event assignment
   shift
   marker="$out/marker"
   rm -rf "$out"
   mkdir -p "$out/support"
   make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
-  env "$@" STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" GLUON_LOG_FILE="$out/last-run.log" \
-    STEAM_DYLD_INSERT_LIBRARIES="$out/bin/standin_overlay.dylib" GLUON_OVERLAY_SHIM="$out/bin/standin_shim.dylib" \
-    GLUON_OVERLAY_GLFIX=0 GLUON_D3D9=wined3d GLUON_D3D11=wined3d GLUON_D3D12=wined3d STEAM_COMPAT_DATA_PATH="$PFX" \
-    "$DIST/gluon" waitforexitandrun "$sample" || rc=1
+  (
+    for assignment in "$@"; do declare -x "$assignment"; done
+    export STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" \
+      GLUON_LOG_FILE="$out/last-run.log" STEAM_DYLD_INSERT_LIBRARIES="$out/bin/standin_overlay.dylib" \
+      GLUON_OVERLAY_SHIM="$out/bin/standin_shim.dylib" GLUON_OVERLAY_GLFIX=0
+    gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$sample"
+  ) || rc=1
   [[ -f "$marker" ]] || { echo "no overlay library was loaded in any process"; return 1; }
   if grep -q 'program=wineserver' "$marker"; then
     echo "the overlay was loaded into wineserver"
@@ -186,20 +223,19 @@ check_managed_exe() {
   [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
   rm -rf "$out"
   mkdir -p "$out"
-  gluon wined3d wined3d wined3d "$mono/lib/mono/4.5/mcs.exe" "-out:Z:$out/managed_test.exe" \
+  gluon_wined3d "$mono/lib/mono/4.5/mcs.exe" "-out:Z:$out/managed_test.exe" \
     "Z:$ROOT/tests/samples/managed_test.cs" || return 1
-  printed="$(gluon wined3d wined3d wined3d "$out/managed_test.exe")" || return 1
+  printed="$(gluon_wined3d "$out/managed_test.exe")" || return 1
   [[ "${printed//$'\r'/}" == *"gluon-managed-ok 4"* ]] || { echo "the managed sample printed: $printed"; return 1; }
 }
 
-# A message that does not fit ntdll's 1024-byte debug buffer must be cut, not abort the process. dyld's dlerror() lists
-# every path it tried, so a long DYLD_FALLBACK_LIBRARY_PATH makes the error of a failed Vulkan loader load that long.
+# A message that does not fit ntdll's 1024-byte debug buffer must be cut, not abort the process: the sample writes a
+# 4000-byte line and the cut shows as the truncation marker.
 check_long_debug_message() {
-  local path="" printed i
-  for i in $(seq 1 40); do path="$path/nonexistent/directory/for/the/loader/number$i:"; done
-  printed="$(WINEDEBUG=err+all DYLD_FALLBACK_LIBRARY_PATH="$path" \
-    gluon wined3d wined3d wined3d "$SAMPLES/debug_overflow_test.exe" 2>&1)" || true
+  local printed
+  printed="$(gluon_wined3d "$SAMPLES/debug_overflow_test.exe" 2>&1)" || true
   [[ "$printed" == *"debug_overflow: OK"* ]] || { echo "${printed##*$'\n'}"; return 1; }
+  [[ "$printed" == *"...[truncated]"* ]] || { echo "the long message was not cut"; return 1; }
 }
 
 main() {
@@ -211,72 +247,34 @@ main() {
   export WINEDEBUG=-all
 
   run_check "wine cmd /c ver" 1 "" \
-    gluon wined3d wined3d wined3d cmd /c ver
+    gluon_wined3d cmd /c ver
   run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
-    gluon wined3d wined3d wined3d "$SAMPLES/text_metrics_test.exe"
+    gluon_wined3d "$SAMPLES/text_metrics_test.exe"
   run_check "GStreamer decodes MPEG-1 video and MP2 audio (Media Foundation)" 1 "" \
-    gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
+    gluon_wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
-    gluon wined3d wined3d wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
-  if check_long_debug_message_out="$(check_long_debug_message 2>&1)"; then
-    report PASS "a long debug message does not abort Wine"
-  else
-    report FAIL "a long debug message does not abort Wine" "$(tail -n 1 <<< "$check_long_debug_message_out")"
-    required_failed=1
-  fi
+    gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
+  run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
-    gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
-    gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
+    gluon run "$PFX" dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
   run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" \
-    gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
+    gluon run "$PFX" dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" \
-    gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
-    gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
-  if check_pe_sse_math_out="$(check_pe_sse_math 2>&1)"; then
-    report PASS "32-bit Windows code uses SSE math"
-  else
-    report FAIL "32-bit Windows code uses SSE math" "$(tail -n 1 <<< "$check_pe_sse_math_out")"
-    required_failed=1
-  fi
-  if check_wine_inf_defaults_out="$(check_wine_inf_defaults 2>&1)"; then
-    report PASS "wine.inf defaults reach a new prefix"
-  else
-    report FAIL "wine.inf defaults reach a new prefix" "$(tail -n 1 <<< "$check_wine_inf_defaults_out")"
-    required_failed=1
-  fi
-  if check_crash_backtrace_out="$(check_crash_backtrace 2>&1)"; then
-    report PASS "a crash ends the run with winedbg's backtrace in the log"
-  else
-    report FAIL "a crash ends the run with winedbg's backtrace in the log" "$(tail -n 1 <<< "$check_crash_backtrace_out")"
-    required_failed=1
-  fi
-  if check_managed_exe_out="$(check_managed_exe 2>&1)"; then
-    report PASS "Wine Mono runs a .NET exe"
-  else
-    report FAIL "Wine Mono runs a .NET exe" "$(tail -n 1 <<< "$check_managed_exe_out")"
-    required_failed=1
-  fi
-  if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
-    report PASS "lsteamclient missing-interface report"
-  else
-    report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
-    required_failed=1
-  fi
-  if check_overlay_plain_out="$(check_overlay_loading "$SAMPLES/text_metrics_test.exe" 2>&1)"; then
-    report PASS "Steam overlay loads in a game without Steamworks"
-  else
-    report FAIL "Steam overlay loads in a game without Steamworks" "$(tail -n 1 <<< "$check_overlay_plain_out")"
-    required_failed=1
-  fi
-  if check_overlay_steam_out="$(check_overlay_loading "$SAMPLES/steam_missing_iface_test.exe" \
-      SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$ROOT/build/smoke-overlay-status" 2>&1)"; then
-    report PASS "Steam overlay loads once in a game with Steamworks"
-  else
-    report FAIL "Steam overlay loads once in a game with Steamworks" "$(tail -n 1 <<< "$check_overlay_steam_out")"
-    required_failed=1
-  fi
+    gluon run "$PFX" dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
+  run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
+  run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
+  run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
+  run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
+  run_check "Steam overlay loads in a game without Steamworks" 1 "" \
+    check_overlay_loading "$SAMPLES/text_metrics_test.exe"
+  run_check "Steam overlay loads once in a game with Steamworks" 1 "" \
+    check_overlay_loading "$SAMPLES/steam_missing_iface_test.exe" SteamAppId=12345 \
+    GLUON_STEAM_STATUS_FILE="$ROOT/build/smoke-overlay-status"
   local component out
   for component in enabler overlay-shim overlay-loader steam-shim; do
     if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
