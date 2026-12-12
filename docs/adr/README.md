@@ -52,3 +52,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Accepted | 2026-12-11 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
+| [0048](0048-directx-fallback-for-multi-api-games.md) | Lower DirectX path for games that ship more than one | Proposed | 2026-12-12 |

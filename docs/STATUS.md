@@ -81,6 +81,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   renders grayscale; ideas: a D3D9 colour-readback test, shader dumps, DXVK-Sarek's `d3d9.splitSamplerSlots`.
 - **Native arm64 + FEX-Emu** (Rosetta-free): `arm64ec` Wine, FEX, native arm64 DXMT and KosmicKrisp. Not
   production-ready.
+- **Lower DirectX path** for games with more than one Direct3D path: detection, per-game option and a suggestion after
+  a failed run (proposed in [0048](adr/0048-directx-fallback-for-multi-api-games.md)).
 - Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake
   ([PERFORMANCE.md](PERFORMANCE.md)).
 
