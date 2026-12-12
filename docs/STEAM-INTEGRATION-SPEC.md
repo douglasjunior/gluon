@@ -80,8 +80,30 @@ Each feature exists because disabling it in an ablation run broke something user
 6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
    `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
 
-Out of scope, measured as unnecessary: CEG DRM interception, desktop shortcut and icon hooks, default-tool fallbacks and
-redirections, non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+Out of scope, measured as unnecessary: desktop shortcut and icon hooks, default-tool fallbacks and redirections,
+non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes. CEG is not supported yet; see
+[CEG (Custom Executable Generation)](#ceg-custom-executable-generation).
+
+### CEG (Custom Executable Generation)
+
+A CEG game ships its executable with holes that Steam fills with a per-user binary at launch. Measured on build
+1794536281 with Just Cause 2 (app 8190, whose depot manifest marks `JustCause2.exe` with file flag 128,
+CustomExecutable):
+
+- The launch enters the `UpdatingDRM` task, and `steamui` calls `IClientAppManager::RequestCustomBinaries`, which starts
+  a `CClientDRMDownloadJob`. Nothing in that path checks the platform or the compatibility tool.
+- The job first extracts three DRM GUIDs from the executable. In the macOS `steamclient.dylib` that step
+  (`ExtractDRMGuids`) is a stub: it logs `RequestCustomBinary: "<path>" 8190 ExtractDRMGuids failed <errno>` and
+  extracts nothing. With the GUIDs left zero, the job finishes as `OnDRMDownloadJobFinish: 8190 (OK)` without sending a
+  request, so the executable keeps its holes (21 page-aligned zero runs in `.text`, up to the entry point) and the game
+  crashes on its first instructions.
+- The macOS client has no PE-parsing code at all. The Linux client has the same job code and PE parsing, so it is the
+  reference for the extraction. Where its three GUIDs come from is not known yet.
+- These log lines are not written to Steam's log files on macOS. They were captured with a measurement build of the
+  enabler that hooks `CDRM::OnDRMDownloadJobFinish` and the log call (branch `probe/ceg-drm-result`).
+
+Supporting CEG means an enabler feature that performs the extraction the macOS client lacks, once the extraction rules
+are known. The earlier enabler's CEG hooks were excluded below because the ablation games had no CEG.
 
 ### Anchors
 
@@ -186,7 +208,7 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Hook disabled | Result | Verdict |
 |---|---|---|
 | Compatibility manager init, tool lookup, Windows-only lookup, local redirect | Everything worked | Excluded |
-| CEG DRM interception, desktop shortcut and icon hooks, focus workaround | Everything worked | Excluded |
+| CEG DRM interception, desktop shortcut and icon hooks, focus workaround | Everything worked on the ablation games, none of which uses CEG | Excluded (CEG: see [CEG](#ceg-custom-executable-generation)) |
 | `BIsCompatibilityToolEnabled` | The compatibility flag stayed 0 | Required (`compat_enable`) |
 | `GetOSListOverrideForApp` | Uninstalled Windows-only games showed "Available for Windows" | Required (`oslist_override`) |
 | WebUI route lookup | The compatibility picker stayed empty | Required (`compat_webui`) |
