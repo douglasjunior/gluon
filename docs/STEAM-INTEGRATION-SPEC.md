@@ -130,6 +130,13 @@ explains how to rebase it. The facts about the macOS client that the series reli
 
 - `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
 - 64-bit games load `steamclient64.dll`.
+- Games and their DRM name Valve's DLL through `ActiveProcess\SteamClientDll` (32-bit) and `SteamClientDll64`, open it
+  and check it; some (Mafia II) keep interface pointers inside its image. So the registry names Valve's real files in
+  `C:\Program Files (x86)\Steam\`, and `patches/wine-cx/steamclient-native-image.patch` makes Wine load them as the
+  module (a 32-bit `steamclient.dll` without resolving its imports, a 64-bit one with `tier0_s64` and `vstdlib_s64` sent
+  to `ntdll`), with each export lsteamclient also has, and the entry point, overwritten by a jump into
+  `lsteamclient.dll` ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Valve's own
+  code in those DLLs never runs.
 - macOS has no X11 keysym table for Steam Input's keycode conversion.
 - The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
   `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has 11

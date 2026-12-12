@@ -1,6 +1,6 @@
 # 0039 — Valve's legacycompat files are fetched from Valve onto the user's Mac
 
-- Status: Accepted
+- Status: Amended by [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)
 - Date: 2026-12-11
 
 ## Context and Problem Statement

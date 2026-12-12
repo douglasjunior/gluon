@@ -1,6 +1,6 @@
 # 0026 — Own lsteamclient patch series and SBOM pin
 
-- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md)
+- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md), [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)
 - Date: 2026-12-06
 
 ## Context and Problem Statement

@@ -26,7 +26,9 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
   `gluon-setup` CLI. `Steam.dll` for SteamStub games comes from Valve's CDN onto the user's Mac and into the root of
   the game's Steam library
-  ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)).
+  ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
+  come the same way into the prefix, and Wine loads them as the real modules with `lsteamclient` running behind their
+  exports, as in Proton ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - **Optional:** a dev-only "Gluon (Wine 11)" variant (`dist/gluon-wine11`, not shipped): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares
@@ -124,6 +126,17 @@ launcher places `Steam.dll` at the root of the game's Steam library, an ancestor
 prefix, as Proton has it, did not help, and the same file in a folder above the game (or next to the exe) lets the
 game start.
 
+### SteamStub games (Mirror's Edge): "Application load error 3:0000065432"
+
+Mirror's Edge (app 17410, 32-bit, SteamStub 3.x) reads `ActiveProcess\SteamClientDll`, loads that module and opens the
+file to validate it; Wine's builtin `lsteamclient.dll` fails the check. With Valve's real `steamclient.dll` in the
+prefix the stub passes, but loading it as a builtin renamed copy of `lsteamclient` crashed in `create_win_interface`:
+`lsteamclient`'s allocator for Mafia II carves the `.data` of the module named `steamclient.dll`, which was
+`lsteamclient` itself (the experiment's `+steamclient` trace shows the page fault walking its interface list). Fixed
+as Proton does it: the native image is the module and the loader jumps its exports into `lsteamclient`
+([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Built and unit-tested; not yet
+validated through Steam on Mirror's Edge.
+
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
@@ -133,10 +146,12 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
-- **SteamStub games (BioShock):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes only
-  `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game through
-  Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
-  `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon).
+- **SteamStub games (BioShock, Mirror's Edge):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes
+  only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game
+  through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
+  `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon) and Valve's
+  steamclient DLLs in the game's prefix. A runtime built before the Wine loader patch needs a rebuild
+  (`./scripts/build.sh`).
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
