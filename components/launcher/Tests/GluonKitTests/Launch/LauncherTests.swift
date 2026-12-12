@@ -85,4 +85,54 @@ final class LauncherTests: XCTestCase {
         actions = ops.actions
         XCTAssertTrue(actions.contains { $0 == "mkdir -p \(sup)" })
     }
+
+    /// A Witcher 3 install whose launcher is replaced by the game, saved as a game with a lower DirectX path chosen,
+    /// and a Wine that prints one line. Returns the program Steam asks for.
+    private func installReplacedGame(in ctx: Context) -> String {
+        let wine = FileSystem.join(ctx.root, "bin/wine")
+        write(wine, "#!/bin/sh\necho game-output\n")
+        chmod(wine, 0o755)
+        let dir = FileSystem.join(tmp, "Witcher3")
+        let launcher = FileSystem.join(dir, "REDprelauncher.exe")
+        let game = FileSystem.join(dir, "bin/x64_dx12/witcher3.exe")
+        write(launcher); write(game)
+        var state = GameState()
+        state.directX = [.d3d10, .d3d11]
+        state.useLowerDirectX = true
+        state.exe = FileSystem.absolutePath(game)
+        state.exeMtime = FileSystem.mtime(game) ?? 0
+        try! state.save(appSupport: ctx.appSupportDir, appId: "292030", ops: Ops(stderr: { _ in }))
+        return launcher
+    }
+
+    func testLoggedRunStartsTheLogWithEveryLauncherNoticeBeforeTheGamesOutput() throws {
+        let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
+        let launcher = installReplacedGame(in: c)
+        var console: [String] = []
+        let ops = Ops(stderr: { console.append($0) })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", launcher], ctx: c, ops: ops), 0)
+        let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
+                         as: UTF8.self)
+        let lines = log.split(separator: "\n").map(String.init)
+        let at = { (needle: String) in lines.firstIndex { $0.contains(needle) } }
+        let replace = try XCTUnwrap(at("gluon: exe_replace "))
+        let lower = try XCTUnwrap(at("gluon: lower DirectX chosen"))
+        let fallback = try XCTUnwrap(at("no Vulkan driver available, using wined3d for D3D9"))
+        let game = try XCTUnwrap(at("game-output"))
+        XCTAssertLessThan(replace, fallback)
+        XCTAssertLessThan(fallback, lower)
+        XCTAssertLessThan(lower, game)
+        XCTAssertEqual(lines.filter { $0.contains("exe_replace") }.count, 1)
+        XCTAssertEqual(console, [], "a logged run keeps the launcher's notices out of Steam's console")
+    }
+
+    func testRunKeepsNoticesOnStderr() throws {
+        let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
+        let launcher = installReplacedGame(in: c)
+        var console: [String] = []
+        let ops = Ops(stderr: { console.append($0) })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "run", launcher], ctx: c, ops: ops), 0)
+        XCTAssertTrue(console.contains { $0.hasPrefix("gluon: exe_replace ") })
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "last-run.log")))
+    }
 }

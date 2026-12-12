@@ -7,7 +7,8 @@ public final class Ops {
 
     let dryRun: Bool
     private(set) var actions: [String] = []
-    let stderr: (String) -> Void
+    /// Where the launcher's own notices go: its stderr, or the run's log once `redirectNotices(to:)` is called.
+    private(set) var stderr: (String) -> Void
     private let runner: CommandRunner
 
     public convenience init(dryRun: Bool = false) {
@@ -19,6 +20,12 @@ public final class Ops {
         self.dryRun = dryRun
         self.stderr = stderr
         self.runner = runner
+    }
+
+    /// Sends every notice from now on to `log` instead of stderr, so the log opens with the launcher's own decisions
+    /// and the program's output follows. Take `stderr` after this call, not before.
+    func redirectNotices(to log: FileHandle) {
+        stderr = { log.write(Data($0.utf8)) }
     }
 
     /// Records an action that has no filesystem helper of its own (dry run only).
