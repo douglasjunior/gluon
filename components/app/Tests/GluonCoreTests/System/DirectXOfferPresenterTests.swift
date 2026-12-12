@@ -67,8 +67,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
         try savePending("7670")
         let presenter = presenter()
         await presenter.presentPending()
-        let offer = try XCTUnwrap(store.pendingOffers { _ in "BioShock" }.first)
-        try presenter.accept(offer)
+        try presenter.accept(appId: "7670")
         XCTAssertTrue(store.load(appId: "7670").useLowerDirectX)
         XCTAssertEqual(store.pendingOffers { _ in nil }, [])
     }
@@ -77,7 +76,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
         try savePending("7670")
         let first = presenter()
         await first.presentPending()
-        try first.decline(try XCTUnwrap(store.pendingOffers { _ in nil }.first))
+        try first.decline(appId: "7670")
         // The launcher cannot offer it again (suggestionDismissed), and a new run of the app finds nothing.
         XCTAssertTrue(store.load(appId: "7670").suggestionDismissed)
         notified = []

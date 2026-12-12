@@ -1,5 +1,6 @@
 import SwiftUI
 import GluonCore
+import GluonKit
 
 #if DEBUG
 /// The model states `--snapshot` renders, one PNG per scene. Used to review every screen without clicking through.
@@ -220,6 +221,7 @@ enum SnapshotScenes {
             $0.route = .home
             $0.presented = .settings
         }),
+        ("09g-home-lower-directx", { withLowerDirectXGames($0); $0.route = .home }),
         ("09d-home-try-out-steam-updated", {
             withGames($0)
             $0.state.steamMode = .compatibility
@@ -259,8 +261,28 @@ enum SnapshotScenes {
         ("14-cancel-confirm", { installTasks($0); $0.route = .progress; $0.presented = .cancel }),
         ("15-restore-confirm", { $0.previewMode = .restore; $0.route = .preview; $0.presented = .removeConfirm }),
         ("15b-uninstall-confirm", { $0.previewMode = .uninstall; $0.route = .preview; $0.presented = .removeConfirm }),
+        ("15c-directx-offer", {
+            withLowerDirectXGames($0)
+            $0.route = .home
+            $0.presented = .directXOffer(
+                DirectXOffer(id: "2", gameName: "Sample Game Two With A Long Title That Keeps Going",
+                             failed: .d3d11, lower: .d3d9))
+        }),
         ("16-move-to-applications", { $0.moveNeeded = true }),
         ("16b-move-failed", { $0.moveNeeded = true; $0.moveFailed = true }),
     ]
+}
+
+extension SnapshotScenes {
+    /// Sample Game One ships DirectX 9 and 10 and runs on the lower path; Game Two ships 9 and 11.
+    fileprivate static func withLowerDirectXGames(_ model: AppModel) {
+        withGames(model)
+        var first = GameState()
+        first.directX = [.d3d9, .d3d10]
+        first.useLowerDirectX = true
+        var second = GameState()
+        second.directX = [.d3d9, .d3d11]
+        model.gameStates = ["1": first, "2": second]
+    }
 }
 #endif

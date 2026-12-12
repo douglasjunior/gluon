@@ -31,8 +31,8 @@ public final class DirectXOfferPresenter {
     }
 
     /// "Use DirectX N": the game starts on its lower path from now on.
-    public func accept(_ offer: DirectXOffer) throws { try store.setUseLowerDirectX(true, appId: offer.id) }
+    public func accept(appId: String) throws { try store.setUseLowerDirectX(true, appId: appId) }
 
     /// "Not now": the game is not offered again.
-    public func decline(_ offer: DirectXOffer) throws { try store.dismissOffer(appId: offer.id) }
+    public func decline(appId: String) throws { try store.dismissOffer(appId: appId) }
 }

@@ -231,3 +231,9 @@
 "Compatibility UI panels" = "Painéis de compatibilidade";
 "Child process environment filter" = "Filtro de ambiente para processos filhos";
 "Stop button process termination" = "Botão Parar (encerramento de processo)";
+"Use DirectX %lld for this game" = "Usar DirectX %lld neste jogo";
+"Try it if the game closes or misbehaves in DirectX %lld. It applies the next time the game starts." = "Experimente se o jogo fechar ou se comportar mal no DirectX %lld. Vale na próxima vez que o jogo abrir.";
+"%@ closed with an error in DirectX %lld. It also supports DirectX %lld." = "%@ fechou com um erro no DirectX %lld. Ele também funciona com o DirectX %lld.";
+"Use DirectX %lld" = "Usar DirectX %lld";
+"Not now" = "Agora não";
+"Gluon can start this game in the lower DirectX from now on. You can change it on the game's card." = "O Gluon pode abrir este jogo no DirectX mais antigo a partir de agora. Você pode mudar isso no cartão do jogo.";

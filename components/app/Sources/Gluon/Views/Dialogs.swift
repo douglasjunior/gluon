@@ -78,3 +78,30 @@ struct AppManagementDialog: View {
         }
     }
 }
+
+/// Offers the lower DirectX path when notifications are not allowed.
+struct DirectXOfferDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: DirectXOffer
+
+    var body: some View {
+        Modal(width: 460) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: offer.gameName).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                Text(verbatim: offer.message).font(.system(size: 13)).foregroundColor(Theme.text2)
+                Text("""
+                    Gluon can start this game in the lower DirectX from now on. \
+                    You can change it on the game's card.
+                    """)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2)
+                HStack {
+                    Spacer()
+                    Button { model.declineOffer(appId: offer.id) } label: { Text(verbatim: offer.notNowTitle) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button { model.acceptOffer(appId: offer.id) } label: { Text(verbatim: offer.useTitle) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}
