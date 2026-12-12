@@ -31,7 +31,9 @@ public enum Launcher {
     private static func launch(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) -> Int32 {
         let replaced = Quirks.replaceExe(env: ctx.env, args: originalArgs, stderr: ops.stderr)
         let args = replaced?.args ?? originalArgs
-        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, ops: ops)
+        // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
+        let game = verb == .waitForExitAndRun ? LowerDirectX.prepare(ctx: ctx, env: ctx.env, args: args, ops: ops) : nil
+        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         let env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
         do {
