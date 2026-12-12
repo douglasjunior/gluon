@@ -26,6 +26,7 @@ apply to agents exactly as to people.
 - `build-and-deps`: build scripts, Makefiles, dependencies, cached steps, runtime inputs, packaging.
 - `code-comments`: writing or reviewing comments, doc comments and script headers.
 - `docs-writing`: editing any doc, ADR or STATUS.md, and finding which doc owns a fact.
+- `game-testing`: testing or benchmarking games through Steam, installing them, clicking in Steam and games, audio.
 - `game-compatibility`: debugging a game, adding a quirk, a launcher variable or an in-game setting.
 - `lsteamclient-patches`: adding or rebasing an lsteamclient patch, a missing Steamworks interface.
 - `native-components`: any C or Objective-C under `components/`.
