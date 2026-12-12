@@ -7,13 +7,13 @@ enum SteamRegistry {
     static let activeProcessValues: [RegistryValue] = {
         let key = #"HKCU\Software\Valve\Steam\ActiveProcess"#
         return [
-            RegistryValue(key: key, name: "SteamClientDll64", type: "REG_SZ",
-                          data: #"C:\windows\system32\lsteamclient.dll"#),
-            RegistryValue(key: key, name: "SteamClientDll", type: "REG_SZ",
-                          data: #"C:\windows\syswow64\lsteamclient.dll"#),
-            RegistryValue(key: key, name: "pid", type: "REG_DWORD", data: "1"),
-            RegistryValue(key: key, name: "ActiveUser", type: "REG_DWORD", data: "1"),
-            RegistryValue(key: key, name: "Universe", type: "REG_SZ", data: "Public"),
+            RegistryValue(key: key, name: "SteamClientDll64",
+                          data: .string(#"C:\windows\system32\lsteamclient.dll"#)),
+            RegistryValue(key: key, name: "SteamClientDll",
+                          data: .string(#"C:\windows\syswow64\lsteamclient.dll"#)),
+            RegistryValue(key: key, name: "pid", data: .dword(1)),
+            RegistryValue(key: key, name: "ActiveUser", data: .dword(1)),
+            RegistryValue(key: key, name: "Universe", data: .string("Public")),
         ]
     }()
 
@@ -24,12 +24,10 @@ enum SteamRegistry {
 
     static func steamPathValues(windowsSteamPath win: String) -> [RegistryValue] {
         [
-            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", type: "REG_SZ", data: win),
-            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamExe", type: "REG_SZ",
-                          data: win + #"\steam.exe"#),
-            RegistryValue(key: #"HKLM\Software\Wow6432Node\Valve\Steam"#, name: "InstallPath", type: "REG_SZ",
-                          data: win),
-            RegistryValue(key: #"HKLM\Software\Valve\Steam"#, name: "InstallPath", type: "REG_SZ", data: win),
+            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", data: .string(win)),
+            RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamExe", data: .string(win + #"\steam.exe"#)),
+            RegistryValue(key: #"HKLM\Software\Wow6432Node\Valve\Steam"#, name: "InstallPath", data: .string(win)),
+            RegistryValue(key: #"HKLM\Software\Valve\Steam"#, name: "InstallPath", data: .string(win)),
         ]
     }
 

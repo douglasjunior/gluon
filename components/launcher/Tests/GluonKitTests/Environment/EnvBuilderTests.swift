@@ -77,9 +77,10 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=n,b;d3d10core=n,b;dxgi=n,b"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d12=n,b;d3d12core=n,b"))
         XCTAssertEqual(e["GLUON_RESOLVED"], "wined3d,dxvk,vkd3d")
-        // a user WINEDLLOVERRIDES is kept (appended)
+        // a user WINEDLLOVERRIDES is kept (appended), and one that names winedbg passes through unchanged
         e = envFor(["WINEDLLOVERRIDES": "winedbg.exe=d;foo=n"])
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.hasSuffix(";winedbg.exe=d;foo=n"))
+        XCTAssertEqual(e["WINEDLLOVERRIDES"]!.components(separatedBy: "winedbg").count, 2, "Gluon adds no winedbg entry")
     }
 
     func testNoQuirksForUnlistedApps() {

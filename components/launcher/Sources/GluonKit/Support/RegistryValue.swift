@@ -2,25 +2,23 @@ import Foundation
 
 /// One registry value written into a prefix with `wine reg add`.
 struct RegistryValue: Equatable {
+    /// The value's type and data together, so a DWORD always holds a number.
+    enum Data: Equatable {
+        case string(String)
+        case dword(UInt32)
+    }
+
     var key: String
     var name: String
-    var type: String
-    var data: String
+    var data: Data
 
     /// The `wine reg add` command line for this value.
     func addCommand(wine: [String]) -> [String] {
-        wine + ["reg", "add", key, "/v", name, "/t", type, "/d", data, "/f"]
-    }
-
-    /// The line wineserver saves for this value in user.reg or system.reg, so a caller can tell whether a prefix
-    /// already holds it without starting Wine. Covers the types Gluon writes: REG_SZ and REG_DWORD.
-    var userRegLine: String {
-        switch type {
-        case "REG_DWORD":
-            return "\"\(name)\"=dword:" + String(format: "%08x", UInt32(data) ?? 0)
-        default:
-            let escaped = data.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            return "\"\(name)\"=\"\(escaped)\""
+        let typeAndData: [String]
+        switch data {
+        case .string(let text): typeAndData = ["REG_SZ", text]
+        case .dword(let number): typeAndData = ["REG_DWORD", String(number)]
         }
+        return wine + ["reg", "add", key, "/v", name, "/t", typeAndData[0], "/d", typeAndData[1], "/f"]
     }
 }

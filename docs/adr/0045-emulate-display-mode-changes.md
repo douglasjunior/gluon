@@ -23,15 +23,18 @@ start fullscreen, scaled to the whole display.
 
 - Patch winemac to synthesize 4:3 modes and scale itself.
 - Set the option for single games through `Quirks.table`.
-- Set the option in every prefix.
+- Have the launcher write the option into every prefix on each launch.
+- Make the option a default of Gluon's Wine, in `wine.inf`.
 
 ## Decision Outcome
 
-Chosen option: "Set the option in every prefix". `WineSettings.ensure`, called by `PrefixSetup.prepare` on every launch
-after the first boot, writes `HKCU\Software\Wine\X11 Driver\EmulateModeset = "Y"` with `wine reg add` unless
-`user.reg` already holds it. Prefixes created by an earlier Gluon get it on their next launch, and a Wine update that
-resets the registry gets it again. The cause is shared by every game that changes the display mode, so there is no
-per-game entry, and Gluon needs no Wine patch: it uses the mechanism upstream built for this.
+Chosen option: "Make the option a default of Gluon's Wine, in `wine.inf`". `patches/wine-cx/emulate-modeset.patch`
+adds `HKCU\Software\Wine\X11 Driver\EmulateModeset = "Y"` to the `AddReg` sections of `loader/wine.inf.in`. wineboot
+applies `wine.inf` when it creates a prefix and again when the Wine build changes, which is how Wine ships every other
+default (`AeDebug`, fonts, DirectX versions), so a new prefix, an old one after a Gluon update and a prefix whose
+registry was reset all hold it, and the launcher does not write Wine settings or check `user.reg` at each launch. The
+cause is shared by every game that changes the display mode, so there is no per-game entry, and the patch only sets a
+default for the mechanism upstream built for this. Existing prefixes pick it up on the first launch after the update.
 
 ### Consequences
 
@@ -40,8 +43,8 @@ per-game entry, and Gluon needs no Wine patch: it uses the mechanism upstream bu
 - Good: the display's real mode is never changed, so a crashed game cannot leave the Mac in another resolution.
 - Bad: a game that reads the display's refresh rate or mode list sees Wine's standard list, not the host's.
 - Bad: scaling is done by Wine, so its filtering and aspect handling are the only choices the user has.
+- Bad: Gluon carries one more Wine patch to rebase on each Wine update (a three-line change to `wine.inf.in`).
 
 ## More Information
 
-[STATUS.md](../STATUS.md),
-[0014](0014-prefix-profile-layout-and-steam-registry-keys.md).
+[STATUS.md](../STATUS.md), [patches/wine-cx](../../patches/wine-cx).
