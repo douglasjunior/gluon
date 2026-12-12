@@ -44,5 +44,5 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
 - The missing-interface reporter (`components/lsteamclient/status_report.c`) writes through
   `components/shared/gluon_status_jsonl.h`, the same writer as the enabler. Changing its stderr line or JSON fields
   means changing the spec, the app reader (`GluonCore/Domain/SteamCompatibilityStatus.swift`) and the smoke check
-  (`check_missing_interface` in `scripts/smoke.sh`) together. It must never block, abort or fail the game on an I/O
+  (`check_steamclient` in `scripts/smoke.sh`) together. It must never block, abort or fail the game on an I/O
   error.

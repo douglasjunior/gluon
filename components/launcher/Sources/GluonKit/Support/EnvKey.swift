@@ -26,6 +26,9 @@ public enum EnvKey {
     static let wineDllPath = "WINEDLLPATH"
     static let wineDllOverrides = "WINEDLLOVERRIDES"
 
+    // Apple Metal: the Metal Performance HUD (frame rate, GPU time, memory) drawn over the game
+    static let metalHud = "MTL_HUD_ENABLED"
+
     // DXMT and Vulkan
     static let dxmtShaderCachePath = "DXMT_SHADER_CACHE_PATH"
     static let dxmtLogLevel = "DXMT_LOG_LEVEL"
