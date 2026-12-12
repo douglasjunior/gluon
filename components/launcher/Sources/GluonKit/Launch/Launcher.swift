@@ -29,6 +29,20 @@ public enum Launcher {
     // MARK: Launch
 
     private static func launch(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) -> Int32 {
+        // The log opens before anything else so that every notice of this launch lands in it, ahead of the game's
+        // output. A dry run opens nothing and only reports the log's path.
+        let log: FileHandle?
+        if verb == .waitForExitAndRun && !ops.dryRun {
+            do {
+                log = try openLog(ctx: ctx, ops: ops)
+                ops.redirectNotices(to: log!)
+            } catch {
+                ops.stderr("gluon: \(error)\n")
+                return 1
+            }
+        } else {
+            log = nil
+        }
         let replaced = Quirks.replaceExe(env: ctx.env, args: originalArgs, stderr: ops.stderr)
         let args = replaced?.args ?? originalArgs
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
@@ -46,7 +60,7 @@ public enum Launcher {
             if verb == .waitForExitAndRun {
                 return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env,
                                                 described: game != nil),
-                                     ctx: ctx, ops: ops)
+                                     log: log, ctx: ctx, ops: ops)
             }
             return runDirect(wine + args, env: env, ops: ops)
         } catch {
@@ -71,23 +85,33 @@ public enum Launcher {
         let described: Bool
     }
 
-    /// `waitforexitandrun`: the game goes through the bridge (when shipped) and its output goes to last-run.log.
-    private static func runLogged(_ spec: LaunchSpec, ctx: Context, ops: Ops) throws -> Int32 {
-        let logDir = ctx.appSupportDir
-        try ops.createDirectories(logDir)
+    private static func logPath(ctx: Context) -> String {
+        ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, lastRunLogName)
+    }
+
+    /// Creates last-run.log (truncating the previous run's) and its folder.
+    private static func openLog(ctx: Context, ops: Ops) throws -> FileHandle {
+        try ops.createDirectories(ctx.appSupportDir)
+        let path = logPath(ctx: ctx)
+        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
+        if fd < 0 { throw OSErr.errno(errno, path) }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    /// `waitforexitandrun`: the game goes through the bridge (when shipped) and its output follows the launcher's
+    /// notices in `log`. `log` is nil only in a dry run.
+    private static func runLogged(_ spec: LaunchSpec, log: FileHandle?, ctx: Context, ops: Ops) throws -> Int32 {
         let bridge = FileSystem.join(ctx.lib, "wine", "x86_64-windows", "gluon_bridge.exe")
         let cmd = WineCommand.bridged(
             wine: spec.wine,
             bridge: FileSystem.exists(bridge) ? bridge : nil,
             args: spec.args
         )
-        let logPath = ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(logDir, lastRunLogName)
-        if ops.dryRun { return report(env: spec.env, cmd: cmd, cwd: spec.replacedExeFolder, log: logPath, ops: ops) }
-
-        let fd = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
-        if fd < 0 { throw OSErr.errno(errno, logPath) }
-        let log = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        if spec.replacedExeFolder != nil { log.write(Data("gluon: exe_replace -> \(spec.args[0])\n".utf8)) }
+        let logPath = logPath(ctx: ctx)
+        guard let log = log else {
+            try ops.createDirectories(ctx.appSupportDir)
+            return report(env: spec.env, cmd: cmd, cwd: spec.replacedExeFolder, log: logPath, ops: ops)
+        }
         let started = ProcessInfo.processInfo.systemUptime
         let status = Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
         if spec.described {

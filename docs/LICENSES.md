@@ -35,17 +35,6 @@ their own licenses continue to apply to them. The authoritative inventory with v
 | Steam client | Valve, proprietary | Never |
 | Valve's `legacycompat` files (`Steam.dll`, `steamclient.dll` and `steamclient64.dll` from the `bins_misc_ubuntu12` client package) | Valve, proprietary | **Never.** The user's Mac downloads them from Valve's client CDN, checked against Valve's manifest, into `~/Library/Application Support/gluon/legacycompat` ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)) |
 
-## FreeType notice
-FreeType is offered under the FreeType License (`docs/FTL.TXT` in its tarball) or the GPL-2.0-only; Gluon chooses the
-FTL, because the FTL is compatible with GPL-3.0-or-later and the GPLv2 is not. The FTL has two conditions that apply to
-Gluon: source redistribution must keep `FTL.TXT` and the copyright notices (Gluon redistributes no FreeType source: the
-build downloads the pinned tarball, and `SOURCE.txt` in the app's `Licenses` folder gives its URL and checksum), and
-binary redistribution must say in the distribution documentation that the software is based in part on the work of the
-FreeType Team. This file is that documentation (it ships as `Licenses/LICENSES.md` in the DMG and in the app's `legal`
-folder):
-
-> Portions of this software are copyright © 2024 The FreeType Project (www.freetype.org). All rights reserved.
-
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,
   which rejects tracked `d3dmetal` or `crossover` paths and built binaries).

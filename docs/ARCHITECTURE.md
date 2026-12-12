@@ -117,7 +117,7 @@ d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git 
 The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id:
 environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
-swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
+swap is a notice at the top of `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
 `D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
 `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
 `LegacyCompat.place` copies the fetched Valve files to the root of the game's Steam library (the folder holding
