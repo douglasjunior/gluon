@@ -11,11 +11,11 @@ readonly OUT="$ROOT/tests/samples/bin"
 # <sample name>:<comma-separated import libraries>[:windows]  (":windows" links a GUI program, like a game; the default is
 # a console program)
 readonly SAMPLES=(
-  "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
+  "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3dcompiler:d3d10" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
   "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32" "debug_overflow:"
 )
 # Samples also built as 32-bit executables (<name>_test32.exe), for the i386 side of the runtime. Same format.
-readonly SAMPLES_I386=("d3d10:d3d10,dxgi")
+readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "d3dcompiler:d3d10")
 
 # build_sample <name> <libs> <mingw triplet> <output suffix> [windows]
 build_sample() {

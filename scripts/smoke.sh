@@ -277,6 +277,10 @@ main() {
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
   run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
+  run_check "the shader compiler accepts half and reflection is complete (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/d3dcompiler_test32.exe"
+  run_check "the shader compiler accepts half and reflection is complete" 1 "" \
+    gluon_wined3d "$SAMPLES/d3dcompiler_test.exe"
   run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
