@@ -51,4 +51,5 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Accepted | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Accepted | 2026-12-11 |
+| [0042](0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md) | D3DMetal routing falls back to DXMT for 32-bit processes | Accepted | 2026-12-12 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
