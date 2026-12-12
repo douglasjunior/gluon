@@ -101,8 +101,9 @@ they are unit-tested.
 ## Build layout
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it
 to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and
-installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/`
-(the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules
+installs into `dist/gluon/`. Staging moves the Wine DLLs a backend replaces (d3d11, d3d10core, dxgi, d3d12, d3d12core) to
+`lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`); backend-agnostic ones such as d3d10 and
+d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git submodules
 (`scripts/deps.sh`).
 
 ## Per-game quirks
