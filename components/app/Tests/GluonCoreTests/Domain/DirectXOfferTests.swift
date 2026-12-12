@@ -14,12 +14,11 @@ final class DirectXOfferTests: XCTestCase {
 
     func testAPendingSuggestionBecomesAnOfferFromThePreferredToTheLowerPath() {
         let offer = DirectXOffer.make(appId: "7670", state: pending(), steamName: "BioShock")
-        XCTAssertEqual(offer, DirectXOffer(id: "7670", gameName: "BioShock", failed: .d3d10, lower: .d3d9))
+        XCTAssertEqual(offer, DirectXOffer(id: "7670", gameName: "BioShock", lower: .d3d9))
     }
 
     func testWithThreePathsTheOfferIsTheNextOneDown() {
         let offer = DirectXOffer.make(appId: "1", state: pending { $0.directX = [.d3d9, .d3d10, .d3d11] }, steamName: "G")
-        XCTAssertEqual(offer?.failed, .d3d11)
         XCTAssertEqual(offer?.lower, .d3d10)
     }
 
@@ -30,10 +29,11 @@ final class DirectXOfferTests: XCTestCase {
         XCTAssertNil(DirectXOffer.make(appId: "1", state: pending { $0.directX = [.d3d11] }, steamName: "G"))
     }
 
-    func testNameFallsBackToTheExecutableThenTheAppId() {
+    func testNameFallsBackToTheExecutableThenNothing() {
         XCTAssertEqual(DirectXOffer.make(appId: "7670", state: pending(), steamName: nil)?.gameName, "BioShock")
         XCTAssertEqual(DirectXOffer.make(appId: "7670", state: pending(), steamName: "")?.gameName, "BioShock")
-        XCTAssertEqual(DirectXOffer.make(appId: "7670", state: pending { $0.exe = "" }, steamName: nil)?.gameName,
-                       "App 7670")
+        let unnamed = DirectXOffer.make(appId: "7670", state: pending { $0.exe = "" }, steamName: nil)
+        XCTAssertNotNil(unnamed, "an offer without a name is still made; the presentation words the fallback")
+        XCTAssertNil(unnamed?.gameName)
     }
 }

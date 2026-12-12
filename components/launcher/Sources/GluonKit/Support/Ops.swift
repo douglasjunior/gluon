@@ -7,25 +7,43 @@ public final class Ops {
 
     let dryRun: Bool
     private(set) var actions: [String] = []
-    /// Where the launcher's own notices go: its stderr, or the run's log once `redirectNotices(to:)` is called.
-    private(set) var stderr: (String) -> Void
+    /// The launcher's own stderr, which Steam shows in its console.
+    private let console: (String) -> Void
+    /// The run's log, when the launcher's notices belong ahead of the game's output (`logging(to:)`).
+    private let log: FileHandle?
     private let runner: CommandRunner
 
     public convenience init(dryRun: Bool = false) {
         self.init(dryRun: dryRun, stderr: writeStderr)
     }
 
-    init(dryRun: Bool = false, stderr: @escaping (String) -> Void,
+    init(dryRun: Bool = false, stderr: @escaping (String) -> Void, log: FileHandle? = nil,
          runner: @escaping CommandRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
         self.dryRun = dryRun
-        self.stderr = stderr
+        console = stderr
+        self.log = log
         self.runner = runner
     }
 
-    /// Sends every notice from now on to `log` instead of stderr, so the log opens with the launcher's own decisions
-    /// and the program's output follows. Take `stderr` after this call, not before.
-    func redirectNotices(to log: FileHandle) {
-        stderr = { log.write(Data($0.utf8)) }
+    /// The same gateway for a run that keeps a log: every notice goes to `log`, so the log opens with the launcher's
+    /// own decisions and the game's output follows. Made once, before the first notice; never for a dry run.
+    func logging(to log: FileHandle) -> Ops {
+        Ops(dryRun: dryRun, stderr: console, log: log, runner: runner)
+    }
+
+    // MARK: Notices
+
+    /// A line about what the launcher decided or could not do: the run's log when there is one, else stderr. Never
+    /// throws: a full disk or a closed pipe must not stop the game.
+    func notice(_ text: String) {
+        guard let log else { return console(text) }
+        try? log.write(contentsOf: Data(text.utf8))
+    }
+
+    /// A launcher error that ends the launch: also on stderr, where Steam shows it, even when a log keeps the notices.
+    func fatal(_ text: String) {
+        notice(text)
+        if log != nil { console(text) }
     }
 
     /// Records an action that has no filesystem helper of its own (dry run only).

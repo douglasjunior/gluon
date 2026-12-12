@@ -11,16 +11,16 @@ extension AppModel {
 
     /// The per-game switch on Home.
     func setLowerDirectX(_ on: Bool, for game: GameEntry) {
-        guard var state = gameStates[game.id] else { return }
-        state.useLowerDirectX = on
-        state.suggestionPending = false
-        gameStates[game.id] = state
-        guard !dryRun else { return }
+        guard !dryRun else {
+            gameStates[game.id]?.chooseLowerDirectX(on)
+            return
+        }
         do {
             try gameStore.setUseLowerDirectX(on, appId: game.id)
         } catch {
             add("Could not save the DirectX choice: \(error)")
         }
+        refreshGameStates()
     }
 
     // MARK: Offers

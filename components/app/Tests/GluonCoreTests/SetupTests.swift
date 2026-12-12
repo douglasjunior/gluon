@@ -364,17 +364,26 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         let library = tmp(), foreign = tmp().appendingPathComponent("Steam.dll")
         let placed = library.appendingPathComponent("Steam.dll")
+        let edited = tmp().appendingPathComponent("Steam.dll")
         try write("valve", placed)
         try write("not ours", foreign)
-        try write(placed.path + "\n", e.paths.appSupport.appendingPathComponent("legacycompat-placements.txt"))
+        try write("the user's own", edited)
+        let valve = Hashing.sha256Hex(Data("valve".utf8))
+        try write("\(valve)\t\(placed.path)\n\(valve)\t\(edited.path)\n",
+                  s.legacyCompatPlacements)
         var dry = s; dry.dryRun = true
         var out: [String] = []
         try await SetupFlow(dry).uninstall(onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would remove the Valve files Gluon placed") })
         XCTAssertTrue(placed.isRegularFile)
-        try await SetupFlow(s).uninstall()
+        out = []
+        try await SetupFlow(s).uninstall(onLine: { out.append($0) })
         XCTAssertFalse(placed.entryExists)
         XCTAssertTrue(foreign.isRegularFile)
+        XCTAssertTrue(edited.isRegularFile, "a file whose content changed is not Gluon's to delete")
+        XCTAssertTrue(out.contains("   Removed \(placed.path)"))
+        XCTAssertTrue(out.contains { $0.hasPrefix("   Left \(edited.path)") })
+        XCTAssertFalse(s.legacyCompatPlacements.entryExists)
     }
 
     func testUninstallFlowRestoresEverything() async throws {

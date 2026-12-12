@@ -87,7 +87,7 @@ struct DirectXOfferDialog: View {
     var body: some View {
         Modal(width: 460) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: offer.gameName).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                Text(verbatim: offer.title).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                 Text(verbatim: offer.message).font(.system(size: 13)).foregroundColor(Theme.text2)
                 Text("Gluon can start this game in the lower DirectX from now on.")
                     .font(.system(size: 13)).foregroundColor(Theme.text2)

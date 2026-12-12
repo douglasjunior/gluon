@@ -67,9 +67,11 @@ public struct SetupFlow {
         }
         out.heading("Removing the Valve files Gluon placed in your Steam libraries")
         let record = setup.legacyCompatPlacements.path
-        try await perform("remove the Valve files Gluon placed (listed in \(record))", out) {
-            let removed = LegacyCompat.removePlacements(appSupport: setup.paths.appSupport.path)
-            removed.forEach { out.log("   Removed \($0)") }
+        await perform("remove the Valve files Gluon placed (listed in \(record))", out) {
+            let removal = LegacyCompat.removePlacements(appSupport: setup.paths.appSupport.path)
+            removal.removed.forEach { out.log("   Removed \($0)") }
+            removal.changed.forEach { out.log("   Left \($0): it is no longer the file Gluon placed.") }
+            removal.failed.forEach { out.log("   Could not remove \($0); a later uninstall tries again.") }
         }
         out.heading("Restoring Steam.app")
         let restored = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",

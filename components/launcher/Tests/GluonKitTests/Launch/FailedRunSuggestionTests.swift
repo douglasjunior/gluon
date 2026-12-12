@@ -24,37 +24,42 @@ final class FailedRunSuggestionTests: XCTestCase {
     // MARK: Decision
 
     func testAnEarlyNonZeroExitSuggestsTheLowerPath() {
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), after: run()))
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), after: run(status: -11)))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run()))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: -11)))
     }
 
     func testACrashLineCountsEvenWithExitStatusZero() {
         for marker in ["Unhandled page fault on read access to 0x0", "wine: Unhandled exception 0xc0000005"] {
-            XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), after: run(status: 0, log: "fixme\n" + marker)))
+            XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0, log: "fixme\n" + marker)))
         }
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), after: run(status: 0, log: "err:module:fail")))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0, log: "err:module:fail")))
     }
 
     func testTheTimeLimitIsExclusive() {
         let limit = FailedRunSuggestion.earlyExitSeconds
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), after: run(elapsed: limit - 0.1)))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), after: run(elapsed: limit)))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), after: run(elapsed: 3600)))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: limit - 0.1)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: limit)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: 3600)))
     }
 
     func testACleanEarlyExitIsNotAFailure() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), after: run(status: 0)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0)))
     }
 
     func testNoSuggestionWithoutALowerPath() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.directX = [.d3d11] }, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(GameState(), after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.directX = [.d3d11] }, otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(GameState(), otherCause: false, after: run()))
     }
 
     func testNoSuggestionOnceChosenDismissedOrAlreadyPending() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.useLowerDirectX = true }, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionDismissed = true }, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionPending = true }, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.useLowerDirectX = true }, otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionDismissed = true }, otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionPending = true }, otherCause: false, after: run()))
+    }
+
+    func testAKnownNonDirectXCauseSuppressesTheOffer() {
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: true, after: run()))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run()))
     }
 
     // MARK: Gluon.app
@@ -69,7 +74,7 @@ final class FailedRunSuggestionTests: XCTestCase {
     // MARK: Offer
 
     private func context(root: String) -> Context {
-        Context(root: root, env: ["GLUON_APP_SUPPORT": support, "HOME": tmp], variant: .codeWeavers, login: "tester")
+        Context(root: root, env: ["GLUON_APP_SUPPORT": support, "HOME": tmp, "SteamAppId": "7670"], variant: .codeWeavers, login: "tester")
     }
 
     private struct Effects {
@@ -77,53 +82,83 @@ final class FailedRunSuggestionTests: XCTestCase {
         var messages: [String] = []
     }
 
-    private func offer(_ run: FailedRunSuggestion.Run, root: String, effects: inout Effects) {
+    private func logFile(_ text: String) -> String {
+        let path = FileSystem.join(tmp, "last-run.log")
+        write(path, text)
+        return path
+    }
+
+    private func afterRun(_ launched: GameState, otherCause: Bool = false, elapsed: TimeInterval = 5, status: Int32 = 1,
+                          log: String = "", root: String, effects: inout Effects) {
         var commands: [[String]] = []
         var messages: [String] = []
         let ops = Ops(stderr: { messages.append($0) }, runner: { cmd, _, _ in
             commands.append(cmd)
             return 0
         })
-        FailedRunSuggestion.offer(after: run, appId: "7670", ctx: context(root: root), ops: ops)
+        let start = FailedRunSuggestion.Start(game: launched, otherCause: otherCause, logPath: logFile(log))
+        FailedRunSuggestion.afterRun(start, elapsed: elapsed, status: status, ctx: context(root: root), ops: ops)
         effects = Effects(commands: commands, messages: messages)
     }
+
+    private let appRoot = "/Applications/Gluon.app/Contents/Resources/runtime"
 
     private func save(_ state: GameState) {
         try! state.save(appSupport: support, appId: "7670", ops: Ops(stderr: { _ in }))
     }
 
-    func testOfferRecordsTheSuggestionAndOpensTheAppInTheBackground() {
+    func testAfterRunRecordsTheSuggestionAndOpensTheAppInTheBackground() {
         save(game())
         var effects = Effects()
-        offer(run(), root: "/Applications/Gluon.app/Contents/Resources/runtime", effects: &effects)
+        afterRun(game(), root: appRoot, effects: &effects)
         XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
         XCTAssertEqual(effects.commands, [["/usr/bin/open", "-g", "/Applications/Gluon.app"]])
         XCTAssertEqual(effects.messages.count, 1)
         XCTAssertTrue(effects.messages[0].hasPrefix("gluon: "))
+        XCTAssertFalse(effects.messages[0].contains("Direct3D 10"), "the offer must not blame a generation")
     }
 
-    func testOfferOutsideAnAppOnlyRecordsAndSaysSo() {
+    func testAfterRunReadsACrashLineFromTheLogEvenWithExitStatusZero() {
         save(game())
         var effects = Effects()
-        offer(run(), root: FileSystem.join(tmp, "dist/gluon"), effects: &effects)
+        afterRun(game(), status: 0, log: "fixme\nUnhandled page fault on read access", root: appRoot, effects: &effects)
+        XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
+    }
+
+    func testAfterRunOutsideAnAppOnlyRecordsAndSaysSo() {
+        save(game())
+        var effects = Effects()
+        afterRun(game(), root: FileSystem.join(tmp, "dist/gluon"), effects: &effects)
         XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
         XCTAssertEqual(effects.commands, [])
         XCTAssertEqual(effects.messages.count, 2)
     }
 
-    func testOfferChangesNothingWhenTheRunDoesNotQualify() {
+    func testAfterRunChangesNothingWhenTheRunDoesNotQualify() {
         save(game())
         var effects = Effects()
-        offer(run(elapsed: 600), root: "/Applications/Gluon.app/Contents/Resources/runtime", effects: &effects)
+        afterRun(game(), elapsed: 600, root: appRoot, effects: &effects)
+        afterRun(game(), otherCause: true, root: appRoot, effects: &effects)
         XCTAssertFalse(GameState.load(appSupport: support, appId: "7670").suggestionPending)
         XCTAssertEqual(effects.commands, [])
         XCTAssertEqual(effects.messages, [])
     }
 
-    func testOfferIsNotRepeatedForAPendingSuggestion() {
+    func testAfterRunKeepsTheFieldsTheAppSavedDuringTheRun() {
+        var onDisk = game()
+        onDisk.exe = "/games/other.exe"
+        save(onDisk)
+        var effects = Effects()
+        afterRun(game(), root: appRoot, effects: &effects)
+        let state = GameState.load(appSupport: support, appId: "7670")
+        XCTAssertTrue(state.suggestionPending)
+        XCTAssertEqual(state.exe, "/games/other.exe")
+    }
+
+    func testAfterRunDoesNotRepeatAPendingSuggestion() {
         save(game { $0.suggestionPending = true })
         var effects = Effects()
-        offer(run(), root: "/Applications/Gluon.app/Contents/Resources/runtime", effects: &effects)
+        afterRun(game { $0.suggestionPending = true }, root: appRoot, effects: &effects)
         XCTAssertEqual(effects.commands, [])
     }
 

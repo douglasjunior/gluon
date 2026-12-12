@@ -135,4 +135,73 @@ final class LauncherTests: XCTestCase {
         XCTAssertTrue(console.contains { $0.hasPrefix("gluon: exe_replace ") })
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "last-run.log")))
     }
+
+    // MARK: Failed runs
+
+    /// A game with two Direct3D generations, run by a Wine that exits with `status`; returns the program.
+    private func installGame(in ctx: Context, wineStatus: Int = 1) -> String {
+        let wine = FileSystem.join(ctx.root, "bin/wine")
+        write(wine, "#!/bin/sh\nexit \(wineStatus)\n")
+        chmod(wine, 0o755)
+        let exe = FileSystem.join(tmp, "Game/Game.exe")
+        write(exe, "MZ\0PE\0\0d3d9.dll\0d3d10.dll\0")
+        return exe
+    }
+
+    private func savedGame(_ ctx: Context) -> GameState { GameState.load(appSupport: ctx.appSupportDir, appId: "7670") }
+
+    func testAnEarlyFailedRunOfAGameWithALowerPathRecordsTheOffer() {
+        let c = makeContext(tmp, ["SteamAppId": "7670"])
+        let exe = installGame(in: c)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
+        XCTAssertTrue(savedGame(c).suggestionPending)
+    }
+
+    func testAFailedRunWithQuirksOffDescribesNoGame() {
+        let c = makeContext(tmp, ["SteamAppId": "7670", "GLUON_NO_QUIRKS": "1"])
+        let exe = installGame(in: c)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "games")))
+    }
+
+    func testAFailedRunWhereSteamDllCouldNotBePlacedIsNotBlamedOnDirectX() throws {
+        let library = FileSystem.join(tmp, "lib")
+        let install = FileSystem.join(library, "steamapps/common/Game")
+        mkdir(install)
+        let c = makeContext(tmp, ["SteamAppId": "7670", "STEAM_COMPAT_INSTALL_PATH": install,
+                                  "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
+        write(FileSystem.join(LegacyCompat.sourceDir(appSupport: c.appSupportDir), "Steam.dll"), "valve")
+        let exe = installGame(in: c)
+        chmod(library, 0o555)
+        defer { chmod(library, 0o755) }
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
+        XCTAssertFalse(savedGame(c).suggestionPending)
+        let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
+                         as: UTF8.self)
+        XCTAssertTrue(log.contains("gluon: could not place Steam.dll"), log)
+    }
+
+    func testALaunchErrorIsInTheLogAndOnStderr() throws {
+        let blocker = FileSystem.join(tmp, "not-a-folder")
+        write(blocker)
+        let c = makeContext(tmp, ["SteamAppId": "7670", "STEAM_COMPAT_DATA_PATH": blocker])
+        let exe = installGame(in: c)
+        var console: [String] = []
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
+                                     ops: Ops(stderr: { console.append($0) })), 1)
+        let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
+                         as: UTF8.self)
+        XCTAssertEqual(console.count, 1)
+        XCTAssertTrue(console[0].hasPrefix("gluon: "))
+        XCTAssertTrue(log.contains(console[0]))
+    }
+
+    func testALogThatCannotBeOpenedIsAFatalErrorOnStderr() {
+        let c = makeContext(tmp, ["SteamAppId": "7670", "GLUON_LOG_FILE": FileSystem.join(tmp, "missing/dir/log")])
+        let exe = installGame(in: c)
+        var console: [String] = []
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
+                                     ops: Ops(stderr: { console.append($0) })), 1)
+        XCTAssertEqual(console.count, 1)
+    }
 }

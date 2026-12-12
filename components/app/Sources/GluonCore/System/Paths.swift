@@ -49,9 +49,8 @@ public struct Paths {
     public static func runtimeAnchorsDir(_ runtime: URL) -> URL {
         runtime.appendingPathComponent("share/gluon/anchors")
     }
-    /// One `<appid>.json` per game (`GameState`), written by the launcher and by this app.
-    public var gamesDir: URL { appSupport.appendingPathComponent(GameState.folderName) }
-    /// Valve's legacycompat files fetched by setup, which the launcher copies into each prefix.
+    /// Valve's legacycompat files fetched by setup; the launcher copies them to the root of the Steam library that
+    /// holds a game (`LegacyCompat`).
     public var legacyCompatDir: URL { appSupport.appendingPathComponent(LegacyCompat.appSupportFolder) }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }

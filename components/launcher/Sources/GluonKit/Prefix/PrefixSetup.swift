@@ -43,9 +43,16 @@ enum PrefixSetup {
         let backends: Backends
     }
 
+    struct Outcome: Equatable {
+        /// Valve's files could not be placed in the game's Steam library (`LegacyCompat.place`).
+        var legacyCompatFailed = false
+    }
+
     /// Everything done to the prefix before Wine starts the game: first boot, profile layout, Steam keys, DLLs and
-    /// Valve's legacycompat files in the game's Steam library.
-    static func prepare(_ req: Request, ops: Ops) throws {
+    /// Valve's legacycompat files in the game's Steam library. A file that cannot be placed is reported and the launch
+    /// goes on (ADR 0039).
+    @discardableResult
+    static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
@@ -57,11 +64,12 @@ enum PrefixSetup {
         layout.ensureLegacyUserPaths(req.prefix)
 
         try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
-        try LegacyCompat.place(appSupport: req.ctx.appSupportDir,
-                               installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
+        let placement = LegacyCompat.place(appSupport: req.ctx.appSupportDir,
+                                           installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
         SteamRegistry.ensureActiveProcess(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
+        return Outcome(legacyCompatFailed: placement == .failed)
     }
 
     private static func install(_ set: DllSet, lib: String, prefix: String, ops: Ops) throws {

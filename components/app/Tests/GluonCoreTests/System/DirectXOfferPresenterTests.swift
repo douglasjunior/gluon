@@ -8,6 +8,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
     private var store = GameStateStore()
     private var dialogs: [String] = []
     private var activations = 0
+    private var appSupport: String { store.paths.appSupport.path }
 
     override func setUpWithError() throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("gluon-offers-" + UUID().uuidString)
@@ -21,7 +22,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
 
     private func presenter() -> DirectXOfferPresenter {
         DirectXOfferPresenter(store: store, steamName: { $0 == "7670" ? "BioShock" : nil },
-                              show: { self.dialogs.append($0.gameName) },
+                              show: { self.dialogs.append($0.gameName ?? $0.id) },
                               activate: { self.activations += 1 })
     }
 
@@ -30,7 +31,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
         state.directX = [.d3d9, .d3d10]
         state.suggestionPending = true
         state.exe = "/games/\(appId).exe"
-        try store.save(state, appId: appId)
+        try state.save(appSupport: appSupport, appId: appId)
     }
 
     func testAPendingOfferIsAlwaysPresentedAsADialogOncePerRun() throws {
@@ -50,17 +51,10 @@ final class DirectXOfferPresenterTests: XCTestCase {
         XCTAssertEqual(activations, 1)
     }
 
-    func testTheDialogTellsWhereToUndoTheChoice() {
-        let offer = DirectXOffer(id: "7670", gameName: "BioShock", failed: .d3d10, lower: .d3d9)
-        XCTAssertEqual(DirectXOffer.switchTitle(lower: .d3d9), "Use DirectX 9 for this game")
-        XCTAssertTrue(offer.undoHint.contains("Home"))
-        XCTAssertTrue(offer.undoHint.contains(DirectXOffer.switchTitle(lower: .d3d9)))
-    }
-
     func testNothingIsShownWithoutAPendingOffer() throws {
         var state = GameState()
         state.directX = [.d3d9, .d3d10]
-        try store.save(state, appId: "7670")
+        try state.save(appSupport: appSupport, appId: "7670")
         presenter().presentPending()
         XCTAssertEqual(dialogs, [])
         XCTAssertEqual(activations, 0)
@@ -71,7 +65,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
         let presenter = presenter()
         presenter.presentPending()
         try presenter.accept(appId: "7670")
-        XCTAssertTrue(store.load(appId: "7670").useLowerDirectX)
+        XCTAssertTrue(GameState.load(appSupport: appSupport, appId: "7670").useLowerDirectX)
         XCTAssertEqual(store.pendingOffers { _ in nil }, [])
     }
 
@@ -81,7 +75,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
         first.presentPending()
         try first.decline(appId: "7670")
         // The launcher cannot offer it again (suggestionDismissed), and a new run of the app finds nothing.
-        XCTAssertTrue(store.load(appId: "7670").suggestionDismissed)
+        XCTAssertTrue(GameState.load(appSupport: appSupport, appId: "7670").suggestionDismissed)
         dialogs = []
         presenter().presentPending()
         XCTAssertEqual(dialogs, [])

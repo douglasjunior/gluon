@@ -265,8 +265,7 @@ enum SnapshotScenes {
             withLowerDirectXGames($0)
             $0.route = .home
             $0.presented = .directXOffer(
-                DirectXOffer(id: "2", gameName: "Sample Game Two With A Long Title That Keeps Going",
-                             failed: .d3d11, lower: .d3d9))
+                DirectXOffer(id: "2", gameName: "Sample Game Two With A Long Title That Keeps Going", lower: .d3d9))
         }),
         ("16-move-to-applications", { $0.moveNeeded = true }),
         ("16b-move-failed", { $0.moveNeeded = true; $0.moveFailed = true }),

@@ -226,8 +226,8 @@ struct HomeView: View {
                     Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                     Text(verbatim: Self.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
                     if let tag = gameTag { Badge(text: tag, icon: "checkmark.circle") }
-                    if let state = model.gameStates[game.id], let preferred = state.preferred, let lower = state.lower {
-                        lowerDirectXRow(game, state: state, preferred: preferred, lower: lower)
+                    if let state = model.gameStates[game.id], let lower = state.lower {
+                        lowerDirectXRow(game, state: state, lower: lower)
                     }
                 }
                 Spacer()
@@ -236,14 +236,12 @@ struct HomeView: View {
     }
 
     /// Only for games whose executable names more than one Direct3D generation.
-    private func lowerDirectXRow(_ game: GameEntry, state: GameState, preferred: DirectXVersion,
-                                 lower: DirectXVersion) -> some View {
+    private func lowerDirectXRow(_ game: GameEntry, state: GameState, lower: DirectXVersion) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: DirectXOffer.switchTitle(lower: lower))
                     .font(.system(size: 13)).foregroundColor(Theme.text1)
-                Text(verbatim: L("Try it if the game closes or misbehaves in DirectX %lld. "
-                                 + "It applies the next time the game starts.", preferred.rawValue))
+                Text("Try it if the game closes early or misbehaves. It applies the next time the game starts.")
                     .font(.system(size: 11)).foregroundColor(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }

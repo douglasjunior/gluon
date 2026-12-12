@@ -42,7 +42,7 @@ struct ContentView: View {
             model.refreshOffers()
         }
         .onReceive(NotificationCenter.default.publisher(for: .gluonOpenedAgain)) { _ in model.refreshOffers() }
-        .onChange(of: model.presented) { _ in model.showNextOffer() }
+        .onChange(of: model.presented) { model.showNextOffer() }
     }
 
     @ViewBuilder private var screen: some View {
