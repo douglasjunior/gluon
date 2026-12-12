@@ -34,7 +34,10 @@ The commands and file formats below are in [references/steam-automation.md](refe
    rendering, audio, FPS on the menu and in gameplay, Shift+Tab opens the overlay and closing it gives input back to the
    game, Cloud when the game uses it, and the spec's leftover check prints nothing after quitting.
 5. Ask the user to listen when audio is in doubt; you cannot hear. Measure it too (see the reference).
-6. Fix with one pull request per game (AGENTS.md); validate the fix in Steam on a runtime that has it.
+6. Before calling missing Steam Cloud uploads a bug, check that the game really syncs: PCGamingWiki's "Save game cloud
+   syncing" row and the game's `ufs` config in `appinfo.vdf`. Some games enable Cloud and never sync, on Windows too.
+   Steam's `logs/cloud_log.txt` shows each sync and upload for the app id.
+7. Fix with one pull request per game (AGENTS.md); validate the fix in Steam on a runtime that has it.
 
 ## Test runtime with unmerged fixes
 
