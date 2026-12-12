@@ -28,36 +28,6 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(build(["SteamAppId": "292030", "GLUON_NO_QUIRKS": "1"]).backends.d3d11, .dxmt)
     }
 
-    func testAD3D12DetectedTitleRunsOnDxmtWhenItsProgramIs32Bit() throws {
-        let game = FileSystem.join(tmp, "steamapps", "common", "Game")
-        write(FileSystem.join(game, "bin", "Game_DX12.exe"))
-        let exe = FileSystem.join(game, "Launcher", "Launcher.exe")
-        try peHeaderFixture(machine: 0x014C, to: exe)
-        let c = makeContext(tmp, ["SteamAppId": "1"])
-        var stderr: [String] = []
-        let r = EnvBuilder.build(ctx: c, env: c.env, args: [exe], ops: Ops(dryRun: true, stderr: { stderr.append($0) }))
-        XCTAssertEqual(r.backends.d3d11, .dxmt)
-        XCTAssertEqual(r.env["GLUON_RESOLVED"], r.backends.summary)
-        XCTAssertTrue(stderr.contains("gluon: D3DMetal has no 32-bit support, using dxmt for D3D11\n"), "\(stderr)")
-
-        let exe64 = FileSystem.join(game, "bin", "Game64.exe")
-        try peHeaderFixture(machine: 0x8664, to: exe64)
-        let r64 = EnvBuilder.build(ctx: c, env: c.env, args: [exe64], ops: quietOps())
-        XCTAssertEqual(r64.backends.d3d11, .d3dmetal)
-    }
-
-    private func peHeaderFixture(machine: UInt16, to path: String) throws {
-        var bytes = [UInt8](repeating: 0, count: 0x86)
-        bytes[0] = 0x4D
-        bytes[1] = 0x5A
-        bytes[0x3C] = 0x80
-        bytes.replaceSubrange(0x80..<0x84, with: [0x50, 0x45, 0, 0])
-        bytes[0x84] = UInt8(machine & 0xFF)
-        bytes[0x85] = UInt8(machine >> 8)
-        try FileManager.default.createDirectory(atPath: FileSystem.dirname(path), withIntermediateDirectories: true)
-        try Data(bytes).write(to: URL(fileURLWithPath: path))
-    }
-
     func testSettingsFileSuppliesDefaultsAndEnvWins() {
         let sup = FileSystem.join(tmp, "support")
         write(FileSystem.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true}"#)

@@ -2,9 +2,9 @@ import XCTest
 @testable import GluonKit
 
 final class BackendSelectionTests: XCTestCase {
-    private func caps(variant: WineVariant = .codeWeavers, icd: Bool = true, vulkan: Bool = true, gptk: Bool = true,
-                      program: ProgramArchitecture = .x64) -> BackendSelection.Capabilities {
-        .init(variant: variant, hasKosmicKrispICD: icd, hasVulkanDriver: vulkan, hasGPTK: gptk, program: program)
+    private func caps(variant: WineVariant = .codeWeavers, icd: Bool = true, vulkan: Bool = true, gptk: Bool = true)
+        -> BackendSelection.Capabilities {
+        .init(variant: variant, hasKosmicKrispICD: icd, hasVulkanDriver: vulkan, hasGPTK: gptk)
     }
 
     private func resolve(_ env: [String: String], _ capabilities: BackendSelection.Capabilities)
@@ -73,34 +73,5 @@ final class BackendSelectionTests: XCTestCase {
         let outcome = resolve(["GLUON_D3D12": "vkd3d"], caps(icd: false))
         XCTAssertEqual(outcome.backends.d3d12, .wined3d)
         XCTAssertEqual(outcome.notices, ["gluon: no Vulkan 1.3 driver (KosmicKrisp) available, using wined3d for D3D12\n"])
-    }
-
-    func testD3DMetalCannotServeA32BitProgram() {
-        let reason = "gluon: D3DMetal has no 32-bit support"
-        let d3d11 = resolve(["GLUON_D3D11": "d3dmetal"], caps(program: .x86))
-        XCTAssertEqual(d3d11.backends.d3d11, .dxmt)
-        XCTAssertEqual(d3d11.notices, [
-            "\(reason), using dxmt for D3D11\n",
-            "\(reason), using vkd3d for D3D12\n",
-        ])
-        // the default D3D12 backend falls back by the usual order
-        XCTAssertEqual(resolve([:], caps(icd: false, program: .x86)).backends.d3d12, .wined3d)
-        // and the architecture, not the missing GPTK, is the reason given
-        XCTAssertEqual(resolve(["GLUON_D3D11": "d3dmetal"], caps(gptk: false, program: .x86)).notices.first,
-                       "\(reason), using dxmt for D3D11\n")
-    }
-
-    func testD3DMetalIsKeptForA64BitOrUnknownProgram() {
-        for program in [ProgramArchitecture.x64, .unknown] {
-            let outcome = resolve(["GLUON_D3D11": "d3dmetal"], caps(program: program))
-            XCTAssertEqual(outcome.backends, Backends(d3d9: .wined3d, d3d11: .d3dmetal, d3d12: .d3dmetal))
-            XCTAssertTrue(outcome.notices.isEmpty)
-        }
-    }
-
-    func testOtherBackendsDoNotDependOnTheArchitecture() {
-        let outcome = resolve(["GLUON_D3D9": "dxvk", "GLUON_D3D11": "dxvk"], caps(program: .x86))
-        XCTAssertEqual(outcome.backends.d3d9, .dxvk)
-        XCTAssertEqual(outcome.backends.d3d11, .dxvk)
     }
 }
