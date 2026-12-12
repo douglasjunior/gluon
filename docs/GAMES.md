@@ -1,7 +1,9 @@
 # Verified games
 
 Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through the native Steam client. Details and
-diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PERFORMANCE.md](PERFORMANCE.md).
+diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PERFORMANCE.md](PERFORMANCE.md). Rows that
+say "title screen", "menu" or "first screen" were checked without input: the frame rate is that screen's, and gameplay,
+the Steam overlay and Steam Cloud were not exercised for them.
 
 | Game | Steam app id | API | Backend | Status | Notes |
 |---|---|---|---|---|---|
@@ -10,6 +12,23 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Brothers - A Tale of Two Sons | 225080 | D3D9 (32-bit, UE3; mixed-mode .NET executable) | wined3d | Plays through Steam: title, menu, new game, both brothers' keyboard controls, the Steam overlay in gameplay, clean audio | Needs Wine Mono ([ADR 0037](adr/0037-ship-wine-mono.md)) and SSE-built Wine PE code for crackle-free audio ([ADR 0044](adr/0044-build-wine-pe-code-with-sse-math.md)); about 54 fps on the title screen (wined3d `+fps`) and about 49 fps in the first level (Metal HUD on screen), Apple M5 |
+| DmC Devil May Cry | 220440 | D3D9 (32-bit, UE3) | wined3d | Reaches the title screen through Steam | About 210 fps on the title screen in 1080p fullscreen (wined3d `+fps`, Apple M5); gameplay not yet checked |
+| Ori and the Blind Forest: Definitive Edition | 387290 | D3D11 (32-bit, Unity) | DXMT | Reaches the title screen through Steam | 120 fps on the title screen (vsync cap, Metal HUD); gameplay not yet checked |
+| RiME | 493200 | D3D11 (UE4) | DXMT | Reaches the main menu through Steam | About 22 fps in the menu scene at 1080p with default settings, GPU-bound (about 48 ms GPU per frame, Metal HUD); gameplay not yet checked |
+| Batman: Arkham Origins | 209000 | D3D11 (32-bit, UE3) | DXMT | Reaches the title screen through Steam (Single-Player launch option) | About 28 fps on the title screen at its default 1280x720 (Metal HUD on screen); gameplay not yet checked |
+| Crash Bandicoot N. Sane Trilogy | 731490 | D3D11 | DXMT | Reaches the title screen through Steam | 60 fps (the game's cap, about 7 ms GPU, Metal HUD) in 1080p windowed; gameplay not yet checked |
+| Spyro Reignited Trilogy | 996580 | D3D11 (UE4, Denuvo) | DXMT | Reaches the main menu through Steam | About 76 fps in the menu at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
+| Mafia II: Definitive Edition | 1030830 | D3D11 | DXMT | Reaches the title screen through Steam (the game executable launch option, not the 2K launcher) | About 120 fps on the title screen at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
+| LEGO Star Wars: The Skywalker Saga | 920210 | D3D11 (Denuvo) | DXMT | Reaches its first screen (epilepsy warning) through Steam | 60 fps there (its cap, about 3 ms GPU, Metal HUD) at 1080p; menus and gameplay not yet checked |
+| God of War | 1593500 | D3D11 | DXMT | Reaches the 3D main menu through Steam | About 27 fps in the menu scene at 1080p with default settings, GPU-bound (about 60 ms GPU per frame, Metal HUD); gameplay not yet checked |
+| Sniper Elite 4 | 312660 | D3D11 and D3D12, through a 32-bit launcher | DXMT for the launcher | The launcher opens through Steam | Needs the 32-bit D3DMetal fallback (#17) and Wine Gecko (#18) for its embedded news page; the DX11 and DX12 game executables were not reached (PLAY needs a click) |
+| Sniper Elite 5 | 1029690 | D3D12, through a 64-bit launcher | D3DMetal | The launcher opens through Steam | Its embedded news page needs Wine Gecko (#18); the game was not reached (PLAY needs a click) |
+| Strange Brigade | 312670 | D3D12 and Vulkan, through a 64-bit HTML launcher | — | Blocked: the launcher window stays white | See STATUS, "Known issues"; the D3D12 and Vulkan executables were not reached |
+| Marvel's Spider-Man Remastered | 1817070 | D3D12 | — | Blocked: exits about 2 s after start | See STATUS, "Known issues" |
+| Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
+| Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
+| Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
 | Gotham Knights | 1496790 | D3D12 (UE4) | D3DMetal (needs GPTK imported) | Reaches its first screen (the WB EULA) through Steam | A per-game quirk selects D3DMetal: the game is D3D12-only and nothing in its install shows it; about 19 fps on that screen while compiling pipelines (Metal HUD, Apple M5); gameplay not yet checked |
 
 ## Notes
