@@ -52,6 +52,11 @@ a message on stderr.
 Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
 (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
 
+Variables the launcher sets for GStreamer, the media backend of games' movies ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)),
+and overrides when set, so a GStreamer installed on the Mac is never used: `GST_PLUGIN_SYSTEM_PATH_1_0` (the runtime's
+`lib/gstreamer-1.0`) and `GST_REGISTRY_1_0` (`gstreamer-1.0/registry.bin` in the game's compatibility data, or in
+`~/Library/Caches/gluon` outside Steam). `GST_DEBUG` and `GST_PLUGIN_PATH_1_0` stay yours, for debugging.
+
 ## Examples
 
 ```
