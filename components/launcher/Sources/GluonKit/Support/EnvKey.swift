@@ -34,6 +34,13 @@ public enum EnvKey {
     static let dxmtLogLevel = "DXMT_LOG_LEVEL"
     static let vkDriverFiles = "VK_DRIVER_FILES"
 
+    // Handed to gluon_bridge.exe, which sets it as DYLD_INSERT_LIBRARIES for the game only
+    static let gameDyldInsertLibraries = "GLUON_GAME_DYLD_INSERT_LIBRARIES"
+
+    // GStreamer, the media backend of Wine's winegstreamer
+    static let gstPluginSystemPath = "GST_PLUGIN_SYSTEM_PATH_1_0"
+    static let gstRegistry = "GST_REGISTRY_1_0"
+
     // macOS loader
     static let dyldFallbackLibraryPath = "DYLD_FALLBACK_LIBRARY_PATH"
     static let dyldFallbackFrameworkPath = "DYLD_FALLBACK_FRAMEWORK_PATH"
