@@ -5,8 +5,9 @@
 
 ## Context and Problem Statement
 
-Wine builds each debug message in a 1024-byte buffer per thread (`append_output` in `dlls/ntdll/unix/debug.c`) and
-calls `abort()` when a message does not fit. On macOS `dlerror()` lists every path dyld tried: each
+Wine builds each debug message in a 1024-byte buffer per thread, once in the Unix part of ntdll (`append_output` in
+`dlls/ntdll/unix/debug.c`, which calls `abort()` when a message does not fit) and once in its PE part (`append_output`
+in `dlls/ntdll/thread.c`, which raises `STATUS_BUFFER_OVERFLOW`). On macOS `dlerror()` lists every path dyld tried: each
 `DYLD_FALLBACK_LIBRARY_PATH` entry (under Steam they include the GPTK `external` directory and Steam's `MacOS`
 directory) and every rpath of every loaded image. win32u logs a failed load of the Vulkan loader with
 `ERR("Failed to load %s: %s\n", libvulkan, dlerror())`, and the runtime ships no Vulkan loader, so Grand Theft Auto: San
@@ -23,7 +24,7 @@ but any long path on a user's Mac can do the same. Upstream Wine (`master` and `
 ## Decision Outcome
 
 Chosen option: "Cut the message that does not fit". `patches/wine-cx/debug-output-truncate.patch` (and the same patch
-for the Wine 11 variant) makes `append_output` keep what fits, end it with `...[truncated]` and keep the last byte of
+for the Wine 11 variant) makes both `append_output` functions keep what fits, end it with `...[truncated]` and keep the last byte of
 the buffer for the newline, so the line is still written. A debug message must never kill a game, and a bigger buffer
 only moves the limit while paths on a user's Mac have none; the length of `dlerror()` is outside Gluon's control.
 
@@ -31,7 +32,7 @@ only moves the limit while paths on a user's Mac have none; the length of `dlerr
 
 - Good: a long path or library search list loses the end of one log line instead of the process.
 - Good: `scripts/smoke.sh` ("a long debug message does not abort Wine") runs a sample that writes a 4000-byte line
-  through `__wine_dbg_output` and requires the process to finish and the line to end in the truncation marker; it
+  through the PE `__wine_dbg_output` (the path every PE module's `ERR` takes) and requires the process to finish and the line to end in the truncation marker; it
   failed with the abort before the patch.
 - Bad: one more Wine patch to carry (upstream Wine aborts on such a message as of Wine 11.0).
 
