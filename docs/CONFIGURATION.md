@@ -23,7 +23,8 @@ software (`WINE*`, `DXMT_*`, `DYLD_*`) are never overridden once set, even when 
 
 A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
 D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
-a message on stderr.
+a message on stderr. D3DMetal is also unavailable to a 32-bit program (it has no 32-bit DLLs), so a request or D3D12
+detection for one falls back the same way ([ADR 0042](adr/0042-backend-availability-depends-on-program-architecture.md)).
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|

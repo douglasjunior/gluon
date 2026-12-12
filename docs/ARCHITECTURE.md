@@ -89,7 +89,7 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 
 | Path | Layers |
 |---|---|
-| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
+| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12, program architecture), `Support/` (filesystem, spawning, env keys) |
 | `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
 | `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
@@ -137,6 +137,10 @@ Why each API has its own backend: [ADR 0006](adr/0006-graphics-backend-per-direc
 | Direct3D 10/11 | DXMT | D3DMetal, DXVK + KosmicKrisp | Nothing, included in the build |
 | Direct3D 9 | wined3d | DXVK + KosmicKrisp (opt-in) | Nothing, included in the build |
 | Vulkan | not enabled yet | KosmicKrisp | Mesa KosmicKrisp and Wine built with the Vulkan loader (see [STATUS.md](STATUS.md)) |
+
+A backend also has to suit the program: D3DMetal ships 64-bit DLLs only, so for a 32-bit program (read from the PE
+header by `ProgramArchitecture`) it is unavailable and selection falls back like any backend that cannot run
+([ADR 0042](adr/0042-backend-availability-depends-on-program-architecture.md)).
 
 Variables that select backends and tune the launcher are listed in [CONFIGURATION.md](CONFIGURATION.md).
 
