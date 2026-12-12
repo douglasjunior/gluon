@@ -72,10 +72,12 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
-- **Fullscreen mode changes are not scaled on Retina:** Mirror's Edge draws its 1280x720 fullscreen in the top-left
-  corner of the display, the rest stays gray. The cause is that winemac lists only the host's modes, so Wine neither
-  offers 4:3 modes nor scales a mode change; Gluon's Wine defaults `EmulateModeset` on in `wine.inf`
-  ([0045](adr/0045-emulate-display-mode-changes.md)). Mirror's Edge itself was not re-validated.
+- **Mirror's Edge renders its 3D scene white at the display's native size (1470x956):** menus and the HUD draw, the scene
+  is white, fullscreen and windowed; 1280x720, 1440x900 and 1470x900 (windowed) render with the same effects. It is not
+  MSAA or floating-point render targets (each turned off at 1470x956, still white). A standalone D3D9 sample with a back
+  buffer the size of the screen and back-buffer reads does not reproduce it, and `+d3d9` traces of a white and a correct
+  run show the same device, render target and depth-stencil creation, so the trigger may not be the resolution alone.
+  Cause unknown; 1440x900 renders with every effect.
 - **Fullscreen windows cover new top-level windows of other processes:** winemac puts the fullscreen window of the
   active application above everything of other applications, so a window another Wine process opens (an error box or
   launcher, Wine's crash dialog) stays behind it until the user switches with Cmd+Tab. Wine's crash dialog is therefore
