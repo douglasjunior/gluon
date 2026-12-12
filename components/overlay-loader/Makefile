@@ -36,7 +36,7 @@ $(BUILD_DIR)/standin_shim.dylib: tests/standin_overlay.c $(MAKE_DEPS)
 
 HOST_DYLIB := $(BUILD_DIR)/$(HOST_ARCH).dylib
 
-# The second run inserts the real dylib into a process the way Gluon does and expects the stand-ins to load in it.
+# The second run inserts the real dylib into a process the way Gluon does and expects the stand-ins to load in it, and not in a process that runs one of Wine's own programs.
 test: standins $(BUILD_DIR)/overlay_loader_test $(BUILD_DIR)/sample_process $(HOST_DYLIB)
 	$(BUILD_DIR)/overlay_loader_test $(BUILD_DIR)/standin_overlay.dylib $(BUILD_DIR)/standin_shim.dylib
 	rm -f $(BUILD_DIR)/inserted.marker
@@ -45,6 +45,11 @@ test: standins $(BUILD_DIR)/overlay_loader_test $(BUILD_DIR)/sample_process $(HO
 		$(BUILD_DIR)/sample_process
 	grep -c 'sample_process' $(BUILD_DIR)/inserted.marker | grep -qx 3
 	grep -q '^shim installed ' $(BUILD_DIR)/inserted.marker
+	rm -f $(BUILD_DIR)/helper.marker
+	GLUON_STANDIN_MARKER=$(BUILD_DIR)/helper.marker DYLD_INSERT_LIBRARIES=$(HOST_DYLIB) \
+		STEAM_DYLD_INSERT_LIBRARIES=$(BUILD_DIR)/standin_overlay.dylib GLUON_OVERLAY_SHIM=$(BUILD_DIR)/standin_shim.dylib \
+		$(BUILD_DIR)/sample_process 'C:\windows\system32\explorer.exe'
+	test ! -e $(BUILD_DIR)/helper.marker
 
 $(BUILD_DIR)/sample_process: tests/sample_process.c $(MAKE_DEPS)
 	mkdir -p $(BUILD_DIR)

@@ -163,7 +163,11 @@ anyway), and Gluon loads them with `dlopen`, not through dyld's insertion, becau
    ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).
 3. In the game's process the loader's constructor `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then
    `GLUON_OVERLAY_SHIM`, then calls `gluon_overlay_shim_install`. A failure is logged as `gluon: overlay: loader:` and
-   skipped.
+   skipped. The game's children inherit the insertion (the variable is in the game's Windows environment and Unix
+   environment), so the loader does nothing in a process whose Windows program (argv[1] of the Wine process) is under
+   `C:\windows\`: `explorer.exe /desktop` and `conhost.exe`, which Wine starts from the game, ran the overlay and the
+   shim too before this rule (measured with stand-in libraries: four processes, one load each, no repeats within a
+   process). A program of Wine's started by a bare name still gets the loader.
 4. `lsteamclient` loads nothing. When the game uses Steamworks it looks `gluon_overlay_shim_set_active` up in the global
    namespace (the loader loaded the shim with `RTLD_GLOBAL`) and forwards `GameOverlayActivated_t` to it.
 

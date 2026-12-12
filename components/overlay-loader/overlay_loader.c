@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static atomic_bool g_loaded = false;
 
@@ -56,4 +57,11 @@ int gluon_overlay_load(const char *libraries, const char *shim) {
     void (*install)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "gluon_overlay_shim_install");
     if (install != NULL) install();
     return loaded;
+}
+
+bool gluon_overlay_is_wine_program(const char *program) {
+    static const char k_windows_directory[] = "windows\\";
+    if (program == NULL || strlen(program) < 3 + sizeof k_windows_directory - 1) return false;
+    return program[1] == ':' && program[2] == '\\' &&
+           strncasecmp(program + 3, k_windows_directory, sizeof k_windows_directory - 1) == 0;
 }
