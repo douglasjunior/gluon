@@ -177,6 +177,8 @@
 "Helps many games run smoother. Turn it off only if a game misbehaves." = "Ajuda muitos jogos a rodar com mais fluidez. Desative só se um jogo apresentar problemas.";
 "Save detailed logs for bug reports" = "Salvar registros detalhados para relatar problemas";
 "Makes games a little slower. Turn it on only when asked, to help fix a problem." = "Deixa os jogos um pouco mais lentos. Ative só quando pedirem, para ajudar a resolver um problema.";
+"Show performance HUD" = "Mostrar HUD de desempenho";
+"Shows frame rate, GPU time and memory in a corner of the game, using Apple's Metal HUD." = "Mostra a taxa de quadros, o tempo de GPU e a memória num canto do jogo, com o HUD do Metal da Apple.";
 "Changes apply the next time a game starts." = "As mudanças valem na próxima vez que um jogo abrir.";
 "Help" = "Ajuda";
 "Show logs in Finder" = "Mostrar registros no Finder";
