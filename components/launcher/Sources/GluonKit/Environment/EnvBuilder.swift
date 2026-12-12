@@ -1,24 +1,25 @@
 import Foundation
 
-/// Builds the environment Wine is started with: tuning defaults, per-app quirks, backend selection, DLL routing,
-/// library paths, GStreamer and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `BackendSelection` and
+/// Builds the environment Wine is started with: tuning defaults, per-app quirks, D3D12 routing, backend selection, DLL routing,
+/// library paths, GStreamer and the Steam overlay. The decisions live in `Tuning`, `Quirks`, `D3D12Routing`, `BackendSelection` and
 /// `DllRouting`; this type reads the filesystem to feed them and applies the results to the environment.
 enum EnvBuilder {
 
     struct Result {
         var env: [String: String]
         var backends: Backends
-        /// Automatic D3D12 detection sent the game to D3DMetal.
-        var d3d12Detected: Bool
+        /// What automatic D3D12 routing did.
+        var routing: D3D12Routing.Outcome
     }
 
-    /// tune + quirks + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
+    /// tune + quirks + D3D12 routing + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
     /// asked to hide for this game (`LowerDirectX`).
     static func build(ctx: Context, env input: [String: String], args: [String], hiding: DirectXVersion? = nil,
                       ops: Ops) -> Result {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
-        let d3d12Detected = Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
+        Quirks.applyDefaults(env: &env)
+        let d3d12 = D3D12Routing.apply(ctx: ctx, env: &env, program: args.first, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)
@@ -38,7 +39,7 @@ enum EnvBuilder {
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
         }
-        return Result(env: env, backends: backends, d3d12Detected: d3d12Detected)
+        return Result(env: env, backends: backends, routing: d3d12)
     }
 
     // MARK: Tuning

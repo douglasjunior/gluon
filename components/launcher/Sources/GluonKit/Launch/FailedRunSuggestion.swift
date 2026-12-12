@@ -22,13 +22,20 @@ enum FailedRunSuggestion {
         var failed: Bool { status != 0 || FailedRunSuggestion.crashMarkers.contains { logTail.contains($0) } }
     }
 
+    /// A reason the launcher itself knows for a failure that has nothing to do with DirectX, so the lower path would
+    /// not help.
+    enum OtherCause: Equatable {
+        /// Valve's `Steam.dll` could not be placed in the game.
+        case steamStubNotPlaced
+        /// Automatic D3D12 detection routed the game to D3DMetal.
+        case d3d12Routed(reason: String)
+    }
+
     /// Whether to record an offer of the lower path: the game has one, ran on the preferred one, was neither switched
-    /// nor dismissed (nor already offered), and this run failed early. `otherCause` is a reason the launcher itself
-    /// knows for a failure that has nothing to do with DirectX (Valve's `Steam.dll` could not be placed, or the game
-    /// was routed to D3DMetal by D3D12 detection); the lower path would not help, so it is not offered.
-    static func shouldSuggest(_ game: GameState, otherCause: Bool, after run: Run) -> Bool {
+    /// nor dismissed (nor already offered), nothing in `otherCauses` explains the failure, and this run failed early.
+    static func shouldSuggest(_ game: GameState, otherCauses: [OtherCause], after run: Run) -> Bool {
         game.hasLowerPath && !game.useLowerDirectX && !game.suggestionDismissed && !game.suggestionPending
-            && !otherCause && run.elapsed < earlyExitSeconds && run.failed
+            && otherCauses.isEmpty && run.elapsed < earlyExitSeconds && run.failed
     }
 
     /// The Gluon.app that holds the runtime at `root` (the tool folder Steam runs is a link to
@@ -44,7 +51,7 @@ enum FailedRunSuggestion {
         /// The game's state as the run starts it, with the Direct3D generations it ran on.
         var game: GameState
         /// See `shouldSuggest`.
-        var otherCause: Bool
+        var otherCauses: [OtherCause]
         var logPath: String
     }
 
@@ -57,7 +64,7 @@ enum FailedRunSuggestion {
             String(bytes: $0, encoding: .isoLatin1)
         }
         let run = Run(elapsed: elapsed, status: status, logTail: tail ?? "")
-        guard shouldSuggest(start.game, otherCause: start.otherCause, after: run),
+        guard shouldSuggest(start.game, otherCauses: start.otherCauses, after: run),
               let lower = start.game.lower else { return }
         // The app may have saved its own fields during the run, so only the launcher's field is changed.
         let appId = Context.appId(ctx.env)
