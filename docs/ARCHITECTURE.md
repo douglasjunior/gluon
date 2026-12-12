@@ -91,7 +91,7 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 
 | Path | Layers |
 |---|---|
-| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
+| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12, Direct3D generations), `Support/` (filesystem, spawning, env keys) |
 | `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan, Valve's client manifest), `System/`, `Steam/`, `GPTK/`, `LegacyCompat/` (the fetch from Valve), `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
 | `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
