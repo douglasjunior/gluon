@@ -76,6 +76,8 @@ enum BackendSelection {
         var hasVulkanDriver: Bool
         /// The user imported the Game Porting Toolkit.
         var hasGPTK: Bool
+        /// The architecture of the program being launched. D3DMetal ships 64-bit DLLs only.
+        var program: ProgramArchitecture
     }
 
     struct Outcome: Equatable {
@@ -91,6 +93,7 @@ enum BackendSelection {
             return nil
         case .d3dmetal:
             if caps.variant == .upstream { return "D3DMetal is not supported on the Wine 11 variant" }
+            if caps.program == .x86 { return "D3DMetal has no 32-bit support" }
             return caps.hasGPTK ? nil : "GPTK not imported"
         case .dxvk:
             return caps.hasVulkanDriver ? nil : "no Vulkan driver available"

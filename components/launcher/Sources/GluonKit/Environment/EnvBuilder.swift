@@ -16,7 +16,7 @@ enum EnvBuilder {
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.apply(ctx: ctx, env: &env, args: args, ops: ops)
 
-        let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
+        let backends = selectBackends(ctx: ctx, env: &env, program: args.first, ops: ops)
         applyDllRouting(DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk), env: &env)
         let icd = kosmicKrispICD(ctx)
         if FileSystem.exists(icd) { env[EnvKey.vkDriverFiles] = icd }
@@ -61,13 +61,16 @@ enum EnvBuilder {
         FileSystem.join(ctx.lib, "vulkan", "kosmickrisp_icd.json")
     }
 
-    private static func selectBackends(ctx: Context, env: inout [String: String], ops: Ops) -> Backends {
+    /// `program` is the Windows executable being launched, the architecture that limits which backends can serve it.
+    private static func selectBackends(ctx: Context, env: inout [String: String], program: String?, ops: Ops)
+        -> Backends {
         let hasICD = FileSystem.exists(kosmicKrispICD(ctx))
         let capabilities = BackendSelection.Capabilities(
             variant: ctx.variant,
             hasKosmicKrispICD: hasICD,
             hasVulkanDriver: hasICD || FileSystem.exists(FileSystem.join(ctx.lib, "libMoltenVK.dylib")),
-            hasGPTK: FileSystem.isDir(ctx.gptk))
+            hasGPTK: FileSystem.isDir(ctx.gptk),
+            program: program.map(ProgramArchitecture.of(program:)) ?? .unknown)
         let requested = Backends.requested(env: env)
         let outcome = BackendSelection.resolve(requested: requested.backends, capabilities: capabilities)
         (requested.notices + outcome.notices).forEach(ops.stderr)
