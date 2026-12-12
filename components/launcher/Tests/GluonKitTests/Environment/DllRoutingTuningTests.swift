@@ -70,8 +70,9 @@ final class DllRoutingTuningTests: XCTestCase {
         var env = ["GLUON_MSYNC": "1"]
         var settings = GluonSettings()
         settings.overlayShim = false; settings.msync = false; settings.verboseLogging = true
+        settings.performanceHud = true
         settings.applyDefaults(to: &env)
-        XCTAssertEqual(env, ["GLUON_MSYNC": "1", "GLUON_NO_OVERLAY_SHIM": "1", "GLUON_LOG": "1"])
+        XCTAssertEqual(env, ["GLUON_MSYNC": "1", "GLUON_NO_OVERLAY_SHIM": "1", "GLUON_LOG": "1", "MTL_HUD_ENABLED": "1"])
         var untouched: [String: String] = [:]
         GluonSettings().applyDefaults(to: &untouched)
         XCTAssertTrue(untouched.isEmpty)

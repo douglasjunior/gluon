@@ -317,6 +317,64 @@
           "value": "third_party/dobby"
         }
       ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-mono",
+      "name": "wine-mono",
+      "version": "10.4.1",
+      "description": "Wine Mono prebuilt release (.NET Framework replacement; the version Wine CX 26.3 expects), staged as a shared install in share/wine/mono",
+      "purl": "pkg:generic/wine-mono@10.4.1?download_url=https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        },
+        {
+          "license": {
+            "name": "LGPL (parts of Mono; the VB.NET compiler is LGPL-2.0)"
+          }
+        },
+        {
+          "license": {
+            "id": "MS-PL"
+          }
+        },
+        {
+          "license": {
+            "id": "Zlib"
+          }
+        },
+        {
+          "license": {
+            "name": "BSD (mcs/jay)"
+          }
+        },
+        {
+          "license": {
+            "name": "GPL with exception (ICSharpCode.SharpZipLib)"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
     }
   ]
 }

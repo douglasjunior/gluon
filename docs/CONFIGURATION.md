@@ -64,7 +64,7 @@ Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLA
 
 ## Settings in Gluon.app
 
-The Settings window has an **In games** section with three toggles. They are saved to
+The Settings window has an **In games** section with four toggles. They are saved to
 `~/Library/Application Support/gluon/settings.json` (or `$GLUON_APP_SUPPORT/settings.json`) and the launcher reads that
 file on every game start, as **defaults**. An environment variable (for example a Steam launch option) always wins over
 the file.
@@ -74,6 +74,7 @@ the file.
 | Steam overlay in games | `overlayShim` (default `true`) | `false` = `GLUON_NO_OVERLAY_SHIM=1` | `GLUON_NO_OVERLAY_SHIM` |
 | Faster multithreading (recommended) | `msync` (default `true`) | `false` = `GLUON_MSYNC=0` | `GLUON_MSYNC`, `WINEMSYNC` |
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
+| Show performance HUD | `performanceHud` (default `false`) | `true` = `MTL_HUD_ENABLED=1` (Apple's Metal Performance HUD) | `MTL_HUD_ENABLED` |
 
 Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next time
 a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The
