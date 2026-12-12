@@ -34,6 +34,8 @@ from effects", "One place per fact", "Localization"), ADRs 0022 and 0024. Lint l
 | App file locations | `GluonCore/System/Paths.swift` (tests pass `Paths(home:)`); launcher: `Context` |
 | Where GPTK is and where it is imported | `GluonKit/Launch/GptkLocation.swift` |
 | Valve's legacycompat files: folder, file list, placement in a Steam library, the record | `GluonKit/Steam/LegacyCompat.swift` |
+| Per-game env defaults and exe replacement | `GluonKit/Environment/Quirks.swift` (`Quirks.table`) |
+| Automatic D3D12 routing and its outcome | `GluonKit/Detection/D3D12Routing.swift` (never in `Quirks`) |
 | A game's `games/<appid>.json`: reading, writing, detection refresh | `GluonKit/Environment/GameState.swift` and `GameState+Files.swift` (`GameStateStore` only lists and answers) |
 | SHA-256 | `GluonKit/Support/Hashing.swift` |
 | Is Steam running | `GluonKit/Steam/SteamProcess.swift` |

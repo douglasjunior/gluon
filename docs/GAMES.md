@@ -60,7 +60,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
   straight to the game. With the **Low** preset and **FSR 3 Quality** the user measured about **30–45 fps** (Steam
   overlay FPS counter, Apple M5). Requires the default **Gluon** variant.
 - **Automatic D3D12 detection:** if the install contains a file or folder named `*dx12*` / `*d3d12*` (within 5 levels),
-  or a UE `Config/*.ini` sets `DefaultGraphicsRHI_DX12`, the launcher sets `GLUON_D3D11=d3dmetal` (needs GPTK).
+  or a UE `Config/*.ini` sets `DefaultGraphicsRHI_DX12`, the launcher (`D3D12Routing`) sets `GLUON_D3D11=d3dmetal` (needs GPTK).
   Verified: Hogwarts Legacy and The Witcher 3 detected; Captain Spirit, Little Nightmares and Guacamelee not. An
   exported `GLUON_D3D11` wins; `GLUON_NO_QUIRKS=1` disables it.
 - **Native macOS games with Gluon as the Steam Play default:** Tomb Raider (203160) downloaded its macOS build

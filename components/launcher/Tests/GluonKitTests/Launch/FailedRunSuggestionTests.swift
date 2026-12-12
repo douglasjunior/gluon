@@ -24,42 +24,44 @@ final class FailedRunSuggestionTests: XCTestCase {
     // MARK: Decision
 
     func testAnEarlyNonZeroExitSuggestsTheLowerPath() {
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run()))
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: -11)))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run()))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(status: -11)))
     }
 
     func testACrashLineCountsEvenWithExitStatusZero() {
         for marker in ["Unhandled page fault on read access to 0x0", "wine: Unhandled exception 0xc0000005"] {
-            XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0, log: "fixme\n" + marker)))
+            XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(status: 0, log: "fixme\n" + marker)))
         }
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0, log: "err:module:fail")))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(status: 0, log: "err:module:fail")))
     }
 
     func testTheTimeLimitIsExclusive() {
         let limit = FailedRunSuggestion.earlyExitSeconds
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: limit - 0.1)))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: limit)))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(elapsed: 3600)))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(elapsed: limit - 0.1)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(elapsed: limit)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(elapsed: 3600)))
     }
 
     func testACleanEarlyExitIsNotAFailure() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run(status: 0)))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run(status: 0)))
     }
 
     func testNoSuggestionWithoutALowerPath() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.directX = [.d3d11] }, otherCause: false, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(GameState(), otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.directX = [.d3d11] }, otherCauses: [], after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(GameState(), otherCauses: [], after: run()))
     }
 
     func testNoSuggestionOnceChosenDismissedOrAlreadyPending() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.useLowerDirectX = true }, otherCause: false, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionDismissed = true }, otherCause: false, after: run()))
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionPending = true }, otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.useLowerDirectX = true }, otherCauses: [], after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionDismissed = true }, otherCauses: [], after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game { $0.suggestionPending = true }, otherCauses: [], after: run()))
     }
 
     func testAKnownNonDirectXCauseSuppressesTheOffer() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCause: true, after: run()))
-        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCause: false, after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [.steamStubNotPlaced], after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [.d3d12Routed(reason: "Engine/d3d12core.dll")],
+                                                         after: run()))
+        XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run()))
     }
 
     // MARK: Gluon.app
@@ -88,7 +90,7 @@ final class FailedRunSuggestionTests: XCTestCase {
         return path
     }
 
-    private func afterRun(_ launched: GameState, otherCause: Bool = false, elapsed: TimeInterval = 5, status: Int32 = 1,
+    private func afterRun(_ launched: GameState, otherCauses: [FailedRunSuggestion.OtherCause] = [], elapsed: TimeInterval = 5, status: Int32 = 1,
                           log: String = "", root: String, effects: inout Effects) {
         var commands: [[String]] = []
         var messages: [String] = []
@@ -96,7 +98,7 @@ final class FailedRunSuggestionTests: XCTestCase {
             commands.append(cmd)
             return 0
         })
-        let start = FailedRunSuggestion.Start(game: launched, otherCause: otherCause, logPath: logFile(log))
+        let start = FailedRunSuggestion.Start(game: launched, otherCauses: otherCauses, logPath: logFile(log))
         FailedRunSuggestion.afterRun(start, elapsed: elapsed, status: status, ctx: context(root: root), ops: ops)
         effects = Effects(commands: commands, messages: messages)
     }
@@ -138,7 +140,7 @@ final class FailedRunSuggestionTests: XCTestCase {
         save(game())
         var effects = Effects()
         afterRun(game(), elapsed: 600, root: appRoot, effects: &effects)
-        afterRun(game(), otherCause: true, root: appRoot, effects: &effects)
+        afterRun(game(), otherCauses: [.d3d12Routed(reason: "x")], root: appRoot, effects: &effects)
         XCTAssertFalse(GameState.load(appSupport: support, appId: "7670").suggestionPending)
         XCTAssertEqual(effects.commands, [])
         XCTAssertEqual(effects.messages, [])

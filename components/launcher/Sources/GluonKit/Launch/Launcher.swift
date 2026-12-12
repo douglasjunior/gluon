@@ -39,7 +39,7 @@ public enum Launcher {
         /// The game as this run starts it; nil unless this is the game itself and Gluon can describe it.
         var game: GameState?
         /// The launcher knows a reason besides DirectX why this run may fail (`FailedRunSuggestion`).
-        var otherCause: Bool
+        var otherCauses: [FailedRunSuggestion.OtherCause]
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
@@ -87,16 +87,17 @@ public enum Launcher {
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         let env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
-        var otherCause = built.d3d12Detected
+        var otherCauses: [FailedRunSuggestion.OtherCause] = []
+        if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
                 PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
                 ops: ops
             )
-            otherCause = otherCause || outcome.legacyCompatFailed
+            if outcome.legacyCompatFailed { otherCauses.append(.steamStubNotPlaced) }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
-                        otherCause: otherCause)
+                        otherCauses: otherCauses)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch
@@ -139,7 +140,7 @@ public enum Launcher {
         let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
                                cwd: prepared.replacedExeFolder)
         if let game = prepared.game {
-            let start = FailedRunSuggestion.Start(game: game, otherCause: prepared.otherCause, logPath: logPath)
+            let start = FailedRunSuggestion.Start(game: game, otherCauses: prepared.otherCauses, logPath: logPath)
             FailedRunSuggestion.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
                                          status: status, ctx: ctx, ops: ops)
         }
