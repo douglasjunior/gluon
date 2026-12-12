@@ -11,9 +11,9 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`) and **Rosetta 2** (Wine runs as x86_64 under Rosetta 2;
   `build.sh` checks `arch -x86_64`).
-- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd`. CI checks that MinGW, which shapes the shipped DLLs, is
-  the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson` and `ninja` are only needed if
-  you build optional graphics components (such as DXVK or KosmicKrisp) from source.
+- Homebrew packages: `mingw-w64 bison flex pkgconf cmake zstd meson ninja nasm`. CI checks that MinGW, which shapes the
+  shipped DLLs, is the version pinned in `scripts/check-build-tools.sh`; run it to compare yours. `meson`, `ninja` and
+  `nasm` build GStreamer and FFmpeg (below) and the optional graphics components (such as DXVK or KosmicKrisp).
 - The native macOS Steam client, to test through Steam.
 
 The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew
@@ -31,6 +31,26 @@ Downloads are verified against the SHA-256 pins in `sbom.cdx.json` (read through
 `build/dl/`. Long builds log to `build/logs/`. The Wine 11 variant takes about 19 minutes; see "Wine variants" in
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it differs (no msync, no D3DMetal).
 
+`scripts/build-wine-libs.sh` (run by `build.sh`) builds the x86_64 libraries Wine loads at run time: GnuTLS with nettle
+for schannel and FreeType for fonts. They go to `build/wine-libs-x86_64`, are cached under a stamp of their pins and
+build flags, and are staged in `dist/gluon/lib`, where the launcher's `DYLD_FALLBACK_LIBRARY_PATH` lets Wine's `dlopen`
+find them. `build.sh` configures Wine against that prefix with `--with-freetype`, so a Wine built without FreeType is
+an error, and its stamp includes the libraries and the configure arguments. `make install` puts Wine's fonts in
+`dist/gluon/share/wine/fonts`, which Wine loads directly; the fonts installed on the Mac are listed by CoreText
+(`load_mac_fonts` in `dlls/win32u/freetype.c`) and read through FreeType
+([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)).
+
+`scripts/build-gstreamer.sh` (also run by `build.sh`, after the script above) builds the media backend of Wine's
+`winegstreamer`: GLib, GStreamer with the plugins listed in the script, and an LGPL FFmpeg with the decoders games need
+plus gst-libav, all for x86_64 from pinned archives with meson, ninja and nasm. They go to `build/gstreamer-x86_64`
+under a stamp of the pins and the script, and are staged in `dist/gluon/lib` (libraries) and
+`dist/gluon/lib/gstreamer-1.0` (plugins) with `@rpath` install names and `@loader_path` rpaths, which the script checks.
+Wine is configured `--with-gstreamer`, so a missing GStreamer is a configure error, and its stamp includes this prefix.
+The launcher points GStreamer at the staged plugins only ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md),
+[CONFIGURATION.md](CONFIGURATION.md)). Compiling GStreamer and FFmpeg adds a few minutes to the first build. To change a
+decoder or plugin, edit its list at the top of the script. `tests/samples/media/generate.sh` rebuilds the two clips
+`smoke.sh` decodes.
+
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for
 `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
 existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
@@ -43,8 +63,8 @@ GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh     # test the Wine 11 variant
 ```
 
 Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears only when GPTK is imported, otherwise
-`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples are built from `tests/samples/` with mingw-w64
-(`scripts/build-samples.sh`).
+`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples, the text metrics sample and the media sample (which decodes
+MPEG-1 and WMV clips through GStreamer) are built from `tests/samples/` with mingw-w64 (`scripts/build-samples.sh`).
 
 ## Import Apple's Game Porting Toolkit: `scripts/import-gptk.sh`
 
@@ -58,6 +78,22 @@ D3DMetal is never redistributed or committed. The toolkit goes to `dist/gluon/li
 for the staged runtime inside `Gluon.app`, to `~/Library/Application Support/gluon/gptk` so the signed bundle is never
 modified. `GLUON_GPTK_DIR` overrides the destination; the launcher looks in `$GLUON_GPTK_DIR`, `lib/gptk` and the
 Application Support folder. D3DMetal only works on the default variant, not `dist/gluon-wine11`.
+
+## Fetch Valve's legacycompat files: `scripts/fetch-legacycompat.sh`
+
+```bash
+./scripts/fetch-legacycompat.sh --dry-run    # says what it would download
+./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll
+```
+
+Games with the original SteamStub DRM (BioShock) load Valve's `Steam.dll`, which macOS Steam does not have. The command
+downloads Valve's `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`,
+checks its size and SHA-256 against Valve's manifest, and keeps only `Steam.dll` in
+`~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). The launcher copies it to the root of
+the Steam library holding the game on the next start, and uninstalling removes the copies it made. Gluon.app does the
+same as its first setup step; a repeated run downloads again only when
+Valve's package changed ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). The file is never
+committed or shipped.
 
 ## Register in Steam: `scripts/install-steam.sh`
 
@@ -176,8 +212,8 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
   `scripts/stage-graphics.sh`, `scripts/stage-mono.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
-  `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
-  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
+  `scripts/lib/common.sh`, `scripts/lib/build-prefix.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
+  `components/{enabler,overlay-shim,overlay-glfix,overlay-loader,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
   workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`
   to print the exact hashed manifest.

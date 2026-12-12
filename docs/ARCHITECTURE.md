@@ -41,7 +41,9 @@ build system and the Steam Linux Runtime.
 | Component | Role | Origin |
 |---|---|---|
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
-| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c` | `patches/wine-cx/register-lsteamclient.patch`, `patches/wine-cx/vulkan-loader-name.patch` |
+| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c`; default `EmulateModeset` in `wine.inf` ([ADR 0045](adr/0045-emulate-display-mode-changes.md)); no crash dialog and the debugger's standard handles ([ADR 0049](adr/0049-no-wine-crash-dialog.md)); cut debug messages that do not fit instead of aborting ([ADR 0050](adr/0050-truncate-wine-debug-messages.md)) | `patches/wine-cx/` (`register-lsteamclient`, `vulkan-loader-name`, `emulate-modeset`, `no-crash-dialog`, `debugger-std-handles`, `debug-output-truncate`) |
+| x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), with Wine's own fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives); built as described in [BUILDING.md](BUILDING.md) |
+| GStreamer media backend | GLib, GStreamer with the few plugins Wine's `decodebin` needs, and an LGPL FFmpeg with the decoders games use (MPEG-1/2, WMV, VC-1, H.264, MP2/MP3, WMA, AAC), so `winegstreamer` can play movies; libraries in `dist/gluon/lib`, plugins in `dist/gluon/lib/gstreamer-1.0`, built by `scripts/build-gstreamer.sh`; the launcher points GStreamer at them alone ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) | Reused (pinned archives), Proton's approach |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
 | x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |
@@ -52,11 +54,13 @@ build system and the Steam Linux Runtime.
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
 | gluon_bridge.exe | Registers a live `ActiveProcess` pid for Steamworks (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
-| Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by lsteamclient via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
+| Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by the overlay loader via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
+| Overlay loader | Brings Steam's overlay libraries, Gluon's GL fix and the shim into the game's process, with or without Steamworks | Gluon `components/overlay-loader` ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)), built into `lib/libgluon_overlay_loader.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
-| Test samples | D3D9/D3D11/D3D12 offscreen readback tests, mingw-w64 | Rewritten (`tests/samples/`) |
+| Valve's legacycompat files | `Steam.dll`, which games with the original SteamStub DRM load; never shipped, fetched on the user's Mac | Fetched from Valve ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)), see "Valve's legacycompat files" below |
+| Test samples | D3D9/D3D11/D3D12 offscreen readback tests, text metrics and media decoding checks, mingw-w64 | Rewritten (`tests/samples/`) |
 
 ## Wine variants
 Two Wine bases can be built side by side and selected per game in Steam's compatibility picker. Both use the same Swift
@@ -67,14 +71,15 @@ launcher (`components/launcher`); the build writes the variant name into `<dist>
 |---|---|---|
 | Steam tool name / display name | `gluon_proton` / "Gluon" | `gluon_proton_wine11` / "Gluon (Wine 11)" |
 | Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `sbom.cdx.json`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `sbom.cdx.json`, tag commit `db11d0f`) extracted into `third_party/wine` |
-| Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
+| Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries), `emulate-modeset.patch`, `no-crash-dialog.patch` and `debugger-std-handles.patch` (the same as the CodeWeavers variant) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
 | Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |
 | msync | yes (`WINEMSYNC=1` set by the launcher) | no (launcher does not set it) |
 | D3D11 | DXMT | DXMT |
 | D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
 
-`scripts/build.sh --wine=upstream` runs the same `build-gnutls.sh`, `stage-graphics.sh`, `stage-mono.sh`, `build-steam.sh`
-and `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD` variables.
+`scripts/build.sh --wine=upstream` runs the same `build-wine-libs.sh`, `stage-graphics.sh`, `stage-mono.sh`,
+`build-steam.sh` and `build-samples.sh` steps, parametrised through the exported `DIST`, `WINE_SRC` and `WINE_BUILD`
+variables.
 `scripts/smoke.sh` and `scripts/import-gptk.sh` accept the target dist (`GLUON_DIST=...`, `--dist <dir>`).
 `scripts/install-steam.sh --with-wine11` links the second tool.
 
@@ -90,10 +95,10 @@ The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-l
 
 | Path | Layers |
 |---|---|
-| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks), `Prefix/`, `Steam/`, `Detection/` (D3D12), `Support/` (filesystem, spawning, env keys) |
-| `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan), `System/`, `Steam/`, `GPTK/`, `CLI/` |
+| `components/launcher/Sources/GluonKit` | `Launch/` (verbs, orchestration, `wine` command line), `Environment/` (env pipeline, backend selection, DLL routing, quirks, `GameState`), `Prefix/`, `Steam/`, `Detection/` (D3D12, Direct3D generations), `Support/` (filesystem, spawning, env keys, hashing) |
+| `components/app/Sources/GluonCore` | `Domain/` (state, models, VDF, job plan, Valve's client manifest), `System/`, `Steam/`, `GPTK/`, `LegacyCompat/` (the fetch from Valve), `CLI/` |
 | `components/app/Sources/Gluon` | `App/`, `Model/` (view model, one extension per screen area), `Views/Screens/`, `Views/Components/`, `Theme/` |
-| `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
+| `components/{enabler,overlay-shim,overlay-glfix,overlay-loader,lsteamclient,steam-shim}` | Native C and Objective-C components, each built by its own `Makefile` ([BUILDING.md](BUILDING.md#native-and-swift-tests)) |
 | `scripts/` | one entry point per task, shared helpers in `scripts/lib/common.sh` (not used by the three scripts copied into the runtime) |
 
 Pure decisions (what to set, which backend, which quirk) are separate from side effects (filesystem, Wine, Steam) so
@@ -102,29 +107,52 @@ they are unit-tested.
 ## Build layout
 `scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it
 to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and
-installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12/d3d12core DLLs to `lib/wined3d/`
-(the loader searches the dll dir before `WINEDLLPATH`). Dependencies are pinned in `sbom.cdx.json` and git submodules
+installs into `dist/gluon/`. Staging moves the Wine DLLs a backend replaces (d3d11, d3d10core, dxgi, d3d12, d3d12core) to
+`lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`); backend-agnostic ones such as d3d10 and
+d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git submodules
 (`scripts/deps.sh`).
 
 ## Per-game quirks
 The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id:
 environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
-swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
-`D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
-`~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
+swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing` (a separate
+launch step) runs automatic D3D12 detection (`D3D12Detector.scan` / `D3D12Detector.detect`) when `GLUON_D3D11` is still
+unset and sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted` or `routed(reason:)`) is what the failed-run
+offer reads as an other cause. Results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path
+and the mtimes of the exe and the install root. `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
+lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:
 [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
+
+## Valve's legacycompat files
+`LegacyCompatFetcher` (setup side, never the launcher) stores Valve's `Steam.dll` in Gluon's app-support folder.
+`LegacyCompat.place` (launcher, `PrefixSetup`) copies it to the root of the Steam library that holds the game and
+records what it wrote; uninstall removes exactly those files. A failed placement is a `gluon:` notice and the launch
+goes on. Why: [ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md); folders, record and commands:
+[CONFIGURATION.md](CONFIGURATION.md#valves-legacycompat-files).
+
+## Lower DirectX path
+`DirectXDetector` finds the Direct3D generations a game executable names, and `GameState` (`GluonKit`, the one reader
+and writer of `games/<appid>.json` for the launcher and Gluon.app) keeps them. When the user chose the lower path in
+Gluon.app, `EnvBuilder` hides the highest generation's DLLs through `WINEDLLOVERRIDES` (`LowerDirectX`) and the game
+falls back by itself. After a game with a lower path closes early, `FailedRunSuggestion` records a pending suggestion
+and runs `open -g` on Gluon.app, which shows a dialog (`DirectXOfferPresenter`); Home has the option on each game's
+card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file, the keys and the thresholds:
+[CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
 
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
 ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those
 roots, never deleting anything and keeping backups under `<prefix>/gluon-profile-backup/`
 ([ADR 0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)). The overlay (Shift+Tab, FPS counter) works
-through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md));
-opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
+through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md)).
+Steam hands its overlay libraries to the compatibility tool, and the overlay loader brings them into the game's
+process, so a game without Steamworks gets the overlay too ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md);
+the steps are in [the spec](STEAM-INTEGRATION-SPEC.md#overlay-loading)).
+Opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Graphics backends
 

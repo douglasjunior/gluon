@@ -1,12 +1,12 @@
 ---
 name: lsteamclient-patches
-description: How to add, change or rebase a patch in Gluon's patches/lsteamclient series on Valve's Proton lsteamclient, and how its macOS build and missing-interface report fit in. Use when a game reports a missing Steamworks interface, after a Steam or Proton update, or when changing overlay loading, callback forwarding, status_report.c or any patches/lsteamclient file.
+description: How to add, change or rebase a patch in Gluon's patches/lsteamclient series on Valve's Proton lsteamclient, and how its macOS build and missing-interface report fit in. Use when a game reports a missing Steamworks interface, after a Steam or Proton update, or when changing callback forwarding, status_report.c or any patches/lsteamclient file.
 ---
 
 # lsteamclient patches
 
 Owning docs: [patches/lsteamclient/README.md](../../../patches/lsteamclient/README.md) (series rules, rebase onto a new
-Proton commit, the generated-style patch 0008), the spec's "`lsteamclient`" section for the required behaviors and the
+Proton commit, the generated-style patch 0007), the spec's "`lsteamclient`" section for the required behaviors and the
 missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTEGRATION-SPEC.md#lsteamclient)), ADRs
 0026, 0033 and 0035. Each patch's own `What:` / `Why:` header says what it does; do not keep a second list.
 
@@ -19,7 +19,7 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
 3. Prepend the header: `What:` (one line) and `Why:` (the requirement, citing the spec or an ADR), then a blank line.
 4. One behavior per patch. A bug in an earlier Gluon patch is fixed in that patch, not by a follow-up patch. A new
    patch takes the next free number: `NNNN-macos-<behavior>.patch`.
-5. macOS-only code in files shared with other platforms goes under `#ifdef __APPLE__` (see 0004, 0005, 0009).
+5. macOS-only code in files shared with other platforms goes under `#ifdef __APPLE__` (see 0004, 0008).
 6. `./scripts/prepare-lsteamclient.sh` must apply the whole series with `--fuzz=0`; then `./scripts/build.sh` (`components/lsteamclient/Makefile` rebuilds
    `lsteamclient.so` from what changed), `./scripts/smoke.sh` (its
    `lsteamclient missing-interface report` item) and `./scripts/lint.sh`.
@@ -32,7 +32,7 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
    the lsteamclient source wraps (read-only). A version in its "Unwrapped" list is a candidate, not proof that a game
    uses it.
 2. Measure the new version's vtable on the macOS client and record it in the spec, then add a binding patch in the
-   generator's pattern (the README's 0008 section is the model).
+   generator's pattern (the README's 0007 section is the model).
 
 ## Pitfalls
 

@@ -23,8 +23,9 @@ software (`WINE*`, `DXMT_*`, `DYLD_*`) are never overridden once set, even when 
 
 A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
 D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
-a message on stderr. D3DMetal has no 32-bit DLLs, so with `GLUON_D3D11=d3dmetal` a 32-bit process uses DXMT and a
-64-bit one D3DMetal ([ADR 0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
+a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr). D3DMetal has no 32-bit DLLs, so with
+`GLUON_D3D11=d3dmetal` a 32-bit process uses DXMT and a 64-bit one D3DMetal
+([ADR 0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
@@ -34,9 +35,9 @@ a message on stderr. D3DMetal has no 32-bit DLLs, so with `GLUON_D3D11=d3dmetal`
 | `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the game's output (defaults to `~/Library/Application Support/gluon/last-run.log`). |
-| `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks and automatic DirectX 12 detection. |
-| `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game. Without it the launcher loads the shim whenever Steam injects its overlay, unless `GLUON_OVERLAY_SHIM` names another one. |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
+| `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
+| `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
 | `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `gptk` in `$GLUON_APP_SUPPORT`, by default `~/Library/Application Support/gluon`). Also the destination of `scripts/import-gptk.sh`. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
@@ -45,13 +46,18 @@ a message on stderr. D3DMetal has no 32-bit DLLs, so with `GLUON_D3D11=d3dmetal`
 | `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder containing per-build `<build>.json` structural anchor files for `libgluon_enabler.dylib`. |
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
-| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, and GPTK). Handy for tests and scratch runs. |
+| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, GPTK, and the legacycompat files fetched from Valve). Handy for tests and scratch runs. |
 | `GLUON_DRY_RUN` | `1` | off | Prints the final environment, command, cwd and prefix actions without running or changing anything (used by the tests and `smoke.sh`). |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
 Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
 (default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
+
+Variables the launcher sets for GStreamer, the media backend of games' movies ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)),
+and overrides when set, so a GStreamer installed on the Mac is never used: `GST_PLUGIN_SYSTEM_PATH_1_0` (the runtime's
+`lib/gstreamer-1.0`) and `GST_REGISTRY_1_0` (`gstreamer-1.0/registry.bin` in the game's compatibility data, or in
+`~/Library/Caches/gluon` outside Steam). `GST_DEBUG` and `GST_PLUGIN_PATH_1_0` stay yours, for debugging.
 
 ## Examples
 
@@ -79,6 +85,53 @@ the file.
 Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next time
 a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The
 same window has **Show logs in Finder**, **Restore Steam** and **Uninstall Gluon**.
+
+## Lower DirectX for a game
+
+Many games ship more than one Direct3D path (for example DirectX 9 and 10) and start on the highest. When the launcher
+starts a game it looks in the game's executable for the Direct3D DLL names (`d3d9`, `d3d10`, `d3d10_1`, `d3d10core`,
+`d3d11`) and saves what it found in `~/Library/Application Support/gluon/games/<appid>.json` (or
+`$GLUON_APP_SUPPORT/games/<appid>.json`), with the user's choice and the state of the suggestion below. Gluon.app also
+writes that file. Detection reads the executable again only when its path or modification time changes.
+
+| Key | Meaning |
+|---|---|
+| `directX` | The Direct3D generations the executable names, for example `[9, 10]`. |
+| `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
+| `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
+| `suggestionPending` | The launcher saw the game close early; Gluon.app offers the lower path. |
+| `suggestionDismissed` | The user answered "Not now"; the game is not offered again. |
+
+A game that lists more than one generation gets **Use DirectX 9 for this game** (naming the lower generation) on its
+card on Gluon.app's Home screen. When `useLowerDirectX` is on, the launcher hides the highest generation's DLLs
+(`d3d10,d3d10_1,d3d10core=d` for DirectX 10, `d3d11=d` for DirectX 11) in `WINEDLLOVERRIDES` and the game falls back to
+the next path by itself; the launcher prints a `gluon: lower DirectX chosen ...` line. An exported `WINEDLLOVERRIDES`
+still wins, and so does turning the option off. Without the option nothing is hidden. Changes apply the next time the
+game starts.
+
+A game that closes early looks like a failed start. "Early" is within 30 seconds of starting (`earlyExitSeconds`), and
+"failed" is a non-zero exit status or an `Unhandled page fault` / `Unhandled exception` line in the last 64 KiB of
+`last-run.log`. The launcher then records `suggestionPending` and opens Gluon.app in the background, which comes to the
+front and offers the lower path in a dialog, never a notification: "<Game> closed early. It also supports DirectX 9."
+It makes no offer when the launcher itself knows another cause for the failure (Valve's `Steam.dll` could not be
+placed, or D3D12 detection routed the game), because the lower path would not help. The dialog says how to switch back:
+on the Home screen, in the game's card, turn off **Use DirectX 9 for this game**, which stays there whatever the
+answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+
+## Valve's legacycompat files
+
+Games with the original SteamStub DRM load Valve's `Steam.dll`, which macOS Steam does not have
+([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). Setup downloads Valve's `bins_misc_ubuntu12`
+client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and SHA-256 against Valve's
+manifest and keeps `Steam.dll` in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the
+package it came from). `./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
+
+The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains
+`steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when no file of that name is there, and writes one
+`<sha256>\t<path>` line per file it wrote to `legacycompat-placements.txt` in the same app-support folder. Uninstall
+deletes only the recorded files whose content still has the recorded hash; a file that changed is left and forgotten,
+and one that cannot be deleted stays in the record and is reported. A placement that fails (a read-only library, a
+volume that is gone) is a `gluon:` notice in `last-run.log` and the game starts anyway.
 
 ## Backends at a glance
 

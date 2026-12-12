@@ -3,7 +3,7 @@ include ../native.mk
 OUT ?= $(ROOT)/dist/gluon/lib
 BUILD_DIR ?= $(ROOT)/build/overlay-shim
 
-C_SRCS := $(wildcard *.c) $(MACHO_REBIND_SRC)
+C_SRCS := $(wildcard *.c) $(MACHO_REBIND_SRC) $(GLUON_LOG_SRC)
 M_SRCS := $(wildcard *.m)
 HEADERS := $(wildcard *.h) $(SHARED_HEADERS)
 INPUTS := $(C_SRCS) $(M_SRCS) $(HEADERS) $(MAKE_DEPS)
@@ -20,7 +20,7 @@ DYLIB_FLAGS := $(OBJCFLAGS) -dynamiclib -fvisibility=hidden \
 
 PURE_TEST_SRCS := overlay_policy.m $(MACHO_REBIND_SRC) tests/overlay_pure_test.m
 OBJC_TEST_SRCS := objc_hook.m metal3_trigger.m metal4_bridge.m \
-	overlay_policy.m opengl_present.m overlay_log.c interpose.c $(MACHO_REBIND_SRC) tests/overlay_objc_test.m
+	overlay_policy.m opengl_present.m overlay_log.c interpose.c $(MACHO_REBIND_SRC) $(GLUON_LOG_SRC) tests/overlay_objc_test.m
 HOST_DYLIB := $(BUILD_DIR)/$(HOST_ARCH).dylib
 
 .PHONY: all test tidy clean

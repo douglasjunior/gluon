@@ -1,6 +1,6 @@
 ---
 name: native-components
-description: Rules and checks for Gluon's C and Objective-C code that runs inside Steam, Wine or games (enabler, overlay shim, overlay GL fix, lsteamclient status report, steam-shim bridge, components/shared) - never breaking the host process, exported symbols, locks, shared helpers, Makefiles, formatting and unit tests. Use when writing, editing or reviewing any .c, .m or .h file under components/ or a component Makefile.
+description: Rules and checks for Gluon's C and Objective-C code that runs inside Steam, Wine or games (enabler, overlay shim, overlay GL fix, overlay loader, lsteamclient status report, steam-shim bridge, components/shared) - never breaking the host process, exported symbols, locks, shared helpers, Makefiles, formatting and unit tests. Use when writing, editing or reviewing any .c, .m or .h file under components/ or a component Makefile.
 ---
 
 # Native components
@@ -30,7 +30,8 @@ must do, CONTRIBUTING.md ("Writing code").
 - **Named limits.** Capacities and bounds are named constants (shim: `overlay-shim/overlay_limits.h`); a full table
   drops or evicts and logs once (`gluon_overlay_log_overflow_once`). Steam build data lives only in the anchor files.
 - **One log helper per component:** `gluon_log_info/warn/error` in the enabler (`core/enabler_log.h`),
-  `gluon_overlay_log` in the shim (`overlay_log.h`). No direct `fprintf(stderr, ...)` or `NSLog` from feature code.
+  `gluon_overlay_log` in the shim (`overlay_log.h`, a wrapper of `components/shared/gluon_log.h`, which the overlay
+  loader uses directly). No direct `fprintf(stderr, ...)` or `NSLog` from feature code.
 
 ## Exports
 
@@ -43,12 +44,14 @@ export nothing, the shim exactly its two entry points. A new entry point changes
 - Enabler: add it to `PURE_SRCS` or `RUNTIME_SRCS` in `components/enabler/Makefile`; nothing else lists sources.
 - Overlay shim: every `*.c` and `*.m` is built; add it to `OBJC_TEST_SRCS` or `PURE_TEST_SRCS` in its Makefile when
   tests need it.
+- Overlay loader: add the file to `SRCS` in its Makefile. Shared C code a component compiles in (`macho_rebind.c`,
+  `gluon_log.c`) has a variable in `components/native.mk`.
 - steam-shim: `gluon_bridge.exe` is built with MinGW; testable logic goes in plain C (`command_line.c`) so its tests
   run on the Mac.
 
 ## Checks before committing
 
-- `make -C components/<name> test` for `enabler`, `overlay-shim` and `steam-shim` (also run by CI and `smoke.sh`).
+- `make -C components/<name> test` for `enabler`, `overlay-shim`, `overlay-loader` and `steam-shim` (also run by CI and `smoke.sh`).
 - `./scripts/lint.sh`: `clang-tidy` through each component's `make tidy` (function size limits in `.clang-tidy`;
   extract a named step instead of raising a limit) and `clang-format --dry-run` on every tracked `.c`, `.h`, `.m` under
   `components/`. Apply the format with the pinned binary in `build/lint-tools/bin/clang-format -i <files>`.

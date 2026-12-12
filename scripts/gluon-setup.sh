@@ -1,6 +1,7 @@
 #!/bin/bash
 # Locates (or builds, in a repo checkout) the native `gluon-setup` executable and runs it with the given arguments.
-# Used by install-steam.sh and import-gptk.sh. In a staged runtime (Gluon.app) the binary sits next to this script.
+# Used by install-steam.sh, import-gptk.sh and fetch-legacycompat.sh. In a staged runtime (Gluon.app) the binary sits
+# next to this script.
 #
 # Usage: scripts/gluon-setup.sh <gluon-setup arguments...>
 #

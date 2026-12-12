@@ -23,10 +23,28 @@ their own licenses continue to apply to them. The authoritative inventory with v
 | Rosetta 2 | Apple, proprietary | Not bundled; installed by macOS |
 | nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in `dist/gluon/lib` |
 | GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in `dist/gluon/lib` |
+| FreeType 2.13.3 (Wine font engine) | FTL or GPL-2.0-only (dual; Gluon uses it under the FTL, see below) | Yes, as dylib (`libfreetype`) in `dist/gluon/lib`, built without its optional codecs; Wine's own fonts (`fonts/*.ttf` from the Wine source, LGPL-2.1-or-later) go to `dist/gluon/share/wine/fonts` |
+| GLib 2.90.2 (GStreamer's base library) | LGPL-2.1-or-later | Yes, as dylibs (`libglib`, `libgobject`, `libgmodule`, `libgio`) in `dist/gluon/lib`; source `https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz` |
+| libffi 3.5.2 (GLib dependency) | MIT | Yes, as dylib (`libffi`) in `dist/gluon/lib`; source `https://github.com/libffi/libffi/releases/download/v3.5.2/libffi-3.5.2.tar.gz` |
+| PCRE2 10.49 (GLib dependency) | BSD-3-Clause with the PCRE2 exception for binary distribution | Yes, as dylib (`libpcre2-8`, 8-bit only) in `dist/gluon/lib`; source `https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.gz` |
+| proxy-libintl 0.5 (GLib's `libintl`, a stub without translations) | LGPL-2.0-or-later | Yes, as dylib (`libintl`) in `dist/gluon/lib`; source `https://github.com/frida/proxy-libintl/archive/refs/tags/0.5.tar.gz` |
+| GStreamer 1.28.10: core, plugins-base, plugins-good, plugins-bad, plugins-ugly (media backend of Wine's winegstreamer; [ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) | LGPL-2.1-or-later | Yes, as dylibs in `dist/gluon/lib` and plugins in `dist/gluon/lib/gstreamer-1.0`, built with only the plugins listed in `scripts/build-gstreamer.sh`. From plugins-ugly only `asfdemux` is built; its GPL plugins (`gpl` option) are disabled. Source `https://gstreamer.freedesktop.org/src/<package>/<package>-1.28.10.tar.xz` |
+| FFmpeg 8.1.4 with gst-libav 1.28.10 (decoders for GStreamer) | LGPL-2.1-or-later (FFmpeg built without `--enable-gpl`, `--enable-version3` and `--enable-nonfree`; gst-libav is LGPL-2.1-or-later) | Yes, as dylibs (`libavcodec`, `libavformat`, `libavfilter`, `libavutil`) in `dist/gluon/lib` and `libgstlibav` in `dist/gluon/lib/gstreamer-1.0`, with only the decoders and parsers listed in `scripts/build-gstreamer.sh`; source `https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz` and `https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-1.28.10.tar.xz` |
 | Wine Mono 10.4.1 (.NET Framework replacement) | Per component, as its `COPYING` states: Mono is LGPL or MIT X11 (ICSharpCode.SharpZipLib is GPL with an exception, `mcs/jay` is BSD), the VB.NET class libraries are MIT X11 and the compiler LGPL v2, FNA is Ms-PL and MIT with zlib-licensed native libraries (FAudio, FNA3D, MojoShader, SDL3), winforms, wpf, monoDX and System.Speech are MIT; the binary archive carries no license texts | Yes, unmodified from the pinned release archive (`sbom.cdx.json`), in `share/wine/mono/wine-mono-10.4.1/` ([ADR 0037](adr/0037-ship-wine-mono.md)). Source and `COPYING`: `https://gitlab.winehq.org/mono/wine-mono` |
-| FreeType | FTL / GPLv2 | Not bundled (Wine is built `--without-freetype`) |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Steam client | Valve, proprietary | Never |
+| Valve's `legacycompat` files (`Steam.dll` from the `bins_misc_ubuntu12` client package) | Valve, proprietary | **Never.** The user's Mac downloads them from Valve's client CDN, checked against Valve's manifest, into `~/Library/Application Support/gluon/legacycompat` ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)) |
+
+## FreeType notice
+FreeType is offered under the FreeType License (`docs/FTL.TXT` in its tarball) or the GPL-2.0-only; Gluon chooses the
+FTL, because the FTL is compatible with GPL-3.0-or-later and the GPLv2 is not. The FTL has two conditions that apply to
+Gluon: source redistribution must keep `FTL.TXT` and the copyright notices (Gluon redistributes no FreeType source: the
+build downloads the pinned tarball, and `SOURCE.txt` in the app's `Licenses` folder gives its URL and checksum), and
+binary redistribution must say in the distribution documentation that the software is based in part on the work of the
+FreeType Team. This file is that documentation (it ships as `Licenses/LICENSES.md` in the DMG and in the app's `legal`
+folder):
+
+> Portions of this software are copyright © 2024 The FreeType Project (www.freetype.org). All rights reserved.
 
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,

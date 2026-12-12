@@ -18,13 +18,15 @@ fetch_component() {
   "$DEPS" fetch "$1" "$DL/$("$DEPS" get "$1" file)"
 }
 
-# Wine's own d3d11/d3d10core/dxgi/d3d10/d3d12(core) move to lib/wined3d/: the loader searches the dll dir before
-# WINEDLLPATH, so they must not live next to the other builtins (DXMT/D3DMetal/vkd3d override them).
+# Wine's own d3d11/d3d10core/dxgi/d3d12/d3d12core move to lib/wined3d/: the loader searches the dll dir before
+# WINEDLLPATH, so they must not live next to the other builtins (DXMT/D3DMetal/vkd3d override them). Only the DLLs a
+# backend replaces move. d3d10.dll, the D3D10 API and effects layer on top of d3d10core that d3d10_1.dll forwards to,
+# is the same for every backend and none ships one, so it stays where every routing finds it.
 move_wined3d_dlls() {
   local arch dll
   for arch in x86_64-windows i386-windows; do
     mkdir -p "$LIB/wined3d/$arch"
-    for dll in d3d11.dll d3d10core.dll dxgi.dll d3d10.dll d3d12.dll d3d12core.dll; do
+    for dll in d3d11.dll d3d10core.dll dxgi.dll d3d12.dll d3d12core.dll; do
       if [[ -f "$LIB/wine/$arch/$dll" ]]; then
         mv -f "$LIB/wine/$arch/$dll" "$LIB/wined3d/$arch/$dll"
       fi

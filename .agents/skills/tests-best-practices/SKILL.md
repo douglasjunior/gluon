@@ -22,7 +22,7 @@ BUILDING.md ("Native and Swift tests", "Test") says how they are built and run.
 
 ## Native tests
 
-- Each component's `make test` builds and runs its tests in `build/<name>/` (enabler, overlay-shim, steam-shim);
+- Each component's `make test` builds and runs its tests in `build/<name>/` (enabler, overlay-shim, overlay-loader, steam-shim);
   `smoke.sh` and CI call the same targets. Do not write another compile-and-run loop.
 - Tests use `GLUON_ASSERT` and `GLUON_RUN_TEST` from `components/shared/gluon_test.h`, one `test_*` function per
   behavior.

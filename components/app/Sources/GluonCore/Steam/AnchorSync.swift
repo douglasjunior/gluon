@@ -1,11 +1,7 @@
-import CryptoKit
 import Foundation
+import GluonKit
 
 public enum AnchorSync {
-    public static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
     public static func latestValidatedBuild(in anchorsDir: URL) -> String? {
         guard anchorsDir.isExistingDirectory,
               let entries = try? FileManager.default.contentsOfDirectory(atPath: anchorsDir.path) else {
@@ -35,14 +31,14 @@ public enum AnchorSync {
         var sourceHashes: [String: String] = [:]
         for file in sourceFiles {
             let data = try Data(contentsOf: source.appendingPathComponent(file))
-            sourceHashes[file] = sha256Hex(data)
+            sourceHashes[file] = Hashing.sha256Hex(data)
         }
 
         var destinationHashes: [String: String?] = [:]
         for file in existingManifest.files.keys where sourceHashes[file] == nil {
             let staleURL = destination.appendingPathComponent(file)
             if staleURL.isRegularFile, let data = try? Data(contentsOf: staleURL) {
-                destinationHashes[file] = sha256Hex(data)
+                destinationHashes[file] = Hashing.sha256Hex(data)
             } else {
                 destinationHashes[file] = nil
             }

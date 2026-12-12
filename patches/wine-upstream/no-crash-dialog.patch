@@ -1,0 +1,21 @@
+What: sets HKCU\Software\Wine\WineDbg\ShowCrashDialog to 0 in wine.inf, so winedbg --auto does not open its "Program
+Error" dialog.
+Why: a deliberate workaround for winemac's window levels, not a fix of them. winemac raises a fullscreen window of the
+active application above everything of other applications (level NSStatusWindowLevel + 1 in cocoa_window.m), and every
+Wine process is its own application. The dialog is a window of the winedbg process, so it opens behind a fullscreen
+game that has just crashed; the game looks frozen and nobody sees the dialog or can close it. With the value 0 winedbg
+ends the crashed process after writing its backtrace. `winetricks nocrashdialog` sets the same value.
+Removal: drop this patch when the ordering is fixed; the known issue "Fullscreen windows cover new top-level windows of
+other processes" in docs/STATUS.md tracks it. The decision is docs/adr/0049-no-wine-crash-dialog.md.
+The line follows the [Debugger] header, away from the lines emulate-modeset.patch adds, so each patch applies alone.
+
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -406,6 +406,7 @@
+ HKLM,%CurrentVersion%,"CommonFilesDir (Arm)",,"%16427%"
+ 
+ [Debugger]
++HKCU,Software\Wine\WineDbg,"ShowCrashDialog",0x10001,0
+ HKLM,%CurrentVersionNT%\AeDebug,"Debugger",2,"winedbg --auto %ld %ld"
+ HKLM,%CurrentVersionNT%\AeDebug,"Auto",2,"1"
+ HKCU,Software\Wine\Debug,"RelayExclude",2,"ntdll.RtlEnterCriticalSection;ntdll.RtlTryEnterCriticalSection;ntdll.RtlLeaveCriticalSection;kernel32.48;kernel32.49;kernel32.94;kernel32.95;kernel32.96;kernel32.97;kernel32.98;kernel32.TlsGetValue;kernel32.TlsSetValue;kernel32.FlsGetValue;kernel32.FlsSetValue;kernel32.SetLastError"
