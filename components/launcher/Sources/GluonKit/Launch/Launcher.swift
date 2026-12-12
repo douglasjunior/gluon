@@ -31,7 +31,9 @@ public enum Launcher {
     private static func launch(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) -> Int32 {
         let replaced = Quirks.replaceExe(env: ctx.env, args: originalArgs, stderr: ops.stderr)
         let args = replaced?.args ?? originalArgs
-        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, ops: ops)
+        // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
+        let game = verb == .waitForExitAndRun ? LowerDirectX.prepare(ctx: ctx, env: ctx.env, args: args, ops: ops) : nil
+        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         let env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
         do {
@@ -42,7 +44,8 @@ public enum Launcher {
                 )
             }
             if verb == .waitForExitAndRun {
-                return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env),
+                return try runLogged(LaunchSpec(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env,
+                                                described: game != nil),
                                      ctx: ctx, ops: ops)
             }
             return runDirect(wine + args, env: env, ops: ops)
@@ -64,6 +67,8 @@ public enum Launcher {
         /// Set when a quirk replaced the program; the replacement runs from its own folder.
         let replacedExeFolder: String?
         let env: [String: String]
+        /// `GameState` describes this game, so a failed run may lead to an offer of its lower DirectX path.
+        let described: Bool
     }
 
     /// `waitforexitandrun`: the game goes through the bridge (when shipped) and its output goes to last-run.log.
@@ -83,7 +88,16 @@ public enum Launcher {
         if fd < 0 { throw OSErr.errno(errno, logPath) }
         let log = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         if spec.replacedExeFolder != nil { log.write(Data("gluon: exe_replace -> \(spec.args[0])\n".utf8)) }
-        return Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
+        let started = ProcessInfo.processInfo.systemUptime
+        let status = Spawn.run(cmd, env: spec.env, stdout: log, cwd: spec.replacedExeFolder)
+        if spec.described {
+            let tail = FileSystem.readTail(logPath, limit: FailedRunSuggestion.logTailBytes) ?? []
+            // Latin-1 never fails, even when the tail starts inside a multi-byte character; the markers are ASCII.
+            let run = FailedRunSuggestion.Run(elapsed: ProcessInfo.processInfo.systemUptime - started, status: status,
+                                              logTail: String(bytes: tail, encoding: .isoLatin1) ?? "")
+            FailedRunSuggestion.offer(after: run, appId: Context.appId(spec.env), ctx: ctx, ops: ops)
+        }
+        return status
     }
 
     private static func report(env: [String: String], cmd: [String], cwd: String?, log: String?, ops: Ops) -> Int32 {

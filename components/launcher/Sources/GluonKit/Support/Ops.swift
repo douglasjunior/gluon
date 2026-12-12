@@ -1,24 +1,24 @@
 import Foundation
 
-/// The launcher's side-effect gateway for the prefix: filesystem mutations and Wine invocations.
+/// The launcher's side-effect gateway: filesystem mutations, Wine invocations and opening Gluon.app.
 /// With `dryRun` nothing is executed; each mutation is only recorded in `actions` (GLUON_DRY_RUN=1).
 public final class Ops {
-    typealias WineRunner = (_ cmd: [String], _ env: [String: String], _ quiet: Bool) -> Int32
+    typealias CommandRunner = (_ cmd: [String], _ env: [String: String], _ quiet: Bool) -> Int32
 
     let dryRun: Bool
     private(set) var actions: [String] = []
     let stderr: (String) -> Void
-    private let wineRunner: WineRunner
+    private let runner: CommandRunner
 
     public convenience init(dryRun: Bool = false) {
         self.init(dryRun: dryRun, stderr: writeStderr)
     }
 
     init(dryRun: Bool = false, stderr: @escaping (String) -> Void,
-         wineRunner: @escaping WineRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
+         runner: @escaping CommandRunner = { Spawn.run($0, env: $1, quiet: $2) }) {
         self.dryRun = dryRun
         self.stderr = stderr
-        self.wineRunner = wineRunner
+        self.runner = runner
     }
 
     /// Records an action that has no filesystem helper of its own (dry run only).
@@ -77,6 +77,20 @@ public final class Ops {
             actions.append("exec " + cmd.joined(separator: " "))
             return 0
         }
-        return wineRunner(cmd, env, quiet)
+        return runner(cmd, env, quiet)
+    }
+
+    // MARK: Gluon.app
+
+    private static let open = "/usr/bin/open"
+
+    /// Starts Gluon.app (or tells it to look again when it runs) without taking the focus from the game's window.
+    func openInBackground(_ app: String) {
+        let cmd = [Ops.open, "-g", app]
+        if dryRun {
+            actions.append("exec " + cmd.joined(separator: " "))
+        } else {
+            _ = runner(cmd, [:], true)
+        }
     }
 }

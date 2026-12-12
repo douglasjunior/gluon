@@ -1,5 +1,6 @@
 What: Forward GameOverlayActivated_t (callback 331) to gluon_overlay_shim_set_active on macOS.
-Why: the shim blocks game input while the overlay is open and needs to know when it opens and closes.
+Why: the shim blocks game input while the overlay is open and needs to know when it opens and closes. The shim is
+already in the process (components/overlay-loader loads it), so it is looked up, never loaded here.
 
 diff -ruN a/unixlib.cpp b/unixlib.cpp
 --- a/unixlib.cpp

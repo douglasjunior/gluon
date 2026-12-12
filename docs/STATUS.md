@@ -13,16 +13,21 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 27.2 has been tested.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
-  [0010](adr/0010-msync-on-by-default.md)).
+  [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
+  text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
 - **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
-  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled. With it,
-  `package-app.sh --version 0.0.0` produced a 206 MB DMG (ULMO) from a 914 MB `Gluon.app`.
+  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled.
+- **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
+  through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
+  audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
+  decodes an MPEG-1 and a WMV clip with it ([0046](adr/0046-ship-gstreamer-media-backend.md)).
 - **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
-  ([0027](adr/0027-own-overlay-shim.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
+  ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
+  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
   new anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) and shows a notice in the app until it has one.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
@@ -32,6 +37,14 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
   come the same way into the prefix, and Wine loads them as the real modules with `lsteamclient` running behind their
   exports, as in Proton ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
+- **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
+  Home to run on the lower one, and an offer after it closes early with an error
+  ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
+  [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game)).
+  Covered by unit tests only: it has not been run through Steam. Still to check there: that Wine honors the hiding
+  entry on BioShock (the earlier test set the override by hand), that `open -g` reopens a running Gluon.app, brings
+  it to the front and shows the offer dialog, the 30 s early-exit threshold against real failing starts, and that
+  hiding `d3d11` or `d3d10core` does not break a game that loads them for other work.
 - **Optional:** a dev-only "Gluon (Wine 11)" variant (`dist/gluon-wine11`, not shipped): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares
@@ -51,21 +64,32 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
   ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
+- **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
+  process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
+  overlay is open. A signal the shim can use without Steamworks is open.
 - **The overlay shim costs about 7% FPS** on Little Nightmares (80 vs 86 fps), constant over time.
 - **D3D9 over DXVK** is parked: DXVK on MoltenVK renders Guacamelee in grayscale
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
 - **Fullscreen mode changes are not scaled on Retina:** Mirror's Edge draws its 1280x720 fullscreen in the top-left
-  corner of the display, the rest stays gray.
+  corner of the display, the rest stays gray. The cause is that winemac lists only the host's modes, so Wine neither
+  offers 4:3 modes nor scales a mode change; Gluon's Wine defaults `EmulateModeset` on in `wine.inf`
+  ([0045](adr/0045-emulate-display-mode-changes.md)). Mirror's Edge itself was not re-validated.
+- **Fullscreen windows cover new top-level windows of other processes:** winemac puts the fullscreen window of the
+  active application above everything of other applications, so a window another Wine process opens (an error box or
+  launcher, Wine's crash dialog) stays behind it until the user switches with Cmd+Tab. Wine's crash dialog is therefore
+  off by default and a crash leaves winedbg's backtrace in `last-run.log` ([0049](adr/0049-no-wine-crash-dialog.md)).
+  The ordering itself is not fixed, and activating the new window's application was not validated.
 - **Strange Brigade's launcher stays white:** its 64-bit HTML launcher (ieframe and jscript on Wine Gecko) loops on
   handled access violations inside Gecko's 64-bit `xul.dll` (+0xa31b17) while painting, with D3DMetal, DXMT or wined3d
   routing alike. Gecko's 32-bit and 64-bit document loading work (Sniper Elite 4 and 5 launchers, smoke items).
 - **Marvel's Spider-Man Remastered exits at start:** `__fastfail` (`c0000409`) about 2 s after launch, inside its
   runtime-decrypted code and before any graphics DLL loads; the overlay shim and msync were ruled out.
-- **No media backend for video playback:** Wine is built `--without-gstreamer`, so a game that plays Windows Media
-  video through `wmvcore` aborts on `winegstreamer.dll.winegstreamer_create_wm_sync_reader` (Call of Juarez:
-  Gunslinger). Proton ships GStreamer for this.
+- **Movies through Windows Media are untested in a game:** Grand Theft Auto: San Andreas plays its MPEG-1 intro movies
+  through Steam ([GAMES.md](GAMES.md)); Call of Juarez: Gunslinger (Windows Media video) was not run again with the media
+  backend. Containers and codecs outside the list in [0046](adr/0046-ship-gstreamer-media-backend.md) (Matroska,
+  MPEG-TS, VP8/VP9, Ogg) are not shipped.
 - **Vulkan-only games cannot start:** no Vulkan driver is staged (see the roadmap's free D3D12 path), so Darksiders
   Warmastered Edition fails at `vkCreateInstance`.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that

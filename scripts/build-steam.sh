@@ -47,7 +47,7 @@ build_enabler() {
 }
 
 # 1b. Overlay shim (universal): lets Valve's overlay hooks see D3DMetal 4 / HDR frames.
-# lsteamclient dlopens it via GLUON_OVERLAY_SHIM.
+# The overlay loader dlopens it via GLUON_OVERLAY_SHIM.
 build_overlay_shim() {
   log "overlay shim"
   make -C "$ROOT/components/overlay-shim" all OUT="$OUT" >/dev/null
@@ -58,6 +58,12 @@ build_overlay_shim() {
 build_overlay_glfix() {
   log "overlay glfix"
   make -C "$ROOT/components/overlay-glfix" all OUT="$OUT" >/dev/null
+}
+
+# 1d. Overlay loader (universal): inserted into the game's process by gluon_bridge.exe, loads the overlay and the shim.
+build_overlay_loader() {
+  log "overlay loader"
+  make -C "$ROOT/components/overlay-loader" all OUT="$OUT" >/dev/null
 }
 
 # 2a. lsteamclient PE DLLs. The tree is copied into the Wine source by scripts/prepare-lsteamclient.sh before configure.
@@ -95,6 +101,7 @@ main() {
   build_enabler
   build_overlay_shim
   build_overlay_glfix
+  build_overlay_loader
   [[ -d "$WINE_BUILD" ]] || die "$WINE_BUILD is missing: lsteamclient and gluon_bridge need a Wine build (./scripts/build.sh)"
   build_lsteamclient
   build_gluon_bridge
