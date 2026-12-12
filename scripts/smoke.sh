@@ -149,7 +149,8 @@ check_crash_backtrace() {
 # Steam passes its overlay libraries to `gluon waitforexitandrun`, and the game must get them in its own process
 # whether or not it uses Steamworks, and nothing else may (wineserver, services, the bridge). Stand-ins for Valve's
 # overlay and Gluon's shim write a line naming the process each time they load or install; the launcher, the bridge
-# and Wine's promotion of the game's DYLD_INSERT_LIBRARIES are the real ones.
+# and Wine's promotion of the game's DYLD_INSERT_LIBRARIES are the real ones. The samples are the game, so their
+# directory is the install directory Steam would pass.
 # check_overlay_loading <sample exe> [VAR=value...]
 check_overlay_loading() {
   local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads
@@ -158,7 +159,7 @@ check_overlay_loading() {
   rm -rf "$out"
   mkdir -p "$out/support"
   make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
-  env "$@" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" GLUON_LOG_FILE="$out/last-run.log" \
+  env "$@" STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" GLUON_LOG_FILE="$out/last-run.log" \
     STEAM_DYLD_INSERT_LIBRARIES="$out/bin/standin_overlay.dylib" GLUON_OVERLAY_SHIM="$out/bin/standin_shim.dylib" \
     GLUON_OVERLAY_GLFIX=0 GLUON_D3D9=wined3d GLUON_D3D11=wined3d GLUON_D3D12=wined3d STEAM_COMPAT_DATA_PATH="$PFX" \
     "$DIST/gluon" waitforexitandrun "$sample" || rc=1

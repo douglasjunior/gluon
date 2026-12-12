@@ -1,21 +1,30 @@
 #include "overlay_loader.h"
 
+#include "gluon_log.h"
+
 #include <dlfcn.h>
 #include <stdatomic.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
-static atomic_bool g_loaded = false;
+#define LOG_AREA "overlay: loader"
 
-static void log_line(const char *what, const char *path, const char *error) {
-    fprintf(stderr, "gluon: overlay: loader: %s %s%s%s\n", what, path, error ? ": " : "", error ? error : "");
-    fflush(stderr);
+static atomic_bool g_started = false;
+
+static bool is_set(const char *text) {
+    return text != NULL && *text != '\0';
 }
 
-static int load_list(const char *libraries) {
-    int loaded = 0;
+static void log_load(const char *what, const char *path, const char *error) {
+    if (error != NULL) {
+        gluon_log(LOG_AREA, "%s %s: %s", what, path, error);
+    } else {
+        gluon_log(LOG_AREA, "%s %s", what, path);
+    }
+}
+
+static void load_list(const char *libraries) {
     char *list = strdup(libraries);
     char *cursor = list;
     char *path;
@@ -23,45 +32,46 @@ static int load_list(const char *libraries) {
     while (list != NULL && (path = strsep(&cursor, ":")) != NULL) {
         if (*path == '\0') continue;
         if (dlopen(path, RTLD_NOW | RTLD_GLOBAL) != NULL) {
-            log_line("loaded", path, NULL);
-            loaded++;
+            log_load("loaded", path, NULL);
         } else {
-            log_line("cannot load", path, dlerror());
+            log_load("cannot load", path, dlerror());
         }
     }
     free(list);
-    return loaded;
 }
 
-static int load_shim(const char *shim) {
+static void load_shim(const char *shim) {
     void *already = dlopen(shim, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
     if (already != NULL) {
         dlclose(already);
-        return 0;
+        return;
     }
     if (dlopen(shim, RTLD_NOW | RTLD_GLOBAL) != NULL) {
-        log_line("loaded", shim, NULL);
-        return 1;
+        log_load("loaded", shim, NULL);
+    } else {
+        log_load("cannot load", shim, dlerror());
     }
-    log_line("cannot load", shim, dlerror());
-    return 0;
 }
 
-int gluon_overlay_load(const char *libraries, const char *shim) {
-    if (atomic_exchange(&g_loaded, true)) return 0;
+bool gluon_overlay_path_is_inside(const char *program, const char *directory) {
+    if (!is_set(program) || !is_set(directory)) return false;
+    size_t length = strlen(directory);
+    while (length > 0 && directory[length - 1] == '\\') length--;
+    return strncasecmp(program, directory, length) == 0 && program[length] == '\\' && program[length + 1] != '\0';
+}
 
-    int loaded = 0;
-    if (libraries != NULL && *libraries != '\0') loaded += load_list(libraries);
-    if (shim != NULL && *shim != '\0') loaded += load_shim(shim);
+void gluon_overlay_load(const GluonOverlayConfig *config, const char *program) {
+    if (atomic_exchange(&g_started, true)) return;
+    if (!is_set(config->libraries) && !is_set(config->shim)) return;
+    if (!is_set(config->game_directory)) {
+        gluon_log(LOG_AREA, "no game directory, the overlay is not loaded");
+        return;
+    }
+    if (!gluon_overlay_path_is_inside(program, config->game_directory)) return;
+
+    if (is_set(config->libraries)) load_list(config->libraries);
+    if (is_set(config->shim)) load_shim(config->shim);
 
     void (*install)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "gluon_overlay_shim_install");
     if (install != NULL) install();
-    return loaded;
-}
-
-bool gluon_overlay_is_wine_program(const char *program) {
-    static const char k_windows_directory[] = "windows\\";
-    if (program == NULL || strlen(program) < 3 + sizeof k_windows_directory - 1) return false;
-    return program[1] == ':' && program[2] == '\\' &&
-           strncasecmp(program + 3, k_windows_directory, sizeof k_windows_directory - 1) == 0;
 }

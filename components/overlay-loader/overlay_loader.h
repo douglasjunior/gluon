@@ -3,18 +3,25 @@
 
 #include <stdbool.h>
 
-/* Loads Steam's overlay into the calling process the way Gluon's shim expects it: every library of `libraries` (a
- * colon-separated list, as Steam passes in STEAM_DYLD_INSERT_LIBRARIES) with dlopen, then `shim` (a path, or NULL for
- * none), then the shim's install entry point if one is now visible. The overlay is dlopen'd, not inserted by dyld,
- * because the shim applies its __interpose entries itself and routes presents around the system libraries.
- * Returns the number of libraries that loaded. A failure is logged and skipped so a game never stops over its overlay.
- * Runs its work once per process. */
-int gluon_overlay_load(const char *libraries, const char *shim);
+/* What to load and where. Strings are borrowed for the call. NULL and "" mean "none". */
+typedef struct {
+    /* The libraries Steam passed in STEAM_DYLD_INSERT_LIBRARIES, a colon-separated list. */
+    const char *libraries;
+    /* Gluon's overlay shim: a path, or none. */
+    const char *shim;
+    /* The Windows path of the game's install directory (GLUON_GAME_DIRECTORY_VARIABLE). */
+    const char *game_directory;
+} GluonOverlayConfig;
 
-/* True when `program`, the Windows program a Wine process runs (argv[1] of the process), is one of Wine's own, started
- * from the Windows directory of the prefix (C:\windows\system32\explorer.exe, conhost.exe, ...). The game starts those
- * itself and they inherit its DYLD_INSERT_LIBRARIES, but they never render the game, so the overlay stays out of them.
- */
-bool gluon_overlay_is_wine_program(const char *program);
+/* Loads Steam's overlay and Gluon's shim into the calling process when `program`, the Windows program the process runs
+ * (argv[1] of a Wine process), is inside `config->game_directory`; Wine's own programs and everything else are left
+ * alone. What it loads, in which order and why: docs/STEAM-INTEGRATION-SPEC.md, "Overlay loading". Works once per
+ * process. A failure is logged and skipped so a game never stops over its overlay; without a game directory nothing is
+ * loaded and one line says so. */
+void gluon_overlay_load(const GluonOverlayConfig *config, const char *program);
+
+/* True when `program` is a file under `directory`, both Windows paths: the comparison ignores case (Windows paths are
+ * case-insensitive) and matches whole path components, so "...\Game2\a.exe" is not inside "...\Game". */
+bool gluon_overlay_path_is_inside(const char *program, const char *directory);
 
 #endif

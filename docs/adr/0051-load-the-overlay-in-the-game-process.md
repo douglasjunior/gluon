@@ -34,6 +34,8 @@ respect them:
 
 ## Considered Options
 
+Where the overlay is loaded:
+
 - **A. Keep the loader in `lsteamclient`** and make `lsteamclient` load for every game (a stub `steam_api`). Rejected:
   it would fake Steamworks for games that do not use it.
 - **B. Proton's way: `DYLD_INSERT_LIBRARIES` for the whole Wine tree**, set by the launcher. Rejected: it loads the
@@ -44,36 +46,48 @@ respect them:
 - **D. Change Wine** to load the overlay at the start of the target process. Rejected: it needs a full Wine rebuild for
   what the bridge can already do.
 
+Option C inserts the loader into the game and into everything the game starts, Wine's `explorer.exe`, `conhost.exe`,
+`winedbg.exe` and `cmd.exe` among them. Which of those processes the loader acts in:
+
+- **E. Skip Wine's programs by path**, those under `C:\windows\`. Rejected: it names Wine's layout and so is a list
+  of what to exclude; a Wine program started by a bare name, from another drive or from a prefix with another layout
+  gets the overlay, and every new helper is a new case.
+- **F. Act only in the game's programs: those whose Windows path is inside the game's install directory.** Chosen. The
+  directory is the one Steam gives the tool (`STEAM_COMPAT_INSTALL_PATH`, a Unix path). The bridge converts it with
+  Wine's own `wine_get_dos_file_name`, which is the conversion Wine applies to the programs it starts, because only Wine
+  knows the drive letters; a loader that compared Unix paths would have to rebuild that mapping from `dosdevices`. A
+  launcher in the game's folder and the game it starts both qualify, and every Wine program is outside the folder,
+  however it is started.
+- **G. Only the bridge's direct child.** Rejected: many games start from a launcher that starts the real executable,
+  and the executable is then a grandchild.
+- **H. Strip the promoted variable in Wine's process creation for programs from `system32`.** Kept as the option if
+  a program of the game itself must be excluded: it needs a Wine patch in both variants and a rebuild, and it is again a
+  list of Wine's programs, so F does not need it.
+
 ## Decision Outcome
 
-Chosen option: "C". This amends ADR 0026 (the series loses its loader patch) and ADR 0027 (the shim is installed by the
-loader, not by `lsteamclient`).
+Chosen options: "C" and "F". This amends ADR 0026 (the series loses its loader patch) and ADR 0027 (the shim is
+installed by the loader, not by `lsteamclient`).
 
-1. A new component, `components/overlay-loader`, builds `libgluon_overlay_loader.dylib` (universal, exports nothing).
-   Its constructor calls `gluon_overlay_load` with `STEAM_DYLD_INSERT_LIBRARIES` and `GLUON_OVERLAY_SHIM`: `dlopen`
-   (`RTLD_NOW | RTLD_GLOBAL`) every listed library, then the shim unless it is already loaded, then
-   `gluon_overlay_shim_install` if it resolves in the global namespace. This is the logic of the removed patch `0004`
-   as a unit-tested C function, so the overlay is loaded in exactly the way the shim was validated.
-2. The launcher (`EnvBuilder.applyOverlay`) sets `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader when Steam passes
-   overlay libraries and the loader exists in the runtime. `GLUON_NO_OVERLAY_SHIM`, `GLUON_OVERLAY_SHIM` and
-   `GLUON_OVERLAY_GLFIX` keep their meaning. The launcher never sets `DYLD_INSERT_LIBRARIES`.
-3. `gluon_bridge.exe` copies that variable into `__CX_UNIX_DYLD_INSERT_LIBRARIES` just before it creates the game's
-   process. Wine's helpers exist before that point or are not children of the bridge, so only the game, and the
-   processes the game starts, get the loader. The game's children inherit it, among them Wine's own `explorer.exe` and
-   `conhost.exe`, so the loader does nothing in a process whose Windows program is under `C:\windows\`. The `run` and `runinprefix` verbs do not use the bridge and get no
-   overlay.
-4. Patch `0004-macos-overlay-loader.patch` is removed and the series renumbered; the callback forwarding patch (now
-   `0004`) still finds `gluon_overlay_shim_set_active` in the global namespace, so Steamworks games keep input
-   blocking.
+`components/overlay-loader` builds `libgluon_overlay_loader.dylib` (universal, exports nothing); its constructor is the
+logic of the removed patch `0004` as a unit-tested C function, so the overlay is loaded in exactly the way the shim was
+validated. The launcher offers the loader to `gluon_bridge.exe`, which hands the game the loader and the game's
+directory just before it creates the game's process. Wine's helpers exist before that point or are not children of the
+bridge. The steps, the variables and their failure behavior are in
+[STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md#overlay-loading). Patch `0004-macos-overlay-loader.patch` is
+removed and the series renumbered; the callback forwarding patch (now `0004`) still finds
+`gluon_overlay_shim_set_active` in the global namespace, so Steamworks games keep input blocking.
 
 ### Consequences
 
-- Good: the overlay loads in every game Steam starts, with or without Steamworks, and in no Wine helper; a game that
-  uses Steamworks goes through the same path, so there is one loading path and no double load.
+- Good: the overlay loads in every game Steam starts, with or without Steamworks, in launcher chains inside the game's
+  folder, and in no Wine program; a game that uses Steamworks goes through the same path, so there is one loading path
+  and no double load.
 - Good: no Wine rebuild; the change is the launcher, the bridge, one new small library and a smaller patch series.
 - Good: loading is tested with stand-in libraries, in a unit test, in a real insertion into a process, and in
   `smoke.sh` in a game with and without Steamworks.
 - Bad: it depends on Wine's `__CX_UNIX_` promotion, which a Wine update could drop; `smoke.sh` fails then.
+- Bad: a game run without Steam's `STEAM_COMPAT_INSTALL_PATH` gets no overlay; the bridge says so.
 - Bad: the loader runs before Wine's `main`, earlier than `lsteamclient` did; the shim handles Wine's driver and
   `NSApplication` appearing later (its notes in `input_block.m` and `metal3_trigger.m`) but that order was not run
   before this ADR. Validated through Steam: see STATUS.md.

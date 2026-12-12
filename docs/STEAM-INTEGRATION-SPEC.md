@@ -150,26 +150,35 @@ wineserver included, runs with it, so a game without Steamworks has the overlay.
 macOS requires: Steam passes the libraries as `STEAM_DYLD_INSERT_LIBRARIES`, a name dyld ignores, so the tool decides
 which process gets them (`/usr/bin/arch` and `/usr/bin/env`, which start Wine, are SIP-protected and drop `DYLD_*`
 anyway), and Gluon loads them with `dlopen`, not through dyld's insertion, because the shim applies the overlay's
-`__interpose` entries itself and leaves the system libraries alone.
+`__interpose` entries itself and leaves the system libraries alone. The overlay belongs in the game's programs only:
+Wine's own programs (`wineserver`, `services.exe`, `explorer.exe`, `conhost.exe`, `winedbg.exe`, `cmd.exe`, ...) never
+render the game.
 
 1. The launcher, when Steam passes overlay libraries and `lib/libgluon_overlay_loader.dylib` exists, sets
-   `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader's path (and `GLUON_OVERLAY_SHIM`, and the GL fix at the end of
-   `STEAM_DYLD_INSERT_LIBRARIES`, as before). Nothing sets `DYLD_INSERT_LIBRARIES` for Wine.
-2. `gluon_bridge.exe`, just before it starts the game, copies that value into the Windows variable
-   `__CX_UNIX_DYLD_INSERT_LIBRARIES`. Wine's process creation (`dlls/ntdll/unix/process.c` of the pinned source, "Promote
-   specially prefixed PE variables into the Unix environment") turns it into `DYLD_INSERT_LIBRARIES` for the processes
-   it starts from there on: the game and what the game starts. wineserver, `wineboot`, `services.exe` and the other
-   helpers start earlier or from elsewhere and never get it. The release runtime's entitlements allow the variable
-   ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).
-3. In the game's process the loader's constructor `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then
-   `GLUON_OVERLAY_SHIM`, then calls `gluon_overlay_shim_install`. A failure is logged as `gluon: overlay: loader:` and
-   skipped. The game's children inherit the insertion (the variable is in the game's Windows environment and Unix
-   environment), so the loader does nothing in a process whose Windows program (argv[1] of the Wine process) is under
-   `C:\windows\`: `explorer.exe /desktop` and `conhost.exe`, which Wine starts from the game, ran the overlay and the
-   shim too before this rule (measured with stand-in libraries: four processes, one load each, no repeats within a
-   process). A program of Wine's started by a bare name still gets the loader.
+   `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader's path, `GLUON_OVERLAY_SHIM` to the shim and appends the GL fix to
+   `STEAM_DYLD_INSERT_LIBRARIES` ([CONFIGURATION.md](CONFIGURATION.md) has the opt-outs). Nothing sets
+   `DYLD_INSERT_LIBRARIES` for Wine.
+2. `gluon_bridge.exe`, just before it starts the game, sets two Windows variables: `__CX_UNIX_DYLD_INSERT_LIBRARIES`,
+   the value of `GLUON_GAME_DYLD_INSERT_LIBRARIES`, and `__CX_UNIX_GLUON_GAME_DIRECTORY`, the Windows form (Wine's
+   `wine_get_dos_file_name`) of `STEAM_COMPAT_INSTALL_PATH`, the game's install directory that Steam passes. Wine's
+   process creation (`dlls/ntdll/unix/process.c` of the pinned source, "Promote specially prefixed PE variables into the
+   Unix environment") turns them into `DYLD_INSERT_LIBRARIES` and `GLUON_GAME_DIRECTORY` for the processes it starts
+   from there on: the game and what the game starts. `wineserver`, `wineboot`, `services.exe` and the other helpers
+   start earlier or from elsewhere and never get them. The bridge sets neither when `STEAM_COMPAT_INSTALL_PATH` is
+   missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
+   the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
+   use the bridge and get no overlay.
+3. In each process that inherits the insertion, the loader's constructor acts only when the process's Windows program
+   (argv[1] of the Wine process) is inside `GLUON_GAME_DIRECTORY`, compared by whole path components and without case.
+   A launcher in the game's folder and the game it starts both qualify; every Wine program is outside the folder
+   however it is started. There it `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then `GLUON_OVERLAY_SHIM`,
+   then calls `gluon_overlay_shim_install`. A failure is logged as `gluon: overlay: loader:` and skipped; without
+   `GLUON_GAME_DIRECTORY` nothing loads and one `no game directory` line says so.
 4. `lsteamclient` loads nothing. When the game uses Steamworks it looks `gluon_overlay_shim_set_active` up in the global
    namespace (the loader loaded the shim with `RTLD_GLOBAL`) and forwards `GameOverlayActivated_t` to it.
+
+`smoke.sh` checks the chain with stand-ins for Valve's overlay and the shim, in a game with and without Steamworks: one
+process, the game's, loads each library once, and `wineserver` and Wine's programs load none.
 
 A game without Steamworks has no `GameOverlayActivated_t`, so nothing tells the shim the overlay opened and input is not
 blocked while it is open (unvalidated; see STATUS.md).
