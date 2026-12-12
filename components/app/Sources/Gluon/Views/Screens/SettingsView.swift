@@ -17,6 +17,9 @@ struct SettingsView: View {
                 toggle("Save detailed logs for bug reports",
                        "Makes games a little slower. Turn it on only when asked, to help fix a problem.",
                        $model.settings.verboseLogging)
+                toggle("Show performance HUD",
+                       "Shows frame rate, GPU time and memory in a corner of the game, using Apple's Metal HUD.",
+                       $model.settings.performanceHud)
                 Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(Theme.text3)
                 SectionLabel(text: "Help")
                 row(ActionRow(title: "Show logs in Finder",

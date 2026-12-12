@@ -216,6 +216,7 @@ enum SnapshotScenes {
             $0.settings.overlayShim = false
             $0.settings.msync = false
             $0.settings.verboseLogging = true
+            $0.settings.performanceHud = true
             $0.route = .home
             $0.presented = .settings
         }),
