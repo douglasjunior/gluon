@@ -2,7 +2,7 @@ What: makes ntdll's debug output (append_output in dlls/ntdll/unix/debug.c) cut 
 and end it with "...[truncated]", instead of printing "debugstr buffer overflow" and calling abort().
 Why: one debug message must never kill a process. On macOS dlerror() lists every path dyld tried, so a failed dlopen
 logged with ERR (win32u's "Failed to load libvulkan") easily passes the 1024-byte buffer when
-DYLD_FALLBACK_LIBRARY_PATH or the rpaths are long, and the game died at start. Upstream Wine still aborts.
+DYLD_FALLBACK_LIBRARY_PATH or the rpaths are long, and the game died at start.
 The last byte of the buffer is kept for the newline: without it the line is never written.
 
 --- a/dlls/ntdll/unix/debug.c
