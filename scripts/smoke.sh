@@ -77,6 +77,16 @@ vk_skip() {
   fi
 }
 
+# Rosetta translates x87 floating point far more slowly than SSE, so 32-bit Windows code built for x87 can fall
+# behind real time (FAudio's mixer did, and games crackled). xaudio2_7.dll stands for all of Wine's 32-bit PE code:
+# it is built with the same flags and is mostly float math, so an x87 build shows no scalar SSE at all.
+check_pe_sse_math() {
+  local dll="$DIST/lib/wine/i386-windows/xaudio2_7.dll" sse
+  [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
+  sse="$(i686-w64-mingw32-objdump -d "$dll" | grep -c -E '[[:space:]](mulss|addss|subss|movss)[[:space:]]' || true)"
+  [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
+}
+
 check_missing_interface() {
   local status_tmp stderr_tmp rc=0 stderr_count json_count
   mkdir -p "$ROOT/build"
@@ -141,6 +151,12 @@ main() {
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  if check_pe_sse_math_out="$(check_pe_sse_math 2>&1)"; then
+    report PASS "32-bit Windows code uses SSE math"
+  else
+    report FAIL "32-bit Windows code uses SSE math" "$(tail -n 1 <<< "$check_pe_sse_math_out")"
+    required_failed=1
+  fi
   if check_managed_exe_out="$(check_managed_exe 2>&1)"; then
     report PASS "Wine Mono runs a .NET exe"
   else

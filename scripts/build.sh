@@ -16,6 +16,12 @@ readonly DEPS="$ROOT/scripts/deps.sh"
 JOBS="$(cpu_count)"
 readonly JOBS
 
+# Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
+# slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
+# -mstackrealign keeps SSE spills safe in 32-bit code called with Windows' 4-byte stack alignment.
+readonly PE_CFLAGS_I386="-g -O2 -mstackrealign -march=nocona -mtune=core-avx2 -mfpmath=sse"
+readonly PE_CFLAGS_X86_64="-g -O2 -march=nocona -mtune=core-avx2 -mfpmath=sse"
+
 VARIANT=cx
 CLEAN=0
 # Set by select_variant.
@@ -97,9 +103,11 @@ lsteamclient_source_stamp() {
   source_stamp "$ver" "$sha" "$ROOT/patches/lsteamclient"
 }
 
-# Includes the deployment target: Wine built for another macOS is rebuilt from a fresh tree.
+# Includes the deployment target and the PE compiler flags: Wine built for another macOS or with other flags is rebuilt
+# from a fresh tree.
 wine_source_stamp() {
-  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET" "$WINE_TARBALL_SHA" "$PATCH_DIR"
+  source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+pe:$PE_CFLAGS_I386|$PE_CFLAGS_X86_64" "$WINE_TARBALL_SHA" \
+    "$PATCH_DIR"
 }
 
 sync_lsteamclient_source() {
@@ -159,7 +167,8 @@ configure_wine() {
     --host=x86_64-apple-darwin --without-x --without-freetype --without-dbus \
     --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane \
     --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests \
-    CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
+    CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
+    i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
 }
 
 # Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
