@@ -39,13 +39,13 @@ message because the only safe in-game channel is Steam's overlay, which Gluon do
    the exe path or its modification time changed. It is skipped under `GLUON_NO_QUIRKS=1`, like the D3D12 detection.
 3. **Per-game state.** `settings.json` (`GluonSettings`) is global, and the only other per-app data is the D3D12 scan
    cache under `~/Library/Caches/gluon/d3d12/<appid>.json`, which may be deleted at any time. A per-game file is added
-   in the app-support folder (`games/<appid>.json`, a `GameState` type in `GluonKit`, read and written by the launcher
-   and by Gluon.app through `GluonCore`'s `GameStateStore`). It holds the detected generations (with the executable
+   in the app-support folder (`games/<appid>.json`); `GameState` in `GluonKit` is the one reader and writer, for the
+   launcher and for Gluon.app. It holds the detected generations (with the executable
    and its modification time they were read from), the user's choice (`useLowerDirectX`), a pending suggestion and a
    dismissed flag. The user's choice and the dismissal are preferences, so they live in app support, not in the cache;
-   uninstalling Gluon removes the folder with the rest of Gluon's own files. Both programs reload the file before
-   changing their own fields; a launch and a click at the same instant could still lose one write, which costs a
-   rescan or a repeated click.
+   uninstalling Gluon removes the folder with the rest of Gluon's own files. Files are replaced whole, and both programs
+   reload before changing their own fields; a launch and a click at the same instant could still lose one write,
+   which costs a rescan or a repeated click.
 4. **Option in Gluon.app.** Each game card on Home offers "Use DirectX 9 for this game" (naming the generation below
    the preferred one), shown only for games whose `GameState` lists more than one path. The launcher reads the choice
    on every start; an exported `WINEDLLOVERRIDES` still wins, as environment variables do for `GluonSettings`.
@@ -58,24 +58,25 @@ message because the only safe in-game channel is Steam's overlay, which Gluon do
    a game with all three generations the choice hides D3D11 only, so it falls back to D3D10. It has to be validated per
    API pair and per game family before it is relied on: a game may use `d3d11` for other purposes (video, a launcher,
    UI), and hiding it then breaks the game instead of falling back.
-6. **Suggestion after a failed run.** `waitforexitandrun` (`Launcher.runLogged`) already waits for the game, so the
-   launcher knows the exit status, the run time and the log (`last-run.log`). When a game with a lower path exits in
-   under `FailedRunSuggestion.earlyExitSeconds` (30 s, a deliberately short value to be refined from measured start-up
-   times of failing games) with a non-zero status or a Wine crash line (`Unhandled page fault`, `Unhandled
-   exception`) in the last 64 KiB of the log, while using the higher API and without the lower one chosen, dismissed or
-   already offered, it records a pending suggestion in `GameState` and runs `open -g` on Gluon.app. The launcher finds
-   the app from its own runtime path (`Gluon.app/Contents/Resources/runtime`); a runtime outside an app, such as a
-   development build, only records the suggestion and logs that. This happens only after the game exits, never during
-   gameplay, so fullscreen and input are untouched. The launcher is a bare command-line binary with no bundle, so the
-   offer comes from Gluon.app. Gluon.app reads the pending suggestions when it starts, when it comes to the front and
-   when `open -g` reopens it while it runs, activates itself so the window is in front, and shows a dialog, never a
-   macOS notification: "<Game> closed with an error in DirectX 10. It also supports DirectX 9." with "Use DirectX 9"
-   and "Not now". A notification can be hidden by Focus or Do Not Disturb, and one the user dismisses or misses is
-   gone; the dialog waits in the window until answered or until the app runs again. The dialog also says how to undo
-   the choice: on the Home screen, in the game's card, the switch "Use DirectX 9 for this game", which stays
-   available whatever the answer. The game name is the one in Steam's appmanifest, else the executable's name. "Not
-   now" is stored in `GameState` and the game is not suggested again. Each offer is shown once per run of the app and
-   queues behind any dialog already open.
+6. **Suggestion after a failed run.** `waitforexitandrun` already waits for the game, so the launcher knows the exit
+   status, the run time and the log (`last-run.log`). When a game with a lower path exits early (a deliberately short
+   time, so a crash during play never triggers it) with a non-zero status or a Wine crash line near the end of the log
+   (thresholds: [CONFIGURATION.md](../CONFIGURATION.md#lower-directx-for-a-game)), while using the higher API and
+   without the lower one chosen, dismissed or already offered, and with no other cause the launcher itself knows (a
+   failed `Steam.dll` placement, [0039](0039-valve-legacycompat-files-fetched-from-valve.md), or D3D12 detection routing
+   the game), it records a pending suggestion in `GameState` and runs `open -g` on Gluon.app. The launcher finds the app
+   from its own runtime path (`Gluon.app/Contents/Resources/runtime`); a runtime outside an app, such as a development
+   build, only records the suggestion and logs that. This happens only after the game exits, never during gameplay, so
+   fullscreen and input are untouched. The launcher is a bare command-line binary with no bundle, so the offer comes
+   from Gluon.app. Gluon.app reads the pending suggestions when it starts, when it comes to the front and when `open -g`
+   reopens it while it runs, activates itself so the window is in front, and shows a dialog, never a macOS notification:
+   "<Game> closed early. It also supports DirectX 9." with "Use DirectX 9" and "Not now". The text does not name the
+   generation the game failed on, because the failure is only known to be early, not to be DirectX's. A notification can
+   be hidden by Focus or Do Not Disturb, and one the user dismisses or misses is gone; the dialog waits in the window
+   until answered or until the app runs again. The dialog also says how to undo the choice: on the Home screen, in the
+   game's card, the switch "Use DirectX 9 for this game", which stays available whatever the answer. The game name is
+   the one in Steam's appmanifest, else the executable's name. "Not now" is stored in `GameState` and the game is not
+   suggested again. Each offer is shown once per run of the app and queues behind any dialog already open.
 7. **No URL scheme.** `components/app/Resources/Info.plist` declares none; the pending suggestion is read from
    `GameState`, so the launcher needs nothing beyond `open -g`. A `gluon://` URL carrying the app id is an optional
    later refinement, not required.

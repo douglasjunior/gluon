@@ -15,8 +15,8 @@ than a summary.
 
 1. Reproduce through Steam only (AGENTS.md); a standalone run has no overlay or Steamworks.
 2. Collect `last-run.log` with the launch option `/usr/bin/env GLUON_LOG=1 %command%` (the `env` form is required on
-   macOS, see CONFIGURATION.md). Launcher notices (backend fallbacks, D3D12 detection, `exe_replace`, lower DirectX) start with
-   `gluon: ` and open the log, ahead of the game output.
+   macOS, see CONFIGURATION.md). Launcher notices (backend fallbacks, D3D12 detection, `exe_replace`, lower DirectX,
+   a failed `Steam.dll` placement) start with `gluon: ` and open the log, ahead of the game output.
 3. Isolate with launch options: `GLUON_NO_QUIRKS=1` (is a quirk the cause?), another `GLUON_D3D11`/`GLUON_D3D12` value,
    `GLUON_MSYNC=0`, `GLUON_NO_OVERLAY_SHIM=1`, `GLUON_OVERLAY_GLFIX=0`.
 4. Check `docs/STATUS.md` ("Known issues", "Diagnoses worth keeping") before diagnosing again; record a new diagnosis

@@ -1,10 +1,11 @@
 #!/bin/bash
 # Builds the native Swift launcher (components/launcher, release, arm64) and installs it into a runtime tree:
 #   <dir>/gluon                      the Steam-facing launcher (toolmanifest.vdf: "/gluon %verb%")
-#   <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind install-steam.sh
-#                                     and import-gptk.sh, ADR 0022)
+#   <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind
+#                                     install-steam.sh, import-gptk.sh and fetch-legacycompat.sh, ADR 0022)
 # Used by build.sh (dist/gluon, dev) and stage-runtime.sh (the app's runtime), so both have the same layout. The
-# launcher and gluon-setup are deliberately not part of the prebuilt-runtime hash (scripts/runtime-hash.sh): it is always built from source here.
+# launcher and gluon-setup are deliberately not part of the prebuilt-runtime hash (scripts/runtime-hash.sh): it is
+# always built from source here.
 #
 # Usage: scripts/install-launcher.sh <runtime dir>
 set -euo pipefail
@@ -19,10 +20,11 @@ usage() {
   comment_block <<'EOF'
 Builds the native Swift launcher (components/launcher, release, arm64) and installs it into a runtime tree:
   <dir>/gluon                      the Steam-facing launcher (toolmanifest.vdf: "/gluon %verb%")
-  <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind install-steam.sh
-                                    and import-gptk.sh, ADR 0022)
+  <dir>/scripts/gluon-setup        CLI of the native setup steps (components/app, product gluon-setup; behind
+                                    install-steam.sh, import-gptk.sh and fetch-legacycompat.sh, ADR 0022)
 Used by build.sh (dist/gluon, dev) and stage-runtime.sh (the app's runtime), so both have the same layout. The
-launcher and gluon-setup are deliberately not part of the prebuilt-runtime hash (scripts/runtime-hash.sh): it is always built from source here.
+launcher and gluon-setup are deliberately not part of the prebuilt-runtime hash (scripts/runtime-hash.sh): it is
+always built from source here.
 
 Usage: scripts/install-launcher.sh <runtime dir>
 EOF

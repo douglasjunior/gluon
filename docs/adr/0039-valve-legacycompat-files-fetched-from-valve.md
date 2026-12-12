@@ -46,9 +46,9 @@ Facts from Valve's public client CDN (`https://client-update.steamstatic.com/`),
 - Ship the files in the DMG or the prebuilt runtime. Rejected: redistribution of Valve's proprietary files.
 - Copy them from the user's Steam folder. Rejected: the macOS client never has them.
 - Copy it into each prefix, as Proton does. Rejected after validation: SteamStub never looks there.
-- Ask the user to find and import them, as for the Game Porting Toolkit ([0032](0032-gptk-import-only-no-redistribution.md)).
-  Rejected: unlike GPTK there is no account-gated download; Valve serves the package publicly and the manifest gives a
-  checksum, so the machine can fetch it unattended.
+- Ask the user to find and import them, as for the Game Porting Toolkit
+  ([0032](0032-gptk-import-only-no-redistribution.md)). Rejected: unlike GPTK there is no account-gated download; Valve
+  serves the package publicly and the manifest gives a checksum, so the machine can fetch it unattended.
 - Fetch the package from Valve's CDN onto the user's Mac, verified against Valve's manifest, kept in Gluon's folder, and
   placed by the launcher at the root of the game's Steam library.
 
@@ -69,23 +69,25 @@ Chosen option: "Fetch from Valve onto the user's Mac".
   needs another member adds it to that list.
 - **Verification.** The zip's size and SHA-256 must equal the manifest's `size` and `sha2`; a mismatch deletes the
   download and fails the step. The manifest itself comes over HTTPS from Valve and is not otherwise signed.
-- **Where it is stored.** `<Gluon app support>/legacycompat/` (`$GLUON_APP_SUPPORT`, by default
-  `~/Library/Application Support/gluon`), with a `package.json` record of the package that produced it. Not Steam's
-  folders: Steam owns them and may rewrite them, Gluon already owns `gptk/` and `anchors/` next to it, and Uninstall
-  Gluon removes the folder with the rest of Gluon's data (`Paths.userDataNames`).
+- **Where it is stored.** In Gluon's own app-support folder (folders and record:
+  [CONFIGURATION.md](../CONFIGURATION.md#valves-legacycompat-files)), not in Steam's folders: Steam owns them and may
+  rewrite them, Gluon already owns `gptk/` and `anchors/` next to it, and Uninstall Gluon removes the folder with the
+  rest of Gluon's data.
 - **How the launcher uses it.** On every start, `PrefixSetup` puts each file of `LegacyCompat.files` at the root of
   the Steam library that holds the game, the folder that contains `steamapps`, derived from
   `STEAM_COMPAT_INSTALL_PATH` (`<library>/steamapps/common/<game>`; the default and extra libraries alike). That
   folder is an ancestor of every game in the library, which is where the stub's walk finds it, and it is the place
   Windows Steam keeps the file. Through `Ops`, so a dry run reports it. Nothing happens without a fetched file or
   outside a `steamapps/common` folder. Game folders are never touched, and nothing goes into the prefix (the
-  prefix copy Proton makes does not help here).
+  prefix copy Proton makes does not help here). Placing the file is a convenience for the game, never a reason to stop
+  the launch: a failure is reported as a `gluon:` notice and the game starts.
 - **Why writing into a Steam library is acceptable, and how it is undone.** The library folders belong to Steam, so the
   rule is narrow: one Valve file, in the library root only, written when no file of that name exists there, or to
-  update a file Gluon itself wrote. A file that is already there and not Gluon's is left alone. Every file written is
-  recorded by absolute path in `<Gluon app support>/legacycompat-placements.txt`. Uninstall Gluon and Restore Steam
-  remove exactly the recorded files (and only if they still exist), then the record, so a file Gluon did not write is
-  never removed. Steam does not delete unknown files in a library root.
+  update a file Gluon itself wrote and nobody changed. A file that is already there and not Gluon's is left alone.
+  Every file written is recorded with a hash of what was written. Uninstall Gluon and Restore Steam remove exactly the
+  recorded files that still hold that content, so neither a file Gluon did not write nor one the user replaced is
+  removed; a file that could not be removed stays recorded and is reported. Steam does not delete unknown files in a
+  library root.
 - **Staying current.** Every run compares the manifest's `sha2` with the recorded one and fetches again only when it
   changed or a file is missing, so a repeated setup is one small request. A new Steam client changes the package
   rarely (its `Steam.dll` dates from 2018); a library's copy is refreshed on the next launch from it after the
@@ -95,9 +97,9 @@ Chosen option: "Fetch from Valve onto the user's Mac".
 
 Licensing position: Gluon never contains, ships, mirrors or links Valve's files. The user's own Mac downloads Valve's
 package from Valve's public CDN, the same package every Linux Steam client downloads, and the files stay on that Mac.
-This is the same line as [0032](0032-gptk-import-only-no-redistribution.md) (the user obtains the vendor's files from the
-vendor; the repository, the prebuilt runtime, `Gluon.app` and the DMG never hold them), with one difference: here the
-app performs the download for the user instead of the user importing a file. The CDN layout is not a documented API;
+This is the same line as [0032](0032-gptk-import-only-no-redistribution.md) (the user obtains the vendor's files from
+the vendor; the repository, the prebuilt runtime, `Gluon.app` and the DMG never hold them), with one difference: here
+the app performs the download for the user instead of the user importing a file. The CDN layout is not a documented API;
 if Valve changes it, the fetch fails with a message and everything else keeps working.
 
 ### Consequences
@@ -105,7 +107,8 @@ if Valve changes it, the fetch fails with a message and everything else keeps wo
 - Good: no Valve file in the repository, runtime or DMG; SteamStub games get the file Proton gets; one network step,
   outside the launcher.
 - Good: the fetched set is one file, so there is little to keep current.
-- Bad: a 28 MB download for a 376 KB file, because Valve's manifest only checksums whole packages.
+- Bad: a download of a whole package (tens of MB) for a file of a few hundred KB, because Valve's manifest only
+  checksums whole packages.
 - Bad: the first run of a SteamStub game needs the setup step to have succeeded once; offline setups report it only in
   the log.
 - Bad: Gluon writes one file into a folder Steam owns, in each library it launches a game from, and a library that is
@@ -113,6 +116,6 @@ if Valve changes it, the fetch fails with a message and everything else keeps wo
 
 ## More Information
 
-[0014](0014-prefix-profile-layout-and-steam-registry-keys.md) (prefix registry keys), [0022](0022-setup-steps-native-in-swift.md),
-[0032](0032-gptk-import-only-no-redistribution.md), [LICENSES.md](../LICENSES.md), Proton's `proton` script
-(`legacycompat` copy) at the commit pinned in `sbom.cdx.json`.
+[0014](0014-prefix-profile-layout-and-steam-registry-keys.md) (prefix registry keys),
+[0022](0022-setup-steps-native-in-swift.md), [0032](0032-gptk-import-only-no-redistribution.md),
+[LICENSES.md](../LICENSES.md), Proton's `proton` script (`legacycompat` copy) at the commit pinned in `sbom.cdx.json`.
