@@ -14,6 +14,9 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)).
+- **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
+  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled. With it,
+  `package-app.sh --version 0.0.0` produced a 206 MB DMG (ULMO) from a 914 MB `Gluon.app`.
 - **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
