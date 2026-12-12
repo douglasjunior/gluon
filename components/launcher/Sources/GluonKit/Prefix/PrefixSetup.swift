@@ -43,8 +43,8 @@ enum PrefixSetup {
         let backends: Backends
     }
 
-    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry, and Valve's
-    /// legacycompat files in the game's Steam library.
+    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, Steam keys, DLLs and
+    /// Valve's legacycompat files in the game's Steam library.
     static func prepare(_ req: Request, ops: Ops) throws {
         try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
