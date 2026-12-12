@@ -23,6 +23,12 @@ readonly WINE_CONFIGURE_ARGS=(
   --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
   --without-v4l2 --without-wayland --disable-tests
 )
+# The pkg-config modules Wine's configure asks for to link winegstreamer, and the rpath winegstreamer.so needs to find
+# the GStreamer libraries staged in lib/, two directories above it (build-gstreamer.sh gives them @rpath install names).
+# Only winegstreamer.so links them, so only its link line gets the rpath, through configure's GSTREAMER_LIBS: an rpath
+# in LDFLAGS would reach every module, and dyld lists every rpath it tried in the message of a failed dlopen.
+readonly GSTREAMER_PC_MODULES=(gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0)
+readonly GSTREAMER_RPATH="@loader_path/../.."
 # Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
 # slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
 # -mstackrealign keeps SSE spills safe in 32-bit code called with Windows' 4-byte stack alignment.
@@ -115,7 +121,7 @@ lsteamclient_source_stamp() {
 wine_stamp() {
   local configured
   configured="$({
-    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64"
+    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64" "$GSTREAMER_RPATH"
     cat "$WINE_LIBS_PREFIX/.gluon-stamp" "$GSTREAMER_PREFIX/.gluon-stamp"
   } | shasum -a 256 | cut -d' ' -f1)"
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
@@ -174,24 +180,15 @@ build_wine_libs() {
 
 configure_wine() {
   [[ ! -f Makefile ]] || return 0
-  local pc="$WINE_LIBS_PREFIX/lib/pkgconfig:$GSTREAMER_PREFIX/lib/pkgconfig"
+  local pc="$WINE_LIBS_PREFIX/lib/pkgconfig:$GSTREAMER_PREFIX/lib/pkgconfig" gstreamer_libs
   export PKG_CONFIG_PATH="$pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  gstreamer_libs="$(pkg-config --libs "${GSTREAMER_PC_MODULES[@]}") -Wl,-rpath,$GSTREAMER_RPATH"
   log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
     "$WINE_SRC/configure" --prefix="$DIST" "${WINE_CONFIGURE_ARGS[@]}" \
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
-    i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
-}
-
-# winegstreamer.so is the one Wine module that links the GStreamer libraries (@rpath install names, see
-# build-gstreamer.sh), which are in lib/, two directories above it. Its rpath is added here and not for every module
-# through LDFLAGS: dyld lists every rpath it tried in dlerror(), and the longer that list, the sooner a failed dlopen
-# message gets long.
-add_gstreamer_rpath() {
-  local lib="$DIST/lib/wine/x86_64-unix/winegstreamer.so"
-  install_name_tool -add_rpath @loader_path/../.. "$lib" || die "cannot add the GStreamer rpath to $lib"
-  codesign -f -s - "$lib" >/dev/null 2>&1 || die "cannot sign $lib"
+    i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64" GSTREAMER_LIBS="$gstreamer_libs"
 }
 
 # Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
@@ -212,7 +209,6 @@ build_wine() {
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
   run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
-  add_gstreamer_rpath
   printf '%s\n' "$stamp" >"$WINE_STAMP"
   cd "$ROOT"
 }
@@ -234,13 +230,21 @@ install_launcher_and_manifests() {
   echo "$VARIANT" >"$DIST/share/gluon/variant"
 }
 
+# Removes the selected variant's Wine build, its dist and what the native components built (one build/<component>
+# directory per component with a Makefile, and the lsteamclient objects of this variant).
+clean_variant() {
+  local makefile
+  rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/lsteamclient-unix-"$(basename "$WINE_BUILD")"
+  for makefile in "$ROOT"/components/*/Makefile; do
+    rm -rf "${BUILD:?}/$(basename "$(dirname "$makefile")")"
+  done
+  rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
+}
+
 main() {
   parse_args "$@"
   select_variant
-  if [[ "$CLEAN" == 1 ]]; then
-    rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/overlay-loader "$BUILD"/lsteamclient-unix-*
-    rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
-  fi
+  [[ "$CLEAN" == 0 ]] || clean_variant
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
