@@ -42,8 +42,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   about 30 to 45 fps on Low with FSR 3, and its first launch compiles Metal pipelines for minutes on a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
   ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)). The 32-bit launcher of such a title (Sniper
-  Elite 4) now gets DXMT ([0042](adr/0042-backend-availability-depends-on-program-architecture.md)), but a 64-bit D3D12
-  process it starts inherits the launcher's routing and does not get D3DMetal.
+  Elite 4) gets DXMT and its 64-bit processes D3DMetal ([0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md));
+  not yet validated through Steam.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay shim costs about 7% FPS** on Little Nightmares (80 vs 86 fps), constant over time.
 - **D3D9 over DXVK** is parked: DXVK on MoltenVK renders Guacamelee in grayscale

@@ -130,8 +130,13 @@ struct DllRouting: Equatable {
             dllPath.append(FileSystem.join(lib, "dxmt"))
             overrides += ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b"]
         case .d3dmetal:
-            dllPath.append(FileSystem.join(gptk, "wine"))
-            overrides += ["d3d11=b", "dxgi=b"]
+            // Wine's builtin DLL search is per architecture and the GPTK ships x86_64-windows only. Searching it
+            // first gives 64-bit processes D3DMetal's d3d11 and dxgi; a 32-bit process finds no i386 directory there
+            // and falls through to DXMT's. The two extra overrides are DXMT's i386 needs. Neither changes a 64-bit
+            // process: the GPTK has no d3d10core.dll or winemetal.dll, so those names already resolve from the DXMT
+            // directory on the path, and "builtin" only rules out a native copy that is not installed in the prefix.
+            dllPath += [FileSystem.join(gptk, "wine"), FileSystem.join(lib, "dxmt")]
+            overrides += ["d3d11=b", "dxgi=b", "d3d10core=b", "winemetal=b"]
         case .dxvk:
             dllPath.append(FileSystem.join(lib, "wined3d"))
             overrides += ["d3d11=n,b", "d3d10core=n,b", "dxgi=n,b"]
@@ -145,7 +150,8 @@ struct DllRouting: Equatable {
         case .vkd3d:
             overrides += ["d3d12=n,b", "d3d12core=n,b"]
         case .d3dmetal:
-            dllPath.append(FileSystem.join(gptk, "wine"))
+            let gptkWine = FileSystem.join(gptk, "wine")
+            if !dllPath.contains(gptkWine) { dllPath.append(gptkWine) }
             overrides += ["d3d12=b", "d3d12core=b"]
         case .wined3d, .dxmt, .dxvk:
             break
