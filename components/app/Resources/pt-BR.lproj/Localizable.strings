@@ -236,4 +236,5 @@
 "%@ closed with an error in DirectX %lld. It also supports DirectX %lld." = "%@ fechou com um erro no DirectX %lld. Ele também funciona com o DirectX %lld.";
 "Use DirectX %lld" = "Usar DirectX %lld";
 "Not now" = "Agora não";
-"Gluon can start this game in the lower DirectX from now on. You can change it on the game's card." = "O Gluon pode abrir este jogo no DirectX mais antigo a partir de agora. Você pode mudar isso no cartão do jogo.";
+"Gluon can start this game in the lower DirectX from now on." = "O Gluon pode abrir este jogo no DirectX mais antigo a partir de agora.";
+"You can change this later on the Home screen, in the game's card: \"%@\"." = "Você pode mudar isso depois na tela inicial, no cartão do jogo: \"%@\".";

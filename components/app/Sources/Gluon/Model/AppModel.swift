@@ -85,7 +85,6 @@ final class AppModel: ObservableObject {
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
-    let offerNotifications = OfferNotifications()
     lazy var offerPresenter = makeOfferPresenter()
     var afterQuitConfirm: (() -> Void)?
 

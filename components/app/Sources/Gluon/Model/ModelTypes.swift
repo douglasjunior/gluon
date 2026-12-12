@@ -26,7 +26,7 @@ enum Presented: Equatable {
     case cancel
     case removeConfirm
     case appManagement
-    /// A game closed with an error and has a lower DirectX path to offer (shown when notifications are not allowed).
+    /// A game closed with an error and has a lower DirectX path to offer.
     case directXOffer(DirectXOffer)
 }
 

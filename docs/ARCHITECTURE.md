@@ -127,7 +127,7 @@ keeps them in the game's `GameState` (`<app support>/games/<appid>.json`, in `Gl
 Gluon.app through `GameStateStore`). When the user chose the lower path in Gluon.app, `EnvBuilder` hides the highest
 generation's DLLs through `WINEDLLOVERRIDES` and the game falls back by itself. After a game with a lower path exits
 early with an error, `Launcher.runLogged` records a pending suggestion (`FailedRunSuggestion`) and runs `open -g` on
-Gluon.app, which shows it as a notification (`OfferNotifications`, `DirectXOfferPresenter`) or a dialog. Home lists the
+Gluon.app, which activates and shows it in a dialog (`DirectXOfferPresenter`). Home lists the
 option on each game's card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file and its keys:
 [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
 

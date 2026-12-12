@@ -103,8 +103,9 @@ still wins, and so does turning the option off. Without the option nothing is hi
 game starts.
 
 When a game with a lower path closes within 30 seconds of starting, with a non-zero exit status or a Wine crash line in
-`last-run.log`, the launcher records `suggestionPending` and opens Gluon.app in the background, which offers the lower
-path in a notification (or a window when notifications are not allowed). [ADR
+`last-run.log`, the launcher records `suggestionPending` and opens Gluon.app in the background, which comes to the front and offers the lower
+path in a dialog, never a notification. The dialog says how to switch back: on the Home screen, in the game's card,
+turn off **Use DirectX 9 for this game**, which stays there whatever the answer. [ADR
 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Backends at a glance

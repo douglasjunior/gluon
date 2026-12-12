@@ -30,32 +30,19 @@ extension AppModel {
         return DirectXOfferPresenter(
             store: gameStore,
             steamName: { id in SteamLibrary(steamSupport: steamSupport).games().first { $0.id == id }?.name },
-            notify: { [weak self] offer in await self?.offerNotifications.deliver(offer) ?? false },
-            showWindow: { [weak self] offer in self?.queueOffer(offer) })
+            show: { [weak self] offer in self?.queueOffer(offer) },
+            // `open -g` leaves Gluon behind the game's window; the standard AppKit call brings it forward.
+            activate: { NSApp.activate(ignoringOtherApps: true) })
     }
 
-    /// Wires the notification buttons, then looks for offers the launcher left while the app was not running.
-    func startOffers() {
-        offerNotifications.onAnswer = { [weak self] appId, answer in self?.answerOffer(appId: appId, answer) }
-        refreshOffers()
-    }
+    /// Looks for offers the launcher left while the app was not running.
+    func startOffers() { refreshOffers() }
 
     /// Run at start-up, when the app comes to the front and when the launcher opens it again after a failed run.
     func refreshOffers() {
         guard state.setupComplete else { return }
         refreshGameStates()
-        Task { await offerPresenter.presentPending() }
-    }
-
-    func answerOffer(appId: String, _ answer: OfferNotifications.Answer) {
-        switch answer {
-        case .use: acceptOffer(appId: appId)
-        case .notNow: declineOffer(appId: appId)
-        case .open:
-            if let offer = gameStore.pendingOffers(steamName: { _ in nil }).first(where: { $0.id == appId }) {
-                queueOffer(offer)
-            }
-        }
+        offerPresenter.presentPending()
     }
 
     func acceptOffer(appId: String) {
@@ -73,7 +60,6 @@ extension AppModel {
     }
 
     private func closeOffer(appId: String) {
-        offerNotifications.withdraw(appId: appId)
         offerQueue.removeAll { $0.id == appId }
         if case .directXOffer(let shown)? = presented, shown.id == appId { presented = nil }
         showNextOffer()

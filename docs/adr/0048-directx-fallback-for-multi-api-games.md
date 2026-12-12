@@ -66,13 +66,16 @@ message because the only safe in-game channel is Steam's overlay, which Gluon do
    already offered, it records a pending suggestion in `GameState` and runs `open -g` on Gluon.app. The launcher finds
    the app from its own runtime path (`Gluon.app/Contents/Resources/runtime`); a runtime outside an app, such as a
    development build, only records the suggestion and logs that. This happens only after the game exits, never during
-   gameplay, so fullscreen and input are untouched. The launcher is a bare command-line binary with no bundle, so a
-   notification with actions must come from Gluon.app. Gluon.app reads the pending suggestions when it starts, when it
-   comes to the front and when `open -g` reopens it while it runs, and shows a macOS notification (a window if
-   notifications are denied or there is no app bundle): "<Game> closed with an error in DirectX 10. It also supports
-   DirectX 9." with "Use DirectX 9" and "Not now". The game name is the one in Steam's appmanifest, else the
-   executable's name. Notification permission is requested once, by the system, the first time an offer is shown;
-   "Not now" is stored in `GameState` and the game is not suggested again. Each offer is shown once per run of the app.
+   gameplay, so fullscreen and input are untouched. The launcher is a bare command-line binary with no bundle, so the
+   offer comes from Gluon.app. Gluon.app reads the pending suggestions when it starts, when it comes to the front and
+   when `open -g` reopens it while it runs, activates itself so the window is in front, and shows a dialog, never a
+   macOS notification: "<Game> closed with an error in DirectX 10. It also supports DirectX 9." with "Use DirectX 9"
+   and "Not now". A notification can be hidden by Focus or Do Not Disturb, and one the user dismisses or misses is
+   gone; the dialog waits in the window until answered or until the app runs again. The dialog also says how to undo
+   the choice: on the Home screen, in the game's card, the switch "Use DirectX 9 for this game", which stays
+   available whatever the answer. The game name is the one in Steam's appmanifest, else the executable's name. "Not
+   now" is stored in `GameState` and the game is not suggested again. Each offer is shown once per run of the app and
+   queues behind any dialog already open.
 7. **No URL scheme.** `components/app/Resources/Info.plist` declares none; the pending suggestion is read from
    `GameState`, so the launcher needs nothing beyond `open -g`. A `gluon://` URL carrying the app id is an optional
    later refinement, not required.
@@ -86,7 +89,7 @@ later stage and are not part of this decision.
   the launcher never interrupts play.
 - Bad: detection by DLL names can list a path the game does not really use; a failure-time heuristic can miss a failure
   or suggest on an unrelated crash; hiding a DLL can break games that need it for other work; a new per-game state file
-  and the first notification code and permission prompt in Gluon.app are added.
+  is added; an offer made while Gluon.app is closed waits for the next time it opens.
 
 ## More Information
 

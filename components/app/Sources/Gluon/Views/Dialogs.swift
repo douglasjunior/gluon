@@ -79,7 +79,7 @@ struct AppManagementDialog: View {
     }
 }
 
-/// Offers the lower DirectX path when notifications are not allowed.
+/// Offers the lower DirectX path of a game that closed with an error.
 struct DirectXOfferDialog: View {
     @EnvironmentObject var model: AppModel
     let offer: DirectXOffer
@@ -89,11 +89,9 @@ struct DirectXOfferDialog: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: offer.gameName).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                 Text(verbatim: offer.message).font(.system(size: 13)).foregroundColor(Theme.text2)
-                Text("""
-                    Gluon can start this game in the lower DirectX from now on. \
-                    You can change it on the game's card.
-                    """)
+                Text("Gluon can start this game in the lower DirectX from now on.")
                     .font(.system(size: 13)).foregroundColor(Theme.text2)
+                Text(verbatim: offer.undoHint).font(.system(size: 12)).foregroundColor(Theme.text3)
                 HStack {
                     Spacer()
                     Button { model.declineOffer(appId: offer.id) } label: { Text(verbatim: offer.notNowTitle) }

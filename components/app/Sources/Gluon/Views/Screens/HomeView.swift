@@ -240,7 +240,7 @@ struct HomeView: View {
                                  lower: DirectXVersion) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: L("Use DirectX %lld for this game", lower.rawValue))
+                Text(verbatim: DirectXOffer.switchTitle(lower: lower))
                     .font(.system(size: 13)).foregroundColor(Theme.text1)
                 Text(verbatim: L("Try it if the game closes or misbehaves in DirectX %lld. "
                                  + "It applies the next time the game starts.", preferred.rawValue))
