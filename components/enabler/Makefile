@@ -34,6 +34,7 @@ RUNTIME_SRCS := \
 	core/enabler_log.c \
 	features/feat_compat_enable.c \
 	features/feat_compat_webui.c \
+	features/feat_drm_probe.c \
 	features/feat_oslist_override.c \
 	features/feat_spawn_filter.c \
 	features/feat_terminate.c \

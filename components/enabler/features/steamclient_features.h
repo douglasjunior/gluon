@@ -28,6 +28,7 @@ extern const SteamclientFeature feat_compat_enable;
 extern const SteamclientFeature feat_oslist_override;
 extern const SteamclientFeature feat_compat_webui;
 extern const SteamclientFeature feat_terminate_fallback;
+extern const SteamclientFeature feat_drm_probe;
 
 void steamclient_features_install(const EnablerConfig *cfg, SteamclientCtx *ctx);
 /* Reports every steamclient feature as not installed (skipped if disabled), with reason as the detail. */
