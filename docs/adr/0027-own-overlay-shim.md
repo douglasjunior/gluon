@@ -1,6 +1,6 @@
 # 0027 — Own overlay shim and keeping overlay-glfix separate
 
-- Status: Accepted
+- Status: Amended by [0051](0051-load-the-overlay-in-the-game-process.md)
 - Date: 2026-12-06
 
 ## Context and Problem Statement

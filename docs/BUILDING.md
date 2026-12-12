@@ -197,7 +197,7 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
   `scripts/stage-graphics.sh`, `scripts/stage-mono.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
   `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
-  `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
+  `components/{enabler,overlay-shim,overlay-glfix,overlay-loader,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
   workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`
   to print the exact hashed manifest.

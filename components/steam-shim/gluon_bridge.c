@@ -1,6 +1,8 @@
 /* Live-PID bridge for Steamworks: keeps HKCU\Software\Valve\Steam\ActiveProcess\pid pointing
- * at a real running Wine process while launching the target Windows game. */
+ * at a real running Wine process while launching the target Windows game. It also hands the game, and only the game,
+ * the libraries the launcher wants in its process (the Steam overlay's loader). */
 #include "command_line.h"
+#include "unix_env.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,9 +28,21 @@ static void write_active_process(void) {
     RegCloseKey(key);
 }
 
+/* The launcher puts the DYLD_INSERT_LIBRARIES value for the game in GLUON_GAME_DYLD_INSERT_LIBRARIES. Setting it here,
+ * after Wine started its own helpers and before it starts the game, keeps it out of wineserver and the services. */
+static void insert_libraries_into_game(void) {
+    wchar_t libraries[32768];
+    DWORD length = GetEnvironmentVariableW(L"GLUON_GAME_DYLD_INSERT_LIBRARIES", libraries, ARRAYSIZE(libraries));
+    wchar_t *name = gluon_unix_variable_name(L"DYLD_INSERT_LIBRARIES");
+    if (length > 0 && length < ARRAYSIZE(libraries) && name) SetEnvironmentVariableW(name, libraries);
+    free(name);
+}
+
 int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
+
+    insert_libraries_into_game();
 
     wchar_t *cmd = gluon_command_line(argc - 1, (const wchar_t *const *)(argv + 1));
     if (!cmd) return 1;

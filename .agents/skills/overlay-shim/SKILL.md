@@ -44,9 +44,13 @@ changing the module.
 
 ## Live diagnosis
 
+- The overlay and the shim are loaded into the game's process by `components/overlay-loader` (spec, "Overlay
+  loading"), not by `lsteamclient`; `last-run.log` shows `gluon: overlay: loader: loaded <path>` for each library.
+  No such line: Steam did not pass `STEAM_DYLD_INSERT_LIBRARIES`, `lib/libgluon_overlay_loader.dylib` is missing from
+  the runtime, or the game was not started through `gluon_bridge.exe` (`waitforexitandrun`).
 - `last-run.log` shows `gluon: overlay: shim installed`, the `metal3:` decision, and `active=1 (input blocked)` when
-  Shift+Tab opens the overlay. No `shim installed` line: check that Steam passed `STEAM_DYLD_INSERT_LIBRARIES` and
-  that `GLUON_OVERLAY_SHIM` was set (CONFIGURATION.md).
+  Shift+Tab opens the overlay. No `shim installed` line but loader lines: check that `GLUON_OVERLAY_SHIM` was set
+  (CONFIGURATION.md).
 - An overlay that activates but draws nothing: first rule out leftover game processes (spec, "Validating through
   Steam").
 - FPS cost or decay: measure with and without the shim (`overlayShim: false` in `settings.json` or

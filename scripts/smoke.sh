@@ -146,6 +146,36 @@ check_crash_backtrace() {
   grep -q '^Backtrace:' "$log" || { echo "no winedbg backtrace in the log: $(tail -n 1 "$log")"; return 1; }
 }
 
+# Steam passes its overlay libraries to `gluon waitforexitandrun`, and the game must get them in its own process
+# whether or not it uses Steamworks, and nothing else may (wineserver, services, the bridge). Stand-ins for Valve's
+# overlay and Gluon's shim write a line naming the process each time they load or install; the launcher, the bridge
+# and Wine's promotion of the game's DYLD_INSERT_LIBRARIES are the real ones.
+# check_overlay_loading <sample exe> [VAR=value...]
+check_overlay_loading() {
+  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads
+  shift
+  marker="$out/marker"
+  rm -rf "$out"
+  mkdir -p "$out/support"
+  make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
+  env "$@" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" GLUON_LOG_FILE="$out/last-run.log" \
+    STEAM_DYLD_INSERT_LIBRARIES="$out/bin/standin_overlay.dylib" GLUON_OVERLAY_SHIM="$out/bin/standin_shim.dylib" \
+    GLUON_OVERLAY_GLFIX=0 GLUON_D3D9=wined3d GLUON_D3D11=wined3d GLUON_D3D12=wined3d STEAM_COMPAT_DATA_PATH="$PFX" \
+    "$DIST/gluon" waitforexitandrun "$sample" || rc=1
+  [[ -f "$marker" ]] || { echo "no overlay library was loaded in any process"; return 1; }
+  if grep -q 'program=wineserver' "$marker"; then
+    echo "the overlay was loaded into wineserver"
+    rc=1
+  fi
+  pids="$(sed -n 's/.* pid=\([0-9]*\) .*/\1/p' "$marker" | sort -u | wc -l | tr -d ' ')"
+  [[ "$pids" == 1 ]] || { echo "the overlay was loaded in $pids processes, expected only the game"; rc=1; }
+  for event in 'overlay loaded' 'shim loaded' 'shim installed'; do
+    loads="$(grep -c "^$event " "$marker" || true)"
+    [[ "$loads" == 1 ]] || { echo "'$event' happened $loads times, expected once"; rc=1; }
+  done
+  return "$rc"
+}
+
 # Wine Mono's own C# compiler builds tests/samples/managed_test.cs, then Wine runs the result: a managed executable
 # starts only if mscoree finds the shared Wine Mono (a missing one fails with "mscoree.dll not found" or, with
 # mscoree enabled, an installer prompt that never returns).
@@ -233,8 +263,21 @@ main() {
     report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
     required_failed=1
   fi
+  if check_overlay_plain_out="$(check_overlay_loading "$SAMPLES/text_metrics_test.exe" 2>&1)"; then
+    report PASS "Steam overlay loads in a game without Steamworks"
+  else
+    report FAIL "Steam overlay loads in a game without Steamworks" "$(tail -n 1 <<< "$check_overlay_plain_out")"
+    required_failed=1
+  fi
+  if check_overlay_steam_out="$(check_overlay_loading "$SAMPLES/steam_missing_iface_test.exe" \
+      SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$ROOT/build/smoke-overlay-status" 2>&1)"; then
+    report PASS "Steam overlay loads once in a game with Steamworks"
+  else
+    report FAIL "Steam overlay loads once in a game with Steamworks" "$(tail -n 1 <<< "$check_overlay_steam_out")"
+    required_failed=1
+  fi
   local component out
-  for component in enabler overlay-shim steam-shim; do
+  for component in enabler overlay-shim overlay-loader steam-shim; do
     if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
       report PASS "$component unit tests"
     else

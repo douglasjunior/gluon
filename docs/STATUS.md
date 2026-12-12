@@ -27,7 +27,8 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
-  ([0027](adr/0027-own-overlay-shim.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
+  ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
+  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
   new anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) and shows a notice in the app until it has one.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (register Gluon in Steam, the enabler, `config.vdf`,
@@ -51,6 +52,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
   ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
+- **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
+  process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
+  overlay is open. A signal the shim can use without Steamworks is open.
 - **The overlay shim costs about 7% FPS** on Little Nightmares (80 vs 86 fps), constant over time.
 - **D3D9 over DXVK** is parked: DXVK on MoltenVK renders Guacamelee in grayscale
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).

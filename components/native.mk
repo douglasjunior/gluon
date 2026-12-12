@@ -1,4 +1,4 @@
-# Settings shared by the native components (enabler, overlay-shim, overlay-glfix, lsteamclient, steam-shim).
+# Settings shared by the native components (enabler, overlay-shim, overlay-glfix, overlay-loader, lsteamclient, steam-shim).
 # Each component Makefile includes this file first, so the deployment target, warnings and clang-tidy invocation
 # are defined once.
 

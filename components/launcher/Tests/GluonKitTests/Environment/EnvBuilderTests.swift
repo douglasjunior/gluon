@@ -112,6 +112,23 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(e["STEAM_DYLD_INSERT_LIBRARIES"], "/steam/overlay.dylib")
     }
 
+    func testOverlayLoaderIsInsertedOnlyIntoTheGameWhenSteamPassesOverlayLibraries() {
+        let loader = FileSystem.join(tmp, "rt/lib", "libgluon_overlay_loader.dylib")
+        write(loader)
+        // No overlay from Steam: nothing to load, and the loader is not offered.
+        XCTAssertNil(envFor([:])["GLUON_GAME_DYLD_INSERT_LIBRARIES"])
+        // The overlay reaches a game with or without Steamworks (no SteamAppId-specific input is needed).
+        var e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])
+        XCTAssertEqual(e["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
+        // Wine, wineserver and the helpers never get it from the launcher's own environment.
+        XCTAssertNil(e["DYLD_INSERT_LIBRARIES"])
+        e = envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib", "SteamAppId": "12120"])
+        XCTAssertEqual(e["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
+        // A loader missing from the runtime leaves the game alone.
+        try? FileManager.default.removeItem(atPath: loader)
+        XCTAssertNil(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["GLUON_GAME_DYLD_INSERT_LIBRARIES"])
+    }
+
     func testSteamStatusFileDefaultsAndUserValueWins() {
         let defaultHome = FileSystem.join(tmp, "home")
         XCTAssertEqual(envFor([:])["GLUON_STEAM_STATUS_FILE"],
