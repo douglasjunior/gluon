@@ -63,17 +63,19 @@ Application Support folder. D3DMetal only works on the default variant, not `dis
 
 ```bash
 ./scripts/fetch-legacycompat.sh --dry-run    # says what it would download
-./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll
+./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll and steamclient*.dll
 ```
 
-Games with the original SteamStub DRM (BioShock) load Valve's `Steam.dll`, which macOS Steam does not have. The command
-downloads Valve's `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`,
-checks its size and SHA-256 against Valve's manifest, and keeps only `Steam.dll` in
-`~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). The launcher copies it to the root of
-the Steam library holding the game on the next start, and uninstalling removes the copies it made. Gluon.app does the
-same as its first setup step; a repeated run downloads again only when
-Valve's package changed ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). The file is never
-committed or shipped.
+Games with Steam DRM (BioShock, Mirror's Edge) load Valve's `Steam.dll` and open Valve's `steamclient.dll` or
+`steamclient64.dll`, which macOS Steam does not have. The command downloads Valve's `bins_misc_ubuntu12` client package
+(about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and SHA-256 against Valve's manifest, and
+keeps only those three files in `~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). On the
+next start the launcher copies `Steam.dll` to the root of the Steam library holding the game (uninstalling removes that
+copy) and the two steamclient DLLs into the prefix's `C:\Program Files (x86)\Steam\`. Gluon.app does the same as its
+first setup step; a repeated run downloads again only when Valve's package changed
+([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
+[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). The files are never committed or
+shipped.
 
 ## Register in Steam: `scripts/install-steam.sh`
 

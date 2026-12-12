@@ -6,6 +6,10 @@ final class PrefixSetupTests: XCTestCase {
         Backends(d3d9: d3d9, d3d11: d3d11, d3d12: d3d12)
     }
 
+    func testOnlyLsteamclientIsCopiedBecauseValvesSteamclientDllsComeFromTheFetch() {
+        XCTAssertEqual(PrefixSetup.steamClientDlls, .init(libSubdir: "wine", names: ["lsteamclient"]))
+    }
+
     func testBackendDllSetsFollowTheChosenBackends() {
         XCTAssertEqual(PrefixSetup.backendDlls(for: backends(.wined3d, .d3dmetal, .d3dmetal)), [])
         XCTAssertEqual(PrefixSetup.backendDlls(for: backends(.wined3d, .dxmt, .wined3d)),

@@ -12,8 +12,9 @@ enum PrefixSetup {
 
     // MARK: Pure: which DLLs
 
-    /// Steam client bridge DLLs, always installed.
-    static let steamClientDlls = DllSet(libSubdir: "wine", names: ["lsteamclient", "steamclient64", "steamclient"])
+    /// Steam client bridge DLL, always installed. Valve's own `steamclient.dll` and `steamclient64.dll`, which Wine
+    /// loads from the prefix's Steam folder and runs lsteamclient behind, come from `LegacyCompat` (ADR 0040).
+    static let steamClientDlls = DllSet(libSubdir: "wine", names: ["lsteamclient"])
 
     /// Native replacement DLLs the chosen backends need (D3D11, then D3D9, then D3D12).
     static func backendDlls(for backends: Backends) -> [DllSet] {
@@ -44,7 +45,7 @@ enum PrefixSetup {
     }
 
     /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry, and Valve's
-    /// legacycompat files in the game's Steam library.
+    /// legacycompat files in the prefix and in the game's Steam library.
     static func prepare(_ req: Request, ops: Ops) throws {
         try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
@@ -59,7 +60,7 @@ enum PrefixSetup {
         try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
         try LegacyCompat.place(appSupport: req.ctx.appSupportDir,
                                installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
-        SteamRegistry.ensureActiveProcess(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
+        try LegacyCompat.placeInPrefix(appSupport: req.ctx.appSupportDir, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
     }

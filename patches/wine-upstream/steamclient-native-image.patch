@@ -1,0 +1,178 @@
+What: loads Valve's steamclient.dll / steamclient64.dll as the module games see and makes lsteamclient run in its place
+(the same change as wine-cx/steamclient-native-image.patch, which has the full explanation).
+Why: the launcher is shared by both Wine bases and points ActiveProcess at Valve's DLLs, so this Wine has to load them
+the way Gluon's CodeWeavers Wine does: as the real module with each export that lsteamclient also has jumping into it.
+
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -1146,6 +1146,122 @@
+         ((const char *)proc < (const char *)exports + exp_size))
+         return NULL;
+     return proc;
++}
++
++
++/* Valve's own Steam client DLL, as DRM and games see it: steamclient.dll for 32-bit, steamclient64.dll for 64-bit */
++#ifdef _WIN64
++static const WCHAR steamclient_name[] = L"steamclient64.dll";
++#else
++static const WCHAR steamclient_name[] = L"steamclient.dll";
++#endif
++
++static BOOL is_steamclient_name( const WCHAR *path, SIZE_T len )
++{
++    const WCHAR *name = path + len;
++
++    while (name > path && name[-1] != '\\' && name[-1] != '/') name--;
++    return !RtlCompareUnicodeStrings( name, path + len - name, steamclient_name,
++                                      ARRAY_SIZE(steamclient_name) - 1, TRUE );
++}
++
++/* mov reg, target; jmp reg: 12 bytes on x86-64, 7 bytes on i386 */
++static void write_steamclient_jump( void *src, void *tgt )
++{
++#ifdef _WIN64
++    static const BYTE mov[] = { 0x48, 0xb8 };
++#else
++    static const BYTE mov[] = { 0xb8 };
++#endif
++    static const BYTE jmp[] = { 0xff, 0xe0 };
++    SIZE_T size = sizeof(mov) + sizeof(tgt) + sizeof(jmp);
++    void *addr = src;
++    BYTE *p = src;
++    ULONG old;
++
++    NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_EXECUTE_READWRITE, &old );
++    memcpy( p, mov, sizeof(mov) );
++    memcpy( p + sizeof(mov), &tgt, sizeof(tgt) );
++    memcpy( p + sizeof(mov) + sizeof(tgt), jmp, sizeof(jmp) );
++    NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
++    NtFlushInstructionCache( NtCurrentProcess(), src, sizeof(mov) + sizeof(tgt) + sizeof(jmp) );
++}
++
++/*************************************************************************
++ *		setup_steamclient
++ *
++ * Valve's steamclient.dll / steamclient64.dll is kept as the module games see (its headers, sections and file are
++ * what Steam DRM checks, and Steamworks code may keep pointers into it), while lsteamclient runs in its place: each
++ * export of the native image that lsteamclient also exports, and the entry point, becomes a jump to lsteamclient's.
++ * Like Proton's Wine, which this follows, the native DLL's own code never runs.
++ */
++static void setup_steamclient( WINE_MODREF *wm, const UNICODE_STRING *nt_name, LPCWSTR load_path, DWORD *flags )
++{
++    static HMODULE lsteamclient;
++    UNICODE_STRING lsteamclient_name = RTL_CONSTANT_STRING( L"lsteamclient.dll" );
++    HMODULE src_mod = wm->ldr.DllBase;
++    IMAGE_NT_HEADERS *src_nt = RtlImageNtHeader( src_mod ), *tgt_nt;
++    const IMAGE_EXPORT_DIRECTORY *exports;
++    void *src, *tgt;
++    const DWORD *names;
++    SIZE_T map_size = (src_nt->OptionalHeader.SizeOfImage + page_size - 1) & ~(page_size - 1);
++    DWORD i, size;
++
++    if (!lsteamclient && LdrLoadDll( load_path, 0, &lsteamclient_name, &lsteamclient ))
++    {
++        ERR( "lsteamclient.dll is needed to use %s\n", debugstr_us( nt_name ));
++        return;
++    }
++    tgt_nt = RtlImageNtHeader( lsteamclient );
++
++    if ((exports = RtlImageDirectoryEntryToData( src_mod, TRUE, IMAGE_DIRECTORY_ENTRY_EXPORT, &size )))
++    {
++        names = get_rva( src_mod, exports->AddressOfNames );
++        for (i = 0; i < exports->NumberOfNames; i++)
++        {
++            const char *name = get_rva( src_mod, names[i] );
++
++            if (!(src = RtlFindExportedRoutineByName( src_mod, name ))) continue;
++            if (!(tgt = RtlFindExportedRoutineByName( lsteamclient, name ))) continue;
++            write_steamclient_jump( src, tgt );
++        }
++    }
++
++    if (src_nt->OptionalHeader.AddressOfEntryPoint && tgt_nt->OptionalHeader.AddressOfEntryPoint)
++        write_steamclient_jump( get_rva( src_mod, src_nt->OptionalHeader.AddressOfEntryPoint ),
++                                get_rva( lsteamclient, tgt_nt->OptionalHeader.AddressOfEntryPoint ));
++    NtFlushInstructionCache( NtCurrentProcess(), src_mod, map_size );
++
++#ifdef _WIN64
++    /* the imports resolve (tier0_s64 and vstdlib_s64 become ntdll, see import_dll), but nothing starts */
++    wm->ldr.Flags |= LDR_DONT_CALL_DLLMAIN;
++#else
++    {
++        /* Valve's imports (tier0_s, vstdlib_s, ...) are not resolved. The header keeps the ImageBase the file has,
++         * which the DRM compares with the file it reads. */
++        OBJECT_ATTRIBUTES attr;
++        IO_STATUS_BLOCK io;
++        LARGE_INTEGER offset;
++        void *addr = src_mod;
++        SIZE_T prot_size = page_size;
++        ULONG old;
++        HANDLE file;
++
++        *flags |= DONT_RESOLVE_DLL_REFERENCES;
++        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &prot_size, PAGE_READWRITE, &old );
++        InitializeObjectAttributes( &attr, (UNICODE_STRING *)nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
++        if (!NtOpenFile( &file, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_SHARE_READ | FILE_SHARE_DELETE,
++                         FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE ))
++        {
++            offset.QuadPart = (ULONG_PTR)&src_nt->OptionalHeader.ImageBase - (ULONG_PTR)src_mod;
++            NtReadFile( file, 0, NULL, NULL, &io, &src_nt->OptionalHeader.ImageBase,
++                        sizeof(src_nt->OptionalHeader.ImageBase), &offset, NULL );
++            NtClose( file );
++        }
++        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &prot_size, old, &old );
++    }
++#endif
++    TRACE( "%s runs lsteamclient\n", debugstr_us( nt_name ));
+ }
+ 
+ 
+@@ -1184,7 +1300,18 @@
+         WARN( "Skipping unused import %s\n", name );
+         *pwm = NULL;
+         return TRUE;
++    }
++
++#ifdef _WIN64
++    /* Valve's steamclient64.dll imports its tier0 and vstdlib libraries, which are not there; ntdll stands in */
++    if ((!strcmp( name, "tier0_s64.dll" ) || !strcmp( name, "vstdlib_s64.dll" )) && wm->ldr.BaseDllName.Buffer &&
++        is_steamclient_name( wm->ldr.BaseDllName.Buffer, wm->ldr.BaseDllName.Length / sizeof(WCHAR) ))
++    {
++        TRACE( "%s -> ntdll.dll\n", name );
++        name = "ntdll.dll";
++        len = strlen( name );
+     }
++#endif
+ 
+     status = build_import_name( wm, buffer, name, len );
+     if (!status) status = load_dll( load_path, buffer, 0, &wmImp, system );
+@@ -1710,7 +1837,7 @@
+ 
+     /* Skip calls for modules loaded with special load flags */
+ 
+-    if (wm->ldr.Flags & LDR_DONT_RESOLVE_REFS) return STATUS_SUCCESS;
++    if (wm->ldr.Flags & (LDR_DONT_RESOLVE_REFS | LDR_DONT_CALL_DLLMAIN)) return STATUS_SUCCESS;
+     if (wm->ldr.TlsIndex == -1) call_tls_callbacks( wm->ldr.DllBase, reason );
+     if (!entry) return STATUS_SUCCESS;
+ 
+@@ -2310,6 +2437,9 @@
+ 
+     update_load_config( *module );
+ 
++    if (is_steamclient_name( nt_name->Buffer, nt_name->Length / sizeof(WCHAR) ))
++        setup_steamclient( wm, nt_name, load_path, &flags );
++
+     /* fixup imports */
+ 
+     if (!(flags & DONT_RESOLVE_DLL_REFERENCES) &&
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -4004,6 +4004,7 @@
+ 
+ /* these ones is Wine specific */
+ #define LDR_DONT_RESOLVE_REFS           0x40000000
++#define LDR_DONT_CALL_DLLMAIN           0x20000000
+ #define LDR_WINE_INTERNAL               0x80000000
+ 
+ /* flag for LdrAddRefDll */

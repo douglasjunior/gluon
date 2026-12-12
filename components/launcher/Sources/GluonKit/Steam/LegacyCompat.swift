@@ -1,17 +1,41 @@
 import Foundation
 
-/// Valve's `legacycompat` files: the Windows files games with the original SteamStub DRM load at start-up. Linux Steam
-/// fills a `legacycompat` folder with them for Proton; macOS Steam has none, so setup fetches them from Valve into
-/// Gluon's app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own,
-/// so the launcher puts it at the root of the Steam library that holds the game, and records every file it wrote so
-/// that uninstalling removes exactly those.
+/// Valve's `legacycompat` files: the Windows files games with Steam DRM load at start-up. Linux Steam fills a
+/// `legacycompat` folder with them for Proton; macOS Steam has none, so setup fetches them from Valve into Gluon's
+/// app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own, so the
+/// launcher puts it at the root of the Steam library that holds the game, and records every file it wrote so that
+/// uninstalling removes exactly those. Valve's `steamclient.dll` and `steamclient64.dll` go into the prefix's Steam
+/// folder, which `ActiveProcess` names; Wine loads them as the native image lsteamclient runs behind (ADR 0040).
 public enum LegacyCompat {
     /// The folder of the fetched files in Gluon's app-support folder.
     public static let appSupportFolder = "legacycompat"
 
-    /// The files taken from Valve's `legacycompat` folder, the only list of them. `steamclient*.dll` are not here
-    /// because Gluon's `lsteamclient` takes their place, nor the overlay renderer, because the overlay is the macOS one.
-    public static let files = ["Steam.dll"]
+    /// Where a fetched file is used.
+    public enum Home: Equatable {
+        /// The root of the Steam library that holds the game, an ancestor of the game's folder.
+        case steamLibrary
+        /// `C:\Program Files (x86)\Steam` of the prefix, the folder `SteamClientDll` and `SteamClientDll64` name.
+        case prefixSteamFolder
+    }
+
+    /// A file taken from Valve's package, and where it ends up.
+    public struct File: Equatable {
+        public let name: String
+        /// The member's path in Valve's `bins_misc_ubuntu12` zip.
+        public let packageMember: String
+        public let home: Home
+    }
+
+    /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
+    /// overlay is the macOS one, nor `SteamService.exe`, a Windows service Gluon has no use for.
+    public static let files = [
+        File(name: "Steam.dll", packageMember: "legacycompat/Steam.dll", home: .steamLibrary),
+        File(name: "steamclient.dll", packageMember: "steamclient.dll", home: .prefixSteamFolder),
+        File(name: "steamclient64.dll", packageMember: "steamclient64.dll", home: .prefixSteamFolder),
+    ]
+
+    /// The Steam folder inside a prefix, relative to it.
+    static let prefixSteamFolder = "drive_c/Program Files (x86)/Steam"
 
     /// The list of files placed in Steam libraries, one absolute path per line, in Gluon's app-support folder.
     public static let placementsFileName = "legacycompat-placements.txt"
@@ -45,9 +69,9 @@ public enum LegacyCompat {
         guard let root = libraryRoot(installPath: installPath), FileSystem.isDir(root) else { return }
         var recorded = placements(appSupport: appSupport)
         let before = recorded
-        for name in files {
-            let source = FileSystem.join(sourceDir(appSupport: appSupport), name)
-            let destination = FileSystem.join(root, name)
+        for file in files where file.home == .steamLibrary {
+            let source = FileSystem.join(sourceDir(appSupport: appSupport), file.name)
+            let destination = FileSystem.join(root, file.name)
             guard FileSystem.isFile(source) else { continue }
             let ours = recorded.contains(destination)
             guard !FileSystem.entryExists(destination) || (ours && FileSystem.readBytes(destination)
@@ -59,6 +83,25 @@ public enum LegacyCompat {
             try ops.createDirectories(appSupport)
             try ops.writeFile(placementsFile(appSupport: appSupport), recorded.joined(separator: "\n") + "\n")
         }
+    }
+
+    /// Copies Valve's steamclient DLLs into the prefix's Steam folder when they are missing or the fetched ones changed
+    /// (a copy keeps its source's size and time). The prefix is Gluon's own, so nothing is recorded. Nothing happens
+    /// for a file that was not fetched.
+    static func placeInPrefix(appSupport: String, prefix: String, ops: Ops) throws {
+        let folder = FileSystem.join(prefix, prefixSteamFolder)
+        for file in files where file.home == .prefixSteamFolder {
+            let source = FileSystem.join(sourceDir(appSupport: appSupport), file.name)
+            let destination = FileSystem.join(folder, file.name)
+            guard FileSystem.isFile(source), !isCopy(destination, of: source) else { continue }
+            try ops.createDirectories(folder)
+            try ops.copyFile(source, destination)
+        }
+    }
+
+    private static func isCopy(_ destination: String, of source: String) -> Bool {
+        FileSystem.isFile(destination) && FileSystem.size(destination) == FileSystem.size(source)
+            && FileSystem.mtime(destination) == FileSystem.mtime(source)
     }
 
     /// Removes the files Gluon placed and the record of them; returns the files removed.

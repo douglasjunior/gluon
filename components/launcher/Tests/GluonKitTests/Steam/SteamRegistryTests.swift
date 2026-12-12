@@ -10,12 +10,6 @@ final class SteamRegistryTests: XCTestCase {
                        ["wine", "reg", "add", steamKey, "/v", "SteamPath", "/t", "REG_SZ", "/d", #"Z:\s"#, "/f"])
     }
 
-    func testActiveProcessValues() {
-        let values = SteamRegistry.activeProcessValues
-        XCTAssertEqual(values.map(\.name), ["SteamClientDll64", "SteamClientDll", "pid", "ActiveUser", "Universe"])
-        XCTAssertTrue(values.allSatisfy { $0.key == steamKey + #"\ActiveProcess"# })
-    }
-
     func testSteamPathValuesUseTheWindowsFormOfTheHostPath() {
         let win = SteamRegistry.windowsPath(of: "/Users/u/Library/Steam")
         XCTAssertEqual(win, #"Z:\Users\u\Library\Steam"#)
@@ -24,19 +18,12 @@ final class SteamRegistryTests: XCTestCase {
         XCTAssertEqual(values[1].data, win + #"\steam.exe"#)
     }
 
-    func testRegistryWritesAreSkippedWhenUserRegAlreadyHasThem() {
+    func testTheSteamPathIsWrittenWhenUserRegLacksIt() {
         let tmp = makeTemp()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
-        let ctx = makeContext(tmp)
-        let prefix = FileSystem.join(tmp, "pfx")
         let ops = Ops(dryRun: true, stderr: { _ in })
-        SteamRegistry.ensureActiveProcess(wine: ["w"], env: [:], prefix: prefix, ops: ops)
-        XCTAssertEqual(ops.actions.count, 5)
-        write(FileSystem.join(prefix, "user.reg"), "\"SteamClientDll64\"=\"x\"")
-        let skipped = Ops(dryRun: true, stderr: { _ in })
-        SteamRegistry.ensureActiveProcess(wine: ["w"], env: [:], prefix: prefix, ops: skipped)
-        XCTAssertTrue(skipped.actions.isEmpty)
-        SteamRegistry.ensureSteamPath(ctx: ctx, wine: ["w"], env: [:], prefix: prefix, ops: skipped)
-        XCTAssertEqual(skipped.actions.count, 4)
+        SteamRegistry.ensureSteamPath(ctx: makeContext(tmp), wine: ["w"], env: [:],
+                                      prefix: FileSystem.join(tmp, "pfx"), ops: ops)
+        XCTAssertEqual(ops.actions.count, 4)
     }
 }

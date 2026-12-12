@@ -10,6 +10,7 @@ diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PE
 | Little Nightmares | 424840 | D3D11 | DXMT | Played through Steam | About 100–124 fps in the benchmark (menu scene, msync on) |
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
+| Mirror's Edge | 17410 | D3D9 (32-bit, UE3, SteamStub DRM) | wined3d | Reaches the title screen through Steam | SteamStub validates Valve's `steamclient.dll`, which Wine loads as a native image with lsteamclient behind it ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)); it renders at 1280x720 in the top-left of the full screen; menu and gameplay not yet checked |
 | BioShock | 7670 | D3D9 (32-bit, SteamStub DRM) | wined3d | Starts through Steam and plays its intro videos | Needs Valve's `Steam.dll` fetched by setup and placed at the Steam library root ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); menu, gameplay and the D3D10 mode not yet checked |
 
 ## Notes

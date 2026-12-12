@@ -7,6 +7,19 @@
 #include <wchar.h>
 #include <windows.h>
 
+/* Valve's steamclient DLLs, which the launcher copies into the prefix's Steam folder (LegacyCompat). Steam DRM opens
+ * the files ActiveProcess names, and Wine's ntdll runs lsteamclient behind them
+ * (patches/wine-cx/steamclient-native-image.patch). */
+#define STEAM_CLIENT_DLL64 L"C:\\Program Files (x86)\\Steam\\steamclient64.dll"
+#define STEAM_CLIENT_DLL   L"C:\\Program Files (x86)\\Steam\\steamclient.dll"
+/* Setup fetches Valve's files from the network; without them games that do not check the DLL still get lsteamclient. */
+#define LSTEAMCLIENT_DLL64 L"C:\\windows\\system32\\lsteamclient.dll"
+#define LSTEAMCLIENT_DLL   L"C:\\windows\\syswow64\\lsteamclient.dll"
+
+static const wchar_t *client_dll(const wchar_t *valve, const wchar_t *fallback) {
+    return GetFileAttributesW(valve) == INVALID_FILE_ATTRIBUTES ? fallback : valve;
+}
+
 static void set_string(HKEY key, const wchar_t *name, const wchar_t *value) {
     RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
 }
@@ -20,8 +33,8 @@ static void write_active_process(void) {
     DWORD pid = GetCurrentProcessId(), user = 1;
     RegSetValueExW(key, L"pid", 0, REG_DWORD, (const BYTE *)&pid, sizeof(pid));
     RegSetValueExW(key, L"ActiveUser", 0, REG_DWORD, (const BYTE *)&user, sizeof(user));
-    set_string(key, L"SteamClientDll64", L"C:\\windows\\system32\\lsteamclient.dll");
-    set_string(key, L"SteamClientDll", L"C:\\windows\\syswow64\\lsteamclient.dll");
+    set_string(key, L"SteamClientDll64", client_dll(STEAM_CLIENT_DLL64, LSTEAMCLIENT_DLL64));
+    set_string(key, L"SteamClientDll", client_dll(STEAM_CLIENT_DLL, LSTEAMCLIENT_DLL));
     set_string(key, L"Universe", L"Public");
     RegCloseKey(key);
 }

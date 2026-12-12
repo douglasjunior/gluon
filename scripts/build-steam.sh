@@ -69,8 +69,6 @@ build_lsteamclient_pe() {
     dlls/lsteamclient/x86_64-windows/lsteamclient.dll >/dev/null
   cp -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/lsteamclient.dll"
   cp -f "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/lsteamclient.dll"
-  cp -f "$OUT/wine/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/steamclient64.dll"
-  cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamclient.dll"
 }
 
 # 2b. lsteamclient.so (x86_64 Unix side): components/lsteamclient/Makefile.
@@ -83,7 +81,6 @@ build_lsteamclient_unix() {
 build_lsteamclient() {
   build_lsteamclient_pe
   build_lsteamclient_unix
-  ln -sf lsteamclient.so "$OUT/wine/x86_64-unix/steamclient64.so"
 }
 
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks).

@@ -77,17 +77,24 @@ vk_skip() {
   fi
 }
 
-check_missing_interface() {
-  local status_tmp stderr_tmp rc=0 stderr_count json_count
-  mkdir -p "$ROOT/build"
+# check_steamclient <64|32>: a stand-in for Valve's steamclient DLL in the prefix's Steam folder must stay the loaded
+# module while its CreateInterface runs lsteamclient, which reports the unknown interface once.
+check_steamclient() {
+  local bits="$1" dll=steamclient64.dll status_tmp stderr_tmp rc=0 stderr_count json_count steam_dir
+  [[ "$bits" == 64 ]] || dll=steamclient.dll
+  steam_dir="$PFX/pfx/drive_c/Program Files (x86)/Steam"
+  mkdir -p "$ROOT/build" "$steam_dir"
+  cp -f "$SAMPLES/standin$bits/$dll" "$steam_dir/$dll"
   status_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-status.XXXXXX")"
   stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
   rm -f "$status_tmp"
-  if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
-      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
+  # A scratch app-support folder keeps the launcher from copying the user's fetched Valve files over the stand-in.
+  if ! SteamAppId=12345 GLUON_APP_SUPPORT="$PFX/app-support" GLUON_STEAM_STATUS_FILE="$status_tmp" \
+      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface${bits}_test.exe" >"$stderr_tmp" 2>&1; then
     tail -n 5 "$stderr_tmp"
     rc=1
   fi
+  rm -f "$steam_dir/$dll"
   stderr_count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$stderr_tmp" || true)"
   json_count="$(wc -l <"$status_tmp" 2>/dev/null | tr -d ' ' || echo 0)"
   if [[ "$rc" == 0 && "$stderr_count" != 1 ]]; then
@@ -126,12 +133,16 @@ main() {
     gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
-  if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
-    report PASS "lsteamclient missing-interface report"
-  else
-    report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
-    required_failed=1
-  fi
+  local bits steamclient_out
+  for bits in 64 32; do
+    if steamclient_out="$(check_steamclient "$bits" 2>&1)"; then
+      report PASS "native steamclient.dll image runs lsteamclient, missing-interface report ($bits-bit)"
+    else
+      report FAIL "native steamclient.dll image runs lsteamclient, missing-interface report ($bits-bit)" \
+        "$(tail -n 1 <<< "$steamclient_out")"
+      required_failed=1
+    fi
+  done
   local component out
   for component in enabler overlay-shim steam-shim; do
     if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
