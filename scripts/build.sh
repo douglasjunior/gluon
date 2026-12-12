@@ -16,11 +16,13 @@ readonly DEPS="$ROOT/scripts/deps.sh"
 JOBS="$(cpu_count)"
 readonly JOBS
 
-# FreeType is required, so a configure that does not find it fails instead of building a Wine without fonts.
+# FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
+# fonts or without a media backend. winegstreamer.so finds the GStreamer libraries in lib/, two directories above
+# lib/wine/x86_64-unix, through the rpath.
 readonly WINE_CONFIGURE_ARGS=(
-  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --without-x --without-dbus
-  --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
-  --without-v4l2 --without-wayland --disable-tests
+  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --with-gstreamer --without-x
+  --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
+  --without-v4l2 --without-wayland --disable-tests "LDFLAGS=-Wl,-rpath,@loader_path/../.."
 )
 # Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
 # slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
@@ -87,7 +89,7 @@ select_variant() {
 
 check_prerequisites() {
   local missing="" tool
-  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang; do
+  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang meson ninja nasm; do
     command -v "$tool" >/dev/null || missing="$missing $tool"
   done
   [[ -z "$missing" ]] || die "missing tools:$missing (ask the user to approve installing them; see docs/STATUS.md)"
@@ -115,7 +117,7 @@ wine_stamp() {
   local configured
   configured="$({
     printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64"
-    cat "$WINE_LIBS_PREFIX/.gluon-stamp"
+    cat "$WINE_LIBS_PREFIX/.gluon-stamp" "$GSTREAMER_PREFIX/.gluon-stamp"
   } | shasum -a 256 | cut -d' ' -f1)"
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
@@ -162,11 +164,15 @@ prepare_wine_source() {
   printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
-# The x86_64 libraries Wine dlopens (TLS, fonts); configure finds their headers and sonames through pkg-config.
+# The x86_64 libraries Wine dlopens (TLS, fonts) and the GStreamer media backend winegstreamer links against;
+# configure finds their headers and sonames through pkg-config.
 build_wine_libs() {
   log "Building the x86_64 libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
   "$ROOT/scripts/build-wine-libs.sh" >/dev/null || die "wine libraries build failed, see build/logs/"
-  export PKG_CONFIG_PATH="$WINE_LIBS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  log "Building GStreamer (logs: build/logs/{glib,gstreamer,gst-*,ffmpeg}.log)"
+  "$ROOT/scripts/build-gstreamer.sh" >/dev/null || die "GStreamer build failed, see build/logs/"
+  local pc="$WINE_LIBS_PREFIX/lib/pkgconfig:$GSTREAMER_PREFIX/lib/pkgconfig"
+  export PKG_CONFIG_PATH="$pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 }
 
 configure_wine() {
