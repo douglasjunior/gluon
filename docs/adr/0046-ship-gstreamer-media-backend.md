@@ -35,7 +35,11 @@ plugins-base, -good, -bad and -ugly) and FFmpeg 8.1.4 with gst-libav. Everything
 plugins listed in `STAGED_PLUGINS` enabled; the rest of what the builds install is dropped. The runtime gets the
 libraries in `lib/` and the plugins in `lib/gstreamer-1.0/`, all with `@rpath` install names and `@loader_path`
 rpaths, so they load from wherever the runtime is. Wine is configured `--with-gstreamer`, which makes a missing
-GStreamer a configure error, and `winegstreamer.so` finds the libraries through an rpath to `lib/`.
+GStreamer a configure error. `winegstreamer.so`, the one module that links the libraries, gets an rpath to `lib/` after
+`make install` (`install_name_tool`), not a global `LDFLAGS`: dyld lists every rpath it tried in `dlerror()`, so an rpath on
+all Wine modules made failed `dlopen` messages longer for no reason ([0050](0050-truncate-wine-debug-messages.md)).
+Leaf-name lookup through `DYLD_FALLBACK_LIBRARY_PATH`, as GnuTLS and FreeType are found, does not work for `@rpath`
+install names, which GStreamer's own plugins and libraries need to find each other wherever the runtime is.
 
 The plugins are what Wine's code and `decodebin` need to turn the formats games ship into raw audio and video:
 

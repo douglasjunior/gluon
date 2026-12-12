@@ -17,12 +17,11 @@ JOBS="$(cpu_count)"
 readonly JOBS
 
 # FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
-# fonts or without a media backend. winegstreamer.so finds the GStreamer libraries in lib/, two directories above
-# lib/wine/x86_64-unix, through the rpath.
+# fonts or without a media backend.
 readonly WINE_CONFIGURE_ARGS=(
   "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --with-gstreamer --without-x
   --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
-  --without-v4l2 --without-wayland --disable-tests "LDFLAGS=-Wl,-rpath,@loader_path/../.."
+  --without-v4l2 --without-wayland --disable-tests
 )
 # Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
 # slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
@@ -185,6 +184,16 @@ configure_wine() {
     i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
 }
 
+# winegstreamer.so is the one Wine module that links the GStreamer libraries (@rpath install names, see
+# build-gstreamer.sh), which are in lib/, two directories above it. Its rpath is added here and not for every module
+# through LDFLAGS: dyld lists every rpath it tried in dlerror(), and the longer that list, the sooner a failed dlopen
+# message gets long.
+add_gstreamer_rpath() {
+  local lib="$DIST/lib/wine/x86_64-unix/winegstreamer.so"
+  install_name_tool -add_rpath @loader_path/../.. "$lib" || die "cannot add the GStreamer rpath to $lib"
+  codesign -f -s - "$lib" >/dev/null 2>&1 || die "cannot sign $lib"
+}
+
 # Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
 # patched), and $DIST holds a Wine installed from them (written after `make install`). A changed tarball or patch
 # gives a fresh tree; a build that failed or was interrupted resumes on the same tree.
@@ -203,6 +212,7 @@ build_wine() {
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
   run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
+  add_gstreamer_rpath
   printf '%s\n' "$stamp" >"$WINE_STAMP"
   cd "$ROOT"
 }
