@@ -36,7 +36,8 @@ for schannel and FreeType for fonts. They go to `build/wine-libs-x86_64`, are ca
 build flags, and are staged in `dist/gluon/lib`, where the launcher's `DYLD_FALLBACK_LIBRARY_PATH` lets Wine's `dlopen`
 find them. `build.sh` configures Wine against that prefix with `--with-freetype`, so a Wine built without FreeType is
 an error, and its stamp includes the libraries and the configure arguments. `make install` puts Wine's fonts in
-`dist/gluon/share/wine/fonts`, which Wine loads directly; fonts installed on the Mac are found through CoreText
+`dist/gluon/share/wine/fonts`, which Wine loads directly; the fonts installed on the Mac are listed by CoreText
+(`load_mac_fonts` in `dlls/win32u/freetype.c`) and read through FreeType
 ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)).
 
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-steam.sh` builds `dobby_static` for

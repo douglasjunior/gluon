@@ -41,8 +41,8 @@ build system and the Steam Linux Runtime.
 | Component | Role | Origin |
 |---|---|---|
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
-| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c` | `patches/wine-cx/register-lsteamclient.patch`, `patches/wine-cx/vulkan-loader-name.patch` |
-| x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), built minimal by `scripts/build-wine-libs.sh` into `dist/gluon/lib`; Wine's own fonts are installed in `share/wine/fonts` ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives) |
+| Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c`; default `EmulateModeset` in `wine.inf` ([ADR 0045](adr/0045-emulate-display-mode-changes.md)); no crash dialog and the debugger's standard handles ([ADR 0049](adr/0049-no-wine-crash-dialog.md)) | `patches/wine-cx/` (`register-lsteamclient`, `vulkan-loader-name`, `emulate-modeset`, `no-crash-dialog`, `debugger-std-handles`) |
+| x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), with Wine's own fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives); built as described in [BUILDING.md](BUILDING.md) |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
 | x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |
@@ -68,7 +68,7 @@ launcher (`components/launcher`); the build writes the variant name into `<dist>
 |---|---|---|
 | Steam tool name / display name | `gluon_proton` / "Gluon" | `gluon_proton_wine11` / "Gluon (Wine 11)" |
 | Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `sbom.cdx.json`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `sbom.cdx.json`, tag commit `db11d0f`) extracted into `third_party/wine` |
-| Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
+| Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries), `emulate-modeset.patch`, `no-crash-dialog.patch` and `debugger-std-handles.patch` (the same as the CodeWeavers variant) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
 | Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |
 | msync | yes (`WINEMSYNC=1` set by the launcher) | no (launcher does not set it) |
 | D3D11 | DXMT | DXMT |
