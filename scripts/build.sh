@@ -22,6 +22,11 @@ readonly WINE_CONFIGURE_ARGS=(
   --without-gstreamer --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
   --without-v4l2 --without-wayland --disable-tests
 )
+# Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
+# slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
+# -mstackrealign keeps SSE spills safe in 32-bit code called with Windows' 4-byte stack alignment.
+readonly PE_CFLAGS_I386="-g -O2 -mstackrealign -march=nocona -mtune=core-avx2 -mfpmath=sse"
+readonly PE_CFLAGS_X86_64="-g -O2 -march=nocona -mtune=core-avx2 -mfpmath=sse"
 
 VARIANT=cx
 CLEAN=0
@@ -55,8 +60,8 @@ parse_args() {
   done
 }
 
-# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-wine-libs.sh, stage-graphics.sh and
-# build-steam.sh, which is why they are exported.
+# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-wine-libs.sh, stage-graphics.sh,
+# stage-mono.sh and build-steam.sh, which is why they are exported.
 select_variant() {
   if [[ "$VARIANT" == cx ]]; then
     DIST="$ROOT/dist/gluon"
@@ -105,10 +110,13 @@ lsteamclient_source_stamp() {
 }
 
 # Everything that decides what Wine is configured and built from. A Wine built for another macOS, with other configure
-# arguments or against other x86_64 libraries is rebuilt from a fresh tree.
+# arguments, other PE compiler flags or against other x86_64 libraries is rebuilt from a fresh tree.
 wine_stamp() {
   local configured
-  configured="$({ printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}"; cat "$WINE_LIBS_PREFIX/.gluon-stamp"; } | shasum -a 256 | cut -d' ' -f1)"
+  configured="$({
+    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64"
+    cat "$WINE_LIBS_PREFIX/.gluon-stamp"
+  } | shasum -a 256 | cut -d' ' -f1)"
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
 
@@ -167,7 +175,8 @@ configure_wine() {
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
     "$WINE_SRC/configure" --prefix="$DIST" "${WINE_CONFIGURE_ARGS[@]}" \
-    CC="clang -arch x86_64" CXX="clang++ -arch x86_64"
+    CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
+    i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64"
 }
 
 # Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
@@ -192,9 +201,10 @@ build_wine() {
   cd "$ROOT"
 }
 
-# Graphics backends, Steam integration and the test samples.
+# Graphics backends, Wine Mono, Steam integration and the test samples.
 stage_components() {
   "$ROOT/scripts/stage-graphics.sh"
+  "$ROOT/scripts/stage-mono.sh"
   "$ROOT/scripts/build-steam.sh"
   "$ROOT/scripts/build-samples.sh"
 }

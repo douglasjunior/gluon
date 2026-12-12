@@ -24,6 +24,7 @@ their own licenses continue to apply to them. The authoritative inventory with v
 | nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in `dist/gluon/lib` |
 | GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in `dist/gluon/lib` |
 | FreeType 2.13.3 (Wine font engine) | FTL or GPL-2.0-only (dual; Gluon uses it under the FTL, see below) | Yes, as dylib (`libfreetype`) in `dist/gluon/lib`, built without its optional codecs; Wine's own fonts (`fonts/*.ttf` from the Wine source, LGPL-2.1-or-later) go to `dist/gluon/share/wine/fonts` |
+| Wine Mono 10.4.1 (.NET Framework replacement) | Per component, as its `COPYING` states: Mono is LGPL or MIT X11 (ICSharpCode.SharpZipLib is GPL with an exception, `mcs/jay` is BSD), the VB.NET class libraries are MIT X11 and the compiler LGPL v2, FNA is Ms-PL and MIT with zlib-licensed native libraries (FAudio, FNA3D, MojoShader, SDL3), winforms, wpf, monoDX and System.Speech are MIT; the binary archive carries no license texts | Yes, unmodified from the pinned release archive (`sbom.cdx.json`), in `share/wine/mono/wine-mono-10.4.1/` ([ADR 0037](adr/0037-ship-wine-mono.md)). Source and `COPYING`: `https://gitlab.winehq.org/mono/wine-mono` |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Steam client | Valve, proprietary | Never |
 

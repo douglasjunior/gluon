@@ -22,7 +22,7 @@ The build scripts never install host packages: when something is missing they st
 ## Build the runtime: `scripts/build.sh`
 
 ```bash
-./scripts/build.sh                      # Wine, DXMT, enabler, lsteamclient -> dist/gluon/
+./scripts/build.sh                      # Wine, Wine Mono, DXMT, enabler, lsteamclient -> dist/gluon/
 ./scripts/build.sh --wine=upstream      # optional: upstream Wine 11 -> dist/gluon-wine11/
 ./scripts/build.sh --clean              # remove the selected variant's build dir and dist first
 ```
@@ -183,7 +183,7 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
-  `scripts/stage-graphics.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
+  `scripts/stage-graphics.sh`, `scripts/stage-mono.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
   `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
   `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,

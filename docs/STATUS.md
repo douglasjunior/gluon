@@ -15,6 +15,9 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
   text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
+- **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
+  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled. With it,
+  `package-app.sh --version 0.0.0` produced a 206 MB DMG (ULMO) from a 914 MB `Gluon.app`.
 - **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
@@ -49,6 +52,21 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
+- **Fullscreen mode changes are not scaled on Retina:** Mirror's Edge draws its 1280x720 fullscreen in the top-left
+  corner of the display, the rest stays gray.
+- **Strange Brigade's launcher stays white:** its 64-bit HTML launcher (ieframe and jscript on Wine Gecko) loops on
+  handled access violations inside Gecko's 64-bit `xul.dll` (+0xa31b17) while painting, with D3DMetal, DXMT or wined3d
+  routing alike. Gecko's 32-bit and 64-bit document loading work (Sniper Elite 4 and 5 launchers, smoke items).
+- **Marvel's Spider-Man Remastered exits at start:** `__fastfail` (`c0000409`) about 2 s after launch, inside its
+  runtime-decrypted code and before any graphics DLL loads; the overlay shim and msync were ruled out.
+- **No media backend for video playback:** Wine is built `--without-gstreamer`, so a game that plays Windows Media
+  video through `wmvcore` aborts on `winegstreamer.dll.winegstreamer_create_wm_sync_reader` (Call of Juarez:
+  Gunslinger). Proton ships GStreamer for this.
+- **Vulkan-only games cannot start:** no Vulkan driver is staged (see the roadmap's free D3D12 path), so Darksiders
+  Warmastered Edition fails at `vkCreateInstance`.
+- **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
+  step's wineserver still runs with msync and the game process fails with `msync_init ... Server is running with
+  WINEMSYNC but this process is not`. The Gluon.app setting (`msync` in `settings.json`) applies to both and works.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog

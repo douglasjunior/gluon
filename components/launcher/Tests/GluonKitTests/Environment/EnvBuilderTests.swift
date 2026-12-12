@@ -30,7 +30,7 @@ final class EnvBuilderTests: XCTestCase {
 
     func testSettingsFileSuppliesDefaultsAndEnvWins() {
         let sup = FileSystem.join(tmp, "support")
-        write(FileSystem.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true}"#)
+        write(FileSystem.join(sup, "settings.json"), #"{"overlayShim": false, "msync": false, "verboseLogging": true, "performanceHud": true}"#)
         func env(_ extra: [String: String]) -> [String: String] {
             build(["SteamAppId": "845070", "GLUON_APP_SUPPORT": sup].merging(extra) { a, _ in a }).env
         }
@@ -38,9 +38,11 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertNil(e["WINEMSYNC"])
         XCTAssertEqual(e["WINEDEBUG"], "err+all")
         XCTAssertEqual(e["GLUON_NO_OVERLAY_SHIM"], "1")
-        e = env(["GLUON_MSYNC": "1", "GLUON_LOG": "2"])
+        XCTAssertEqual(e["MTL_HUD_ENABLED"], "1")
+        e = env(["GLUON_MSYNC": "1", "GLUON_LOG": "2", "MTL_HUD_ENABLED": "0"])
         XCTAssertEqual(e["WINEMSYNC"], "1")
         XCTAssertEqual(e["WINEDEBUG"], "err+all,fixme+all")
+        XCTAssertEqual(e["MTL_HUD_ENABLED"], "0")
         // wrong types and broken JSON are ignored
         write(FileSystem.join(sup, "settings.json"), #"{"msync": 0, "overlayShim": "no"}"#)
         XCTAssertEqual(env([:])["WINEMSYNC"], "1")
@@ -64,7 +66,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
         XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("winedbg"), "a crash must reach Wine's debugger")
-        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mscoree,mshtml="))
+        // Wine Mono ships in every runtime, so mscoree stays enabled; Gecko does not, so mshtml is disabled.
+        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("mscoree"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mshtml="))
         XCTAssertTrue(e["WINEDLLPATH"]!.contains(FileSystem.join(rt, "lib", "dxmt")))
         XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FileSystem.join(rt, "lib")))
         // DXVK and vkd3d-proton need the KosmicKrisp Vulkan driver in the runtime.
