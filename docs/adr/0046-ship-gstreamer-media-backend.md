@@ -29,15 +29,16 @@ Chosen option: "Build a minimal GStreamer and an LGPL FFmpeg from pinned sources
 unpinned, and a quirk fixes one game at a time while the cause is a missing component.
 
 `scripts/build-gstreamer.sh` (one owner, beside `scripts/build-wine-libs.sh`, which keeps the libraries Wine
-`dlopen`s) builds for x86_64 with the runtime's deployment target, from archives pinned in `sbom.cdx.json`: GLib 2.90.2
-(with libffi, PCRE2 and the proxy-libintl stub that GLib itself falls back to; no gettext), GStreamer 1.28.10 (core,
-plugins-base, -good, -bad and -ugly) and FFmpeg 8.1.4 with gst-libav. Everything is `-Dauto_features=disabled` with the
+`dlopen`s) builds for x86_64 with the runtime's deployment target, from archives pinned in `sbom.cdx.json` (the versions are
+there): GLib (with libffi, PCRE2 and the proxy-libintl stub that GLib itself falls back to; no gettext), GStreamer
+(core, plugins-base, -good, -bad and -ugly) and FFmpeg with gst-libav. Everything is `-Dauto_features=disabled` with the
 plugins listed in `STAGED_PLUGINS` enabled; the rest of what the builds install is dropped. The runtime gets the
 libraries in `lib/` and the plugins in `lib/gstreamer-1.0/`, all with `@rpath` install names and `@loader_path`
 rpaths, so they load from wherever the runtime is. Wine is configured `--with-gstreamer`, which makes a missing
-GStreamer a configure error. `winegstreamer.so`, the one module that links the libraries, gets an rpath to `lib/` after
-`make install` (`install_name_tool`), not a global `LDFLAGS`: dyld lists every rpath it tried in `dlerror()`, so an rpath on
-all Wine modules made failed `dlopen` messages longer for no reason ([0050](0050-truncate-wine-debug-messages.md)).
+GStreamer a configure error. `winegstreamer.so`, the one module that links the libraries, gets an rpath to `lib/` on its
+own link line (`GSTREAMER_LIBS` of Wine's configure), not a global `LDFLAGS`: dyld lists every rpath it tried in
+`dlerror()`, so an rpath on all Wine modules made failed `dlopen` messages longer for no reason
+([0050](0050-truncate-wine-debug-messages.md)).
 Leaf-name lookup through `DYLD_FALLBACK_LIBRARY_PATH`, as GnuTLS and FreeType are found, does not work for `@rpath`
 install names, which GStreamer's own plugins and libraries need to find each other wherever the runtime is.
 
