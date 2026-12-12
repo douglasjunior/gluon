@@ -51,4 +51,18 @@ final class D3D12DetectorTests: XCTestCase {
         // the exe directly below common is not inside a game folder
         XCTAssertEqual(D3D12Detector.gameRoot("/s/steamapps/common/g.exe"), "/s/steamapps/common")
     }
+
+    func testRequestedDirect3DFollowsEngineSwitches() {
+        func request(_ args: [String]) -> String {
+            guard let found = D3D12Detector.requestedDirect3D(arguments: args[...]) else { return "none" }
+            return found.is12 ? "12 \(found.switch)" : "11 \(found.switch)"
+        }
+        XCTAssertEqual(request(["-nohmd", "-DX12"]), "12 -DX12")
+        XCTAssertEqual(request(["-d3d12"]), "12 -d3d12")
+        XCTAssertEqual(request(["-force-d3d12"]), "12 -force-d3d12")
+        XCTAssertEqual(request(["-force-d3d11"]), "11 -force-d3d11")
+        XCTAssertEqual(request(["-dx12", "-dx11"]), "11 -dx11")
+        XCTAssertEqual(request(["-dx12x", "dx12", "-windowed"]), "none")
+        XCTAssertEqual(request([]), "none")
+    }
 }

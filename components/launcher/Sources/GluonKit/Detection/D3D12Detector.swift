@@ -48,9 +48,22 @@ enum D3D12Detector {
         return nil
     }
 
+    // MARK: Decision
+
+    /// Why this run is D3D12, or "" when it is not. The game's own command line decides when it names a version
+    /// (the same app id can run either per Steam launch option, so that answer is never cached); otherwise the
+    /// install's files decide, through the cache.
+    static func reason(ctx: Context, env: [String: String], args: [String], ops: Ops) -> String {
+        guard let program = args.first else { return "" }
+        if let requested = requestedDirect3D(arguments: args.dropFirst()) {
+            return requested.is12 ? "launch argument \(requested.switch)" : ""
+        }
+        return FileSystem.isFile(program) ? detect(ctx: ctx, env: env, exe: program, ops: ops) : ""
+    }
+
     // MARK: Cached detection
 
-    /// Cached scan: keyed on the exe path and the mtimes of the install root and the exe.
+    /// Cached file scan: keyed on the exe path and the mtimes of the install root and the exe.
     static func detect(ctx: Context, env: [String: String], exe: String, ops: Ops) -> String {
         let appId = Context.appId(env)
         let root = gameRoot(exe)

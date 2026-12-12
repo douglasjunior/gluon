@@ -110,12 +110,15 @@ installs into `dist/gluon/`. Staging moves Wine's own d3d11/d3d10core/dxgi/d3d10
 The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id:
 environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
-swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.scan` /
-`D3D12Detector.detect`) sets `GLUON_D3D11=d3dmetal` for D3D12 titles; results are cached in
-`~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes of the exe and the install root.
+swap is logged to `last-run.log`). After the table, automatic D3D12 detection (`D3D12Detector.reason`) sets `GLUON_D3D11=d3dmetal` for D3D12
+titles. A Direct3D switch in the game's own arguments (`-dx12`, `-d3d12`, `-force-d3d12`; `-dx11`, `-d3d11`,
+`-force-d3d11` mean not D3D12) decides first and is never cached; without one, `D3D12Detector.scan` looks at the install's
+file names and its result is cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path and the mtimes
+of the exe and the install root.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:
-[ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
+[ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and
+[ADR 0041](adr/0041-d3d12-from-the-game-command-line.md); adding a quirk:
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 
 ## Steam overlay and Steam Cloud

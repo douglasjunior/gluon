@@ -29,6 +29,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
 | Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
 | Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
+| Deep Rock Galactic | 548430 | D3D11 and D3D12 (UE4; picked by launch option) | DXMT (D3D11), D3DMetal (D3D12, needs GPTK imported) | Reaches the title screen through Steam in both | About 120 fps with D3D11 (vsync cap) and 89 fps with D3D12 on the title screen (Metal HUD, Apple M5); the D3D12 option is detected from its `-dx12` argument ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)); gameplay not yet checked |
 
 ## Notes
 
