@@ -55,7 +55,7 @@ parse_args() {
 }
 
 # Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-gnutls.sh, stage-graphics.sh,
-# stage-mono.sh and build-steam.sh, which is why they are exported.
+# stage-wine-addons.sh and build-steam.sh, which is why they are exported.
 select_variant() {
   if [[ "$VARIANT" == cx ]]; then
     DIST="$ROOT/dist/gluon"
@@ -193,10 +193,10 @@ build_wine() {
   cd "$ROOT"
 }
 
-# Graphics backends, Wine Mono, Steam integration and the test samples.
+# Graphics backends, Wine Mono and Gecko, Steam integration and the test samples.
 stage_components() {
   "$ROOT/scripts/stage-graphics.sh"
-  "$ROOT/scripts/stage-mono.sh"
+  "$ROOT/scripts/stage-wine-addons.sh"
   "$ROOT/scripts/build-steam.sh"
   "$ROOT/scripts/build-samples.sh"
 }

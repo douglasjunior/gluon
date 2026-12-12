@@ -90,7 +90,7 @@ absolute_path() {
 
 # SBOM components shipped in the prebuilt runtime, read by runtime-hash.sh and runtime-artifact.sh.
 # shellcheck disable=SC2034 # read by the scripts that source this file
-readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby wine-mono)
+readonly GLUON_RUNTIME_COMPONENTS=(wine-cx dxmt dxvk vkd3d-proton nettle gnutls proton-lsteamclient dobby wine-mono wine-gecko-x86 wine-gecko-x86_64)
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
 use_homebrew_bison_flex() {

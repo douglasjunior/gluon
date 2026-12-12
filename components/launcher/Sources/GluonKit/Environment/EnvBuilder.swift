@@ -86,9 +86,6 @@ enum EnvBuilder {
         overrides += ["lsteamclient=b", "steamclient=b", "steamclient64=b"]
         // No freetype in the Wine build: winedbg would loop spawning conhost.exe on a crash.
         if !(env[EnvKey.wineDllOverrides] ?? "").contains("winedbg") { overrides += ["winedbg.exe=d"] }
-        // Wine Mono ships in the runtime (scripts/stage-mono.sh) but Gecko does not: disabling mshtml keeps prefix
-        // creation from waiting on Gecko's installer prompt.
-        overrides += ["mshtml="]
         env[EnvKey.wineDllOverrides] = overrides.joined(separator: ";") + ";" + (env[EnvKey.wineDllOverrides] ?? "")
     }
 

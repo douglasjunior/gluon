@@ -22,7 +22,7 @@ The build scripts never install host packages: when something is missing they st
 ## Build the runtime: `scripts/build.sh`
 
 ```bash
-./scripts/build.sh                      # Wine, Wine Mono, DXMT, enabler, lsteamclient -> dist/gluon/
+./scripts/build.sh                      # Wine, Wine Mono and Gecko, DXMT, enabler, lsteamclient -> dist/gluon/
 ./scripts/build.sh --wine=upstream      # optional: upstream Wine 11 -> dist/gluon-wine11/
 ./scripts/build.sh --clean              # remove the selected variant's build dir and dist first
 ```
@@ -43,8 +43,9 @@ GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh     # test the Wine 11 variant
 ```
 
 Exit code 1 only when a required item fails. `PASS D3D12 via D3DMetal` appears only when GPTK is imported, otherwise
-`SKIP`. Tests that use the offscreen D3D9/D3D11/D3D12 samples are built from `tests/samples/` with mingw-w64
-(`scripts/build-samples.sh`).
+`SKIP`. The items that run a program (the offscreen D3D9/D3D11/D3D12 samples, an HTML document through Wine Gecko in
+32-bit and 64-bit form) use samples built from `tests/samples/` with mingw-w64 (`scripts/build-samples.sh`); the Wine
+Mono item compiles its own C# sample with Wine Mono's compiler.
 
 ## Import Apple's Game Porting Toolkit: `scripts/import-gptk.sh`
 
@@ -175,8 +176,8 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
-  `scripts/stage-graphics.sh`, `scripts/stage-mono.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
-  `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
+  `scripts/stage-graphics.sh`, `scripts/stage-wine-addons.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`,
+  `scripts/runtime-hash.sh`, `scripts/lib/common.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
   `components/{enabler,overlay-shim,overlay-glfix,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,
   workflows, `stage-runtime.sh`, and `package-app.sh` are deliberately not inputs. Run `scripts/runtime-hash.sh --list`

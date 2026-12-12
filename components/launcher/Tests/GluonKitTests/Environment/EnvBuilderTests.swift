@@ -66,9 +66,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("winedbg.exe=d"))
-        // Wine Mono ships in every runtime, so mscoree stays enabled; Gecko does not, so mshtml is disabled.
+        // Every runtime ships Wine Mono and Wine Gecko, so no add-on DLL (mscoree, mshtml) is disabled.
         XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("mscoree"))
-        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mshtml="))
+        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("mshtml"))
         XCTAssertTrue(e["WINEDLLPATH"]!.contains(FileSystem.join(rt, "lib", "dxmt")))
         XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FileSystem.join(rt, "lib")))
         // DXVK and vkd3d-proton need the KosmicKrisp Vulkan driver in the runtime.

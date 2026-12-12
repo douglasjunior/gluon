@@ -1,6 +1,6 @@
 # 0037 — Ship Wine Mono in the runtime
 
-- Status: Accepted
+- Status: Amended by [0043](0043-ship-wine-gecko.md) (Gecko is shipped too)
 - Date: 2026-12-11
 
 ## Context and Problem Statement
