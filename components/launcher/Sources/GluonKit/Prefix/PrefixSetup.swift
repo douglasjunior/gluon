@@ -43,7 +43,7 @@ enum PrefixSetup {
         let backends: Backends
     }
 
-    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry.
+    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry, Wine settings.
     static func prepare(_ req: Request, ops: Ops) throws {
         try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
@@ -58,6 +58,7 @@ enum PrefixSetup {
         try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureActiveProcess(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
+        WineSettings.ensure(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
     }
 

@@ -53,7 +53,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
 - **Fullscreen mode changes are not scaled on Retina:** Mirror's Edge draws its 1280x720 fullscreen in the top-left
-  corner of the display, the rest stays gray.
+  corner of the display, the rest stays gray. The cause is that winemac lists only the host's modes, so Wine neither
+  offers 4:3 modes nor scales a mode change; every prefix now sets Wine's `EmulateModeset`
+  ([0045](adr/0045-emulate-display-mode-changes.md)). Mirror's Edge itself was not re-validated.
 - **Strange Brigade's launcher stays white:** its 64-bit HTML launcher (ieframe and jscript on Wine Gecko) loops on
   handled access violations inside Gecko's 64-bit `xul.dll` (+0xa31b17) while painting, with D3DMetal, DXMT or wined3d
   routing alike. Gecko's 32-bit and 64-bit document loading work (Sniper Elite 4 and 5 launchers, smoke items).

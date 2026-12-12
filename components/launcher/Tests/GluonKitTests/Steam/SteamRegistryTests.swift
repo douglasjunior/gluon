@@ -5,8 +5,8 @@ final class SteamRegistryTests: XCTestCase {
     private let steamKey = #"HKCU\Software\Valve\Steam"#
 
     func testRegAddCommandLine() {
-        let value = SteamRegistry.Value(key: steamKey, name: "SteamPath", type: "REG_SZ", data: #"Z:\s"#)
-        XCTAssertEqual(SteamRegistry.regAddCommand(value, wine: ["wine"]),
+        let value = RegistryValue(key: steamKey, name: "SteamPath", type: "REG_SZ", data: #"Z:\s"#)
+        XCTAssertEqual(value.addCommand(wine: ["wine"]),
                        ["wine", "reg", "add", steamKey, "/v", "SteamPath", "/t", "REG_SZ", "/d", #"Z:\s"#, "/f"])
     }
 
