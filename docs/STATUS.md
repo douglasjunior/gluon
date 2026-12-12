@@ -18,6 +18,10 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 - **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
   without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled. With it,
   `package-app.sh --version 0.0.0` produced a 206 MB DMG (ULMO) from a 914 MB `Gluon.app`.
+- **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
+  through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
+  audio; ASF, MPEG program stream, AVI and MP4 containers), 17.6 MB in `lib/` and `lib/gstreamer-1.0/`. `smoke.sh`
+  decodes an MPEG-1 and a WMV clip with it ([0046](adr/0046-ship-gstreamer-media-backend.md)).
 - **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
@@ -59,9 +63,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   routing alike. Gecko's 32-bit and 64-bit document loading work (Sniper Elite 4 and 5 launchers, smoke items).
 - **Marvel's Spider-Man Remastered exits at start:** `__fastfail` (`c0000409`) about 2 s after launch, inside its
   runtime-decrypted code and before any graphics DLL loads; the overlay shim and msync were ruled out.
-- **No media backend for video playback:** Wine is built `--without-gstreamer`, so a game that plays Windows Media
-  video through `wmvcore` aborts on `winegstreamer.dll.winegstreamer_create_wm_sync_reader` (Call of Juarez:
-  Gunslinger). Proton ships GStreamer for this.
+- **Games' movies are not re-tested through Steam since the media backend was added:** Grand Theft Auto: San Andreas
+  (intro `.mpg` movies) and Call of Juarez: Gunslinger (Windows Media video) aborted on
+  `winegstreamer.dll.winegstreamer_create_wm_sync_reader` before it. Containers and codecs outside the list in
+  [0046](adr/0046-ship-gstreamer-media-backend.md) (Matroska, MPEG-TS, VP8/VP9, Ogg) are not shipped.
 - **Vulkan-only games cannot start:** no Vulkan driver is staged (see the roadmap's free D3D12 path), so Darksiders
   Warmastered Edition fails at `vkCreateInstance`.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
