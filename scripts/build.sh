@@ -222,7 +222,7 @@ main() {
   parse_args "$@"
   select_variant
   if [[ "$CLEAN" == 1 ]]; then
-    rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/lsteamclient-unix-*
+    rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/enabler "$BUILD"/overlay-shim "$BUILD"/overlay-glfix "$BUILD"/overlay-loader "$BUILD"/lsteamclient-unix-*
     rm -f "$WINE_SRC/.gluon-stamp" "$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
   fi
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
