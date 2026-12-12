@@ -15,7 +15,8 @@ __attribute__((constructor)) static void overlay_loader_start(void) {
     const GluonOverlayConfig config = {
         .libraries = getenv("STEAM_DYLD_INSERT_LIBRARIES"),
         .shim = getenv("GLUON_OVERLAY_SHIM"),
-        .game_directory = getenv(GLUON_GAME_DIRECTORY_VARIABLE),
+        .windows_game_directory = getenv(GLUON_GAME_DIRECTORY_VARIABLE),
+        .unix_game_directory = getenv("STEAM_COMPAT_INSTALL_PATH"),
     };
     const char *program = *_NSGetArgc() > 1 ? (*_NSGetArgv())[1] : NULL;
     gluon_overlay_load(&config, program);

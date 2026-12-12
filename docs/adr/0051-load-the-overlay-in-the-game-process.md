@@ -53,9 +53,12 @@ Option C inserts the loader into the game and into everything the game starts, W
   of what to exclude; a Wine program started by a bare name, from another drive or from a prefix with another layout
   gets the overlay, and every new helper is a new case.
 - **F. Act only in the game's programs: those whose Windows path is inside the game's install directory.** Chosen. The
-  directory is the one Steam gives the tool (`STEAM_COMPAT_INSTALL_PATH`, a Unix path). The bridge converts it with
-  Wine's own `wine_get_dos_file_name`, which is the conversion Wine applies to the programs it starts, because only Wine
-  knows the drive letters; a loader that compared Unix paths would have to rebuild that mapping from `dosdevices`. A
+  directory is the one Steam gives the tool (`STEAM_COMPAT_INSTALL_PATH`, a Unix path). Wine names a program the way it
+  was started: the game as a Unix path (measured: argv[1] of the game's process is the path Steam passed), programs it
+  finds itself as Windows paths. The loader therefore compares a Unix program with the Unix directory, and a Windows
+  program with the Windows directory, which the bridge converts with Wine's own `wine_get_dos_file_name` because only
+  Wine knows the drive letters; converting a Windows path to Unix in the loader would mean rebuilding that mapping from
+  `dosdevices`. A
   launcher in the game's folder and the game it starts both qualify, and every Wine program is outside the folder,
   however it is started.
 - **G. Only the bridge's direct child.** Rejected: many games start from a launcher that starts the real executable,

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -17,10 +18,12 @@
  * it counts them. */
 extern char **environ;
 
-#define MAX_PATH_TEXT    1024
-#define GAME_DIRECTORY   "Z:\\Users\\me\\steamapps\\common\\Game"
-#define GAME_PROGRAM     GAME_DIRECTORY "\\game.exe"
-#define EXPLORER_PROGRAM "C:\\windows\\system32\\explorer.exe"
+#define MAX_PATH_TEXT       1024
+#define GAME_DIRECTORY      "Z:\\Users\\me\\steamapps\\common\\Game"
+#define GAME_PROGRAM        GAME_DIRECTORY "\\game.exe"
+#define UNIX_GAME_DIRECTORY "/Users/me/steamapps/common/Game"
+#define UNIX_GAME_PROGRAM   UNIX_GAME_DIRECTORY "/game.exe"
+#define EXPLORER_PROGRAM    "C:\\windows\\system32\\explorer.exe"
 
 static const char *g_overlay;
 static const char *g_shim;
@@ -54,7 +57,10 @@ static void capture_log(void) {
 }
 
 static GluonOverlayConfig game_config(void) {
-    GluonOverlayConfig config = {.libraries = g_overlay, .shim = g_shim, .game_directory = GAME_DIRECTORY};
+    GluonOverlayConfig config = {.libraries = g_overlay,
+                                 .shim = g_shim,
+                                 .windows_game_directory = GAME_DIRECTORY,
+                                 .unix_game_directory = UNIX_GAME_DIRECTORY};
     return config;
 }
 
@@ -81,8 +87,9 @@ static int run(char *const argv[], const char *const variables[]) {
  * it, and `game_directory` (NULL for none) in its environment. */
 static void run_inserted(const char *program, const char *game_directory) {
     char insert[MAX_PATH_TEXT], overlay[MAX_PATH_TEXT], shim[MAX_PATH_TEXT], directory[MAX_PATH_TEXT];
+    const char *install_path = "STEAM_COMPAT_INSTALL_PATH=" UNIX_GAME_DIRECTORY;
     char *const argv[] = {(char *)g_sample, (char *)program, NULL};
-    const char *variables[5];
+    const char *variables[6];
     size_t count = 0;
     snprintf(insert, sizeof insert, "DYLD_INSERT_LIBRARIES=%s", g_loader);
     snprintf(overlay, sizeof overlay, "STEAM_DYLD_INSERT_LIBRARIES=%s", g_overlay);
@@ -93,6 +100,7 @@ static void run_inserted(const char *program, const char *game_directory) {
     if (game_directory != NULL) {
         snprintf(directory, sizeof directory, "%s=%s", GLUON_GAME_DIRECTORY_VARIABLE, game_directory);
         variables[count++] = directory;
+        variables[count++] = install_path;
     }
     variables[count] = NULL;
     GLUON_ASSERT(run(argv, variables) == 0);
@@ -154,7 +162,7 @@ static void test_a_shim_already_in_the_list_is_not_loaded_twice(void) {
 }
 
 static void test_nothing_to_load_is_not_an_error_and_says_nothing(void) {
-    GluonOverlayConfig config = {.libraries = "", .shim = NULL, .game_directory = NULL};
+    GluonOverlayConfig config = {.libraries = "", .shim = NULL};
     capture_log();
     gluon_overlay_load(&config, GAME_PROGRAM);
     GLUON_ASSERT(count_lines("loaded") == 0);
@@ -180,6 +188,40 @@ static void test_a_program_outside_the_game_directory_gets_nothing(void) {
     GLUON_ASSERT(count_lines("loaded") == 0);
 }
 
+/* Wine names the game as it was started: Steam starts it by its Unix path, so argv[1] is a Unix path. */
+static void test_the_game_started_by_its_unix_path_gets_the_overlay(void) {
+    GluonOverlayConfig config = game_config();
+    gluon_overlay_load(&config, UNIX_GAME_PROGRAM);
+    GLUON_ASSERT(count_lines("overlay loaded") == 1);
+    GLUON_ASSERT(count_lines("shim installed") == 1);
+}
+
+static void test_a_unix_path_outside_the_game_directory_gets_nothing_and_says_so_once(void) {
+    GluonOverlayConfig config = game_config();
+    capture_log();
+    gluon_overlay_load(&config, "/Users/me/steamapps/common/Other/other.exe");
+    gluon_overlay_load(&config, "/Users/me/steamapps/common/Other/other.exe");
+    GLUON_ASSERT(count_lines("loaded") == 0);
+    GLUON_ASSERT(count_log_lines("not inside the game directory") == 1);
+    GLUON_ASSERT(count_log_lines("gluon:") == 1);
+}
+
+static void test_a_unix_install_path_is_enough_for_a_program_started_by_unix_path(void) {
+    GluonOverlayConfig config = game_config();
+    config.windows_game_directory = NULL;
+    gluon_overlay_load(&config, UNIX_GAME_PROGRAM);
+    GLUON_ASSERT(count_lines("overlay loaded") == 1);
+}
+
+static void test_a_windows_program_needs_the_windows_directory(void) {
+    GluonOverlayConfig config = game_config();
+    config.windows_game_directory = NULL;
+    capture_log();
+    gluon_overlay_load(&config, GAME_PROGRAM);
+    GLUON_ASSERT(count_lines("loaded") == 0);
+    GLUON_ASSERT(count_log_lines("not inside the game directory") == 1);
+}
+
 static void test_a_wine_program_gets_nothing(void) {
     GluonOverlayConfig config = game_config();
     gluon_overlay_load(&config, EXPLORER_PROGRAM);
@@ -188,7 +230,8 @@ static void test_a_wine_program_gets_nothing(void) {
 
 static void test_without_a_game_directory_nothing_loads_and_one_line_says_so(void) {
     GluonOverlayConfig config = game_config();
-    config.game_directory = NULL;
+    config.windows_game_directory = NULL;
+    config.unix_game_directory = NULL;
     capture_log();
     gluon_overlay_load(&config, GAME_PROGRAM);
     gluon_overlay_load(&config, GAME_PROGRAM);
@@ -204,20 +247,50 @@ static void test_a_missing_program_gets_nothing(void) {
 }
 
 static void test_a_path_is_inside_a_directory_by_whole_components_and_without_case(void) {
-    GLUON_ASSERT(gluon_overlay_path_is_inside(GAME_PROGRAM, GAME_DIRECTORY));
-    GLUON_ASSERT(gluon_overlay_path_is_inside(GAME_PROGRAM, GAME_DIRECTORY "\\"));
-    GLUON_ASSERT(gluon_overlay_path_is_inside("z:\\USERS\\me\\SteamApps\\common\\game\\Game.EXE", GAME_DIRECTORY));
-    GLUON_ASSERT(gluon_overlay_path_is_inside("Z:\\Users\\me\\steamapps\\common\\Game\\a\\b\\c.exe", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(GAME_DIRECTORY "2\\game.exe", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(GAME_DIRECTORY, GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(GAME_DIRECTORY "\\", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside("Z:\\Users\\me\\steamapps\\common", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(EXPLORER_PROGRAM, GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside("game.exe", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside("", GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(NULL, GAME_DIRECTORY));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(GAME_PROGRAM, ""));
-    GLUON_ASSERT(!gluon_overlay_path_is_inside(GAME_PROGRAM, NULL));
+    GLUON_ASSERT(gluon_overlay_windows_path_is_inside(GAME_PROGRAM, GAME_DIRECTORY));
+    GLUON_ASSERT(gluon_overlay_windows_path_is_inside(GAME_PROGRAM, GAME_DIRECTORY "\\"));
+    GLUON_ASSERT(
+        gluon_overlay_windows_path_is_inside("z:\\USERS\\me\\SteamApps\\common\\game\\Game.EXE", GAME_DIRECTORY));
+    GLUON_ASSERT(
+        gluon_overlay_windows_path_is_inside("Z:\\Users\\me\\steamapps\\common\\Game\\a\\b\\c.exe", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(GAME_DIRECTORY "2\\game.exe", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(GAME_DIRECTORY, GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(GAME_DIRECTORY "\\", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside("Z:\\Users\\me\\steamapps\\common", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(EXPLORER_PROGRAM, GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside("game.exe", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside("", GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(NULL, GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(GAME_PROGRAM, ""));
+    GLUON_ASSERT(!gluon_overlay_windows_path_is_inside(GAME_PROGRAM, NULL));
+}
+
+/* The install path Steam passes can reach the game through a symlink (a library on another volume). */
+static void test_a_unix_path_is_inside_a_directory_through_symlinks_and_by_whole_components(void) {
+    char root[MAX_PATH_TEXT], real[MAX_PATH_TEXT], link[MAX_PATH_TEXT], program[MAX_PATH_TEXT], sibling[MAX_PATH_TEXT];
+    snprintf(root, sizeof root, "%s.tree", g_marker);
+    snprintf(real, sizeof real, "%s/Real", root);
+    snprintf(link, sizeof link, "%s/Link", root);
+    snprintf(program, sizeof program, "%s/game.exe", real);
+    snprintf(sibling, sizeof sibling, "%s/Real2/game.exe", root);
+    GLUON_ASSERT(mkdir(root, 0700) == 0 && mkdir(real, 0700) == 0);
+    GLUON_ASSERT(symlink(real, link) == 0);
+    FILE *file = fopen(program, "w");
+    GLUON_ASSERT(file != NULL);
+    fclose(file);
+    GLUON_ASSERT(gluon_overlay_unix_path_is_inside(program, real));
+    GLUON_ASSERT(gluon_overlay_unix_path_is_inside(program, link));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside(sibling, real));
+    GLUON_ASSERT(gluon_overlay_unix_path_is_inside(UNIX_GAME_PROGRAM, UNIX_GAME_DIRECTORY "/"));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside(UNIX_GAME_DIRECTORY "2/game.exe", UNIX_GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside("/users/me/steamapps/common/game/game.exe", UNIX_GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside(UNIX_GAME_DIRECTORY, UNIX_GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside(NULL, UNIX_GAME_DIRECTORY));
+    GLUON_ASSERT(!gluon_overlay_unix_path_is_inside(program, ""));
+    unlink(program);
+    unlink(link);
+    rmdir(real);
+    rmdir(root);
 }
 
 /* The next three insert the real loader into a process, as Gluon does with DYLD_INSERT_LIBRARIES. */
@@ -227,6 +300,13 @@ static void test_an_inserted_loader_loads_in_the_games_program(void) {
     GLUON_ASSERT(count_lines("shim loaded") == 1);
     GLUON_ASSERT(count_lines("shim installed") == 1);
     GLUON_ASSERT(count_lines("program=sample_process") == 3);
+}
+
+/* Steam starts the game by its Unix path; the loader finds the install path in the environment it inherits. */
+static void test_an_inserted_loader_loads_in_a_game_started_by_unix_path(void) {
+    run_inserted(UNIX_GAME_PROGRAM, GAME_DIRECTORY);
+    GLUON_ASSERT(count_lines("overlay loaded") == 1);
+    GLUON_ASSERT(count_lines("shim installed") == 1);
 }
 
 static void test_an_inserted_loader_does_nothing_in_a_wine_program(void) {
@@ -257,11 +337,17 @@ static const Case k_cases[] = {
     {"game_program", test_a_program_in_the_game_directory_gets_the_overlay},
     {"launcher_child", test_a_program_deeper_in_the_game_directory_gets_the_overlay},
     {"outside_program", test_a_program_outside_the_game_directory_gets_nothing},
+    {"unix_game_program", test_the_game_started_by_its_unix_path_gets_the_overlay},
+    {"unix_outside_program", test_a_unix_path_outside_the_game_directory_gets_nothing_and_says_so_once},
+    {"unix_directory_only", test_a_unix_install_path_is_enough_for_a_program_started_by_unix_path},
+    {"windows_needs_windows_directory", test_a_windows_program_needs_the_windows_directory},
+    {"unix_path_inside", test_a_unix_path_is_inside_a_directory_through_symlinks_and_by_whole_components},
     {"wine_program", test_a_wine_program_gets_nothing},
     {"no_game_directory", test_without_a_game_directory_nothing_loads_and_one_line_says_so},
     {"no_program", test_a_missing_program_gets_nothing},
     {"path_inside", test_a_path_is_inside_a_directory_by_whole_components_and_without_case},
     {"inserted_game", test_an_inserted_loader_loads_in_the_games_program},
+    {"inserted_unix_game", test_an_inserted_loader_loads_in_a_game_started_by_unix_path},
     {"inserted_wine", test_an_inserted_loader_does_nothing_in_a_wine_program},
     {"inserted_no_directory", test_an_inserted_loader_without_a_game_directory_does_nothing_and_logs_once},
 };

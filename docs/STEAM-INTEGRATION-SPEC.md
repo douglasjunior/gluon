@@ -168,12 +168,16 @@ render the game.
    missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
    the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
    use the bridge and get no overlay.
-3. In each process that inherits the insertion, the loader's constructor acts only when the process's Windows program
-   (argv[1] of the Wine process) is inside `GLUON_GAME_DIRECTORY`, compared by whole path components and without case.
-   A launcher in the game's folder and the game it starts both qualify; every Wine program is outside the folder
-   however it is started. There it `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then `GLUON_OVERLAY_SHIM`,
-   then calls `gluon_overlay_shim_install`. A failure is logged as `gluon: overlay: loader:` and skipped; without
-   `GLUON_GAME_DIRECTORY` nothing loads and one `no game directory` line says so.
+3. In each process that inherits the insertion, the loader's constructor acts only when the process's program (argv[1]
+   of the Wine process) is inside the game's install directory. Wine names a program the way it was started: the game,
+   which Steam starts by its Unix path, as a Unix path (compared with `STEAM_COMPAT_INSTALL_PATH`, case-sensitive, both
+   resolved with `realpath` so a symlinked library matches), and a program found through Wine, such as a launcher's
+   child or `explorer.exe`, as a Windows path (compared with `GLUON_GAME_DIRECTORY`, without case); both match whole
+   path components. A launcher in the game's folder and the game it starts both qualify; every Wine program is outside
+   the folder however it is started, and one `gluon: overlay: loader:` line says which program was skipped. In a
+   qualifying process it `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then `GLUON_OVERLAY_SHIM`, then calls
+   `gluon_overlay_shim_install`. A failure is logged the same way and skipped; with neither directory set nothing loads
+   and one `no game directory` line says so.
 4. `lsteamclient` loads nothing. When the game uses Steamworks it looks `gluon_overlay_shim_set_active` up in the global
    namespace (the loader loaded the shim with `RTLD_GLOBAL`) and forwards `GameOverlayActivated_t` to it.
 
