@@ -29,6 +29,8 @@ final class QuirksTests: XCTestCase {
     func testEnvDefaultsSkipExportedVariablesAndUnknownApps() {
         XCTAssertEqual(Quirks.envDefaults(for: "292030", env: [:]), ["GLUON_D3D11": "d3dmetal"])
         XCTAssertEqual(Quirks.envDefaults(for: "292030", env: ["GLUON_D3D11": "dxmt"]), [:])
+        // Gotham Knights is D3D12-only, with no D3D12 file name or loose UE config for detection to see.
+        XCTAssertEqual(Quirks.envDefaults(for: "1496790", env: [:]), ["GLUON_D3D11": "d3dmetal"])
         XCTAssertEqual(Quirks.envDefaults(for: "424242", env: [:]), [:])
     }
 

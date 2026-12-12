@@ -13,6 +13,9 @@ enum Quirks {
     // 292030 The Witcher 3: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults.
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
+        // Gotham Knights: D3D12-only UE4 game behind a 32-bit EOS bootstrapper; its install has no D3D12 file name and
+        // its engine config is packed, so automatic detection cannot see it.
+        "1496790": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
         "292030": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue], exeReplace: [
             "redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],

@@ -29,6 +29,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
 | Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
 | Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
+| Gotham Knights | 1496790 | D3D12 (UE4) | D3DMetal (needs GPTK imported) | Reaches its first screen (the WB EULA) through Steam | A per-game quirk selects D3DMetal: the game is D3D12-only and nothing in its install shows it; about 19 fps on that screen while compiling pipelines (Metal HUD, Apple M5); gameplay not yet checked |
 
 ## Notes
 
