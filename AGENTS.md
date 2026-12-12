@@ -45,6 +45,15 @@ apply to agents exactly as to people.
 - Test games only through Steam, never by running the launcher or Wine directly, and leave Steam as you found it
   ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)). Do not attach debuggers to Steam or
   games.
+- Keep the Steam overlay on while testing a game; it breaks some games, and those breaks are bugs to fix.
+- Measure before you fix. Change one variable at a time, and when the numbers you need are inside Wine or a game,
+  instrument a throwaway build in your own worktree, outside the runtime and never committed.
+- When a problem resists diagnosis for long, look for how Proton, upstream Wine and the projects Gluon builds on solved
+  it (Proton's source is in `build/dl`; Wine bugzilla, ProtonDB and the projects' issue trackers) and follow the same
+  strategy, adapted to macOS. Say in the PR or ADR which project the approach comes from.
+- Refer to other projects, CodeWeavers and CrossOver above all, only with neutral facts: the code Gluon uses and its
+  license. Make no comparisons or claims about commercial products, and do not copy their forum posts or tips into the
+  repository.
 - Never merge pull requests or push to `main`.
 - Report only what you verified; list what was not validated.
 - Keep `docs/STATUS.md` current when the state of the project changes. A changed decision needs a new ADR; never rewrite
