@@ -25,6 +25,9 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Sniper Elite 5 | 1029690 | D3D12, through a 64-bit launcher | D3DMetal | The launcher opens through Steam | Its embedded news page needs Wine Gecko (#18); the game was not reached (PLAY needs a click) |
 | Strange Brigade | 312670 | D3D12 and Vulkan, through a 64-bit HTML launcher | — | Blocked: the launcher window stays white | See STATUS, "Known issues"; the D3D12 and Vulkan executables were not reached |
 | Marvel's Spider-Man Remastered | 1817070 | D3D12 | — | Blocked: exits about 2 s after start | See STATUS, "Known issues" |
+| Trine 4: The Nightmare Prince | 690640 | D3D11 | DXMT | Reaches the title screen through Steam | About 66 fps there at 1080p (Metal HUD, Apple M5); gameplay not yet checked |
+| Call of Juarez: Gunslinger | 204450 | D3D11 | — | Blocked: aborts about 5 s after start | Needs a media backend for Windows Media video; see STATUS, "Known issues" |
+| Darksiders Warmastered Edition | 462780 | Vulkan | — | Blocked: cannot create a Vulkan instance | Vulkan-only renderer; no Vulkan driver is staged (see STATUS) |
 
 ## Notes
 

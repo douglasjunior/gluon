@@ -55,6 +55,11 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   routing alike. Gecko's 32-bit and 64-bit document loading work (Sniper Elite 4 and 5 launchers, smoke items).
 - **Marvel's Spider-Man Remastered exits at start:** `__fastfail` (`c0000409`) about 2 s after launch, inside its
   runtime-decrypted code and before any graphics DLL loads; the overlay shim and msync were ruled out.
+- **No media backend for video playback:** Wine is built `--without-gstreamer`, so a game that plays Windows Media
+  video through `wmvcore` aborts on `winegstreamer.dll.winegstreamer_create_wm_sync_reader` (Call of Juarez:
+  Gunslinger). Proton ships GStreamer for this.
+- **Vulkan-only games cannot start:** no Vulkan driver is staged (see the roadmap's free D3D12 path), so Darksiders
+  Warmastered Edition fails at `vkCreateInstance`.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
   step's wineserver still runs with msync and the game process fails with `msync_init ... Server is running with
   WINEMSYNC but this process is not`. The Gluon.app setting (`msync` in `settings.json`) applies to both and works.
