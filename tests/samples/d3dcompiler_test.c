@@ -1,8 +1,9 @@
-/* Shader compiler and reflection test, no GPU needed: compiles an SM4 vertex and pixel shader the way a Direct3D 10 game
- * of the 2007 era does (d3dcompiler_33's D3DCompileFromMemory with the backwards-compatibility flag, and d3d10.dll's
- * D3D10CompileShader), using `half` arithmetic as such games do, then reflects the bytecode with D3D10ReflectShader and
- * checks that every description, binding and name it reports is filled in. Exits 0 if all of it works. BioShock (D3D10
- * mode) compiles its shaders at run time and crashes on the missing bytecode when the compiler rejects `half`. */
+/* Shader compiler and reflection test, no GPU needed: compiles SM4 vertex and pixel shaders the way a Direct3D 10 game of
+ * the 2007 era does (d3dcompiler_33's D3DCompileFromMemory with the backwards-compatibility flag, and d3d10.dll's
+ * D3D10CompileShader), using `half` arithmetic and an SV_ClipDistance output as such games do, then reflects the
+ * bytecode with D3D10ReflectShader and with d3dcompiler_33's D3DReflectCode (the Direct3D 10 interface, as d3dx10_33
+ * asks for it) and checks that every description, binding and name reported is filled in. Exits 0 if all of it works.
+ * BioShock (D3D10 mode) compiles its shaders at run time and gets no bytecode when the compiler rejects them. */
 #define COBJMACROS
 #include <d3d10.h>
 #include <d3d10shader.h>
@@ -25,12 +26,23 @@ static const char shader_source[] =
     "SamplerState linear_sampler : register(s0);\n"
     "struct VSIn { float3 pos : POSITION; float2 uv : TEXCOORD0; float3 normal : NORMAL; };\n"
     "struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float light : TEXCOORD1; };\n"
+    "struct VSOut_clip { float4 pos : SV_Position; float2 uv : TEXCOORD0; float light : TEXCOORD1; float clip : SV_ClipDistance; };\n"
     "VSOut vs_main(VSIn i)\n"
     "{\n"
     "    VSOut o;\n"
     "    o.pos = mul(float4(i.pos * scale, 1.0), world_view_proj);\n"
     "    o.uv = i.uv;\n"
     "    o.light = saturate(dot(i.normal, light_dir[0].xyz)) + saturate(dot(i.normal, light_dir[1].xyz));\n"
+    "    return o;\n"
+    "}\n"
+    "VSOut_clip vs_clip(VSIn i)\n"
+    "{\n"
+    "    VSOut_clip o;\n"
+    "    VSOut b = vs_main(i);\n"
+    "    o.pos = b.pos;\n"
+    "    o.uv = b.uv;\n"
+    "    o.light = b.light;\n"
+    "    o.clip = dot(i.pos, light_dir[1].xyz);\n"
     "    return o;\n"
     "}\n"
     "float4 ps_main(VSOut i) : SV_Target\n"
@@ -40,6 +52,7 @@ static const char shader_source[] =
     "    return (float4)(-c * t * (half)i.light + t * (half)flags - c / (half)scale);\n"
     "}\n";
 
+typedef HRESULT (WINAPI *reflect_code_fn)(const void *, SIZE_T, const GUID *, void **);
 typedef HRESULT (WINAPI *compile_33_fn)(const void *, SIZE_T, const char *, const D3D10_SHADER_MACRO *, ID3D10Include *,
                                         const char *, const char *, UINT, UINT, ID3D10Blob **, ID3D10Blob **);
 
@@ -94,7 +107,7 @@ static void check_cbuffer(const char *what, ID3D10ShaderReflectionConstantBuffer
     }
 }
 
-static void check_reflection(const char *what, ID3D10ShaderReflection *refl, int pixel)
+static void check_reflection(const char *what, ID3D10ShaderReflection *refl, int pixel, int clip)
 {
     D3D10_SHADER_DESC desc;
     UINT i;
@@ -107,7 +120,7 @@ static void check_reflection(const char *what, ID3D10ShaderReflection *refl, int
           "%u constant buffers", desc.ConstantBuffers);
     CHECK(desc.BoundResources >= (pixel ? 3u : 1u), "%u bound resources", desc.BoundResources);
     CHECK(desc.InputParameters == (pixel ? 3u : 3u), "%u input parameters", desc.InputParameters);
-    CHECK(desc.OutputParameters == (pixel ? 1u : 3u), "%u output parameters", desc.OutputParameters);
+    CHECK(desc.OutputParameters == (pixel ? 1u : clip ? 4u : 3u), "%u output parameters", desc.OutputParameters);
     CHECK(desc.InstructionCount > 0, "InstructionCount is 0");
     CHECK(desc.TempRegisterCount > 0, "TempRegisterCount is 0");
 
@@ -149,14 +162,29 @@ static void check_reflection(const char *what, ID3D10ShaderReflection *refl, int
         memset(&pd, 0xcc, sizeof(pd));
         CHECK(SUCCEEDED(ID3D10ShaderReflection_GetOutputParameterDesc(refl, i, &pd)), "output %u failed", i);
         CHECK(pd.SemanticName && pd.SemanticName[0], "output %u has no semantic name", i);
+        if (pd.SemanticName && !strcmp(pd.SemanticName, "SV_ClipDistance"))
+        {
+            UINT j;
+            CHECK(pd.SystemValueType == D3D10_NAME_CLIP_DISTANCE, "clip distance has system value %u", pd.SystemValueType);
+            /* Direct3D 10 wants a clip distance alone in its register. */
+            for (j = 0; j < desc.OutputParameters; j++)
+            {
+                D3D10_SIGNATURE_PARAMETER_DESC other;
+                if (j != i && SUCCEEDED(ID3D10ShaderReflection_GetOutputParameterDesc(refl, j, &other)))
+                    CHECK(other.Register != pd.Register, "clip distance shares register %u with %s", pd.Register,
+                          other.SemanticName ? other.SemanticName : "?");
+            }
+        }
     }
 }
 
-static void reflect_all(const char *what_prefix, ID3D10Blob *code, int pixel, HMODULE d3d10)
+static void reflect_all(const char *what_prefix, ID3D10Blob *code, int pixel, int clip, HMODULE d3d10,
+                        HMODULE compiler)
 {
     char what[128];
     ID3D10ShaderReflection *refl;
     HRESULT hr;
+    reflect_code_fn reflect_code = (reflect_code_fn)(void *)GetProcAddress(compiler, "D3DReflectCode");
     HRESULT (WINAPI *d3d10_reflect)(const void *, SIZE_T, ID3D10ShaderReflection **) =
         (void *)GetProcAddress(d3d10, "D3D10ReflectShader");
 
@@ -164,15 +192,23 @@ static void reflect_all(const char *what_prefix, ID3D10Blob *code, int pixel, HM
     refl = NULL;
     hr = d3d10_reflect(ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), &refl);
     CHECK(SUCCEEDED(hr) && refl, "hr 0x%08lx", (unsigned long)hr);
-    if (refl) { check_reflection(what, refl, pixel); ID3D10ShaderReflection_Release(refl); }
+    if (refl) { check_reflection(what, refl, pixel, clip); ID3D10ShaderReflection_Release(refl); }
+
+    /* d3dx10_33 reflects through d3dcompiler_33's D3DReflectCode, asking for the Direct3D 10 interface. */
+    snprintf(what, sizeof(what), "%s D3DReflectCode", what_prefix);
+    refl = NULL;
+    hr = reflect_code(ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code),
+                      &IID_ID3D10ShaderReflection, (void **)&refl);
+    CHECK(SUCCEEDED(hr) && refl, "hr 0x%08lx", (unsigned long)hr);
+    if (refl) { check_reflection(what, refl, pixel, clip); ID3D10ShaderReflection_Release(refl); }
 }
 
 int main(void)
 {
     HMODULE d3d10 = LoadLibraryA("d3d10.dll"), compiler = LoadLibraryA("d3dcompiler_33.dll");
     compile_33_fn compile_33;
-    static const struct { const char *entry, *profile; int pixel; } stages[] = {
-        {"vs_main", "vs_4_0", 0}, {"ps_main", "ps_4_0", 1},
+    static const struct { const char *entry, *profile; int pixel, clip; } stages[] = {
+        {"vs_main", "vs_4_0", 0, 0}, {"vs_clip", "vs_4_0", 0, 1}, {"ps_main", "ps_4_0", 1, 0},
     };
     unsigned int s, path;
 
@@ -180,7 +216,7 @@ int main(void)
     compile_33 = (compile_33_fn)(void *)GetProcAddress(compiler, "D3DCompileFromMemory");
     if (!compile_33) { puts("d3dcompiler_33.D3DCompileFromMemory not found"); return 1; }
 
-    for (s = 0; s < 2; s++)
+    for (s = 0; s < sizeof(stages) / sizeof(stages[0]); s++)
     {
         /* path 0: d3d10.dll, path 1: d3dcompiler_33.dll with the flags d3dx10_33 passes */
         for (path = 0; path < 2; path++)
@@ -188,7 +224,7 @@ int main(void)
             ID3D10Blob *code = NULL, *errors = NULL;
             char what[64];
             HRESULT hr;
-            snprintf(what, sizeof(what), "%s via %s", stages[s].profile, path ? "d3dcompiler_33" : "D3D10CompileShader");
+            snprintf(what, sizeof(what), "%s via %s", stages[s].entry, path ? "d3dcompiler_33" : "D3D10CompileShader");
             if (path)
                 hr = compile_33(shader_source, sizeof(shader_source) - 1, "test.hlsl", NULL, NULL, stages[s].entry,
                                 stages[s].profile, 0x1000, 0, &code, &errors);
@@ -202,7 +238,7 @@ int main(void)
                 failures++;
                 continue;
             }
-            reflect_all(what, code, stages[s].pixel, d3d10);
+            reflect_all(what, code, stages[s].pixel, stages[s].clip, d3d10, compiler);
             ID3D10Blob_Release(code);
             if (errors) ID3D10Blob_Release(errors);
         }

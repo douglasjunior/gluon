@@ -1,0 +1,259 @@
+What: lets vkd3d's HLSL compiler accept the SV_ClipDistance and SV_CullDistance semantics in SM4 and SM5 shaders: adds
+them to the TPF semantic table of every stage that has them (and to the primitive-input rule), and gives a clip or cull
+element a register of its own, at most two of them, as upstream vkd3d does (register_allocator.clip_cull).
+Why: without the table rows D3DCompile fails with "E5013: Invalid semantic 'SV_ClipDistance'" and returns no bytecode.
+BioShock (D3D10 mode) compiles its vertex shaders with DX10_CLIPPING, which writes an `out float svclip :
+SV_ClipDistance`, so every one of them failed. D3D requires a clip distance to sit alone in its register, so the table
+alone is not enough: packed with TEXCOORD3.xyz it would give invalid bytecode.
+Removal: drop this patch when the pinned Wine carries the same change (upstream Wine master has it in
+libs/vkd3d/libs/vkd3d-shader/tpf.c and hlsl_codegen.c, not in wine-11.0 nor CrossOver 26.3). It applies after
+vkd3d-hlsl-sm4-half.patch.
+
+--- a/libs/vkd3d/libs/vkd3d-shader/tpf.c	2026-12-12 20:07:20
++++ b/libs/vkd3d/libs/vkd3d-shader/tpf.c	2026-12-12 20:07:21
+@@ -3114,11 +3114,15 @@
+ 
+         {"sv_domainlocation",           false, VKD3D_SHADER_TYPE_DOMAIN,    ~0u},
+         {"sv_position",                 false, VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_NONE},
++        {"sv_clipdistance",             false, VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_NONE},
++        {"sv_culldistance",             false, VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_NONE},
+         {"sv_primitiveid",              false, VKD3D_SHADER_TYPE_DOMAIN,    ~0u},
+         {"sv_rendertargetarrayindex",   false, VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_NONE},
+         {"sv_viewportarrayindex",       false, VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_NONE},
+ 
+         {"sv_position",                 true,  VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_POSITION},
++        {"sv_clipdistance",             true,  VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             true,  VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_rendertargetarrayindex",   true,  VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX},
+         {"sv_viewportarrayindex",       true,  VKD3D_SHADER_TYPE_DOMAIN,    VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX},
+ 
+@@ -3127,6 +3131,8 @@
+ 
+         {"position",                    true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_POSITION},
+         {"sv_position",                 true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_POSITION},
++        {"sv_clipdistance",             true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_primitiveid",              true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_PRIMITIVE_ID},
+         {"sv_isfrontface",              true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_IS_FRONT_FACE},
+         {"sv_rendertargetarrayindex",   true,  VKD3D_SHADER_TYPE_GEOMETRY,  VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX},
+@@ -3134,14 +3140,20 @@
+ 
+         {"sv_outputcontrolpointid",     false, VKD3D_SHADER_TYPE_HULL,      ~0u},
+         {"sv_position",                 false, VKD3D_SHADER_TYPE_HULL,      ~0u},
++        {"sv_clipdistance",             false, VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             false, VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_primitiveid",              false, VKD3D_SHADER_TYPE_HULL,      ~0u},
+ 
+         {"sv_position",                 true,  VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_POSITION},
++        {"sv_clipdistance",             true,  VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             true,  VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_rendertargetarrayindex",   true,  VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX},
+         {"sv_viewportarrayindex",       true,  VKD3D_SHADER_TYPE_HULL,      VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX},
+ 
+         {"position",                    false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_POSITION},
+         {"sv_position",                 false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_POSITION},
++        {"sv_clipdistance",             false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_primitiveid",              false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_PRIMITIVE_ID},
+         {"sv_isfrontface",              false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_IS_FRONT_FACE},
+         {"sv_rendertargetarrayindex",   false, VKD3D_SHADER_TYPE_PIXEL,     VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX},
+@@ -3160,6 +3172,8 @@
+ 
+         {"position",                    true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_POSITION},
+         {"sv_position",                 true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_POSITION},
++        {"sv_clipdistance",             true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_CLIP_DISTANCE},
++        {"sv_culldistance",             true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_CULL_DISTANCE},
+         {"sv_rendertargetarrayindex",   true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX},
+         {"sv_viewportarrayindex",       true,  VKD3D_SHADER_TYPE_VERTEX,    VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX},
+     };
+@@ -3176,6 +3190,10 @@
+             *sysval_semantic = VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX;
+         else if (!ascii_strcasecmp(semantic_name, "sv_viewportarrayindex"))
+             *sysval_semantic = VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX;
++        else if (!ascii_strcasecmp(semantic_name, "sv_clipdistance") && semantic_idx <= 1)
++            *sysval_semantic = VKD3D_SHADER_SV_CLIP_DISTANCE;
++        else if (!ascii_strcasecmp(semantic_name, "sv_culldistance") && semantic_idx <= 1)
++            *sysval_semantic = VKD3D_SHADER_SV_CULL_DISTANCE;
+         else if (has_sv_prefix)
+             return false;
+         else
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
+@@ -6181,11 +6181,17 @@
+         /* If an allocation is VIP, no new allocations can be made in the
+          * register unless they are VIP as well. */
+         bool vip;
++        /* Clip/Cull allocations can't share registers. */
++        bool clip_cull;
+     } *allocations;
+     size_t count, capacity;
+ 
+     /* Total number of registers allocated so far. */
+     uint32_t reg_count;
++
++    /* Total number of registers used for Clip or Cull allocations.
++     * Used to limit Clip/Cull allocations to two registers. */
++    uint32_t clip_cull_count;
+ 
+     /* Special flag so allocations that can share registers prioritize those
+      * that will result in smaller writemasks.
+@@ -6196,7 +6202,7 @@
+ };
+ 
+ static unsigned int get_available_writemask(const struct register_allocator *allocator,
+-        uint32_t reg_idx, int mode, bool vip)
++        uint32_t reg_idx, int mode, bool vip, bool clip_cull)
+ {
+     unsigned int writemask = VKD3DSP_WRITEMASK_ALL;
+     size_t i;
+@@ -6212,6 +6218,8 @@
+                 writemask = 0;
+             if (allocation->vip && !vip)
+                 writemask = 0;
++            if (allocation->clip_cull != clip_cull)
++                writemask = 0;
+         }
+ 
+         if (!writemask)
+@@ -6222,7 +6230,7 @@
+ }
+ 
+ static void record_allocation(struct hlsl_ctx *ctx, struct register_allocator *allocator, uint32_t reg_idx,
+-        unsigned int writemask, int mode, bool vip)
++        unsigned int writemask, int mode, bool vip, bool clip_cull)
+ {
+     struct allocation *allocation;
+ 
+@@ -6235,6 +6243,7 @@
+     allocation->writemask = writemask;
+     allocation->mode = mode;
+     allocation->vip = vip;
++    allocation->clip_cull = clip_cull;
+ 
+     allocator->reg_count = max(allocator->reg_count, reg_idx + 1);
+ }
+@@ -6251,7 +6260,8 @@
+  * 'vip' can be used so that no new allocations can be made in the given register
+  *      unless they are 'vip' as well. */
+ static struct hlsl_reg allocate_register(struct hlsl_ctx *ctx, struct register_allocator *allocator,
+-        unsigned int reg_size, unsigned int component_count, int mode, bool force_align, bool vip)
++        unsigned int reg_size, unsigned int component_count, int mode, bool force_align, bool vip,
++        bool clip_cull)
+ {
+     struct hlsl_reg ret = {.allocation_size = 1, .allocated = true};
+     unsigned int required_size = force_align ? 4 : reg_size;
+@@ -6264,7 +6274,7 @@
+     {
+         for (uint32_t reg_idx = 0; reg_idx < allocator->reg_count; ++reg_idx)
+         {
+-            unsigned int available_writemask = get_available_writemask(allocator, reg_idx, mode, vip);
++            unsigned int available_writemask = get_available_writemask(allocator, reg_idx, mode, vip, clip_cull);
+ 
+             if (vkd3d_popcount(available_writemask) >= pref)
+             {
+@@ -6276,7 +6286,7 @@
+                 ret.writemask = hlsl_combine_writemasks(writemask,
+                         vkd3d_write_mask_from_component_count(component_count));
+ 
+-                record_allocation(ctx, allocator, reg_idx, writemask, mode, vip);
++                record_allocation(ctx, allocator, reg_idx, writemask, mode, vip, clip_cull);
+                 return ret;
+             }
+         }
+@@ -6286,7 +6296,8 @@
+     ret.id = allocator->reg_count;
+     ret.writemask = vkd3d_write_mask_from_component_count(component_count);
+     record_allocation(ctx, allocator, allocator->reg_count,
+-            vkd3d_write_mask_from_component_count(reg_size), mode, vip);
++            vkd3d_write_mask_from_component_count(reg_size), mode, vip, clip_cull);
++    allocator->clip_cull_count += clip_cull;
+     return ret;
+ }
+ 
+@@ -6299,11 +6310,11 @@
+ 
+     for (i = 0; i < (reg_size / 4); ++i)
+     {
+-        writemask = get_available_writemask(allocator, reg_idx + i, mode, vip);
++        writemask = get_available_writemask(allocator, reg_idx + i, mode, vip, false);
+         if (writemask != VKD3DSP_WRITEMASK_ALL)
+             return false;
+     }
+-    writemask = get_available_writemask(allocator, reg_idx + (reg_size / 4), mode, vip);
++    writemask = get_available_writemask(allocator, reg_idx + (reg_size / 4), mode, vip, false);
+     if ((writemask & last_reg_mask) != last_reg_mask)
+         return false;
+     return true;
+@@ -6323,9 +6334,9 @@
+     }
+ 
+     for (i = 0; i < reg_size / 4; ++i)
+-        record_allocation(ctx, allocator, reg_idx + i, VKD3DSP_WRITEMASK_ALL, mode, vip);
++        record_allocation(ctx, allocator, reg_idx + i, VKD3DSP_WRITEMASK_ALL, mode, vip, false);
+     if (reg_size % 4)
+-        record_allocation(ctx, allocator, reg_idx + (reg_size / 4), (1u << (reg_size % 4)) - 1, mode, vip);
++        record_allocation(ctx, allocator, reg_idx + (reg_size / 4), (1u << (reg_size % 4)) - 1, mode, vip, false);
+ 
+     ret.type = allocator->type;
+     ret.id = reg_idx;
+@@ -6342,7 +6353,7 @@
+     /* FIXME: We could potentially pack structs or arrays more efficiently... */
+ 
+     if (type->class <= HLSL_CLASS_VECTOR)
+-        return allocate_register(ctx, allocator, type->e.numeric.dimx, type->e.numeric.dimx, 0, false, false);
++        return allocate_register(ctx, allocator, type->e.numeric.dimx, type->e.numeric.dimx, 0, false, false, false);
+     else
+         return allocate_range(ctx, allocator, reg_size, 0, false);
+ }
+@@ -6954,14 +6965,14 @@
+             {
+                 if (i < bind_count)
+                 {
+-                    if (get_available_writemask(&allocator_used, reg_idx + i, 0, false) != VKD3DSP_WRITEMASK_ALL)
++                    if (get_available_writemask(&allocator_used, reg_idx + i, 0, false, false) != VKD3DSP_WRITEMASK_ALL)
+                     {
+                         hlsl_error(ctx, &var->loc, VKD3D_SHADER_ERROR_HLSL_INVALID_RESERVATION,
+                                 "Overlapping register() reservations on 'c%u'.", reg_idx + i);
+                     }
+-                    record_allocation(ctx, &allocator_used, reg_idx + i, VKD3DSP_WRITEMASK_ALL, 0, false);
++                    record_allocation(ctx, &allocator_used, reg_idx + i, VKD3DSP_WRITEMASK_ALL, 0, false, false);
+                 }
+-                record_allocation(ctx, &allocator, reg_idx + i, VKD3DSP_WRITEMASK_ALL, 0, false);
++                record_allocation(ctx, &allocator, reg_idx + i, VKD3DSP_WRITEMASK_ALL, 0, false, false);
+             }
+ 
+             var->regs[HLSL_REGSET_NUMERIC].type = VKD3DSPR_CONST;
+@@ -7092,6 +7103,7 @@
+     struct vkd3d_shader_version version;
+     bool special_interpolation = false;
+     bool vip_allocation = false;
++    bool clip_cull = false;
+     uint32_t reg;
+     bool builtin;
+ 
+@@ -7151,6 +7163,8 @@
+                 || semantic == VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX
+                 || semantic == VKD3D_SHADER_SV_PRIMITIVE_ID)
+             vip_allocation = true;
++        else if (vsir_sysval_semantic_is_clip_cull(semantic))
++            clip_cull = true;
+ 
+         if (semantic == VKD3D_SHADER_SV_IS_FRONT_FACE || semantic == VKD3D_SHADER_SV_SAMPLE_INDEX
+                 || (version.type == VKD3D_SHADER_TYPE_DOMAIN && !output && !is_primitive)
+@@ -7174,8 +7188,15 @@
+             mode = get_interpolation_mode(&version, var->data_type, var->storage_modifiers);
+ 
+         var->regs[HLSL_REGSET_NUMERIC] = allocate_register(ctx, allocator,
+-                reg_size, component_count, mode, var->force_align, vip_allocation);
++                reg_size, component_count, mode, var->force_align, vip_allocation, clip_cull);
+ 
++        if (clip_cull && allocator->clip_cull_count > 2)
++        {
++            hlsl_error(ctx, &var->loc, VKD3D_SHADER_ERROR_HLSL_INVALID_SEMANTIC,
++                    "Too many SV_ClipDistance or SV_CullDistance parameters.");
++            return;
++        }
++
+         TRACE("Allocated %s to %s (mode %d).\n", var->name,
+                 debug_register(var->regs[HLSL_REGSET_NUMERIC], var->data_type), mode);
+     }
