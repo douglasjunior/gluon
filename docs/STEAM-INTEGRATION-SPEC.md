@@ -135,7 +135,8 @@ Steam's own allocator. A module Steam does not have gets Steam's own "not loaded
 it. Every other module keeps Steam's path.
 
 Both features' locations and offsets are in the anchor file (`ceg_extract`, `ceg_servicecall`), each confirmed by an
-instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` (`patches/wine-cx/file-id-fsgetpath.patch`).
+instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` instead of searching the tree, which below `Z:\`
+would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsgetpath.patch`).
 
 ### Anchors
 

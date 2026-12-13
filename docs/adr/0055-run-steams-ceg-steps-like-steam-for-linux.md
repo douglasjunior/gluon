@@ -72,9 +72,12 @@ the client's part, and Steam writes the executable.
   has (`SteamAppId`, `SteamGameId`, `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_INSTALL_PATH`). Every location and offset
   is in the anchor file and confirmed by an instruction (`anchor_probe` checks both libraries); Steam for Linux's
   failure result (13) is the one value under `unverified_layout`.
-- **Wine** (`patches/wine-cx/file-id-fsgetpath.patch`): on macOS, ntdll resolves a file id with `fsgetpath()` and
-  accepts the path only when it lies below the root and `fstatat()` confirms the same device and inode; otherwise it
-  searches as before.
+- **Wine** (`patches/wine-cx/file-id-fsgetpath.patch`): on macOS, ntdll resolves a file id with `fsgetpath()`. On a
+  volume that supports it the answer is final: found when the path lies below the root and `fstatat()` confirms the
+  same device and inode, not found otherwise, as the search could only look below the root. The search remains for
+  volumes without `fsgetpath()`. It must not walk `Z:\` on the Mac's own volume: besides taking minutes, it enters
+  private folders such as `~/Desktop`, and macOS then asks the user to let Steam.app access them (seen during the
+  measurements before the patch).
 - **Valve's file.** `SteamService.exe` joins `LegacyCompat.files` with a new home, `appSupport`: fetched and verified
   with the rest of the package, kept in Gluon's folder, never copied into a library or a prefix.
 
