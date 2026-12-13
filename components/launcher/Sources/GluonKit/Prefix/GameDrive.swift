@@ -5,32 +5,25 @@ import Foundation
 /// `S:\steamapps\common\...` and not from `Z:\Users\...`. Wine names a file through the deepest drive that contains
 /// it (`find_drive_nt_root`), so nothing else has to change.
 enum GameDrive {
-    static let drive = "s:"
+    private static let drive = "s:"
 
-    // MARK: Pure: which folder
+    // MARK: Which folder
 
     /// The folder `S:` is to point at, or nil when the game has no usable library or the drive is switched off. As
     /// Proton does, the library is the first entry of `STEAM_COMPAT_LIBRARY_PATHS` that holds the game and it must be
-    /// a `steamapps` folder whose parent is writable and on the same device. Unlike Proton, a missing
-    /// `STEAM_COMPAT_LIBRARY_PATHS` falls back to the `steamapps` of the install path, and an entry that fails the
-    /// checks is no drive at all (Proton then points the drive at the entry itself).
+    /// a `steamapps` folder whose parent is writable and on the same device. Unlike Proton, an entry that fails the
+    /// checks is no drive at all (Proton points the drive at the entry itself). Reads the filesystem to check them.
     static func target(env: [String: String]) -> String? {
-        guard env.isOn(EnvKey.gameDrive, default: true), let install = env.nonEmpty(EnvKey.steamCompatInstallPath)
+        guard env.isOn(EnvKey.gameDrive, default: true), let install = env.nonEmpty(EnvKey.steamCompatInstallPath),
+              let list = env.nonEmpty(EnvKey.steamCompatLibraryPaths),
+              let library = list.split(separator: ":").map(String.init).first(where: { contains($0, install) })
         else { return nil }
-        let candidates: [String]
-        if let list = env.nonEmpty(EnvKey.steamCompatLibraryPaths) {
-            candidates = list.split(separator: ":").map(String.init)
-        } else {
-            candidates = LegacyCompat.libraryRoot(installPath: install).map { [FileSystem.join($0, "steamapps")] } ?? []
-        }
-        guard let library = candidates.first(where: { contains($0, install) }) else { return nil }
         return validatedParent(ofSteamapps: library)
     }
 
-    /// Whether `path` is `folder` or inside it, by whole path components.
+    /// Whether `path` is inside `folder`, by whole path components.
     private static func contains(_ folder: String, _ path: String) -> Bool {
-        let root = FileSystem.normalized(folder)
-        return path == root || path.hasPrefix(root == "/" ? root : root + "/")
+        path.hasPrefix(FileSystem.normalized(folder) + "/")
     }
 
     private static func validatedParent(ofSteamapps path: String) -> String? {
@@ -45,9 +38,10 @@ enum GameDrive {
 
     // MARK: Effect
 
-    /// Makes `dosdevices/s:` of the prefix point at `target(env:)`, or removes it when there is none, so that a game
-    /// never finds the drive of the one before it. Done on every launch; only a link is ever replaced or removed. A
-    /// failure is a notice and the game starts without the drive.
+    /// Makes `dosdevices/s:` of the prefix point at `target(env:)`, or removes it when there is none. Done on every
+    /// launch because a prefix outlives what set it up: the library may have moved, `GLUON_GAME_DRIVE=0` may be set
+    /// now, or `gluon run` may reuse the prefix without Steam's environment (compatdata is per app, so no other game
+    /// shares it). Only a link is ever replaced or removed. A failure is a notice and the game starts without the drive.
     static func sync(env: [String: String], prefix: String, ops: Ops) {
         let path = FileSystem.join(prefix, "dosdevices", drive)
         let target = target(env: env)

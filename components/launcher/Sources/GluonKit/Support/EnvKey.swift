@@ -19,7 +19,7 @@ public enum EnvKey {
     public static let steamPath = "GLUON_STEAM_PATH"
     public static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
     public static let dryRun = "GLUON_DRY_RUN"
-    public static let gameDrive = "GLUON_GAME_DRIVE"
+    static let gameDrive = "GLUON_GAME_DRIVE"
 
     // Wine
     static let wineDebug = "WINEDEBUG"

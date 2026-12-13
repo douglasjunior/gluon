@@ -60,10 +60,14 @@ final class GameDriveTests: XCTestCase {
         XCTAssertEqual(GameDrive.target(env: env), library)
     }
 
-    func testWithoutLibraryPathsTheLibraryComesFromTheInstallPath() {
+    func testATrailingSlashInTheInstallPathChangesNothing() {
+        XCTAssertEqual(GameDrive.target(env: steamEnv(["STEAM_COMPAT_INSTALL_PATH": game + "/"])), library)
+    }
+
+    func testWithoutLibraryPathsThereIsNoDrive() {
         var env = steamEnv()
         env["STEAM_COMPAT_LIBRARY_PATHS"] = nil
-        XCTAssertEqual(GameDrive.target(env: env), library)
+        XCTAssertNil(GameDrive.target(env: env))
     }
 
     func testNoInstallPathOrNoMatchingLibraryMeansNoDrive() {
@@ -105,9 +109,32 @@ final class GameDriveTests: XCTestCase {
         XCTAssertEqual(FileSystem.readlink(drive), library)
     }
 
-    func testAnUpToDateDriveIsLeftAlone() {
+    func testAnUpToDateDriveIsLeftAlone() throws {
         link(library, drive)
-        XCTAssertEqual(sync(steamEnv(), dryRun: true).actions, [])
+        let before = try XCTUnwrap(FileSystem.statInfo(drive, follow: false))
+        _ = sync(steamEnv())
+        let after = try XCTUnwrap(FileSystem.statInfo(drive, follow: false))
+        XCTAssertEqual(after.st_ino, before.st_ino)
+        XCTAssertEqual(after.st_mtimespec.tv_nsec, before.st_mtimespec.tv_nsec)
+        XCTAssertEqual(after.st_mtimespec.tv_sec, before.st_mtimespec.tv_sec)
+    }
+
+    func testARelativeLinkIsReplacedByTheAbsoluteTarget() throws {
+        link("../../Library", drive)
+        _ = sync(steamEnv())
+        XCTAssertEqual(FileSystem.readlink(drive), library)
+    }
+
+    func testAFailureIsANoticeAndTheLaunchGoesOn() throws {
+        try FileManager.default.removeItem(atPath: FileSystem.join(prefix, "dosdevices"))
+        FileManager.default.createFile(atPath: FileSystem.join(prefix, "dosdevices"), contents: nil)
+        mkdir(FileSystem.join(prefix, "drive_c"))
+        var notices: [String] = []
+        let context = makeContext(tmp, steamEnv(["SteamAppId": "5", "GLUON_APP_SUPPORT": FileSystem.join(tmp, "support")]))
+        let request = PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
+                                          backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d))
+        try PrefixSetup.prepare(request, ops: Ops(stderr: { notices.append($0) }, runner: { _, _, _ in 0 }))
+        XCTAssertTrue(notices.contains { $0.hasPrefix("gluon: could not set up the game drive at \(drive)") })
     }
 
     func testWithoutALibraryTheDriveOfAnEarlierGameIsRemoved() {
