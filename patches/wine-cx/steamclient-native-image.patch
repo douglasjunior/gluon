@@ -4,15 +4,17 @@ file and the loaded image, and games such as Mafia II expect the SteamClient int
 builtin lsteamclient fails those checks. This is the mechanism of Proton's Wine (ValveSoftware/wine, dlls/ntdll/loader.c
 and dlls/ntdll/unix/loader.c, steamclient_setup_trampolines), done in the PE loader with NtProtectVirtualMemory so it
 needs no unix call: when a module named steamclient64.dll (64-bit) or steamclient.dll (32-bit) is mapped, ntdll loads
-lsteamclient.dll and overwrites every export of the native image that lsteamclient also exports, and its entry point,
-with a jump into lsteamclient. The native DLL's own code never runs: a 64-bit image resolves its imports (tier0_s64 and
-vstdlib_s64 are redirected to ntdll) but its entry point is not called, a 32-bit image gets no imports resolved and keeps
-the ImageBase its file has. Proton's PROTON_DISABLE_LSTEAMCLIENT switch, gameoverlayrenderer handling and the
-WINESTEAMNOEXEC fault handler are not carried over: Gluon has no use for them.
+lsteamclient.dll and overwrites every export of the native image that lsteamclient also exports with a jump into
+lsteamclient. The native DLL's own code never runs: its imports are not resolved (DONT_RESOLVE_DLL_REFERENCES, which
+also keeps its entry point from being called) and the header keeps the ImageBase its file has. Every step that can fail
+(loading lsteamclient, changing a page's protection, reading the file) fails the module's load, like a failed import, so
+a game never runs Valve's code behind a successful LoadLibrary. A Wine builtin of that name is left alone. Proton's
+PROTON_DISABLE_LSTEAMCLIENT switch, gameoverlayrenderer handling and the WINESTEAMNOEXEC fault handler are not carried
+over: Gluon has no use for them.
 
 --- a/dlls/ntdll/loader.c
 +++ b/dlls/ntdll/loader.c
-@@ -1146,6 +1146,122 @@
+@@ -1146,10 +1146,127 @@
          ((const char *)proc < (const char *)exports + exp_size))
          return NULL;
      return proc;
@@ -36,7 +38,7 @@ WINESTEAMNOEXEC fault handler are not carried over: Gluon has no use for them.
 +}
 +
 +/* mov reg, target; jmp reg: 12 bytes on x86-64, 7 bytes on i386 */
-+static void write_steamclient_jump( void *src, void *tgt )
++static NTSTATUS write_steamclient_jump( void *src, void *tgt )
 +{
 +#ifdef _WIN64
 +    static const BYTE mov[] = { 0x48, 0xb8 };
@@ -44,45 +46,77 @@ WINESTEAMNOEXEC fault handler are not carried over: Gluon has no use for them.
 +    static const BYTE mov[] = { 0xb8 };
 +#endif
 +    static const BYTE jmp[] = { 0xff, 0xe0 };
-+    SIZE_T size = sizeof(mov) + sizeof(tgt) + sizeof(jmp);
++    const SIZE_T jump_size = sizeof(mov) + sizeof(tgt) + sizeof(jmp);
++    SIZE_T size = jump_size;
 +    void *addr = src;
 +    BYTE *p = src;
++    NTSTATUS status;
 +    ULONG old;
 +
-+    NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_EXECUTE_READWRITE, &old );
++    if ((status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_EXECUTE_READWRITE, &old )))
++        return status;
 +    memcpy( p, mov, sizeof(mov) );
 +    memcpy( p + sizeof(mov), &tgt, sizeof(tgt) );
 +    memcpy( p + sizeof(mov) + sizeof(tgt), jmp, sizeof(jmp) );
-+    NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
-+    NtFlushInstructionCache( NtCurrentProcess(), src, sizeof(mov) + sizeof(tgt) + sizeof(jmp) );
++    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
++    NtFlushInstructionCache( NtCurrentProcess(), src, jump_size );
++    return status;
+ }
+ 
++/* Mapping rewrites the ImageBase of the header when it relocates the image; the DRM compares it with the file's. */
++static NTSTATUS restore_image_base( HMODULE module, const UNICODE_STRING *nt_name )
++{
++    IMAGE_NT_HEADERS *nt = RtlImageNtHeader( module );
++    UNICODE_STRING name = *nt_name;
++    OBJECT_ATTRIBUTES attr;
++    IO_STATUS_BLOCK io;
++    LARGE_INTEGER offset;
++    void *addr = module;
++    SIZE_T size = page_size;
++    NTSTATUS status;
++    ULONG old;
++    HANDLE file;
+ 
++    InitializeObjectAttributes( &attr, &name, OBJ_CASE_INSENSITIVE, 0, NULL );
++    if ((status = NtOpenFile( &file, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_SHARE_READ | FILE_SHARE_DELETE,
++                              FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE )))
++        return status;
++    if (!(status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old )))
++    {
++        offset.QuadPart = (ULONG_PTR)&nt->OptionalHeader.ImageBase - (ULONG_PTR)module;
++        status = NtReadFile( file, 0, NULL, NULL, &io, &nt->OptionalHeader.ImageBase,
++                             sizeof(nt->OptionalHeader.ImageBase), &offset, NULL );
++        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
++    }
++    NtClose( file );
++    return status;
 +}
 +
-+/*************************************************************************
+ /*************************************************************************
 + *		setup_steamclient
 + *
 + * Valve's steamclient.dll / steamclient64.dll is kept as the module games see (its headers, sections and file are
 + * what Steam DRM checks, and Steamworks code may keep pointers into it), while lsteamclient runs in its place: each
-+ * export of the native image that lsteamclient also exports, and the entry point, becomes a jump to lsteamclient's.
-+ * Like Proton's Wine, which this follows, the native DLL's own code never runs.
++ * export of the native image that lsteamclient also exports becomes a jump to lsteamclient's. Like Proton's Wine,
++ * which this follows, the native DLL's own code never runs: its imports are not resolved and so its entry point is not
++ * called. Any failure fails the load of the module: without lsteamclient behind it, the image would be Valve's.
 + */
-+static void setup_steamclient( WINE_MODREF *wm, const UNICODE_STRING *nt_name, LPCWSTR load_path, DWORD *flags )
++static NTSTATUS setup_steamclient( WINE_MODREF *wm, const UNICODE_STRING *nt_name, LPCWSTR load_path, DWORD *flags )
 +{
 +    static HMODULE lsteamclient;
 +    UNICODE_STRING lsteamclient_name = RTL_CONSTANT_STRING( L"lsteamclient.dll" );
 +    HMODULE src_mod = wm->ldr.DllBase;
-+    IMAGE_NT_HEADERS *src_nt = RtlImageNtHeader( src_mod ), *tgt_nt;
 +    const IMAGE_EXPORT_DIRECTORY *exports;
-+    void *src, *tgt;
 +    const DWORD *names;
-+    SIZE_T map_size = (src_nt->OptionalHeader.SizeOfImage + page_size - 1) & ~(page_size - 1);
++    NTSTATUS status = STATUS_SUCCESS;
++    void *src, *tgt;
 +    DWORD i, size;
 +
-+    if (!lsteamclient && LdrLoadDll( load_path, 0, &lsteamclient_name, &lsteamclient ))
++    if (!lsteamclient && (status = LdrLoadDll( load_path, 0, &lsteamclient_name, &lsteamclient )))
 +    {
-+        ERR( "lsteamclient.dll is needed to use %s\n", debugstr_us( nt_name ));
-+        return;
++        ERR( "lsteamclient.dll is needed to use %s: %08lx\n", debugstr_us( nt_name ), status );
++        return status;
 +    }
-+    tgt_nt = RtlImageNtHeader( lsteamclient );
 +
 +    if ((exports = RtlImageDirectoryEntryToData( src_mod, TRUE, IMAGE_DIRECTORY_ENTRY_EXPORT, &size )))
 +    {
@@ -93,93 +127,78 @@ WINESTEAMNOEXEC fault handler are not carried over: Gluon has no use for them.
 +
 +            if (!(src = RtlFindExportedRoutineByName( src_mod, name ))) continue;
 +            if (!(tgt = RtlFindExportedRoutineByName( lsteamclient, name ))) continue;
-+            write_steamclient_jump( src, tgt );
++            if ((status = write_steamclient_jump( src, tgt ))) return status;
 +        }
 +    }
 +
-+    if (src_nt->OptionalHeader.AddressOfEntryPoint && tgt_nt->OptionalHeader.AddressOfEntryPoint)
-+        write_steamclient_jump( get_rva( src_mod, src_nt->OptionalHeader.AddressOfEntryPoint ),
-+                                get_rva( lsteamclient, tgt_nt->OptionalHeader.AddressOfEntryPoint ));
-+    NtFlushInstructionCache( NtCurrentProcess(), src_mod, map_size );
-+
-+#ifdef _WIN64
-+    /* the imports resolve (tier0_s64 and vstdlib_s64 become ntdll, see import_dll), but nothing starts */
-+    wm->ldr.Flags |= LDR_DONT_CALL_DLLMAIN;
-+#else
-+    {
-+        /* Valve's imports (tier0_s, vstdlib_s, ...) are not resolved. The header keeps the ImageBase the file has,
-+         * which the DRM compares with the file it reads. */
-+        OBJECT_ATTRIBUTES attr;
-+        IO_STATUS_BLOCK io;
-+        LARGE_INTEGER offset;
-+        void *addr = src_mod;
-+        SIZE_T prot_size = page_size;
-+        ULONG old;
-+        HANDLE file;
-+
-+        *flags |= DONT_RESOLVE_DLL_REFERENCES;
-+        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &prot_size, PAGE_READWRITE, &old );
-+        InitializeObjectAttributes( &attr, (UNICODE_STRING *)nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
-+        if (!NtOpenFile( &file, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_SHARE_READ | FILE_SHARE_DELETE,
-+                         FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE ))
-+        {
-+            offset.QuadPart = (ULONG_PTR)&src_nt->OptionalHeader.ImageBase - (ULONG_PTR)src_mod;
-+            NtReadFile( file, 0, NULL, NULL, &io, &src_nt->OptionalHeader.ImageBase,
-+                        sizeof(src_nt->OptionalHeader.ImageBase), &offset, NULL );
-+            NtClose( file );
-+        }
-+        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &prot_size, old, &old );
-+    }
-+#endif
++    *flags |= DONT_RESOLVE_DLL_REFERENCES;
++    if ((status = restore_image_base( src_mod, nt_name ))) return status;
 +    TRACE( "%s runs lsteamclient\n", debugstr_us( nt_name ));
- }
- 
- 
-@@ -1184,7 +1300,18 @@
-         WARN( "Skipping unused import %s\n", name );
-         *pwm = NULL;
-         return TRUE;
-+    }
++    return STATUS_SUCCESS;
++}
 +
-+#ifdef _WIN64
-+    /* Valve's steamclient64.dll imports its tier0 and vstdlib libraries, which are not there; ntdll stands in */
-+    if ((!strcmp( name, "tier0_s64.dll" ) || !strcmp( name, "vstdlib_s64.dll" )) && wm->ldr.BaseDllName.Buffer &&
-+        is_steamclient_name( wm->ldr.BaseDllName.Buffer, wm->ldr.BaseDllName.Length / sizeof(WCHAR) ))
-+    {
-+        TRACE( "%s -> ntdll.dll\n", name );
-+        name = "ntdll.dll";
-+        len = strlen( name );
-     }
-+#endif
- 
-     status = build_import_name( wm, buffer, name, len );
-     if (!status) status = load_dll( load_path, buffer, 0, &wmImp, system );
-@@ -1710,7 +1837,7 @@
- 
-     /* Skip calls for modules loaded with special load flags */
- 
--    if (wm->ldr.Flags & LDR_DONT_RESOLVE_REFS) return STATUS_SUCCESS;
-+    if (wm->ldr.Flags & (LDR_DONT_RESOLVE_REFS | LDR_DONT_CALL_DLLMAIN)) return STATUS_SUCCESS;
-     if (wm->ldr.TlsIndex == -1) call_tls_callbacks( wm->ldr.DllBase, reason );
-     if (!entry) return STATUS_SUCCESS;
- 
-@@ -2310,6 +2437,9 @@
++
++/*************************************************************************
+  *		import_dll
+  *
+  * Import the dll specified by the given import descriptor.
+@@ -2309,10 +2426,15 @@
+     wm->system = system;
  
      update_load_config( *module );
- 
-+    if (is_steamclient_name( nt_name->Buffer, nt_name->Length / sizeof(WCHAR) ))
-+        setup_steamclient( wm, nt_name, load_path, &flags );
 +
++    /* A Wine builtin of that name is not Valve's image (an older prefix may hold a renamed lsteamclient) */
++    status = STATUS_SUCCESS;
++    if (!is_builtin && is_steamclient_name( nt_name->Buffer, nt_name->Length / sizeof(WCHAR) ))
++        status = setup_steamclient( wm, nt_name, load_path, &flags );
+ 
      /* fixup imports */
  
-     if (!(flags & DONT_RESOLVE_DLL_REFERENCES) &&
---- a/include/winternl.h
-+++ b/include/winternl.h
-@@ -4004,6 +4004,7 @@
+-    if (!(flags & DONT_RESOLVE_DLL_REFERENCES) &&
++    if (!status && !(flags & DONT_RESOLVE_DLL_REFERENCES) &&
+         ((nt->FileHeader.Characteristics & IMAGE_FILE_DLL) ||
+          nt->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_NATIVE))
+     {
+@@ -2320,24 +2442,25 @@
+             status = fixup_imports_ilonly( wm, load_path, &wm->ldr.EntryPoint );
+         else
+             status = fixup_imports( wm, load_path );
+-        if (status != STATUS_SUCCESS)
+-        {
+-            /* the module has only be inserted in the load & memory order lists */
+-            RemoveEntryList(&wm->ldr.InLoadOrderLinks);
+-            RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
+-            RemoveEntryList(&wm->ldr.HashLinks);
+-            RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
++    }
  
- /* these ones is Wine specific */
- #define LDR_DONT_RESOLVE_REFS           0x40000000
-+#define LDR_DONT_CALL_DLLMAIN           0x20000000
- #define LDR_WINE_INTERNAL               0x80000000
+-            /* FIXME: there are several more dangling references
+-             * left. Including dlls loaded by this dll before the
+-             * failed one. Unrolling is rather difficult with the
+-             * current structure and we can leave them lying
+-             * around with no problems, so we don't care.
+-             * As these might reference our wm, we don't free it.
+-             */
+-            *module = NULL;
+-            return status;
+-        }
++    if (status != STATUS_SUCCESS)
++    {
++        /* the module has only be inserted in the load & memory order lists */
++        RemoveEntryList(&wm->ldr.InLoadOrderLinks);
++        RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
++        RemoveEntryList(&wm->ldr.HashLinks);
++        RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
++
++        /* FIXME: there are several more dangling references
++         * left. Including dlls loaded by this dll before the
++         * failed one. Unrolling is rather difficult with the
++         * current structure and we can leave them lying
++         * around with no problems, so we don't care.
++         * As these might reference our wm, we don't free it.
++         */
++        *module = NULL;
++        return status;
+     }
  
- /* flag for LdrAddRefDll */
+     TRACE( "loaded %s %p %p\n", debugstr_us(nt_name), wm, *module );
