@@ -36,7 +36,7 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the `cx` variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
-| `GLUON_GAME_DRIVE` | `0` | on | `0` removes the game drive: by default `S:` in the prefix is the folder that holds the game's Steam library, so a game in a deep path runs from `S:\steamapps\common\...` ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). |
+| `GLUON_GAME_DRIVE` | `0` | on | `0` runs the game from its `Z:\Users\...` path, without the game drive ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |

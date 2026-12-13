@@ -28,19 +28,29 @@ for one app) and `setup_game_dir_drive` makes `dosdevices/s:` a link to the pare
 (`try_get_game_library_dir`, `get_validated_steamapps_parent`: the first entry of `STEAM_COMPAT_LIBRARY_PATHS` that
 holds `STEAM_COMPAT_INSTALL_PATH`, resolved, named `steamapps`, parent writable and on the same device). The link is
 created, replaced or removed on every launch (`setup_dir_drive`). `GameDrive` in the launcher does the same from
-`PrefixSetup.prepare`: a pure `target(env:)` and one effect, `sync`, which goes through `Ops` and so appears in a dry run.
+`PrefixSetup.prepare`: a `target(env:)` and one effect, `sync`, which goes through `Ops` and so appears in a dry run.
 
 No change is needed in Wine. Wine turns a Unix path into a Windows one in `find_drive_nt_root` (`dlls/ntdll/unix/file.c`,
 reached from `unix_to_nt_file_name`): it starts at the full path, walks up one component at a time and takes the first
 directory whose device and inode equal a drive's (`get_drives_info`, which stats each `dosdevices` link). The deepest
 drive wins, so the game's path becomes `S:\steamapps\common\<game>` while `Z:` still covers everything else.
 
-Differences from Proton: a missing `STEAM_COMPAT_LIBRARY_PATHS` falls back to the `steamapps` folder in the install
-path (the only source of the library that does not depend on what Steam passes), the match is by whole path
-components and not by substring, and a library that fails the checks gets no drive (Proton points the drive at the
-unchecked entry). The switch `GLUON_GAME_DRIVE=0` removes the drive, as `PROTON_SET_GAME_DRIVE=0` does; it exists to
-tell a path problem from another one, as `GLUON_NO_QUIRKS` does for quirks. Proton's `steamdrive` (`T:`) is not
-adopted: nothing needs it.
+macOS Steam passes the same form as on Linux: `STEAM_COMPAT_LIBRARY_PATHS=<home>/Library/Application Support/Steam/steamapps`
+and `STEAM_COMPAT_INSTALL_PATH=<home>/Library/Application Support/Steam/steamapps/common/<game>` (observed in the
+launcher's environment through Steam), so the drive comes from Proton's own path and nothing else is needed.
+
+Differences from Proton:
+
+- The match is by whole path components and not by substring.
+- A library that fails the checks gets no drive; Proton points the drive at the unchecked entry. A drive at a folder
+  that is not a `steamapps` parent, not writable or on another device would name the game's path through a folder that
+  Gluon did not validate, and without a drive the game runs as it did before this change (`Z:`), the state that is known.
+- A hand-made `s:` link is replaced or removed at every launch, as Proton does. A real directory named `s:` is kept and
+  reported (Proton replaces it), because Gluon never deletes a directory it did not create.
+
+The switch `GLUON_GAME_DRIVE=0` removes the drive, as `PROTON_SET_GAME_DRIVE=0` does. It tells a path problem from
+another one, as `GLUON_NO_QUIRKS` does for quirks, and it is the way back for a game that saved `Z:\Users\...` paths
+before the drive existed. Proton's `steamdrive` (`T:`) is not adopted: nothing needs it.
 
 ### Consequences
 
@@ -48,8 +58,9 @@ adopted: nothing needs it.
   first level back, and every other game with the same property gets the same fix without a table entry.
 - Good: a game that stores its own path (saves, configuration) now stores `S:\...`; this is what Proton does and it
   does not depend on the user's name.
-- Bad: a game that stored `Z:\Users\...` paths before this change sees them as another location. A game saved in the
-  library moves to a path that stays valid only while the library stays where it is.
+- Bad: a game that stored `Z:\Users\...` paths before this change sees them as another location; `GLUON_GAME_DRIVE=0`
+  gives the old path back. A game saved in the library moves to a path that stays valid only while the library stays
+  where it is.
 - Bad: the library's parent must be writable and on the library's device, so a library at the root of a read-only or
   separate volume gets no drive.
 
