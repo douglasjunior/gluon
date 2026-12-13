@@ -98,8 +98,6 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
   step's wineserver still runs with msync and the game process fails with `msync_init ... Server is running with
   WINEMSYNC but this process is not`. The Gluon.app setting (`msync` in `settings.json`) applies to both and works.
-- **Steam CEG games do not start** (Just Cause 2): macOS Steam never fills the per-user executable for a Windows game
-  ([diagnosis](#steam-ceg-on-macos-just-cause-2)).
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog
@@ -166,10 +164,15 @@ cause.
 ### Steam CEG on macOS (Just Cause 2)
 
 Just Cause 2 crashed on its first instructions (`Unhandled privileged instruction at 0x449000`) because its executable
-still has the holes CEG fills. The cause and the measurements are in
-[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation): macOS Steam requests the custom
-binary, but its GUID extraction is a stub, so no request reaches Valve. Missing to implement it: the three GUIDs the
-Linux client sends for this game, to derive the extraction rules (see "User actions").
+kept the holes CEG fills. macOS Steam lacks three things Steam for Linux does for a compatibility tool: reading the
+executable's DRM GUIDs with Valve's `steamservice.exe /extractguids` (a stub on macOS), the request flags of a
+compatibility-tool launch, and running Valve's service module through `steamservice.exe /runfunc` (a stub on macOS).
+Once those ran, the module outlived Steam's timeout, because Wine resolved a file id by walking the whole disk below
+`Z:\`. Fixed by the enabler's `ceg_extract` and `ceg_servicecall` and a Wine patch
+([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
+[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation)). Validated through Steam on
+Just Cause 2: Steam wrote the user's executable (no zero runs left in `.text`) in under 41 s and the game reached its
+title screen.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
@@ -190,19 +193,14 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
-- **SteamStub games (BioShock, Mirror's Edge):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes
-  only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game
-  through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
+- **SteamStub and CEG games (BioShock, Mirror's Edge, Just Cause 2):** run `./scripts/fetch-legacycompat.sh` in your
+  own Terminal (it writes only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download
+  first), then start the game through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
   `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon) and Valve's
-  steamclient DLLs in the game's prefix.
+  steamclient DLLs in the game's prefix. For a CEG game Steam runs the fetched `SteamService.exe` during the launch.
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
 - **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
-- **Capture CEG ground truth on Linux (Just Cause 2):** with Steam for Linux (a Steam Deck, a Linux PC, or WSL2 with
-  WSLg on Windows), install Just Cause 2, force Proton in its Compatibility properties and start it once. Then send
-  `grep -rh "RequestCustomBinary\|OnDRMDownloadJobFinish\|BYieldingDownloadFile" ~/.steam/steam/logs/` and the
-  SHA-256 of `steamapps/common/Just Cause 2/JustCause2.exe` before and after the launch. If the log lines are not
-  written there, the processed `JustCause2.exe` itself still lets the extraction be checked.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.
