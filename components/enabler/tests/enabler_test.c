@@ -2,6 +2,9 @@
 #include "core/enabler_io.h"
 #include "core/enabler_process.h"
 #include "core/enabler_status.h"
+#include "features/ceg_guids.h"
+#include "features/ceg_run.h"
+#include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
 #include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
@@ -11,9 +14,11 @@
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
+#include "locator/steamservice_locate.h"
 #include "tests/fixtures/arm64_snippets.h"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -271,6 +276,10 @@ static void test_anchor_db_unverified_layout_bounds(void) {
     assert_key_value_rejected(json, "vtable_type_name_slot", "16");
     assert_key_value_rejected(json, "vtable_serialize_slot", "2");
     assert_key_value_rejected(json, "cpp_string_sso_flag_offset", "64");
+    /* The CEG hook reads and writes inside Steam's job object. */
+    assert_key_value_rejected(json, "path_offset", "4090");
+    assert_key_value_rejected(json, "guid_merge_offset", "4081");
+    assert_key_value_rejected(json, "flags_offset", "4093");
 
     free(json);
 }
@@ -975,6 +984,383 @@ static void test_terminate_action_scan_window(void) {
     GLUON_ASSERT(loc.func_vm == term_vm);
 }
 
+/* steamclient's CEG stub and job, as build 1794536281 has them (fixture), in a synthetic image whose strings come
+ * from the shipped anchor file. */
+typedef struct {
+    CegExtractAnchor anchor;
+    MachoImage image;
+    uint64_t stub_vm;
+    uint32_t code[64];
+    uint8_t text[64 * 4];
+    uint8_t cstr[256];
+} CegImage;
+
+enum { CEG_TEXT_VM = 0x10000, CEG_CSTRING_VM = 0x20000, CEG_JOB_INDEX = 24, CEG_CTOR_INDEX = 48 };
+
+static void ceg_reencode(uint32_t *code, size_t at, uint64_t target) {
+    uint64_t pc = CEG_TEXT_VM + at * 4;
+    uint8_t rd = (uint8_t)(code[at] & 31u);
+    code[at] = insn_adrp(rd, pc, target & ~0xfffULL);
+    code[at + 1] = insn_add_imm(rd, rd, (uint32_t)(target & 0xfff));
+}
+
+static void build_ceg_image(CegImage *c, uint64_t job_stub_target) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    memset(c, 0, sizeof(*c));
+    c->anchor = db.ceg_extract;
+
+    size_t stub_len = strlen(c->anchor.stub_string) + 1;
+    memcpy(c->cstr + 1, c->anchor.stub_string, stub_len);
+    size_t job_len = strlen(c->anchor.job_string) + 1;
+    memcpy(c->cstr + 1 + stub_len, c->anchor.job_string, job_len);
+    memcpy(c->cstr + 1 + stub_len + job_len, c->anchor.ctor_string, strlen(c->anchor.ctor_string) + 1);
+    uint64_t stub_str = CEG_CSTRING_VM + 1, job_str = CEG_CSTRING_VM + 1 + stub_len;
+    uint64_t ctor_str = job_str + job_len;
+
+    for (size_t i = 0; i < 64; i++) c->code[i] = 0xd503201fu; /* nop */
+    memcpy(c->code, k_ceg_stub_insns, sizeof(k_ceg_stub_insns));
+    ceg_reencode(c->code, CEG_STUB_STRING_ADRP, stub_str);
+    memcpy(c->code + CEG_JOB_INDEX, k_ceg_job_insns, sizeof(k_ceg_job_insns));
+    c->stub_vm = CEG_TEXT_VM;
+    ceg_reencode(c->code, CEG_JOB_INDEX + CEG_JOB_STUB_ADRP, job_stub_target ? job_stub_target : c->stub_vm);
+    ceg_reencode(c->code, CEG_JOB_INDEX + CEG_JOB_STRING_ADRP, job_str);
+    memcpy(c->code + CEG_CTOR_INDEX, k_ceg_ctor_insns, sizeof(k_ceg_ctor_insns));
+    ceg_reencode(c->code, CEG_CTOR_INDEX + CEG_CTOR_STRING_ADRP, ctor_str);
+
+    encode_insns(c->code, 64, c->text);
+    c->image = (MachoImage){.text = c->text,
+                            .text_size = sizeof(c->text),
+                            .text_vmaddr = CEG_TEXT_VM,
+                            .cstring = c->cstr,
+                            .cstring_size = sizeof(c->cstr),
+                            .cstring_vmaddr = CEG_CSTRING_VM};
+}
+
+static void test_locate_ceg_extract_finds_the_stub_the_job_runs(void) {
+    static CegImage c;
+    build_ceg_image(&c, 0);
+    CegExtractLoc loc;
+    GLUON_ASSERT(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc) == NULL);
+    GLUON_ASSERT(loc.stub_vm == c.stub_vm);
+}
+
+static void test_locate_ceg_extract_rejects_code_that_differs_from_the_anchor_file(void) {
+    static CegImage c;
+    CegExtractLoc loc;
+
+    build_ceg_image(&c, 0);
+    c.anchor.path_offset += 8;
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "stub does not read the path offset"));
+    GLUON_ASSERT(loc.stub_vm == 0);
+
+    build_ceg_image(&c, 0);
+    c.anchor.appid_offset += 4;
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "stub does not read the app id offset"));
+
+    build_ceg_image(&c, 0);
+    c.anchor.guid_split_offset += 8;
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
+                             "job does not address the GUID offsets"));
+
+    /* A job that runs some other function is not the one whose step is the stub. */
+    build_ceg_image(&c, CEG_TEXT_VM + 0x40);
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "job does not run the stub"));
+
+    build_ceg_image(&c, 0);
+    c.anchor.compat_flags = 0x80;
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
+                             "constructor does not set the download flags"));
+    build_ceg_image(&c, 0);
+    c.anchor.flags_offset += 4;
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
+                             "constructor does not set the download flags"));
+}
+
+static void test_ceg_guids_parse_needs_drm_and_split(void) {
+    uint8_t file[3 * CEG_GUID_BYTES];
+    for (size_t i = 0; i < sizeof(file); i++) file[i] = (uint8_t)(i + 1);
+    CegGuids guids;
+    GLUON_ASSERT(ceg_guids_parse(file, sizeof(file), &guids));
+    GLUON_ASSERT(guids.drm[0] == 1 && guids.split[0] == 17 && guids.merge[15] == 48);
+
+    memset(file + 2 * CEG_GUID_BYTES, 0, CEG_GUID_BYTES); /* no merge GUID: still usable */
+    GLUON_ASSERT(ceg_guids_parse(file, sizeof(file), &guids));
+    GLUON_ASSERT(!ceg_guids_parse(file, sizeof(file) - 1, &guids));
+
+    memset(file + CEG_GUID_BYTES, 0, CEG_GUID_BYTES); /* no split GUID */
+    GLUON_ASSERT(!ceg_guids_parse(file, sizeof(file), &guids));
+    GLUON_ASSERT(guids.drm[0] == 0);
+    memset(file, 0, sizeof(file));
+    file[CEG_GUID_BYTES] = 1; /* no drm GUID */
+    GLUON_ASSERT(!ceg_guids_parse(file, sizeof(file), &guids));
+}
+
+static void test_ceg_paths(void) {
+    char out[256];
+    const char *exe = "/Volumes/Games/SteamLibrary/steamapps/common/Just Cause 2/JustCause2.exe";
+    GLUON_ASSERT(ceg_guids_file_path(exe, out, sizeof(out)));
+    GLUON_ASSERT(strcmp(out, "/Volumes/Games/SteamLibrary/steamapps/common/Just Cause 2/JustCause2.exe.guids") == 0);
+    GLUON_ASSERT(!ceg_guids_file_path(exe, out, 20));
+
+    GLUON_ASSERT(ceg_compat_data_path(exe, 8190, out, sizeof(out)));
+    GLUON_ASSERT(strcmp(out, "/Volumes/Games/SteamLibrary/steamapps/compatdata/8190") == 0);
+    GLUON_ASSERT(ceg_compat_data_path("/a/steamapps/common/x/steamapps/common/g/g.exe", 1, out, sizeof(out)));
+    GLUON_ASSERT(strcmp(out, "/a/steamapps/common/x/steamapps/compatdata/1") == 0);
+    GLUON_ASSERT(!ceg_compat_data_path("/Users/me/Games/game.exe", 8190, out, sizeof(out)));
+}
+
+/* steamservice's module manager as build 1794536281 has it (fixture), with the shipped anchor file's strings. */
+typedef struct {
+    CegServicecallAnchor anchor;
+    MachoImage image;
+    uint64_t add_vm, call_vm, allocator_vm, work_vm;
+    uint32_t code[64];
+    uint8_t text[64 * 4];
+    uint8_t cstr[256];
+} SvcImage;
+
+enum {
+    SVC_TEXT_VM = 0x10000,
+    SVC_CSTRING_VM = 0x20000,
+    SVC_CALL_INDEX = 16,
+    SVC_WORK_INDEX = 36,
+    SVC_ALLOCATOR_INDEX = 56,
+};
+
+static void build_svc_image(SvcImage *c) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    memset(c, 0, sizeof(*c));
+    c->anchor = db.ceg_servicecall;
+    size_t add_len = strlen(c->anchor.add_string) + 1;
+    memcpy(c->cstr + 1, c->anchor.add_string, add_len);
+    size_t call_len = strlen(c->anchor.call_string) + 1;
+    memcpy(c->cstr + 1 + add_len, c->anchor.call_string, call_len);
+    memcpy(c->cstr + 1 + add_len + call_len, c->anchor.work_item_string, strlen(c->anchor.work_item_string) + 1);
+    uint64_t add_str = SVC_CSTRING_VM + 1, call_str = SVC_CSTRING_VM + 1 + add_len;
+    uint64_t work_str = call_str + call_len;
+
+    for (size_t i = 0; i < 64; i++) c->code[i] = 0xd503201fu; /* nop */
+    memcpy(c->code, k_svc_add_insns, sizeof(k_svc_add_insns));
+    memcpy(c->code + SVC_CALL_INDEX, k_svc_call_insns, sizeof(k_svc_call_insns));
+    c->add_vm = SVC_TEXT_VM;
+    c->call_vm = SVC_TEXT_VM + SVC_CALL_INDEX * 4;
+    c->allocator_vm = SVC_TEXT_VM + SVC_ALLOCATOR_INDEX * 4;
+    c->code[SVC_ALLOCATOR_INDEX] = 0xd65f03c0u; /* ret */
+    size_t at = SVC_CALL_INDEX + SVC_CALL_ALLOCATOR_BL;
+    c->code[at] = insn_bl(SVC_TEXT_VM + at * 4, c->allocator_vm);
+    uint32_t *add_adrp = c->code + SVC_ADD_STRING_ADRP;
+    add_adrp[0] = insn_adrp(2, SVC_TEXT_VM + SVC_ADD_STRING_ADRP * 4, add_str & ~0xfffULL);
+    add_adrp[1] = insn_add_imm(2, 2, (uint32_t)(add_str & 0xfff));
+    at = SVC_CALL_INDEX + SVC_CALL_STRING_ADRP;
+    c->code[at] = insn_adrp(2, SVC_TEXT_VM + at * 4, call_str & ~0xfffULL);
+    c->code[at + 1] = insn_add_imm(2, 2, (uint32_t)(call_str & 0xfff));
+    memcpy(c->code + SVC_WORK_INDEX, k_svc_work_insns, sizeof(k_svc_work_insns));
+    at = SVC_WORK_INDEX + SVC_WORK_STRING_ADRP;
+    c->code[at] = insn_adrp(0, SVC_TEXT_VM + at * 4, work_str & ~0xfffULL);
+    c->code[at + 1] = insn_add_imm(0, 0, (uint32_t)(work_str & 0xfff));
+    at = SVC_WORK_INDEX + SVC_WORK_CALL_BL;
+    c->code[at] = insn_bl(SVC_TEXT_VM + at * 4, c->call_vm);
+    c->work_vm = SVC_TEXT_VM + (SVC_WORK_INDEX + 3) * 4;
+
+    encode_insns(c->code, 64, c->text);
+    c->image = (MachoImage){.text = c->text,
+                            .text_size = sizeof(c->text),
+                            .text_vmaddr = SVC_TEXT_VM,
+                            .cstring = c->cstr,
+                            .cstring_size = sizeof(c->cstr),
+                            .cstring_vmaddr = SVC_CSTRING_VM};
+}
+
+static void test_locate_ceg_servicecall_finds_the_module_manager(void) {
+    static SvcImage c;
+    build_svc_image(&c);
+    CegServicecallLoc loc;
+    GLUON_ASSERT(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc) == NULL);
+    GLUON_ASSERT(loc.add_vm == c.add_vm && loc.call_vm == c.call_vm && loc.allocator_vm == c.allocator_vm);
+    GLUON_ASSERT(loc.work_vm == c.work_vm);
+}
+
+static void test_locate_ceg_servicecall_rejects_code_that_differs_from_the_anchor_file(void) {
+    static SvcImage c;
+    CegServicecallLoc loc;
+    build_svc_image(&c);
+    c.anchor.out_arg_offset += 4;
+    GLUON_ASSERT(failed_with(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc),
+                             "CallFunction does not read its stack arguments"));
+    GLUON_ASSERT(loc.call_vm == 0);
+    build_svc_image(&c);
+    c.anchor.alloc_slot_offset = 0x18;
+    GLUON_ASSERT(failed_with(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc),
+                             "CallFunction does not allocate through the allocator slot"));
+    build_svc_image(&c);
+    c.anchor.result_too_large = 14;
+    GLUON_ASSERT(failed_with(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc),
+                             "CallFunction does not use the result codes"));
+    build_svc_image(&c);
+    c.anchor.compat_call_bit = 2;
+    GLUON_ASSERT(failed_with(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc),
+                             "ThreadProcess does not route calls by the compatibility-tool bit"));
+    build_svc_image(&c);
+    c.anchor.work_flags_offset += 4;
+    GLUON_ASSERT(failed_with(steamservice_locate_ceg_servicecall(&c.image, &c.anchor, &loc),
+                             "ThreadProcess does not route calls by the compatibility-tool bit"));
+}
+
+static void test_ceg_servicecall_helpers(void) {
+    const uint8_t pe[] = {'M', 'Z', 0x90, 0};
+    const uint8_t macho[] = {0xcf, 0xfa, 0xed, 0xfe};
+    GLUON_ASSERT(ceg_is_windows_module(pe, sizeof(pe)));
+    GLUON_ASSERT(!ceg_is_windows_module(macho, sizeof(macho)) && !ceg_is_windows_module(pe, 1));
+
+    char path[128];
+    GLUON_ASSERT(ceg_servicecall_file("/a/legacycompat", 778907949, "dll", path, sizeof(path)));
+    GLUON_ASSERT(strcmp(path, "/a/legacycompat/servicecall_778907949.dll") == 0);
+    GLUON_ASSERT(!ceg_servicecall_file("/a/legacycompat", 1, "out", path, 20));
+
+    char args[CEG_RUNFUNC_ARGS][CEG_RUNFUNC_ARG_BYTES];
+    ceg_runfunc_args(0x2e6d312d, 1, 70724, 32768, args);
+    GLUON_ASSERT(strcmp(args[0], "778907949") == 0 && strcmp(args[1], "1") == 0);
+    GLUON_ASSERT(strcmp(args[2], "70724") == 0 && strcmp(args[3], "32768") == 0);
+
+    const CegCallResults results = {.result_ok = 1, .result_failed = 13, .result_too_large = 15};
+    GLUON_ASSERT(ceg_servicecall_result(&results, true, 100, 100) == 1);
+    GLUON_ASSERT(ceg_servicecall_result(&results, true, 0, 100) == 1);
+    GLUON_ASSERT(ceg_servicecall_result(&results, true, 101, 100) == 15);
+    GLUON_ASSERT(ceg_servicecall_result(&results, false, 10, 100) == 13);
+    GLUON_ASSERT(ceg_servicecall_result(&results, true, -1, 100) == 13);
+}
+
+/* A Gluon tool folder whose `gluon` is a script: it records its arguments, working folder, environment and inherited
+ * descriptors, and in "sleep" mode starts a child and waits, so the timeout has a process group to stop. */
+static const char k_fake_launcher[] =
+    "#!/bin/sh\n"
+    "{ printf 'arg=%s\\n' \"$@\"; echo \"cwd=$(pwd -P)\"; echo \"appid=$SteamAppId\"; echo \"game=$SteamGameId\";\n"
+    "  echo \"compat=$STEAM_COMPAT_DATA_PATH\"; echo \"install=$STEAM_COMPAT_INSTALL_PATH\";\n"
+    "  echo \"inject=${STEAM_DYLD_INSERT_LIBRARIES-unset}\";\n"
+    "  if [ -e /dev/fd/$CEG_TEST_FD ]; then echo leaked=yes; else echo leaked=no; fi; } > \"$CEG_TEST_DIR/out\"\n"
+    "if [ \"$(cat \"$CEG_TEST_DIR/mode\")\" = sleep ]; then sleep 30 & echo $! > \"$CEG_TEST_DIR/child\"; wait; fi\n"
+    "exit 0\n";
+
+typedef struct {
+    char dir[256];
+    EnablerConfig cfg;
+    CegGame game;
+} CegRunFixture;
+
+static void write_text(const char *path, const char *text, mode_t mode) {
+    FILE *f = fopen(path, "w");
+    GLUON_ASSERT(f != NULL);
+    fputs(text, f);
+    fclose(f);
+    chmod(path, mode);
+}
+
+static void make_ceg_run_fixture(CegRunFixture *f, const char *mode) {
+    memset(f, 0, sizeof(*f));
+    char real_tmp[PATH_MAX];
+    GLUON_ASSERT(realpath(GLUON_TEST_TMP, real_tmp) != NULL ||
+                 (mkdir(GLUON_TEST_TMP, 0755) == 0 && realpath(GLUON_TEST_TMP, real_tmp)));
+    snprintf(f->dir, sizeof(f->dir), "%s/ceg_run.XXXXXX", real_tmp);
+    GLUON_ASSERT(mkdtemp(f->dir) != NULL);
+    char path[PATH_MAX];
+    const char *dirs[] = {"compat",
+                          "compat/gluon_proton",
+                          "support",
+                          "support/legacycompat",
+                          "lib",
+                          "lib/steamapps",
+                          "lib/steamapps/common",
+                          "lib/steamapps/common/G"};
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        snprintf(path, sizeof(path), "%s/%s", f->dir, dirs[i]);
+        GLUON_ASSERT(mkdir(path, 0755) == 0);
+    }
+    snprintf(path, sizeof(path), "%s/compat/gluon_proton/gluon", f->dir);
+    write_text(path, k_fake_launcher, 0755);
+    snprintf(path, sizeof(path), "%s/support/legacycompat/SteamService.exe", f->dir);
+    write_text(path, "MZ", 0644);
+    snprintf(path, sizeof(path), "%s/mode", f->dir);
+    write_text(path, mode, 0644);
+    snprintf(f->cfg.compat_tools_dir, sizeof(f->cfg.compat_tools_dir), "%s/compat", f->dir);
+    snprintf(f->cfg.app_support, sizeof(f->cfg.app_support), "%s/support", f->dir);
+    f->game.appid = 8190;
+    snprintf(f->game.exe, sizeof(f->game.exe), "%s/lib/steamapps/common/G/g.exe", f->dir);
+    setenv("CEG_TEST_DIR", f->dir, 1);
+}
+
+static bool out_has(const CegRunFixture *f, const char *line) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/out", f->dir);
+    char *text = enabler_read_file_bounded(path, 1 << 16, NULL);
+    bool found = text && strstr(text, line) != NULL;
+    free(text);
+    return found;
+}
+
+static void test_ceg_run_runs_steamservice_like_a_compat_tool_launch(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "ok");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    int leak = open(f.game.exe, O_RDONLY | O_CREAT, 0644); /* inheritable on purpose */
+    char fd_text[16];
+    snprintf(fd_text, sizeof(fd_text), "%d", leak);
+    setenv("CEG_TEST_FD", fd_text, 1);
+    setenv("STEAM_DYLD_INSERT_LIBRARIES", "/x/libgluon_enabler.dylib", 1);
+
+    const char *const args[] = {"/extractguids", f.game.exe};
+    GLUON_ASSERT(ceg_run_steamservice(&f.game, args, 2));
+    close(leak);
+    unsetenv("STEAM_DYLD_INSERT_LIBRARIES");
+
+    char line[PATH_MAX + 32];
+    snprintf(line, sizeof(line), "arg=run\narg=%s/support/legacycompat/SteamService.exe\narg=/extractguids\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    snprintf(line, sizeof(line), "cwd=%s/support\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    GLUON_ASSERT(out_has(&f, "appid=8190\ngame=8190\n"));
+    snprintf(line, sizeof(line), "compat=%s/lib/steamapps/compatdata/8190\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    snprintf(line, sizeof(line), "install=%s/lib/steamapps/common/G\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    GLUON_ASSERT(out_has(&f, "inject=unset\n"));
+    GLUON_ASSERT(out_has(&f, "leaked=no\n"));
+}
+
+static void test_ceg_run_stops_the_whole_run_at_the_timeout(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "sleep");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    ceg_run_set_timeout_ms(1500);
+    const char *const args[] = {"/runfunc", "1", "1", "1", "1"};
+    GLUON_ASSERT(!ceg_run_steamservice(&f.game, args, 5));
+    ceg_run_set_timeout_ms(90000);
+
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/child", f.dir);
+    char *pid_text = enabler_read_file_bounded(path, 64, NULL);
+    GLUON_ASSERT(pid_text != NULL);
+    pid_t child = (pid_t)atoi(pid_text);
+    free(pid_text);
+    usleep(200 * 1000);
+    GLUON_ASSERT(child > 0 && kill(child, 0) == -1); /* the launcher's child went with it */
+}
+
+static void test_ceg_run_refuses_a_game_outside_a_steam_library(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "ok");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    snprintf(f.game.exe, sizeof(f.game.exe), "%s/elsewhere/g.exe", f.dir);
+    const char *const args[] = {"/extractguids", f.game.exe};
+    GLUON_ASSERT(!ceg_run_steamservice(&f.game, args, 2));
+}
+
 int main(void) {
     GLUON_RUN_TEST(test_macho_cstring_lookup);
     GLUON_RUN_TEST(test_macho_adrp_xrefs_and_decode);
@@ -991,6 +1377,16 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_terminate_finds_kill_function);
     GLUON_RUN_TEST(test_locate_all_fills_every_feature);
     GLUON_RUN_TEST(test_locate_rejects_code_that_differs_from_the_anchor_file);
+    GLUON_RUN_TEST(test_locate_ceg_extract_finds_the_stub_the_job_runs);
+    GLUON_RUN_TEST(test_locate_ceg_extract_rejects_code_that_differs_from_the_anchor_file);
+    GLUON_RUN_TEST(test_ceg_guids_parse_needs_drm_and_split);
+    GLUON_RUN_TEST(test_ceg_paths);
+    GLUON_RUN_TEST(test_locate_ceg_servicecall_finds_the_module_manager);
+    GLUON_RUN_TEST(test_locate_ceg_servicecall_rejects_code_that_differs_from_the_anchor_file);
+    GLUON_RUN_TEST(test_ceg_servicecall_helpers);
+    GLUON_RUN_TEST(test_ceg_run_runs_steamservice_like_a_compat_tool_launch);
+    GLUON_RUN_TEST(test_ceg_run_stops_the_whole_run_at_the_timeout);
+    GLUON_RUN_TEST(test_ceg_run_refuses_a_game_outside_a_steam_library);
     GLUON_RUN_TEST(test_compat_proto_decodes_requests);
     GLUON_RUN_TEST(test_compat_proto_encodes_tools_response);
     GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);

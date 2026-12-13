@@ -39,6 +39,15 @@ bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_ldrb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);
 bool macho_decode_strb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);
+/* LDR Xt / Wt, [Xn, #imm] (unsigned offset); out_offset is the byte offset (imm12 scaled by the access size). */
+bool macho_decode_ldr_x_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+bool macho_decode_ldr_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* STR Wt, [Xn, #imm] (unsigned offset); out_offset is the byte offset. */
+bool macho_decode_str_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* CMP Wn, #imm (SUBS WZR, Wn, #imm12, unshifted). */
+bool macho_decode_cmp_w_imm(uint32_t insn, uint8_t *out_rn, uint32_t *out_imm);
+/* TBNZ Rt, #bit, label: the register and the bit tested. */
+bool macho_decode_tbnz(uint32_t insn, uint8_t *out_rt, uint32_t *out_bit);
 bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm);
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
 bool macho_is_ret(uint32_t insn);

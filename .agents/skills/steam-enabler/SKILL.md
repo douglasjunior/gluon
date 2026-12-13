@@ -5,7 +5,7 @@ description: How to change Gluon's arm64 Steam enabler (components/enabler) - co
 
 # Steam enabler
 
-Owning docs: the spec's "Enabler" section (the six features, anchors, status file:
+Owning docs: the spec's "Enabler" section (the features, anchors, status file:
 [STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTEGRATION-SPEC.md#enabler)),
 [ANCHOR-MAINTENANCE.md](../../../docs/ANCHOR-MAINTENANCE.md) (a new Steam build), ADRs 0028 and 0035,
 CONFIGURATION.md (`GLUON_ENABLER_*`). Rules shared with the other native components (exports, locks, logging,
@@ -43,7 +43,7 @@ Makefile, format) apply too.
 - A new pure source goes in `PURE_SRCS` of `components/enabler/Makefile` and gets cases in `tests/enabler_test.c`;
   hook code goes in `RUNTIME_SRCS`.
 - A new or renamed feature updates the spec, CONFIGURATION.md (`GLUON_ENABLER_DISABLE`) and
-  `components/app/Sources/GluonCore/Domain/EnablerFeature.swift` together; a feature beyond the six needs an ADR.
+  `components/app/Sources/GluonCore/Domain/EnablerFeature.swift` together; a new feature needs an ADR.
 
 ## Changing the anchor schema
 

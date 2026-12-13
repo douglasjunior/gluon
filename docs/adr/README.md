@@ -41,7 +41,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
 | [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0035, 0040, 0051 | 2026-12-06 |
 | [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Amended by 0051 | 2026-12-06 |
-| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035, 0036 | 2026-12-06 |
+| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035, 0036, 0055 | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Superseded by 0035 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Superseded by 0035 | 2026-12-07 |
 | [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md) | LossyUTF8 helper and unified local/CI lint tools | Superseded by 0035 | 2026-12-07 |
@@ -52,7 +52,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Accepted | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
-| [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Amended by 0040 | 2026-12-11 |
+| [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Amended by 0040, 0055 | 2026-12-11 |
 | [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md) | Valve's steamclient DLLs are the loaded modules and lsteamclient runs behind them | Accepted | 2026-12-11 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
@@ -62,3 +62,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |
 | [0051](0051-load-the-overlay-in-the-game-process.md) | Load the Steam overlay in the game's process, with or without Steamworks | Accepted | 2026-12-12 |
 | [0052](0052-reuse-builds-across-worktrees.md) | Reuse builds across git worktrees, and ccache when installed | Accepted | 2026-12-12 |
+| [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |

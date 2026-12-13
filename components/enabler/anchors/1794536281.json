@@ -72,6 +72,43 @@
       "action_scan_window": 192,
       "kill_timeout_ms": 2000,
       "branch_lookahead": 16
+    },
+    "ceg_extract": {
+      "stub_string": "RequestCustomBinary: \"%s\" %u ExtractDRMGuids failed %x",
+      "job_string": "CClientDRMDownloadJob::ExtractGUIDsFromFile",
+      "stub_scan_back": 128,
+      "stub_scan_window": 128,
+      "job_scan_window": 256,
+      "path_offset": 488,
+      "appid_offset": 380,
+      "guid_drm_offset": 440,
+      "guid_split_offset": 456,
+      "guid_merge_offset": 472,
+      "ctor_string": "CClientDRMDownloadJob",
+      "ctor_scan_window": 512,
+      "flags_offset": 408,
+      "native_flags": 10,
+      "compat_flags": 140
+    },
+    "ceg_servicecall": {
+      "add_string": "Invalid service module",
+      "call_string": "pModule->m_nLastResult != k_ECallResultNone",
+      "add_scan_back": 512,
+      "call_scan_back": 512,
+      "call_scan_window": 256,
+      "in_size_arg_offset": 16,
+      "out_arg_offset": 24,
+      "out_size_arg_offset": 32,
+      "alloc_slot_offset": 16,
+      "result_ok": 1,
+      "result_too_large": 15,
+      "work_item_string": "CWorkItemFunctionCall::ThreadProcess",
+      "work_scan_window": 96,
+      "work_flags_offset": 284,
+      "compat_call_bit": 3,
+      "unverified_layout": {
+        "result_failed": 13
+      }
     }
   },
   "webpatch": {

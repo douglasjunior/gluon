@@ -5,6 +5,7 @@
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
+#include "locator/steamservice_locate.h"
 
 #include <fcntl.h>
 #include <libkern/OSByteOrder.h>
@@ -12,6 +13,7 @@
 #include <mach/machine.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -82,6 +84,12 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     }
     const TerminateLoc *t = &ctx->terminate;
     if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
+    const CegExtractLoc *c = &ctx->ceg_extract;
+    if (print_result("ceg_extract", c->failure)) {
+        const CegExtractAnchor *a = &db->ceg_extract;
+        printf("  stub=0x%llx path_offset=%u appid_offset=%u guid offsets=%u,%u,%u\n", (u64)c->stub_vm, a->path_offset,
+               a->appid_offset, a->guid_drm_offset, a->guid_split_offset, a->guid_merge_offset);
+    }
 }
 
 /* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
@@ -122,6 +130,47 @@ static bool load_anchors(const char *path, AnchorDB *db) {
     return ok;
 }
 
+/* Maps the arm64 slice of a Mach-O file; the mapping stays for the life of the tool. */
+static bool map_image(const char *path, MachoImage *out) {
+    int fd = open(path, O_RDONLY);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) != 0 || st.st_size <= 0) {
+        if (fd >= 0) close(fd);
+        fprintf(stderr, "error: cannot open '%s'\n", path);
+        return false;
+    }
+    size_t size = (size_t)st.st_size;
+    void *file = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    const uint8_t *slice = NULL;
+    size_t slice_size = 0;
+    if (file == MAP_FAILED || !arm64_slice(file, size, &slice, &slice_size) ||
+        !macho_image_from_file(slice, slice_size, out)) {
+        fprintf(stderr, "error: no arm64 Mach-O with __text and __cstring in '%s'\n", path);
+        return false;
+    }
+    return true;
+}
+
+/* steamservice.dylib sits next to steamclient.dylib in the same Steam build. */
+static bool probe_steamservice(const char *steamclient_path, const AnchorDB *db) {
+    char path[1024];
+    snprintf(path, sizeof(path), "%s", steamclient_path);
+    char *slash = strrchr(path, '/');
+    snprintf(slash ? slash + 1 : path, sizeof(path) - (size_t)(slash ? slash + 1 - path : 0), "steamservice.dylib");
+    MachoImage svc;
+    if (!map_image(path, &svc)) return false;
+    CegServicecallLoc loc;
+    const char *failure = steamservice_locate_ceg_servicecall(&svc, &db->ceg_servicecall, &loc);
+    if (!print_result("ceg_servicecall (steamservice.dylib)", failure)) return false;
+    printf("  AddModule=0x%llx CallFunction=0x%llx allocator=0x%llx ThreadProcess=0x%llx\n", (u64)loc.add_vm,
+           (u64)loc.call_vm, (u64)loc.allocator_vm, (u64)loc.work_vm);
+    printf("  not verifiable: unverified_layout.result_failed=%u (Steam for Linux's result when steamservice.exe "
+           "fails)\n",
+           db->ceg_servicecall.unverified_layout.result_failed);
+    return true;
+}
+
 int main(int argc, char **argv) {
     if (argc != 3) {
         fprintf(stderr, "usage: %s <steamclient.dylib> <anchor file to start from>\n", argv[0]);
@@ -129,36 +178,14 @@ int main(int argc, char **argv) {
     }
     AnchorDB db;
     if (!load_anchors(argv[2], &db)) return 1;
-
-    int fd = open(argv[1], O_RDONLY);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st) != 0 || st.st_size <= 0) {
-        if (fd >= 0) close(fd);
-        fprintf(stderr, "error: cannot open '%s'\n", argv[1]);
-        return 1;
-    }
-    size_t size = (size_t)st.st_size;
-    void *file = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (file == MAP_FAILED) {
-        fprintf(stderr, "error: cannot map '%s'\n", argv[1]);
-        return 1;
-    }
-
-    const uint8_t *slice = NULL;
-    size_t slice_size = 0;
     MachoImage steamclient;
-    if (!arm64_slice(file, size, &slice, &slice_size) || !macho_image_from_file(slice, slice_size, &steamclient)) {
-        munmap(file, size);
-        fprintf(stderr, "error: no arm64 Mach-O with __text and __cstring in '%s'\n", argv[1]);
-        return 1;
-    }
+    if (!map_image(argv[1], &steamclient)) return 1;
     SteamclientCtx ctx;
     steamclient_locate_all(&steamclient, &db, &ctx);
     print_verified(&db, &ctx);
     print_unverified(&db, &ctx);
-    munmap(file, size);
+    bool service_located = probe_steamservice(argv[1], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
-                   !ctx.terminate.failure;
+                   !ctx.terminate.failure && !ctx.ceg_extract.failure && service_located;
     return located ? 0 : 1;
 }

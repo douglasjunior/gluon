@@ -5,6 +5,8 @@ public enum EnablerFeature: Equatable, Hashable, Comparable {
     case webpatch
     case spawnFilter
     case terminateFallback
+    case cegExtract
+    case cegServicecall
     case other(String)
 
     public init(rawValue: String) {
@@ -15,6 +17,8 @@ public enum EnablerFeature: Equatable, Hashable, Comparable {
         case "webpatch": self = .webpatch
         case "spawn_filter": self = .spawnFilter
         case "terminate_fallback": self = .terminateFallback
+        case "ceg_extract": self = .cegExtract
+        case "ceg_servicecall": self = .cegServicecall
         default: self = .other(rawValue)
         }
     }
@@ -27,6 +31,8 @@ public enum EnablerFeature: Equatable, Hashable, Comparable {
         case .webpatch: return "webpatch"
         case .spawnFilter: return "spawn_filter"
         case .terminateFallback: return "terminate_fallback"
+        case .cegExtract: return "ceg_extract"
+        case .cegServicecall: return "ceg_servicecall"
         case .other(let value): return value
         }
     }

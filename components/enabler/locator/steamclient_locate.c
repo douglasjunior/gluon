@@ -279,6 +279,91 @@ const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAn
     return "kill branch not found";
 }
 
+typedef bool (*LdrDecoder)(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+
+static bool reads_offset(const MachoImage *sc, uint64_t from, uint64_t to, LdrDecoder decode, uint32_t offset) {
+    uint64_t text_end = sc->text_vmaddr + sc->text_size;
+    for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
+        uint32_t found = 0;
+        if (decode(macho_read_u32_vm(sc, pc), NULL, NULL, &found) && found == offset) return true;
+    }
+    return false;
+}
+
+static bool adds_offset(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t offset) {
+    uint64_t text_end = sc->text_vmaddr + sc->text_size;
+    for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
+        uint32_t found = 0;
+        if (macho_decode_add_imm(macho_read_u32_vm(sc, pc), NULL, NULL, &found) && found == offset) return true;
+    }
+    return false;
+}
+
+/* `mov wR, #value` followed by `str wR, [xN, #offset]` somewhere in [from, to). */
+static bool stores_constant(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t value, uint32_t offset) {
+    uint64_t text_end = sc->text_vmaddr + sc->text_size;
+    for (uint64_t pc = from; pc < to && pc + 2 * ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
+        uint8_t mov_rd = 0, str_rt = 0;
+        uint32_t imm = 0, found = 0;
+        if (macho_decode_mov_imm16(macho_read_u32_vm(sc, pc), &mov_rd, &imm) && imm == value &&
+            macho_decode_str_w_imm(macho_read_u32_vm(sc, pc + ARM64_INSN_BYTES), &str_rt, NULL, &found) &&
+            str_rt == mov_rd && found == offset) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The stub is the function that logs the failure line; the job proves it is the right one by running it as its
+ * threaded GUID-extraction step (it takes the stub's address next to the step's name) and by addressing the GUIDs. */
+const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out) {
+    memset(out, 0, sizeof(*out));
+
+    uint64_t stub = macho_image_find_func_by_string(sc, anchor->stub_string, anchor->stub_scan_back, NULL);
+    if (!stub) return "stub anchor not found";
+    uint64_t stub_end = stub + anchor->stub_scan_window;
+    if (!reads_offset(sc, stub, stub_end, macho_decode_ldr_x_imm, anchor->path_offset)) {
+        return "stub does not read the path offset";
+    }
+    if (!reads_offset(sc, stub, stub_end, macho_decode_ldr_w_imm, anchor->appid_offset)) {
+        return "stub does not read the app id offset";
+    }
+
+    uint64_t job_str = macho_image_find_string(sc, anchor->job_string);
+    uint64_t job_xref = 0;
+    if (!job_str || macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, job_str, &job_xref, 1) == 0) {
+        return "job anchor not found";
+    }
+    uint64_t window_start =
+        job_xref > sc->text_vmaddr + anchor->job_scan_window ? job_xref - anchor->job_scan_window : sc->text_vmaddr;
+    uint64_t stub_ref = 0;
+    size_t window_off = (size_t)(window_start - sc->text_vmaddr);
+    if (macho_find_adrp_add_xrefs(sc->text + window_off, (size_t)(job_xref - window_start), window_start, stub,
+                                  &stub_ref, 1) == 0) {
+        return "job does not run the stub";
+    }
+    uint64_t job_end = job_xref + anchor->job_scan_window;
+    if (!adds_offset(sc, job_xref, job_end, anchor->guid_drm_offset) ||
+        !adds_offset(sc, job_xref, job_end, anchor->guid_split_offset) ||
+        !adds_offset(sc, job_xref, job_end, anchor->guid_merge_offset)) {
+        return "job does not address the GUID offsets";
+    }
+
+    uint64_t ctor_str = macho_image_find_string(sc, anchor->ctor_string);
+    uint64_t ctor_xref = 0;
+    if (!ctor_str ||
+        macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, ctor_str, &ctor_xref, 1) == 0) {
+        return "constructor anchor not found";
+    }
+    uint64_t ctor_end = ctor_xref + anchor->ctor_scan_window;
+    if (!stores_constant(sc, ctor_xref, ctor_end, anchor->native_flags, anchor->flags_offset) ||
+        !stores_constant(sc, ctor_xref, ctor_end, anchor->compat_flags, anchor->flags_offset)) {
+        return "constructor does not set the download flags";
+    }
+    out->stub_vm = stub;
+    return NULL;
+}
+
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx) {
     memset(ctx, 0, sizeof(*ctx));
     ctx->sc = *sc;
@@ -290,4 +375,5 @@ void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, Steamclien
         steamclient_locate_oslist_override(sc, &db->oslist_override, compat_enable_vm, &ctx->oslist_override);
     ctx->compat_webui.failure = steamclient_locate_compat_webui(sc, &db->compat_webui, &ctx->compat_webui);
     ctx->terminate.failure = steamclient_locate_terminate(sc, &db->terminate_fallback, &ctx->terminate);
+    ctx->ceg_extract.failure = steamclient_locate_ceg_extract(sc, &db->ceg_extract, &ctx->ceg_extract);
 }

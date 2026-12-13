@@ -20,18 +20,27 @@ PURE_SRCS := \
 	locator/anchor_db.c \
 	locator/macho_scan.c \
 	locator/steamclient_locate.c \
+	locator/steamservice_locate.c \
+	features/ceg_guids.c \
+	features/ceg_servicecall.c \
 	features/compat_proto.c \
 	features/env_filter.c \
 	features/terminate_policy.c \
 	features/compat_webui_layout.c \
 	features/webpatch_rules.c
 
+# Code with effects that the unit tests still run (logging, spawning steamservice.exe through a fake launcher).
+EFFECT_SRCS := \
+	core/enabler_log.c \
+	features/ceg_run.c
+
 # Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
 	core/enabler_report.c \
 	core/enabler_hooks.c \
 	core/enabler_init.c \
-	core/enabler_log.c \
+	features/feat_ceg_extract.c \
+	features/feat_ceg_servicecall.c \
 	features/feat_compat_enable.c \
 	features/feat_compat_webui.c \
 	features/feat_oslist_override.c \
@@ -49,9 +58,9 @@ all: $(OUT)/libgluon_enabler.dylib
 	mkdir -p $(DIST)/share/gluon/anchors
 	cp -f anchors/*.json $(DIST)/share/gluon/anchors/
 
-$(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(RUNTIME_SRCS) $(DOBBY_LIB)
+$(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB)
 	mkdir -p $(OUT)
-	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
+	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
 	codesign -f -s - $@ >/dev/null 2>&1
 
 probe: $(BUILD_DIR)/anchor_probe
@@ -63,12 +72,12 @@ $(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_INPUTS)
 test: $(BUILD_DIR)/enabler_test
 	$(BUILD_DIR)/enabler_test
 
-$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS)
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS) $(EFFECT_SRCS)
 	mkdir -p $(BUILD_DIR)
-	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS)
+	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS) $(EFFECT_SRCS)
 
 tidy:
-	$(call tidy,$(PURE_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
+	$(call tidy,$(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
 
 clean:
 	rm -rf $(BUILD_DIR)
