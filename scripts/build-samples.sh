@@ -13,7 +13,7 @@ readonly OUT="$ROOT/tests/samples/bin"
 readonly SAMPLES=(
   "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
   "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32"
-  "debug_overflow:" "debugger_env:" "mshtml:ole32,oleaut32,user32"
+  "debug_overflow:" "debugger_env:" "mshtml:ole32,oleaut32,user32" "steam_launcher_chain:advapi32"
 )
 # Samples also built as 32-bit executables (<name>_test32.exe), for the i386 side of the runtime. Same format.
 readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "steam_missing_iface:" "mshtml:ole32,oleaut32,user32")

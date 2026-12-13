@@ -176,6 +176,20 @@ check_steamclient() {
   return "$rc"
 }
 
+# A launcher that starts the game and exits, run the way Steam runs a game: the pid ActiveProcess names, which
+# steam_api checks, must still be a running process when the game checks it, because the bridge stays until every game
+# process has exited (ADR 0054). The game reports in a file, as the launcher's exit code is the run's.
+check_launcher_chain() {
+  local out="$ROOT/build/smoke-launcher-chain" result
+  result="$out/result"
+  rm -rf "$out"
+  mkdir -p "$out"
+  gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/steam_launcher_chain_test.exe" \
+    "$(windows_path "$result")" || { echo "the run failed"; return 1; }
+  [[ -f "$result" ]] || { echo "the run ended before the game reported"; return 1; }
+  [[ "$(cat "$result")" == alive ]] || { echo "the game found ActiveProcess's pid dead: $(cat "$result")"; return 1; }
+}
+
 # A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
 # (ADR 0049). A fresh prefix is used so that a registry left by an older run cannot hide a missing default.
 check_wine_inf_defaults() {
@@ -367,6 +381,7 @@ main() {
   run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
   run_check "without Valve's files ActiveProcess names lsteamclient (64-bit)" 1 "" check_steamclient 64 fallback
   run_check "without Valve's files ActiveProcess names lsteamclient (32-bit)" 1 "" check_steamclient 32 fallback
+  run_check "ActiveProcess's pid lives until the game started by a launcher exits" 1 "" check_launcher_chain
   run_check "Steam overlay loads in a game without Steamworks" 1 "" \
     check_overlay_loading "$SAMPLES/text_metrics_test.exe"
   run_check "Steam overlay loads once in a game with Steamworks" 1 "" \
