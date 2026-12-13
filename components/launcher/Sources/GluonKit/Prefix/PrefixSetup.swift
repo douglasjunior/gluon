@@ -69,9 +69,9 @@ enum PrefixSetup {
     }
 
     /// Everything done to the prefix before Wine starts the game: the variant's prefix made active, first boot,
-    /// profile layout and the user's data carried over from the previous variant's prefix, Steam keys, DLLs and
-    /// Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed is
-    /// reported and the launch goes on (ADR 0039).
+    /// profile layout and the user's data carried over from the previous variant's prefix, game drive, Steam keys,
+    /// DLLs and Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed
+    /// is reported and the launch goes on (ADR 0039).
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
@@ -85,6 +85,7 @@ enum PrefixSetup {
         layout.ensureRealShellDirs(req.prefix)
         layout.ensureLegacyUserPaths(req.prefix)
         slots.carryPending(layout: layout)
+        GameDrive.sync(env: req.env, prefix: req.prefix, ops: ops)
 
         let variant = req.ctx.variant
 

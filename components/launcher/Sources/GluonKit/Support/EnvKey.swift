@@ -19,6 +19,7 @@ public enum EnvKey {
     public static let steamPath = "GLUON_STEAM_PATH"
     public static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
     public static let dryRun = "GLUON_DRY_RUN"
+    public static let gameDrive = "GLUON_GAME_DRIVE"
 
     // Wine
     static let wineDebug = "WINEDEBUG"
@@ -58,6 +59,7 @@ public enum EnvKey {
     static let steamGameId = "SteamGameId"
     static let steamCompatDataPath = "STEAM_COMPAT_DATA_PATH"
     static let steamCompatInstallPath = "STEAM_COMPAT_INSTALL_PATH"
+    static let steamCompatLibraryPaths = "STEAM_COMPAT_LIBRARY_PATHS"
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
 
