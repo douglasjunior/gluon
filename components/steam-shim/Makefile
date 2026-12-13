@@ -5,15 +5,15 @@ BUILD_DIR ?= $(ROOT)/build/steam-shim
 MINGW_CC ?= x86_64-w64-mingw32-gcc
 
 SRCS := gluon_bridge.c command_line.c
-MINGW_FLAGS := -O2 $(WARNINGS) -municode -mwindows
-# command_line.c is plain C, so its tests run on the build machine.
+MINGW_FLAGS := -O2 $(WARNINGS) -municode -mwindows -I$(SHARED_DIR)
+# command_line.c is plain C, so its test runs on the build machine.
 TEST_FLAGS := -arch $(HOST_ARCH) $(WARNINGS) -I$(SHARED_DIR)
 
 .PHONY: all test tidy
 
 all: $(OUT)/gluon_bridge.exe
 
-$(OUT)/gluon_bridge.exe: $(SRCS) command_line.h $(MAKE_DEPS)
+$(OUT)/gluon_bridge.exe: $(SRCS) command_line.h $(SHARED_HEADERS) $(MAKE_DEPS)
 	mkdir -p $(OUT)
 	$(MINGW_CC) $(MINGW_FLAGS) -o $@ $(SRCS) -ladvapi32
 

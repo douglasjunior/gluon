@@ -1,6 +1,6 @@
 # 0033 — Distribute compiled lsteamclient under Steamworks SDK and LGPL terms
 
-- Status: Accepted
+- Status: Amended by [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

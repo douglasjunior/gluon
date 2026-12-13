@@ -1,4 +1,4 @@
-# Settings shared by the native components (enabler, overlay-shim, overlay-glfix, lsteamclient, steam-shim).
+# Settings shared by the native components (enabler, overlay-shim, overlay-glfix, overlay-loader, lsteamclient, steam-shim).
 # Each component Makefile includes this file first, so the deployment target, warnings and clang-tidy invocation
 # are defined once.
 
@@ -12,6 +12,7 @@ SHARED_DIR := $(ROOT)/components/shared
 SHARED_HEADERS := $(wildcard $(SHARED_DIR)/*.h)
 # Shared C code a component compiles in itself.
 MACHO_REBIND_SRC := $(SHARED_DIR)/macho_rebind.c
+GLUON_LOG_SRC := $(SHARED_DIR)/gluon_log.c
 
 # Rebuild everything a component produces when its Makefile or these shared settings change.
 MAKE_DEPS := Makefile $(ROOT)/components/native.mk

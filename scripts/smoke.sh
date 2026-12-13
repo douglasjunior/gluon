@@ -4,6 +4,9 @@
 # Usage: ./scripts/smoke.sh   (GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh tests the upstream Wine 11 variant)
 #
 # No `set -e` on purpose: a failing check must be reported and the run must go on with the next one.
+#
+# The check_* functions are run by run_check, which shellcheck cannot follow.
+# shellcheck disable=SC2329
 set -uo pipefail
 
 # shellcheck source=lib/common.sh
@@ -12,12 +15,20 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
 readonly DIST
 readonly SAMPLES="$ROOT/tests/samples/bin"
+readonly SAMPLE_MEDIA="$ROOT/tests/samples/media"
 if [[ "$(basename "$DIST")" == gluon ]]; then
   PFX="$ROOT/build/smoke-prefix"
 else
   PFX="$ROOT/build/smoke-prefix-$(basename "$DIST")"
 fi
 readonly PFX
+# A second prefix, created under DXMT's routing: wineboot copies the builtins it can find into a new prefix, so a
+# prefix created under another routing would mask a DLL that DXMT's routing cannot reach.
+readonly PFX_DXMT="$PFX-dxmt"
+# A third one for the Steam client checks, which place stand-in files in it: it is removed when the run ends, however it
+# ends, so that nothing of the stand-ins outlives the run.
+readonly PFX_STEAMCLIENT="$PFX-steamclient"
+readonly STEAMCLIENT_OUT="$ROOT/build/smoke-steamclient"
 required_failed=0
 
 report() { printf '%-4s %s%s\n' "$1" "$2" "${3:+ — $3}"; }
@@ -43,10 +54,47 @@ run_check() {
   rm -f "$tmp"
 }
 
-# gluon <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of `gluon run`...>
+# gluon <verb> <compat data path> <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of the verb...>
 gluon() {
-  GLUON_D3D9="$1" GLUON_D3D11="$2" GLUON_D3D12="$3" STEAM_COMPAT_DATA_PATH="$PFX" \
-    WINEDLLOVERRIDES="winedbg.exe=d;${WINEDLLOVERRIDES:-}" "$DIST/gluon" run "${@:4}"
+  local verb="$1" compat_data="$2"
+  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$DIST/gluon" "$verb" "${@:6}"
+}
+
+# gluon_wined3d <arguments of `gluon run`...>: runs in the shared prefix with wined3d for every Direct3D version, which
+# needs no graphics driver.
+gluon_wined3d() {
+  gluon run "$PFX" wined3d wined3d wined3d "$@"
+}
+
+# windows_path <path>: the Windows path of a Mac path, through Wine's Z: drive.
+windows_path() {
+  printf 'Z:%s\n' "${1//\//\\}"
+}
+
+# with_timeout <seconds> <compat data path> <command...>: runs the command (a function or a program) and, when it is
+# still running after the time, kills the Wine processes of that compat data path and returns 124. macOS has no
+# timeout command.
+with_timeout() {
+  local seconds="$1" compat_data="$2" pid watchdog status timed_out second
+  shift 2
+  timed_out="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-timeout.XXXXXX")"
+  rm -f "$timed_out"
+  "$@" &
+  pid=$!
+  (
+    for ((second = 0; second < seconds; second++)); do
+      kill -0 "$pid" 2>/dev/null || exit 0
+      sleep 1
+    done
+    touch "$timed_out"
+    WINEPREFIX="$compat_data/pfx" "$DIST/bin/wineserver" -k
+  ) &
+  watchdog=$!
+  wait "$pid" && status=0 || status=$?
+  wait "$watchdog" || true
+  [[ ! -e "$timed_out" ]] || status=124
+  rm -f "$timed_out"
+  return "$status"
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
@@ -87,32 +135,138 @@ check_pe_sse_math() {
   [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
 }
 
-check_missing_interface() {
-  local status_tmp stderr_tmp rc=0 stderr_count json_count
-  mkdir -p "$ROOT/build"
-  status_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-status.XXXXXX")"
-  stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
-  rm -f "$status_tmp"
-  if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
-      gluon wined3d wined3d wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
-    tail -n 5 "$stderr_tmp"
+# check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
+# bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
+# holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
+# placed in the prefix (the sample is told the file name), the sample finds it is the stand-in image, and lsteamclient still
+# answers CreateInterface, reporting the unknown interface once. With "fallback" nothing was fetched: ActiveProcess
+# must name lsteamclient.dll, and a copy left by an earlier case must be gone.
+check_steamclient() {
+  local bits="$1" files="$2" sample expected rc=0 log="$STEAMCLIENT_OUT/last-run.log"
+  local status_file="$STEAMCLIENT_OUT/status" support="$STEAMCLIENT_OUT/support" count
+  if [[ "$bits" == 64 ]]; then
+    sample="$SAMPLES/steam_missing_iface_test.exe" expected=steamclient64.dll
+  else
+    sample="$SAMPLES/steam_missing_iface_test32.exe" expected=steamclient.dll
+  fi
+  rm -rf "$STEAMCLIENT_OUT"
+  mkdir -p "$support/legacycompat"
+  if [[ "$files" == valve ]]; then
+    cp "$SAMPLES/standin64/steamclient64.dll" "$SAMPLES/standin32/steamclient.dll" "$support/legacycompat/"
+  else
+    expected=lsteamclient.dll
+  fi
+  (
+    export SteamAppId=12345 GLUON_APP_SUPPORT="$support" GLUON_LOG_FILE="$log" GLUON_STEAM_STATUS_FILE="$status_file"
+    gluon waitforexitandrun "$PFX_STEAMCLIENT" wined3d wined3d wined3d "$sample" "$expected"
+  ) || { tail -n 5 "$log"; return 1; }
+  count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$log" || true)"
+  if [[ "$rc" == 0 && "$count" != 1 ]]; then
+    echo "expected 1 stderr missing-interface line, got $count"
     rc=1
   fi
-  stderr_count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$stderr_tmp" || true)"
-  json_count="$(wc -l <"$status_tmp" 2>/dev/null | tr -d ' ' || echo 0)"
-  if [[ "$rc" == 0 && "$stderr_count" != 1 ]]; then
-    echo "expected 1 stderr missing-interface line, got $stderr_count"
+  if [[ "$rc" == 0 && "$(wc -l <"$status_file" 2>/dev/null | tr -d ' ')" != 1 ]]; then
+    echo "expected 1 JSONL line in status file: $(cat "$status_file" 2>/dev/null || true)"
     rc=1
   fi
-  if [[ "$rc" == 0 && "$json_count" != 1 ]]; then
-    echo "expected 1 JSONL line in status file, got $json_count"
+  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_file" >/dev/null 2>&1; then
+    echo "unexpected JSONL payload: $(cat "$status_file" 2>/dev/null || true)"
     rc=1
   fi
-  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_tmp" >/dev/null 2>&1; then
-    echo "unexpected JSONL payload: $(cat "$status_tmp" 2>/dev/null || true)"
+  return "$rc"
+}
+
+# A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
+# (ADR 0049). A fresh prefix is used so that a registry left by an older run cannot hide a missing default.
+check_wine_inf_defaults() {
+  local fresh="$ROOT/build/smoke-prefix-fresh" modeset dialog
+  rm -rf "$fresh"
+  mkdir -p "$fresh"
+  modeset="$(gluon run "$fresh" wined3d wined3d wined3d reg query 'HKCU\Software\Wine\X11 Driver' /v EmulateModeset)" ||
+    { echo "$modeset"; return 1; }
+  dialog="$(gluon run "$fresh" wined3d wined3d wined3d reg query 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog)" ||
+    { echo "$dialog"; return 1; }
+  [[ "$modeset" =~ EmulateModeset[[:space:]]+REG_SZ[[:space:]]+Y ]] || { echo "EmulateModeset is not Y: $modeset"; return 1; }
+  [[ "$dialog" =~ ShowCrashDialog[[:space:]]+REG_DWORD[[:space:]]+0x0 ]] || { echo "ShowCrashDialog is not 0: $dialog"; return 1; }
+}
+
+# A fullscreen GUI program that crashes, run the way Steam runs a game (output in a log file): the run ends instead of
+# waiting for a crash dialog, with the crash status, and winedbg's backtrace is in the log (ADR 0049). A hang is cut
+# after 90 s.
+check_crash_backtrace() {
+  local log="$ROOT/build/smoke-crash.log" status=0
+  rm -f "$log"
+  GLUON_LOG_FILE="$log" with_timeout 90 "$PFX" \
+    gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/fullscreen_crash_test.exe" 200 || status=$?
+  [[ "$status" != 0 ]] || { echo "the crashing sample exited with status 0"; return 1; }
+  [[ "$status" != 124 ]] || { echo "the crashing sample was still running after 90 s (a crash dialog?)"; return 1; }
+  grep -q 'fullscreen_crash: crashing' "$log" || { echo "the sample did not reach its crash: $(tail -n 1 "$log")"; return 1; }
+  grep -q '^Backtrace:' "$log" || { echo "no winedbg backtrace in the log: $(tail -n 1 "$log")"; return 1; }
+}
+
+# The debugger Wine starts for a crashed program gets the program's environment with WINEDEBUG emptied, and nothing
+# else changed (patches/wine-*/debugger-environment.patch). A prefix of its own makes the sample its AeDebug debugger;
+# the sample writes its environment before it crashes, and again as the debugger.
+check_debugger_environment() {
+  local prefix="$PFX-debugger-env" out="$ROOT/build/smoke-debugger-env" sample debugger
+  local aedebug='HKLM\Software\Microsoft\Windows NT\CurrentVersion\AeDebug'
+  mkdir -p "$prefix"
+  sample="$(windows_path "$SAMPLES/debugger_env_test.exe")"
+  debugger="\"$sample\" \"$(windows_path "$out/debugger.txt")\" %ld %ld"
+  gluon run "$prefix" wined3d wined3d wined3d reg add "$aedebug" /v Debugger /t REG_SZ /d "$debugger" /f >/dev/null ||
+    { echo "could not set the AeDebug debugger"; return 1; }
+  # The launcher orders the environment differently on each run, and in some orders a damaged variable is one Wine
+  # sets again in the new process (WINELOADER), which hides the damage; three crashes make missing it unlikely.
+  crash_with_debugger "$prefix" "$out" && crash_with_debugger "$prefix" "$out" && crash_with_debugger "$prefix" "$out"
+}
+
+# crash_with_debugger <prefix> <out dir>: one crash of check_debugger_environment, compared in <out dir>.
+crash_with_debugger() {
+  local prefix="$1" out="$2" changed
+  rm -rf "$out"
+  mkdir -p "$out"
+  if gluon run "$prefix" wined3d wined3d wined3d "$SAMPLES/debugger_env_test.exe" crash \
+    "$(windows_path "$out/program.txt")"; then
+    echo "the crashing sample exited with status 0"
+    return 1
+  fi
+  [[ -f "$out/program.txt" && -f "$out/debugger.txt" ]] || { echo "the sample or the debugger did not run"; return 1; }
+  grep -q '^WINEDEBUG=.' "$out/program.txt" || { echo "the program ran without WINEDEBUG"; return 1; }
+  changed="$(diff <(sed 's/^WINEDEBUG=.*/WINEDEBUG=/' "$out/program.txt" | sort) <(sort "$out/debugger.txt"))" ||
+    { echo "the debugger's environment differs: $(head -n 4 <<<"$changed" | tr '\n' ' ')"; return 1; }
+}
+
+# Steam passes its overlay libraries to `gluon waitforexitandrun`, and the game must get them in its own process
+# whether or not it uses Steamworks, and nothing else may (wineserver, services, the bridge). Stand-ins for Valve's
+# overlay and Gluon's shim write a line naming the process each time they load or install; the launcher, the bridge
+# and Wine's promotion of the game's DYLD_INSERT_LIBRARIES are the real ones. The samples are the game, so their
+# directory is the install directory Steam would pass.
+# check_overlay_loading <sample exe> [VAR=value...]
+check_overlay_loading() {
+  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads event assignment
+  shift
+  marker="$out/marker"
+  rm -rf "$out"
+  mkdir -p "$out/support"
+  make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
+  (
+    for assignment in "$@"; do declare -x "$assignment"; done
+    export STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" \
+      GLUON_LOG_FILE="$out/last-run.log" STEAM_DYLD_INSERT_LIBRARIES="$out/bin/standin_overlay.dylib" \
+      GLUON_OVERLAY_SHIM="$out/bin/standin_shim.dylib" GLUON_OVERLAY_GLFIX=0
+    gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$sample"
+  ) || rc=1
+  [[ -f "$marker" ]] || { echo "no overlay library was loaded in any process"; return 1; }
+  if grep -q 'program=wineserver' "$marker"; then
+    echo "the overlay was loaded into wineserver"
     rc=1
   fi
-  rm -f "$status_tmp" "$stderr_tmp"
+  pids="$(sed -n 's/.* pid=\([0-9]*\) .*/\1/p' "$marker" | sort -u | wc -l | tr -d ' ')"
+  [[ "$pids" == 1 ]] || { echo "the overlay was loaded in $pids processes, expected only the game"; rc=1; }
+  for event in 'overlay loaded' 'shim loaded' 'shim installed'; do
+    loads="$(grep -c "^$event " "$marker" || true)"
+    [[ "$loads" == 1 ]] || { echo "'$event' happened $loads times, expected once"; rc=1; }
+  done
   return "$rc"
 }
 
@@ -125,52 +279,97 @@ check_managed_exe() {
   [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
   rm -rf "$out"
   mkdir -p "$out"
-  gluon wined3d wined3d wined3d "$mono/lib/mono/4.5/mcs.exe" "-out:Z:$out/managed_test.exe" \
+  gluon_wined3d "$mono/lib/mono/4.5/mcs.exe" "-out:Z:$out/managed_test.exe" \
     "Z:$ROOT/tests/samples/managed_test.cs" || return 1
-  printed="$(gluon wined3d wined3d wined3d "$out/managed_test.exe")" || return 1
+  printed="$(gluon_wined3d "$out/managed_test.exe")" || return 1
   [[ "${printed//$'\r'/}" == *"gluon-managed-ok 4"* ]] || { echo "the managed sample printed: $printed"; return 1; }
 }
 
+# A message that does not fit ntdll's 1024-byte debug buffer must be cut, not abort the process: the sample writes a
+# 4000-byte line and the cut shows as the truncation marker.
+check_long_debug_message() {
+  local printed
+  printed="$(gluon_wined3d "$SAMPLES/debug_overflow_test.exe" 2>&1)" || true
+  [[ "$printed" == *"debug_overflow: OK"* ]] || { echo "${printed##*$'\n'}"; return 1; }
+  [[ "$printed" == *"...[truncated]"* ]] || { echo "the long message was not cut"; return 1; }
+}
+
+# One run at a time per checkout: the checks share the prefix, build/smoke-* and the Wine server, and two runs
+# corrupt each other's results (a marker file with the lines of both, a compile that finds its output replaced).
+lock_smoke_run() {
+  local lock="$ROOT/build/smoke.lock" holder
+  mkdir -p "$ROOT/build"
+  if ! mkdir "$lock" 2>/dev/null; then
+    holder="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+      echo "another smoke.sh run (pid $holder) is using this checkout's prefix; wait for it"
+      exit 1
+    fi
+    rm -rf "$lock"
+    mkdir "$lock"
+  fi
+  echo $$ >"$lock/pid"
+  # Also on an interruption: the exit status is the shell's usual one for the signal, and the trap on EXIT runs.
+  trap cleanup_smoke_run EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+
+# What a run leaves only while it runs: the lock and the stand-ins of the Steam client checks, which live in a prefix and
+# a folder of their own.
+cleanup_smoke_run() {
+  rm -rf "$ROOT/build/smoke.lock" "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT"
+}
+
 main() {
+  lock_smoke_run
+  rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
     exit 1
   fi
-  mkdir -p "$PFX"
+  mkdir -p "$PFX" "$PFX_DXMT"
   export WINEDEBUG=-all
 
   run_check "wine cmd /c ver" 1 "" \
-    gluon wined3d wined3d wined3d cmd /c ver
+    gluon_wined3d cmd /c ver
+  run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
+    gluon_wined3d "$SAMPLES/text_metrics_test.exe"
+  run_check "GStreamer decodes MPEG-1 video and MP2 audio (Media Foundation)" 1 "" \
+    gluon_wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
+  run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
+    gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
+  run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
+  run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
+  run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
-    gluon dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
-    gluon dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
+    gluon run "$PFX" dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
   run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" \
-    gluon dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
+    gluon run "$PFX" dxvk dxvk vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D12 via vkd3d-proton" 0 "$(vk_skip)" \
-    gluon dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d12_test.exe"
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
-    gluon dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
-  if check_pe_sse_math_out="$(check_pe_sse_math 2>&1)"; then
-    report PASS "32-bit Windows code uses SSE math"
-  else
-    report FAIL "32-bit Windows code uses SSE math" "$(tail -n 1 <<< "$check_pe_sse_math_out")"
-    required_failed=1
-  fi
-  if check_managed_exe_out="$(check_managed_exe 2>&1)"; then
-    report PASS "Wine Mono runs a .NET exe"
-  else
-    report FAIL "Wine Mono runs a .NET exe" "$(tail -n 1 <<< "$check_managed_exe_out")"
-    required_failed=1
-  fi
-  if check_missing_interface_out="$(check_missing_interface 2>&1)"; then
-    report PASS "lsteamclient missing-interface report"
-  else
-    report FAIL "lsteamclient missing-interface report" "$(tail -n 1 <<< "$check_missing_interface_out")"
-    required_failed=1
-  fi
+    gluon run "$PFX" dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
+  run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
+  run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
+  run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
+  run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
+  run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
+  run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
+  run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
+  run_check "without Valve's files ActiveProcess names lsteamclient (64-bit)" 1 "" check_steamclient 64 fallback
+  run_check "without Valve's files ActiveProcess names lsteamclient (32-bit)" 1 "" check_steamclient 32 fallback
+  run_check "Steam overlay loads in a game without Steamworks" 1 "" \
+    check_overlay_loading "$SAMPLES/text_metrics_test.exe"
+  run_check "Steam overlay loads once in a game with Steamworks" 1 "" \
+    check_overlay_loading "$SAMPLES/steam_missing_iface_test.exe" SteamAppId=12345 \
+    GLUON_STEAM_STATUS_FILE="$ROOT/build/smoke-overlay-status"
   local component out
-  for component in enabler overlay-shim steam-shim; do
+  for component in enabler overlay-shim overlay-loader steam-shim; do
     if out="$(make -C "$ROOT/components/$component" test 2>&1)"; then
       report PASS "$component unit tests"
     else

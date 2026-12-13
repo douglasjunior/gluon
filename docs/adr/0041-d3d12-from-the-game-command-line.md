@@ -24,7 +24,8 @@ version, that switch decides the run: `-dx12`, `-d3d12` (Unreal Engine) and `-fo
 `-dx11`, `-d3d11` and `-force-d3d11` mean it is not, even if the install has D3D12 files. The last such switch wins.
 Switches are matched whole and case-insensitively. Without one, the file detection of 0012 applies unchanged. The
 argument decision is a function of the current command line only and is never cached; the file scan keeps its
-cache. An exported `GLUON_D3D11` and `GLUON_NO_QUIRKS=1` still take precedence over both.
+cache. `D3D12Routing` asks `D3D12Detector` and reports the argument as the reason in its notice and outcome. An
+exported `GLUON_D3D11` and `GLUON_NO_QUIRKS=1` still take precedence over both.
 
 This amends the "detector marks a title D3D12 from file names" decision of 0012.
 

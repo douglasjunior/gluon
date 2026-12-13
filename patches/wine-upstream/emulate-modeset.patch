@@ -1,0 +1,26 @@
+What: sets HKCU\Software\Wine\X11 Driver\EmulateModeset to "Y" in wine.inf, so every prefix has it.
+Why: winemac lists only the host's display modes and a Retina Mac has no 4:3 mode, so a game that asks for 800x600 finds
+none. With EmulateModeset win32u adds its standard modes and accepts mode changes without touching the display, scaling
+the fullscreen image instead (dlls/win32u/sysparams.c), as Proton does. wineboot applies wine.inf when it creates a
+prefix and again when the Wine build changes.
+
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -62,6 +62,7 @@
+     CurrentVersion,\
+     Debugger,\
+     DirectX,\
++    Display,\
+     Fonts,\
+     LicenseInformation,\
+     MCI,\
+@@ -410,6 +411,9 @@
+ HKLM,%CurrentVersionNT%\AeDebug,"Auto",2,"1"
+ HKCU,Software\Wine\Debug,"RelayExclude",2,"ntdll.RtlEnterCriticalSection;ntdll.RtlTryEnterCriticalSection;ntdll.RtlLeaveCriticalSection;kernel32.48;kernel32.49;kernel32.94;kernel32.95;kernel32.96;kernel32.97;kernel32.98;kernel32.TlsGetValue;kernel32.TlsSetValue;kernel32.FlsGetValue;kernel32.FlsSetValue;kernel32.SetLastError"
+ HKCU,Software\Wine\Debug,"RelayFromExclude",2,"winex11.drv;winemac.drv;user32;gdi32;advapi32;kernel32"
++
++[Display]
++HKCU,Software\Wine\X11 Driver,"EmulateModeset",,"Y"
+ 
+ [DirectX]
+ HKLM,Software\Microsoft\DirectX,"Version",,"4.09.00.0904"
