@@ -193,6 +193,23 @@ check_launcher_chain() {
   [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
 }
 
+# D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory
+# and DXMT follows it on the DLL path (ADR 0042). A stand-in GPTK folder (the x86_64-windows directory, no D3DMetal
+# files) makes the launcher route to D3DMetal without the imported toolkit. winemetal.dll exists only in DXMT, so the
+# sample loading it, and drawing, shows that the 32-bit process was routed to DXMT. The sample runs in the DXMT prefix.
+check_d3dmetal_routing_32bit() {
+  local gptk="$ROOT/build/smoke-gptk-standin" log="$ROOT/build/smoke-gptk-routing.log" resolved
+  rm -rf "$gptk"
+  mkdir -p "$gptk/wine/x86_64-windows"
+  resolved="$(GLUON_GPTK_DIR="$gptk" GLUON_DRY_RUN=1 GLUON_D3D11=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX_DXMT" \
+    "$DIST/gluon" run /usr/bin/true 2>&1 | sed -n 's/^GLUON_RESOLVED=//p')"
+  [[ "$resolved" == *,d3dmetal,* ]] || { echo "the launcher would not route D3D11 to D3DMetal ($resolved)"; rm -rf "$gptk"; return 1; }
+  GLUON_GPTK_DIR="$gptk" WINEDEBUG=+loaddll gluon run "$PFX_DXMT" dxvk d3dmetal vkd3d "$SAMPLES/d3d10_test32.exe" >"$log" 2>&1 ||
+    { tail -n 3 "$log"; rm -rf "$gptk"; return 1; }
+  rm -rf "$gptk"
+  grep -q 'Loaded L"[^"]*winemetal.dll"' "$log" || { echo "the 32-bit process did not load DXMT's winemetal.dll"; return 1; }
+}
+
 # A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
 # (ADR 0049). A fresh prefix is used so that a registry left by an older run cannot hide a missing default.
 check_wine_inf_defaults() {
@@ -361,6 +378,8 @@ main() {
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
+  run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    check_d3dmetal_routing_32bit
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
