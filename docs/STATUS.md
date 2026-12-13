@@ -18,7 +18,7 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
 - **Wine add-ons:** Wine Mono 10.4.1 and Wine Gecko 2.47.4 (32-bit and 64-bit) are shipped as shared installs in
   `share/wine/mono/` and `share/wine/gecko/`, so managed and mixed-mode games and programs with an embedded HTML view
   start without a download ([0037](adr/0037-ship-wine-mono.md), [0043](adr/0043-ship-wine-gecko.md)). Neither `mscoree`
-  nor `mshtml` is disabled. Unpacked they take about 237 MB (Mono), 107 MB (Gecko x86) and 119 MB (Gecko x86_64).
+  nor `mshtml` is disabled.
 - **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
@@ -66,10 +66,16 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   about 30 to 45 fps on Low with FSR 3, and its first launch compiles Metal pipelines for minutes on a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
   ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)). The 32-bit launcher of such a title (Sniper
-  Elite 4) gets DXMT and its 64-bit processes D3DMetal ([0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md));
-  not yet validated through Steam. A game that a launcher starts needs `ActiveProcess\pid` alive after the launcher exits
-  (Sniper Elite 4 and 5, Gotham Knights; [0054](adr/0054-bridge-stays-until-every-game-process-exits.md)); the smoke
-  item passes, the games through Steam are not yet validated.
+  Elite 4) gets DXMT and its 64-bit processes D3DMetal
+  ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
+  stand-in toolkit folder and no real GPTK.
+- **Sniper Elite 4 exits about 2 s after it connects to Steam:** through Steam the launcher renders (DXMT, with Wine
+  Gecko for its news page) and PLAY starts `SniperElite4_DX11.exe`; Steam's API starts (no `S_API FAIL` with
+  `ActiveProcess\pid` alive, [0054](adr/0054-bridge-stays-until-every-game-process-exits.md)), then the game exits with
+  no exception, also with `GLUON_D3D11=dxmt`. Cause not found; the DX12 executable and the D3DMetal route were not
+  reached.
+- **Gotham Knights was not run with the final build** of this routing and bridge (its per-game quirk sets
+  `GLUON_D3D11=d3dmetal`; [GAMES.md](GAMES.md)).
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
