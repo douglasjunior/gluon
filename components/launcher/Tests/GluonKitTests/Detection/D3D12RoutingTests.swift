@@ -6,12 +6,11 @@ final class D3D12RoutingTests: XCTestCase {
     override func setUp() { tmp = makeTemp() }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    func testShouldDetectOnlyWhenNothingElseDecidedTheBackend() {
-        XCTAssertTrue(D3D12Routing.shouldDetect(env: [:], hasProgram: true))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: [:], hasProgram: false))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: ["GLUON_D3D11": "dxmt"], hasProgram: true))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: ["GLUON_NO_QUIRKS": "1"], hasProgram: true))
-        XCTAssertTrue(D3D12Routing.shouldDetect(env: ["GLUON_D3D11": ""], hasProgram: true))
+    func testRoutingIsOpenOnlyWhenNothingElseDecidedTheBackend() {
+        XCTAssertTrue(D3D12Routing.isUndecided(env: [:]))
+        XCTAssertFalse(D3D12Routing.isUndecided(env: ["GLUON_D3D11": "dxmt"]))
+        XCTAssertFalse(D3D12Routing.isUndecided(env: ["GLUON_NO_QUIRKS": "1"]))
+        XCTAssertTrue(D3D12Routing.isUndecided(env: ["GLUON_D3D11": ""]))
     }
 
     private func d3d12Game() -> String {
@@ -113,5 +112,30 @@ final class D3D12RoutingTests: XCTestCase {
             D3D12Routing.apply(ctx: c, env: &env, args: [exe] + args, ops: Ops(stderr: { _ in }))
             XCTAssertEqual(env["GLUON_D3D11"], expected)
         }
+    }
+
+    func testDx12RoutesEvenWhenTheProgramIsNotOnDisk() {
+        // the arguments decide before any file is read; without a switch a missing program routes nothing
+        let c = makeContext(tmp, ["SteamAppId": "7"])
+        var env = c.env
+        let missing = FileSystem.join(tmp, "none.exe")
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [missing, "-dx12"], ops: Ops(stderr: { _ in })),
+                       .routed(reason: "launch argument -dx12"))
+        XCTAssertEqual(env["GLUON_D3D11"], "d3dmetal")
+    }
+
+    func testDx12WritesNoCacheFile() {
+        let run = route(args: ["-dx12"])
+        XCTAssertEqual(run.outcome, .routed(reason: "launch argument -dx12"))
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
+    }
+
+    func testACachedFileScanDoesNotOverrideADx11Launch() {
+        let files = ["Engine/d3d12core.dll"]
+        XCTAssertEqual(route(args: [], files: files).outcome, .routed(reason: "Engine/d3d12core.dll"))
+        XCTAssertTrue(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
+        let dx11 = route(args: ["-dx11"], files: files)
+        XCTAssertEqual(dx11.outcome, .notRouted)
+        XCTAssertNil(dx11.env["GLUON_D3D11"])
     }
 }

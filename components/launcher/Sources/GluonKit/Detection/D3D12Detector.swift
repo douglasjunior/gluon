@@ -1,6 +1,7 @@
 import Foundation
 
-/// Heuristic D3D12 detection by file names (no PE parsing), cached under ~/Library/Caches/gluon/d3d12/<appid>.json.
+/// Decides whether a run is D3D12: the game's own Direct3D switch when its arguments have one (never cached), else a
+/// heuristic scan of the install's file names (no PE parsing), cached under ~/Library/Caches/gluon/d3d12/<appid>.json.
 enum D3D12Detector {
     private static let maxIniBytes = 1 << 20
 
@@ -50,15 +51,16 @@ enum D3D12Detector {
 
     // MARK: Decision
 
-    /// Why this run is D3D12, or "" when it is not. The game's own command line decides when it names a version
-    /// (the same app id can run either per Steam launch option, so that answer is never cached); otherwise the
-    /// install's files decide, through the cache.
-    static func reason(ctx: Context, env: [String: String], args: [String], ops: Ops) -> String {
-        guard let program = args.first else { return "" }
-        if let requested = requestedDirect3D(arguments: args.dropFirst()) {
-            return requested.is12 ? "launch argument \(requested.switch)" : ""
+    /// Why this run is D3D12, or "" when it is not. The game's own arguments decide when they name a version (the same
+    /// app id can run either per Steam launch option, so that answer is never cached, and the program need not exist
+    /// on disk); otherwise the install's files decide, through the cache.
+    static func reason(ctx: Context, env: [String: String], program: String, arguments: ArraySlice<String>,
+                       ops: Ops) -> String {
+        switch rendererRequest(in: arguments) {
+        case .direct3D12(let argument): return "launch argument \(argument)"
+        case .direct3D11: return ""
+        case nil: return FileSystem.isFile(program) ? detect(ctx: ctx, env: env, exe: program, ops: ops) : ""
         }
-        return FileSystem.isFile(program) ? detect(ctx: ctx, env: env, exe: program, ops: ops) : ""
     }
 
     // MARK: Cached detection
