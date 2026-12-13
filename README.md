@@ -47,6 +47,21 @@ Gluon targets single-player games.
 - 🍎 **Native Mac games stay native.** If a game has a Mac version, Steam still runs that one.
 - ↩️ **Everything is reversible.** One button puts Steam back the way it was.
 
+## 🧭 Why Gluon?
+
+- **It plays from the Mac Steam app.** Other approaches run the Windows version of Steam inside a Windows environment.
+  Gluon is a compatibility tool for the regular Mac Steam app, the way Proton is on Linux: Steam keeps running natively
+  and Gluon takes over only when you press Play on a Windows game. Steam features work through the Mac client: Cloud
+  saves, the overlay, and Steam's own DRM steps that Steam for Linux runs for Proton games.
+- **The goal is Proton's experience on the Mac.** Gluon follows Proton's design and reuses its open-source pieces wherever
+  macOS allows.
+- **No piracy and no DRM circumvention.** Gluon runs the games you own, through Steam, and lets Steam and each game's own
+  protection do their work. It never patches or skips a protection.
+- **The Steam client is not rewritten.** Steam stays unchanged on disk; Gluon injects behavior at run time to switch on
+  Valve's own compatibility-tool paths, and one button takes it out again.
+- **No recompilation or ports.** Gluon runs the original Windows games as they are. It does not recompile or port games,
+  from PC or from consoles.
+
 ## ✅ Requirements
 
 - A Mac with **Apple Silicon** (M1 or later).
