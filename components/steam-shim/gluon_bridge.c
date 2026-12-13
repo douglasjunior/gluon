@@ -124,28 +124,43 @@ static void insert_libraries_into_game(void) {
     free(libraries);
 }
 
-/* Wine's ProcessWineMakeProcessSystem (winternl.h of Wine; mingw does not name it). */
+/* ProcessWineMakeProcessSystem, Wine's value of the information class (include/winternl.h of Wine; mingw does not name
+ * it). It is part of Wine's ABI, not Windows', so 1000 is not a number to look up elsewhere. */
 #define PROCESS_WINE_MAKE_PROCESS_SYSTEM ((PROCESSINFOCLASS)1000)
 
-/* The handle to wait on until the game is over: an event that Wine signals when every non-system process of the
- * prefix has exited, or `child` when Wine cannot say.
+/* Makes this process a system process, which Wine leaves out of "the processes that keep the session alive", and
+ * returns the event wineserver signals when the session ends, or NULL when Wine refuses.
  *
  * steam_api checks that the process ActiveProcess\pid names is alive (SteamAPI_IsSteamRunning), and many games start
  * through a launcher that starts the game and exits. Waiting only for the launcher would end this process, and with
- * it the pid, before the game starts. Proton's steam.exe does the same: it makes itself a system process, which Wine
- * leaves out of "the processes that keep the session alive", and waits on the event it gets in return
- * (steam_helper/steam.c). Proton's restart event (PROTON_STEAM_EXE_RESTART_APP) is not part of this: nothing in Gluon
- * signals it (ADR 0054). */
-static HANDLE game_over_handle(HANDLE child) {
-    HANDLE all_processes_done = child;
-    NTSTATUS status = NtSetInformationProcess(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM,
-                                              &all_processes_done, sizeof(all_processes_done));
-    if (status != 0) {
-        fprintf(stderr, "gluon_bridge: cannot wait for the game's other processes (%08lx), waiting for its first\n",
-                (unsigned long)status);
-        return child;
+ * it the pid, before the game starts. Proton's steam.exe does the same (steam_helper/steam.c). Proton's restart event
+ * (PROTON_STEAM_EXE_RESTART_APP) is not part of this: nothing in Gluon signals it. What the event means, when it is
+ * signalled and what it needs from wineserver: ADR 0054. */
+static HANDLE make_process_system(void) {
+    HANDLE session_over = NULL;
+    NTSTATUS status = NtSetInformationProcess(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM, &session_over,
+                                              sizeof(session_over));
+    if (!NT_SUCCESS(status)) {
+        fprintf(stderr, "gluon_bridge: cannot wait for the game's other processes (%08lx)\n", (unsigned long)status);
+        return NULL;
     }
-    return all_processes_done;
+    return session_over;
+}
+
+/* Waits until the game is over: every other process of the prefix has exited, or only `child` has when Wine cannot
+ * say (it is reported on stderr). */
+static void wait_for_game(HANDLE child) {
+    HANDLE session_over = make_process_system();
+    if (session_over != NULL) {
+        if (WaitForSingleObject(session_over, INFINITE) != WAIT_FAILED) {
+            CloseHandle(session_over);
+            return;
+        }
+        fprintf(stderr, "gluon_bridge: waiting for the game's other processes failed (%lu)\n", GetLastError());
+        CloseHandle(session_over);
+    }
+    fprintf(stderr, "gluon_bridge: waiting for the process it started only\n");
+    WaitForSingleObject(child, INFINITE);
 }
 
 int wmain(int argc, wchar_t **argv) {
@@ -165,7 +180,7 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }
-    WaitForSingleObject(game_over_handle(pi.hProcess), INFINITE);
+    wait_for_game(pi.hProcess);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
