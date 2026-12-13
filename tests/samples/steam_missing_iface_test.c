@@ -1,14 +1,17 @@
 /*
  * Minimal Wine/mingw sample for Gluon's Steam client DLL handling, run as a game through the launcher's bridge. Like
  * SteamStub and steam_api it reads the file that HKCU\Software\Valve\Steam\ActiveProcess names (SteamClientDll64, or
- * SteamClientDll for 32-bit) and loads that, prints the value for scripts/smoke.sh, and checks that:
+ * SteamClientDll for 32-bit) and loads that. Usage: steam_missing_iface_test.exe [expected file name]. It checks that:
+ *  - the file ActiveProcess names has the expected name, when one is given (scripts/smoke.sh says which one the
+ *    launcher must choose);
  *  - the module is that very file;
  *  - when the file is Valve's (the stand-in), the module is that image: its data and the export lsteamclient does not
  *    have are intact, and the ImageBase of its header is the file's although the loader had to move the image;
  *  - CreateInterface, which lsteamclient exports too, runs lsteamclient: the stand-in's own code would return non-NULL,
  *    but lsteamclient returns NULL for an unknown interface version and reports it once per process on stderr and in
  *    the status file (verified by scripts/smoke.sh), however many times it is asked.
- * When the value names lsteamclient.dll (no Valve file in the prefix) the image checks do not apply.
+ * When the expected name is lsteamclient.dll (no Valve file in the prefix) the image checks do not apply. A game's
+ * stdout does not reach the log, so a failure is the exit status and a line on stderr.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -29,9 +32,9 @@ static int fail(const char *what) {
     return 1;
 }
 
-static int names_lsteamclient(const char *path) {
+static int names_file(const char *path, const char *file_name) {
     const char *name = strrchr(path, '\\');
-    return _stricmp(name ? name + 1 : path, "lsteamclient.dll") == 0;
+    return _stricmp(name ? name + 1 : path, file_name) == 0;
 }
 
 /* The ImageBase the file at `path` has in its header, or 0. */
@@ -66,20 +69,22 @@ static int check_native_image(HMODULE mod, const char *path) {
     return 0;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     char path[MAX_PATH], module_path[MAX_PATH];
     DWORD size = sizeof path;
     if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Valve\\Steam\\ActiveProcess", VALUE_NAME, RRF_RT_REG_SZ, NULL, path,
                      &size) != ERROR_SUCCESS)
         return fail("ActiveProcess\\" VALUE_NAME " is not readable");
-    printf(VALUE_NAME "=%s\n", path);
-    fflush(stdout);
+    if (argc > 1 && !names_file(path, argv[1])) {
+        fprintf(stderr, "ActiveProcess\\" VALUE_NAME " is %s, expected a file named %s\n", path, argv[1]);
+        return 1;
+    }
 
     HMODULE mod = LoadLibraryA(path);
     if (!mod) return fail("LoadLibraryA of the registry value failed");
     if (!GetModuleFileNameA(mod, module_path, sizeof module_path) || _stricmp(module_path, path) != 0)
         return fail("the loaded module is not the file the registry names");
-    if (!names_lsteamclient(path) && check_native_image(mod, path)) return 1;
+    if (!names_file(path, "lsteamclient.dll") && check_native_image(mod, path)) return 1;
 
     fn_CreateInterface create_iface = (fn_CreateInterface)GetProcAddress(mod, "CreateInterface");
     if (!create_iface) return fail("GetProcAddress(CreateInterface) failed");

@@ -133,16 +133,16 @@ check_pe_sse_math() {
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
 # bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
 # holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
-# placed in the prefix, the sample finds it is the stand-in image (the sample's own checks), and lsteamclient still
+# placed in the prefix (the sample is told the file name), the sample finds it is the stand-in image, and lsteamclient still
 # answers CreateInterface, reporting the unknown interface once. With "fallback" nothing was fetched: ActiveProcess
 # must name lsteamclient.dll, and a copy left by an earlier case must be gone.
 check_steamclient() {
-  local bits="$1" files="$2" sample name expected value rc=0 log="$STEAMCLIENT_OUT/last-run.log"
+  local bits="$1" files="$2" sample expected rc=0 log="$STEAMCLIENT_OUT/last-run.log"
   local status_file="$STEAMCLIENT_OUT/status" support="$STEAMCLIENT_OUT/support" count
   if [[ "$bits" == 64 ]]; then
-    sample="$SAMPLES/steam_missing_iface_test.exe" name=SteamClientDll64 expected=steamclient64.dll
+    sample="$SAMPLES/steam_missing_iface_test.exe" expected=steamclient64.dll
   else
-    sample="$SAMPLES/steam_missing_iface_test32.exe" name=SteamClientDll expected=steamclient.dll
+    sample="$SAMPLES/steam_missing_iface_test32.exe" expected=steamclient.dll
   fi
   rm -rf "$STEAMCLIENT_OUT"
   mkdir -p "$support/legacycompat"
@@ -153,13 +153,8 @@ check_steamclient() {
   fi
   (
     export SteamAppId=12345 GLUON_APP_SUPPORT="$support" GLUON_LOG_FILE="$log" GLUON_STEAM_STATUS_FILE="$status_file"
-    gluon waitforexitandrun "$PFX_STEAMCLIENT" wined3d wined3d wined3d "$sample"
+    gluon waitforexitandrun "$PFX_STEAMCLIENT" wined3d wined3d wined3d "$sample" "$expected"
   ) || { tail -n 5 "$log"; return 1; }
-  value="$(sed -n "s/^$name=//p" "$log" | tr -d '\r')"
-  if [[ "${value##*\\}" != "$expected" ]]; then
-    echo "ActiveProcess\\$name is '$value', expected a path ending in $expected"
-    rc=1
-  fi
   count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$log" || true)"
   if [[ "$rc" == 0 && "$count" != 1 ]]; then
     echo "expected 1 stderr missing-interface line, got $count"
