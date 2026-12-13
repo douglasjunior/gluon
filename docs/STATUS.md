@@ -171,8 +171,8 @@ Once those ran, the module outlived Steam's timeout, because Wine resolved a fil
 `Z:\`. Fixed by the enabler's `ceg_extract` and `ceg_servicecall` and a Wine patch
 ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
 [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation)). Validated through Steam on
-Just Cause 2: Steam wrote the user's executable (no zero runs left in `.text`) in under 41 s and the game reached its
-title screen.
+Just Cause 2: Steam wrote the user's executable (no zero runs left in `.text`) in under 41 s and the game played
+through its first mission ([GAMES.md](GAMES.md)).
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
