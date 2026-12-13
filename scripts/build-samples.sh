@@ -11,11 +11,19 @@ readonly OUT="$ROOT/tests/samples/bin"
 # <sample name>:<comma-separated import libraries>[:windows]  (":windows" links a GUI program, like a game; the default is
 # a console program)
 readonly SAMPLES=(
-  "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "text_metrics:gdi32,user32"
-  "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32" "debug_overflow:"
+  "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
+  "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32"
+  "debug_overflow:"
 )
 # Samples also built as 32-bit executables (<name>_test32.exe), for the i386 side of the runtime. Same format.
-readonly SAMPLES_I386=("d3d10:d3d10,dxgi")
+readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "steam_missing_iface:")
+# The stand-ins for Valve's steamclient DLL (tests/samples/steamclient_standin.c), which scripts/smoke.sh feeds to the
+# launcher as the files setup would fetch: <mingw triplet>:<file name>:<output folder>:<image base>. Each is linked at
+# the image base of the Steam client sample of its bitness (the default one of an executable), so that Wine has to
+# relocate it and the ImageBase check in that sample means something.
+readonly STANDINS=(
+  "x86_64-w64-mingw32:steamclient64.dll:standin64:0x140000000" "i686-w64-mingw32:steamclient.dll:standin32:0x400000"
+)
 
 # build_sample <name> <libs> <mingw triplet> <output suffix> [windows]
 build_sample() {
@@ -32,25 +40,17 @@ build_sample() {
   "$triplet-gcc" -O1 -Wall -o "$OUT/${name}_test$suffix.exe" "$ROOT/tests/samples/${name}_test.c" ${link_flags[@]+"${link_flags[@]}"} -luuid
 }
 
-# The Steam client check runs as 64-bit and 32-bit: the sample loads a stand-in for Valve's steamclient DLL
-# (steamclient64.dll or steamclient.dll), which scripts/smoke.sh puts in the prefix's Steam folder.
-build_steam_samples() {
-  local bits compiler dll
-  for bits in 64 32; do
-    if [[ "$bits" == 64 ]]; then
-      compiler=x86_64-w64-mingw32-gcc dll=steamclient64.dll
-    else
-      compiler=i686-w64-mingw32-gcc dll=steamclient.dll
-    fi
-    log "steam_missing_iface ($bits-bit)"
-    mkdir -p "$OUT/standin$bits"
-    "$compiler" -O1 -Wall -o "$OUT/steam_missing_iface${bits}_test.exe" "$ROOT/tests/samples/steam_missing_iface_test.c"
-    "$compiler" -O0 -Wall -shared -o "$OUT/standin$bits/$dll" "$ROOT/tests/samples/steamclient_standin.c"
-  done
+# build_standin <mingw triplet> <file name> <output folder> <image base>
+build_standin() {
+  local triplet="$1" file="$2" folder="$3" base="$4"
+  log "steamclient stand-in $file"
+  mkdir -p "$OUT/$folder"
+  "$triplet-gcc" -O1 -Wall -shared -Wl,--image-base,"$base" -o "$OUT/$folder/$file" \
+    "$ROOT/tests/samples/steamclient_standin.c"
 }
 
 main() {
-  local sample name libs subsystem
+  local sample name libs subsystem triplet file folder base
   mkdir -p "$OUT"
   for sample in "${SAMPLES[@]}"; do
     IFS=: read -r name libs subsystem <<<"$sample"
@@ -60,7 +60,10 @@ main() {
     IFS=: read -r name libs subsystem <<<"$sample"
     build_sample "$name" "$libs" i686-w64-mingw32 32 "$subsystem"
   done
-  build_steam_samples
+  for sample in "${STANDINS[@]}"; do
+    IFS=: read -r triplet file folder base <<<"$sample"
+    build_standin "$triplet" "$file" "$folder" "$base"
+  done
 }
 
 main "$@"
