@@ -163,16 +163,11 @@ cause.
 
 ### Steam CEG on macOS (Just Cause 2)
 
-Just Cause 2 crashed on its first instructions (`Unhandled privileged instruction at 0x449000`) because its executable
-kept the holes CEG fills. macOS Steam lacks three things Steam for Linux does for a compatibility tool: reading the
-executable's DRM GUIDs with Valve's `steamservice.exe /extractguids` (a stub on macOS), the request flags of a
-compatibility-tool launch, and running Valve's service module through `steamservice.exe /runfunc` (a stub on macOS).
-Once those ran, the module outlived Steam's timeout, because Wine resolved a file id by walking the whole disk below
-`Z:\`. Fixed by the enabler's `ceg_extract` and `ceg_servicecall` and a Wine patch
-([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
-[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation)). Validated through Steam on
-Just Cause 2: Steam wrote the user's executable (no zero runs left in `.text`) in under 41 s and the game played
-through its first mission ([GAMES.md](GAMES.md)).
+CEG games kept the holes in their executable because macOS Steam leaves out the steps Steam for Linux runs for a
+compatibility tool; the enabler runs them with Valve's `steamservice.exe` and a Wine patch keeps the service module
+under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
+[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
+[GAMES.md](GAMES.md)).
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 

@@ -6,8 +6,9 @@ minutes, and it enters private folders such as ~/Desktop, which makes macOS ask 
 Valve's CEG service module (run by legacycompat/steamservice.exe /runfunc during a CEG download) opens the Steam
 install folder by id relative to Z:\, so the call outlived Steam's timeout and the game never got its executable
 (Steam error 55). A path is accepted only when it lies below the root and fstatat() confirms the same device and
-inode; an id fsgetpath() does not find, or finds outside the root, is not found, as the search could only look below
-the root. The decision is docs/adr/0055-run-steams-ceg-steps-like-steam-for-linux.md.
+inode. An id fsgetpath() does not find, finds outside the root, or may not show (EPERM/EACCES, such as a private
+folder the user did not allow) is not found: the search could only look below the root, would be denied in the same
+folders, and would make macOS ask the user for them. The decision is docs/adr/0055-run-steams-ceg-steps-like-steam-for-linux.md.
 Removal: drop this patch when Wine resolves file ids on macOS without walking the tree.
 
 --- a/dlls/ntdll/unix/file.c
