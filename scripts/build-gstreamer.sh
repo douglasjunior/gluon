@@ -52,15 +52,6 @@ readonly FFMPEG_DECODERS=(mpeg1video mpeg2video mpeg4 msmpeg4v1 msmpeg4v2 msmpeg
 readonly FFMPEG_PARSERS=(mpegvideo mpegaudio mpeg4video h264 vc1 aac)
 readonly FFMPEG_FILTERS=(buffer buffersink abuffer abuffersink null anull)
 
-# macho_deps <file>: the install names a Mach-O file links against that are not part of macOS (its own install name
-# is not one of them).
-macho_deps() {
-  local id
-  id="$(otool -D "$1" | sed -n 2p)"
-  otool -L "$1" | sed -n 's/^[[:space:]]\([^ ]*\) (.*/\1/p' | grep -v -E '^(/usr/lib/|/System/)' \
-    | grep -v -x -F -e "${id:-/}" || true
-}
-
 # make_rpath_relative: libtool and some meson projects install libraries under their absolute install name, meson
 # keeps the build directory as an rpath, and gstreamer-1.0.pc asks every program that links it to add the prefix as an
 # rpath. All of that would end up in what is linked against them. Turns every install name and dependency inside the

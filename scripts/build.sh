@@ -18,10 +18,14 @@ readonly JOBS
 
 # FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
 # fonts or without a media backend.
+#
+# The prefix is a placeholder, the same in every checkout, so the build tree does not name the checkout and another
+# worktree can reuse it; `make install prefix=<dist>` installs into the real one. Wine finds its files relative to its
+# own binaries, so the placeholder only ends up in fallback paths, as it does on every Mac the runtime is installed on.
 readonly WINE_CONFIGURE_ARGS=(
-  "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype --with-gstreamer --without-x
-  --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
-  --without-v4l2 --without-wayland --disable-tests
+  --prefix=/nonexistent/gluon "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype
+  --with-gstreamer --without-x --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane
+  --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests
 )
 # The pkg-config modules Wine's configure asks for to link winegstreamer, and the rpath winegstreamer.so needs to find
 # the GStreamer libraries staged in lib/, two directories above it (build-gstreamer.sh gives them @rpath install names).
@@ -39,6 +43,8 @@ VARIANT=cx
 CLEAN=0
 # Set by select_variant.
 DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA="" WINE_STAMP=""
+# wine_stamp, set by main once the libraries Wine is built against are.
+WINE_TREE_STAMP=""
 
 usage() {
   comment_block <<'EOF'
@@ -127,20 +133,26 @@ wine_stamp() {
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
 }
 
+# Drops what components/lsteamclient compiled from the Wine tree. Its objects are newer than every file of a tree that
+# was just put in place (copied sources keep their archive times, a reused tree the other worktree's), so make would
+# keep objects built from the tree that was replaced.
+drop_lsteamclient_unix_objects() {
+  rm -rf "$BUILD/lsteamclient-unix-$(basename "$WINE_BUILD")"
+}
+
 sync_lsteamclient_source() {
   [[ -d "$WINE_SRC" ]] || return 0
   local stamp stamp_file
   stamp="$(lsteamclient_source_stamp)"
   stamp_file="$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
-  if [[ "$(cat "$stamp_file" 2>/dev/null || true)" == "$stamp" ]]; then
+  if stamp_matches "$WINE_SRC/dlls/lsteamclient" "$stamp"; then
     return 0
   fi
   run_logged "$LOGS/lsteamclient-prepare.log" \
     "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
     "$ROOT/scripts/prepare-lsteamclient.sh"
   printf '%s\n' "$stamp" >"$stamp_file"
-  # The copied sources keep their archive times, so make cannot see they changed: drop what was built from them.
-  rm -rf "$BUILD/lsteamclient-unix-$(basename "$WINE_BUILD")"
+  drop_lsteamclient_unix_objects
   rm -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" \
         "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
 }
@@ -150,7 +162,7 @@ sync_lsteamclient_source() {
 # binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
 prepare_wine_source() {
   local stamp="$1" p
-  if [[ "$(cat "$WINE_SRC/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+  if stamp_matches "$WINE_SRC" "$stamp"; then
     return 0 # same pins: keep the tree and build/, so make resumes an interrupted build
   fi
   "$DEPS" fetch "$WINE_DEP" "$WINE_TARBALL" >/dev/null
@@ -178,38 +190,75 @@ build_wine_libs() {
   "$ROOT/scripts/build-gstreamer.sh" >/dev/null || die "GStreamer build failed, see build/logs/"
 }
 
+# from_wine_build <path>: a path inside the checkout, relative to $WINE_BUILD (build/<variant>, two levels below the
+# root), as configure and the compiler see it from there.
+from_wine_build() {
+  printf '../../%s\n' "${1#"$ROOT"/}"
+}
+
+# Runs in $WINE_BUILD. Configure is called through a relative path and finds the prefixes through relative pkg-config
+# directories (their .pc files locate themselves, see build-prefix.sh), so the paths written into the build tree are
+# relative too.
 configure_wine() {
   [[ ! -f Makefile ]] || return 0
-  local pc="$WINE_LIBS_PREFIX/lib/pkgconfig:$GSTREAMER_PREFIX/lib/pkgconfig" gstreamer_libs
-  export PKG_CONFIG_PATH="$pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-  gstreamer_libs="$(pkg-config --libs "${GSTREAMER_PC_MODULES[@]}") -Wl,-rpath,$GSTREAMER_RPATH"
+  local pc gstreamer_libs
+  pc="$(from_wine_build "$WINE_LIBS_PREFIX")/lib/pkgconfig:$(from_wine_build "$GSTREAMER_PREFIX")/lib/pkgconfig"
+  gstreamer_libs="$(PKG_CONFIG_PATH="$pc" pkg-config --libs "${GSTREAMER_PC_MODULES[@]}") -Wl,-rpath,$GSTREAMER_RPATH"
   log "Configuring Wine (log: build/logs/wine-$VARIANT-configure.log)"
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
-    "$WINE_SRC/configure" --prefix="$DIST" "${WINE_CONFIGURE_ARGS[@]}" \
+    env PKG_CONFIG_PATH="$pc" "$(from_wine_build "$WINE_SRC")/configure" "${WINE_CONFIGURE_ARGS[@]}" \
     CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
     i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64" GSTREAMER_LIBS="$gstreamer_libs"
 }
 
-# Two stamps for two facts: the source tree in $WINE_SRC matches the pins (written once it is extracted and
-# patched), and $DIST holds a Wine installed from them (written after `make install`). A changed tarball or patch
-# gives a fresh tree; a build that failed or was interrupted resumes on the same tree.
+# Another worktree may copy the build tree, so nothing in it may name this checkout. Checked on every build, not only
+# after configure, so a tree that failed it once cannot go on to be built.
+check_wine_build_relocatable() {
+  if grep -q -F "$ROOT" "$WINE_BUILD/Makefile"; then
+    die "$WINE_BUILD/Makefile names $ROOT: another worktree could not reuse the build tree"
+  fi
+}
+
+# Other worktrees copy the Wine source and build trees only while $WINE_BUILD holds the stamp, so it holds none while a
+# run of this script may write into them: `make`, `make install`, sync_lsteamclient_source and the lsteamclient steps
+# of build-steam.sh. main removes it first and writes it back once the last of those steps is done.
+unmark_wine_tree() {
+  rm -f "$WINE_BUILD/.gluon-stamp"
+}
+
+mark_wine_tree_complete() {
+  printf '%s\n' "$WINE_TREE_STAMP" >"$WINE_BUILD/.gluon-stamp"
+}
+
+# reuse_wine_tree: replaces the source and build trees with those of another worktree that finished building the same
+# stamp. What components/lsteamclient compiled from the replaced tree is dropped.
+reuse_wine_tree() {
+  if reuse_from_worktree "$WINE_TREE_STAMP" "$WINE_SRC" "$WINE_BUILD"; then
+    unmark_wine_tree
+    drop_lsteamclient_unix_objects
+  fi
+}
+
+# Three stamps for three facts, all the same wine_stamp: the source tree in $WINE_SRC matches the pins (written once
+# it is extracted and patched), $WINE_BUILD holds a finished build of it (mark_wine_tree_complete), and $DIST holds a
+# Wine installed from it (written after `make install`). A changed tarball or patch gives a fresh tree; a build that
+# failed or was interrupted resumes on the same tree.
 build_wine() {
-  local stamp
-  build_wine_libs
-  stamp="$(wine_stamp)"
-  if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$stamp" ]]; then
+  if [[ -x "$DIST/bin/wine" && "$(cat "$WINE_STAMP" 2>/dev/null || true)" == "$WINE_TREE_STAMP" ]]; then
     return 0
   fi
-  prepare_wine_source "$stamp"
+  reuse_wine_tree
+  prepare_wine_source "$WINE_TREE_STAMP"
   mkdir -p "$WINE_BUILD"
   cd "$WINE_BUILD"
   configure_wine
+  check_wine_build_relocatable
   log "Building Wine (log: build/logs/wine-$VARIANT-build.log)"
   run_logged "$LOGS/wine-$VARIANT-build.log" \
     "wine build failed, see build/logs/wine-$VARIANT-build.log" make -j"$JOBS"
-  run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install
-  printf '%s\n' "$stamp" >"$WINE_STAMP"
+  run_logged "$LOGS/wine-$VARIANT-install.log" "wine install failed" make install prefix="$DIST"
+  printf '%s\n' "$WINE_TREE_STAMP" >"$WINE_STAMP"
   cd "$ROOT"
 }
 
@@ -248,12 +297,17 @@ main() {
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
+  use_compiler_cache
   # Everything built below, Wine included, targets Gluon's minimum macOS (components/native.mk).
   MACOSX_DEPLOYMENT_TARGET="$(min_macos)"
   export MACOSX_DEPLOYMENT_TARGET
+  build_wine_libs
+  WINE_TREE_STAMP="$(wine_stamp)"
+  unmark_wine_tree
   build_wine
   sync_lsteamclient_source
   stage_components
+  mark_wine_tree_complete
   install_launcher_and_manifests
   log "Done: $DIST (wine variant: $VARIANT)"
 }

@@ -66,6 +66,11 @@ gluon_wined3d() {
   gluon run "$PFX" wined3d wined3d wined3d "$@"
 }
 
+# windows_path <path>: the Windows path of a Mac path, through Wine's Z: drive.
+windows_path() {
+  printf 'Z:%s\n' "${1//\//\\}"
+}
+
 # with_timeout <seconds> <compat data path> <command...>: runs the command (a function or a program) and, when it is
 # still running after the time, kills the Wine processes of that compat data path and returns 124. macOS has no
 # timeout command.
@@ -199,6 +204,38 @@ check_crash_backtrace() {
   grep -q '^Backtrace:' "$log" || { echo "no winedbg backtrace in the log: $(tail -n 1 "$log")"; return 1; }
 }
 
+# The debugger Wine starts for a crashed program gets the program's environment with WINEDEBUG emptied, and nothing
+# else changed (patches/wine-*/debugger-environment.patch). A prefix of its own makes the sample its AeDebug debugger;
+# the sample writes its environment before it crashes, and again as the debugger.
+check_debugger_environment() {
+  local prefix="$PFX-debugger-env" out="$ROOT/build/smoke-debugger-env" sample debugger
+  local aedebug='HKLM\Software\Microsoft\Windows NT\CurrentVersion\AeDebug'
+  mkdir -p "$prefix"
+  sample="$(windows_path "$SAMPLES/debugger_env_test.exe")"
+  debugger="\"$sample\" \"$(windows_path "$out/debugger.txt")\" %ld %ld"
+  gluon run "$prefix" wined3d wined3d wined3d reg add "$aedebug" /v Debugger /t REG_SZ /d "$debugger" /f >/dev/null ||
+    { echo "could not set the AeDebug debugger"; return 1; }
+  # The launcher orders the environment differently on each run, and in some orders a damaged variable is one Wine
+  # sets again in the new process (WINELOADER), which hides the damage; three crashes make missing it unlikely.
+  crash_with_debugger "$prefix" "$out" && crash_with_debugger "$prefix" "$out" && crash_with_debugger "$prefix" "$out"
+}
+
+# crash_with_debugger <prefix> <out dir>: one crash of check_debugger_environment, compared in <out dir>.
+crash_with_debugger() {
+  local prefix="$1" out="$2" changed
+  rm -rf "$out"
+  mkdir -p "$out"
+  if gluon run "$prefix" wined3d wined3d wined3d "$SAMPLES/debugger_env_test.exe" crash \
+    "$(windows_path "$out/program.txt")"; then
+    echo "the crashing sample exited with status 0"
+    return 1
+  fi
+  [[ -f "$out/program.txt" && -f "$out/debugger.txt" ]] || { echo "the sample or the debugger did not run"; return 1; }
+  grep -q '^WINEDEBUG=.' "$out/program.txt" || { echo "the program ran without WINEDEBUG"; return 1; }
+  changed="$(diff <(sed 's/^WINEDEBUG=.*/WINEDEBUG=/' "$out/program.txt" | sort) <(sort "$out/debugger.txt"))" ||
+    { echo "the debugger's environment differs: $(head -n 4 <<<"$changed" | tr '\n' ' ')"; return 1; }
+}
+
 # Steam passes its overlay libraries to `gluon waitforexitandrun`, and the game must get them in its own process
 # whether or not it uses Steamworks, and nothing else may (wineserver, services, the bridge). Stand-ins for Valve's
 # overlay and Gluon's shim write a line naming the process each time they load or install; the launcher, the bridge
@@ -320,6 +357,7 @@ main() {
   run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
+  run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
   run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
   run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
