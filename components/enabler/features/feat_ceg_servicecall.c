@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,8 +48,12 @@ static void remember_windows_module(uint32_t crc) {
     pthread_mutex_lock(&g_modules_lock);
     bool known = false;
     for (size_t i = 0; i < g_windows_module_count && !known; i++) known = g_windows_modules[i] == crc;
-    if (!known && g_windows_module_count < CEG_MAX_WINDOWS_MODULES) g_windows_modules[g_windows_module_count++] = crc;
+    bool full = !known && g_windows_module_count >= CEG_MAX_WINDOWS_MODULES;
+    if (!known && !full) g_windows_modules[g_windows_module_count++] = crc;
     pthread_mutex_unlock(&g_modules_lock);
+    if (full)
+        gluon_log_warn("ceg_servicecall: more than %d Windows modules; %x keeps Steam's path", CEG_MAX_WINDOWS_MODULES,
+                       crc);
 }
 
 static bool is_windows_module(uint32_t crc) {
@@ -59,10 +64,13 @@ static bool is_windows_module(uint32_t crc) {
     return known;
 }
 
+/* Writes through a new temporary file next to path, then renames it over path. */
 static bool write_file(const char *path, const void *data, size_t size) {
+    static _Atomic unsigned g_temp_counter;
     char temp[PATH_MAX];
-    if (snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) return false;
-    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    unsigned n = atomic_fetch_add(&g_temp_counter, 1);
+    if (snprintf(temp, sizeof(temp), "%s.%d.%u.tmp", path, (int)getpid(), n) >= (int)sizeof(temp)) return false;
+    int fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) return false;
     const uint8_t *p = data;
     size_t left = size;
@@ -109,7 +117,9 @@ static long read_output(const char *path, uint8_t *out, uint32_t capacity) {
 }
 
 /* What Steam for Linux does for a Windows module: steamservice.exe /runfunc under the compatibility tool, with the
- * input and output in servicecall files. */
+ * input and output in servicecall files. Like Steam's CallFunction, it allocates *out through Steam's allocator on
+ * every path and leaves it to the caller, which frees it; *out_size is the output length, 0 on failure. A failed run
+ * returns Steam for Linux's result for it (the anchor file's unverified result_failed). */
 static uint32_t call_windows_module(uint32_t crc, uint32_t function, uint32_t call, const void *in, uint32_t in_size,
                                     void **out, uint32_t *out_size) {
     uint32_t capacity = *out_size;

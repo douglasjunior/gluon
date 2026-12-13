@@ -3,6 +3,7 @@
 #include "core/enabler_process.h"
 #include "core/enabler_status.h"
 #include "features/ceg_guids.h"
+#include "features/ceg_run.h"
 #include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
 #include "features/compat_webui_layout.h"
@@ -17,6 +18,7 @@
 #include "tests/fixtures/arm64_snippets.h"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1232,6 +1234,133 @@ static void test_ceg_servicecall_helpers(void) {
     GLUON_ASSERT(ceg_servicecall_result(&results, true, -1, 100) == 13);
 }
 
+/* A Gluon tool folder whose `gluon` is a script: it records its arguments, working folder, environment and inherited
+ * descriptors, and in "sleep" mode starts a child and waits, so the timeout has a process group to stop. */
+static const char k_fake_launcher[] =
+    "#!/bin/sh\n"
+    "{ printf 'arg=%s\\n' \"$@\"; echo \"cwd=$(pwd -P)\"; echo \"appid=$SteamAppId\"; echo \"game=$SteamGameId\";\n"
+    "  echo \"compat=$STEAM_COMPAT_DATA_PATH\"; echo \"install=$STEAM_COMPAT_INSTALL_PATH\";\n"
+    "  echo \"inject=${STEAM_DYLD_INSERT_LIBRARIES-unset}\";\n"
+    "  if [ -e /dev/fd/$CEG_TEST_FD ]; then echo leaked=yes; else echo leaked=no; fi; } > \"$CEG_TEST_DIR/out\"\n"
+    "if [ \"$(cat \"$CEG_TEST_DIR/mode\")\" = sleep ]; then sleep 30 & echo $! > \"$CEG_TEST_DIR/child\"; wait; fi\n"
+    "exit 0\n";
+
+typedef struct {
+    char dir[256];
+    EnablerConfig cfg;
+    CegGame game;
+} CegRunFixture;
+
+static void write_text(const char *path, const char *text, mode_t mode) {
+    FILE *f = fopen(path, "w");
+    GLUON_ASSERT(f != NULL);
+    fputs(text, f);
+    fclose(f);
+    chmod(path, mode);
+}
+
+static void make_ceg_run_fixture(CegRunFixture *f, const char *mode) {
+    memset(f, 0, sizeof(*f));
+    char real_tmp[PATH_MAX];
+    GLUON_ASSERT(realpath(GLUON_TEST_TMP, real_tmp) != NULL ||
+                 (mkdir(GLUON_TEST_TMP, 0755) == 0 && realpath(GLUON_TEST_TMP, real_tmp)));
+    snprintf(f->dir, sizeof(f->dir), "%s/ceg_run.XXXXXX", real_tmp);
+    GLUON_ASSERT(mkdtemp(f->dir) != NULL);
+    char path[PATH_MAX];
+    const char *dirs[] = {"compat",
+                          "compat/gluon_proton",
+                          "support",
+                          "support/legacycompat",
+                          "lib",
+                          "lib/steamapps",
+                          "lib/steamapps/common",
+                          "lib/steamapps/common/G"};
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        snprintf(path, sizeof(path), "%s/%s", f->dir, dirs[i]);
+        GLUON_ASSERT(mkdir(path, 0755) == 0);
+    }
+    snprintf(path, sizeof(path), "%s/compat/gluon_proton/gluon", f->dir);
+    write_text(path, k_fake_launcher, 0755);
+    snprintf(path, sizeof(path), "%s/support/legacycompat/SteamService.exe", f->dir);
+    write_text(path, "MZ", 0644);
+    snprintf(path, sizeof(path), "%s/mode", f->dir);
+    write_text(path, mode, 0644);
+    snprintf(f->cfg.compat_tools_dir, sizeof(f->cfg.compat_tools_dir), "%s/compat", f->dir);
+    snprintf(f->cfg.app_support, sizeof(f->cfg.app_support), "%s/support", f->dir);
+    f->game.appid = 8190;
+    snprintf(f->game.exe, sizeof(f->game.exe), "%s/lib/steamapps/common/G/g.exe", f->dir);
+    setenv("CEG_TEST_DIR", f->dir, 1);
+}
+
+static bool out_has(const CegRunFixture *f, const char *line) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/out", f->dir);
+    char *text = enabler_read_file_bounded(path, 1 << 16, NULL);
+    bool found = text && strstr(text, line) != NULL;
+    free(text);
+    return found;
+}
+
+static void test_ceg_run_runs_steamservice_like_a_compat_tool_launch(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "ok");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    int leak = open(f.game.exe, O_RDONLY | O_CREAT, 0644); /* inheritable on purpose */
+    char fd_text[16];
+    snprintf(fd_text, sizeof(fd_text), "%d", leak);
+    setenv("CEG_TEST_FD", fd_text, 1);
+    setenv("STEAM_DYLD_INSERT_LIBRARIES", "/x/libgluon_enabler.dylib", 1);
+
+    const char *const args[] = {"/extractguids", f.game.exe};
+    GLUON_ASSERT(ceg_run_steamservice(&f.game, args, 2));
+    close(leak);
+    unsetenv("STEAM_DYLD_INSERT_LIBRARIES");
+
+    char line[PATH_MAX + 32];
+    snprintf(line, sizeof(line), "arg=run\narg=%s/support/legacycompat/SteamService.exe\narg=/extractguids\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    snprintf(line, sizeof(line), "cwd=%s/support\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    GLUON_ASSERT(out_has(&f, "appid=8190\ngame=8190\n"));
+    snprintf(line, sizeof(line), "compat=%s/lib/steamapps/compatdata/8190\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    snprintf(line, sizeof(line), "install=%s/lib/steamapps/common/G\n", f.dir);
+    GLUON_ASSERT(out_has(&f, line));
+    GLUON_ASSERT(out_has(&f, "inject=unset\n"));
+    GLUON_ASSERT(out_has(&f, "leaked=no\n"));
+}
+
+static void test_ceg_run_stops_the_whole_run_at_the_timeout(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "sleep");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    ceg_run_set_timeout_ms(1500);
+    const char *const args[] = {"/runfunc", "1", "1", "1", "1"};
+    GLUON_ASSERT(!ceg_run_steamservice(&f.game, args, 5));
+    ceg_run_set_timeout_ms(90000);
+
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/child", f.dir);
+    char *pid_text = enabler_read_file_bounded(path, 64, NULL);
+    GLUON_ASSERT(pid_text != NULL);
+    pid_t child = (pid_t)atoi(pid_text);
+    free(pid_text);
+    usleep(200 * 1000);
+    GLUON_ASSERT(child > 0 && kill(child, 0) == -1); /* the launcher's child went with it */
+}
+
+static void test_ceg_run_refuses_a_game_outside_a_steam_library(void) {
+    CegRunFixture f;
+    make_ceg_run_fixture(&f, "ok");
+    char detail[256];
+    GLUON_ASSERT(ceg_run_init(&f.cfg, detail, sizeof(detail)));
+    snprintf(f.game.exe, sizeof(f.game.exe), "%s/elsewhere/g.exe", f.dir);
+    const char *const args[] = {"/extractguids", f.game.exe};
+    GLUON_ASSERT(!ceg_run_steamservice(&f.game, args, 2));
+}
+
 int main(void) {
     GLUON_RUN_TEST(test_macho_cstring_lookup);
     GLUON_RUN_TEST(test_macho_adrp_xrefs_and_decode);
@@ -1255,6 +1384,9 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_ceg_servicecall_finds_the_module_manager);
     GLUON_RUN_TEST(test_locate_ceg_servicecall_rejects_code_that_differs_from_the_anchor_file);
     GLUON_RUN_TEST(test_ceg_servicecall_helpers);
+    GLUON_RUN_TEST(test_ceg_run_runs_steamservice_like_a_compat_tool_launch);
+    GLUON_RUN_TEST(test_ceg_run_stops_the_whole_run_at_the_timeout);
+    GLUON_RUN_TEST(test_ceg_run_refuses_a_game_outside_a_steam_library);
     GLUON_RUN_TEST(test_compat_proto_decodes_requests);
     GLUON_RUN_TEST(test_compat_proto_encodes_tools_response);
     GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);
