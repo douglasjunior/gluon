@@ -54,7 +54,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
 | [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Amended by 0040 | 2026-12-11 |
 | [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md) | Valve's steamclient DLLs are the loaded modules and lsteamclient runs behind them | Accepted | 2026-12-11 |
-| [0042](0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md) | D3DMetal routing falls back to DXMT for 32-bit processes | Accepted | 2026-12-12 |
+| [0042](0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md) | D3DMetal routing falls back to DXMT for 32-bit processes | Accepted | 2026-12-12 |
 | [0043](0043-ship-wine-gecko.md) | Ship Wine Gecko in the runtime | Accepted | 2026-12-12 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |

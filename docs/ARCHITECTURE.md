@@ -175,7 +175,7 @@ Why each API has its own backend: [ADR 0006](adr/0006-graphics-backend-per-direc
 
 D3DMetal ships 64-bit DLLs only. When D3D10/11 uses it, the DLL path lists the GPTK before DXMT, so each process gets
 what exists for its architecture: 64-bit ones D3DMetal, 32-bit ones DXMT
-([ADR 0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
+([ADR 0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
 
 Variables that select backends and tune the launcher are listed in [CONFIGURATION.md](CONFIGURATION.md).
 
