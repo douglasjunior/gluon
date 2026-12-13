@@ -18,12 +18,12 @@ is [ADR 0026](../../docs/adr/0026-own-lsteamclient-patches.md).
 Upstream may make a patch unnecessary (for example by wrapping a newer interface); drop it then, and its row in the
 spec.
 
-## 0007: SteamNetworkingSocketsSerialized005
+## 0006: SteamNetworkingSocketsSerialized005
 
 Proton's sources contain generated files (`steamclient_generated.*`, `unixlib_generated.*`, `unix_private_generated.h`,
 the `cppI...cpp` wrappers and the `winI...c` vtables), produced by Proton's own Python generator from the Steamworks SDK
 headers. The SDK Proton ships has no header for version 005 of this interface, so the generator cannot produce it. Gluon
-does not run Python, so 0007 is written in the generator's own pattern instead:
+does not run Python, so 0006 is written in the generator's own pattern instead:
 
 - every block Proton generated for `SteamNetworkingSocketsSerialized003` is copied with `003` renamed to `005`, in each
   generated file and in `Makefile.in`;

@@ -7,8 +7,8 @@ description: How to change Gluon's build scripts, dependencies, cached build ste
 
 Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Makefiles, prebuilt runtime, packaging),
 [docs/RELEASING.md](../../../docs/RELEASING.md), [docs/LICENSES.md](../../../docs/LICENSES.md) and `sbom.cdx.json`
-(what ships and under which license), CONTRIBUTING.md ("Conventions", "Writing code"), ADRs 0020, 0021, 0032, 0033
-and 0035.
+(what ships and under which license), CONTRIBUTING.md ("Conventions", "Writing code"), ADRs 0020, 0021, 0032, 0033,
+0035 and 0052.
 
 ## Adding or bumping a dependency
 
@@ -24,8 +24,10 @@ and 0035.
 
 - A cached step records every input in its stamp, by content and relative path, in the same change that adds the input
   (CONTRIBUTING.md, "Cached build steps record their inputs"). Examples to follow: `build_dobby` in
-  `scripts/build-steam.sh` and `wine_source_stamp` in `scripts/build.sh`. A component built by `make` tracks its
+  `scripts/build-steam.sh` and `wine_stamp` in `scripts/build.sh`. A component built by `make` tracks its
   inputs with `-MMD` dependency files instead (`components/lsteamclient/Makefile`).
+- A cached step that other worktrees may copy (`reuse_from_worktree`) follows BUILDING.md, "Worktrees and the compiler
+  cache".
 - Native components build through their own `Makefile`, which includes `components/native.mk` for the deployment
   target, warnings and `clang-tidy`. Put a shared flag there, not in each Makefile; a script reads a value with
   `make -s print-<VAR>`.

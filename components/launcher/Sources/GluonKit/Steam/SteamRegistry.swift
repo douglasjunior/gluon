@@ -1,21 +1,9 @@
 import Foundation
 
-/// Registry values Steam-aware Windows games read, written through `wine reg add`.
+/// Registry values Steam-aware Windows games read, written through `wine reg add`. `ActiveProcess` is not here:
+/// `gluon_bridge.exe` writes it at every start, with the paths of Valve's steamclient DLLs.
 enum SteamRegistry {
     // MARK: Pure: what to write
-
-    static let activeProcessValues: [RegistryValue] = {
-        let key = #"HKCU\Software\Valve\Steam\ActiveProcess"#
-        return [
-            RegistryValue(key: key, name: "SteamClientDll64",
-                          data: .string(#"C:\windows\system32\lsteamclient.dll"#)),
-            RegistryValue(key: key, name: "SteamClientDll",
-                          data: .string(#"C:\windows\syswow64\lsteamclient.dll"#)),
-            RegistryValue(key: key, name: "pid", data: .dword(1)),
-            RegistryValue(key: key, name: "ActiveUser", data: .dword(1)),
-            RegistryValue(key: key, name: "Universe", data: .string("Public")),
-        ]
-    }()
 
     /// The Z:\ form of a host path, as Wine sees it.
     static func windowsPath(of hostPath: String) -> String {
@@ -32,15 +20,6 @@ enum SteamRegistry {
     }
 
     // MARK: Effects
-
-    /// HKCU\Software\Valve\Steam\ActiveProcess (what lsteamclient / the bridge expect), only when user.reg lacks it.
-    static func ensureActiveProcess(wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        if let userReg = FileSystem.readBytes(FileSystem.join(prefix, "user.reg")),
-           userReg.containsUTF8("SteamClientDll64") {
-            return
-        }
-        write(activeProcessValues, wine: wine, env: env, ops: ops)
-    }
 
     /// Writes the Steam install location (HKCU SteamPath/SteamExe, HKLM InstallPath) as Z:\ paths of the macOS Steam
     /// folder, only when user.reg lacks the value or holds another path (Hogwarts Legacy's Denuvo layer needs it).

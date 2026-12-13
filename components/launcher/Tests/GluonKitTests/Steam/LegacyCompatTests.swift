@@ -157,6 +157,13 @@ final class LegacyCompatTests: XCTestCase {
         XCTAssertTrue(outcome.legacyCompatFailed)
     }
 
+    func testThePlacementInTheLibraryLeavesTheSteamclientDllsToThePrefix() {
+        write(FileSystem.join(LegacyCompat.sourceDir(appSupport: appSupport), "steamclient.dll"), "valve")
+        place()
+        XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
+        XCTAssertFalse(FileSystem.entryExists(FileSystem.join(library, "steamclient.dll")))
+    }
+
     func testTheLauncherPlacesTheFileWhenItPreparesAPrefix() {
         write(fetched, "valve")
         mkdir(library)

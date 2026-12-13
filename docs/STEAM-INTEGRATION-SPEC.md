@@ -130,6 +130,9 @@ explains how to rebase it. The facts about the macOS client that the series reli
 
 - `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
 - 64-bit games load `steamclient64.dll`.
+- Games and their DRM open and check the DLL that `ActiveProcess\SteamClientDll` (32-bit) and `SteamClientDll64`
+  name, so it is Valve's real file, with lsteamclient running behind it
+  ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - macOS has no X11 keysym table for Steam Input's keycode conversion.
 - The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
   `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has 11

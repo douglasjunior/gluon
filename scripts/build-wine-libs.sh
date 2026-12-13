@@ -66,15 +66,27 @@ copy_libs() {
   done
 }
 
-# Makes the staged copies relocatable (dlopen("libgnutls.30.dylib") is resolved via DYLD_FALLBACK_LIBRARY_PATH).
+# is_staged <file name>: whether copy_libs puts a file or link of that name in <dist>/lib.
+is_staged() {
+  local name
+  for name in "${STAGED_LIBS[@]}" "${STAGED_LINKS[@]%%:*}"; do
+    [[ "$name" != "$1" ]] || return 0
+  done
+  return 1
+}
+
+# Makes the staged copies relocatable (dlopen("libgnutls.30.dylib") is resolved via DYLD_FALLBACK_LIBRARY_PATH). The
+# libraries link each other by the absolute path of the prefix they were built in, which may be another worktree's;
+# each of those dependencies must be staged, and becomes a sibling in <dist>/lib.
 make_relocatable() {
   local lib f dep
   for lib in "${STAGED_LIBS[@]}"; do
     f="$OUT/lib/$lib"
     install_name_tool -id "@loader_path/$lib" "$f"
     while IFS= read -r dep; do
+      is_staged "$(basename "$dep")" || die "$lib links $dep, which is not staged in $OUT/lib"
       install_name_tool -change "$dep" "@loader_path/$(basename "$dep")" "$f"
-    done < <(otool -L "$f" | awk -v prefix="$PFX" 'index($1, prefix) == 1 {print $1}')
+    done < <(macho_deps "$f")
     codesign -f -s - "$f" >/dev/null 2>&1
   done
 }

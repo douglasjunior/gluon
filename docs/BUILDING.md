@@ -55,6 +55,55 @@ decoder or plugin, edit its list at the top of the script. `tests/samples/media/
 `arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
 existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
 
+### Worktrees and the compiler cache
+
+A new git worktree does not rebuild what another worktree of the same repository has already built with the same
+inputs ([ADR 0052](adr/0052-reuse-builds-across-worktrees.md)). Before a cached step builds, it looks in the other
+worktrees (`git worktree list`, the main checkout first) for a result whose `.gluon-stamp` equals the stamp it would
+write, and copies it with APFS clones (`cp -c`: no space used until a file changes, and modification times kept, so
+`make` sees the copy as up to date). The other worktree is only read, and a copy is this worktree's own.
+
+| Reused | Matched by |
+| --- | --- |
+| `build/dl/<archive>` | the SHA-256 pin in `sbom.cdx.json` (`scripts/deps.sh fetch`) |
+| `build/wine-libs-x86_64`, `build/gstreamer-x86_64` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
+| `third_party/wine-cx` with `build/wine-cx`, both or neither (`third_party/wine` and `build/wine-upstream` for `--wine=upstream`) | `wine_stamp` in `scripts/build.sh`, written in the build tree once `make` has finished |
+| `build/dobby-arm64` | the Dobby commit and CMake arguments (`build_dobby` in `scripts/build-steam.sh`) |
+
+What a component's Makefile builds (`build/enabler`, `build/lsteamclient-unix-*`, ...) is not reused: its dependency
+files hold absolute paths. It builds in seconds or goes through the compiler cache.
+
+A cached step can be reused only if its stamp records every input (CONTRIBUTING.md, "Cached build steps record their
+inputs") and nothing a consumer reads from its output names the checkout:
+
+- Wine is configured through a relative path to its source, finds the prefixes through relative `pkg-config` paths
+  and has a placeholder prefix; it installs with `make install prefix=dist/gluon`. `build.sh` stops if the Makefile
+  names the checkout. The debug information of the Windows DLLs still records the directory they were compiled in,
+  which is harmless.
+- The prefixes' `.pc` files name their location as `${pcfiledir}/../..`, and the GnuTLS libraries are relinked by
+  name when they are staged.
+- Dobby's CMake files name the checkout, but only `libdobby.a` is used.
+
+A new cached step that should be reused calls `reuse_from_worktree` (`scripts/lib/common.sh`) after its own stamp check,
+and writes its stamp only once nothing writes into its output any more. The Wine trees are written by several steps
+(`make`, `make install`, the lsteamclient steps of `build-steam.sh`), so `build.sh` removes their stamp when it starts
+and writes it back after the last of them: a worktree that is building is never copied from.
+
+The compiler cache is [ccache](https://ccache.dev) (`brew install ccache`), used when it is installed: `build.sh` puts
+`build/ccache-bin` first on `PATH`, with a link to ccache for each installed compiler the builds call by name (`clang`,
+`cc`, the MinGW `gcc` and `g++`), so Wine, the prefixes and the components compile through it without naming it. Its
+cache is ccache's own, outside the repository and shared by every checkout (`ccache -s` shows where and how full);
+paths under the repository root are hashed relative to it, so worktrees share hits.
+
+| Variable | Effect |
+| --- | --- |
+| `GLUON_REUSE_WORKTREES=0` | build everything in this worktree, copying nothing from the others |
+| `GLUON_CCACHE=0` | compile without ccache even when it is installed |
+
+To build a step in this worktree instead of taking it again, delete its directory (`./scripts/build.sh --clean`
+deletes the Wine build) and build with `GLUON_REUSE_WORKTREES=0`. Deleting a copy never touches the worktree it came
+from. `ccache -C` empties the compiler cache.
+
 ## Test: `scripts/smoke.sh`
 
 ```bash
@@ -85,17 +134,19 @@ Application Support folder. D3DMetal only works on the default variant, not `dis
 
 ```bash
 ./scripts/fetch-legacycompat.sh --dry-run    # says what it would download
-./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll
+./scripts/fetch-legacycompat.sh              # downloads, verifies and stores Steam.dll and steamclient*.dll
 ```
 
-Games with the original SteamStub DRM (BioShock) load Valve's `Steam.dll`, which macOS Steam does not have. The command
-downloads Valve's `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`,
-checks its size and SHA-256 against Valve's manifest, and keeps only `Steam.dll` in
-`~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). The launcher copies it to the root of
-the Steam library holding the game on the next start, and uninstalling removes the copies it made. Gluon.app does the
-same as its first setup step; a repeated run downloads again only when
-Valve's package changed ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)). The file is never
-committed or shipped.
+Games with Steam DRM (BioShock, Mirror's Edge) load Valve's `Steam.dll` and open Valve's `steamclient.dll` or
+`steamclient64.dll`, which macOS Steam does not have. The command downloads Valve's `bins_misc_ubuntu12` client package
+(about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and SHA-256 against Valve's manifest, and
+keeps only those three files in `~/Library/Application Support/gluon/legacycompat` (`GLUON_APP_SUPPORT` moves it). On
+the next start the launcher copies `Steam.dll` to the root of the Steam library holding the game (uninstalling removes
+that copy) and the two steamclient DLLs into the prefix's `C:\Program Files (x86)\Steam\`. Gluon.app does the same as
+its first setup step; a repeated run downloads again only when Valve's package changed
+([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
+[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). The files are never committed
+or shipped.
 
 ## Register in Steam: `scripts/install-steam.sh`
 

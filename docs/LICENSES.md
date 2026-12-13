@@ -34,7 +34,7 @@ their own licenses continue to apply to them. The authoritative inventory with v
 | Wine Gecko 2.47.4 (browser engine behind `mshtml`, x86 and x86_64) | Mozilla Public License 2.0, as the license headers of its Mozilla files state; `mozavcodec.dll` and `mozavutil.dll` are FFmpeg libraries that state LGPL version 2.1 or later. The binary archives carry no license texts | Yes, unmodified from the pinned release archives (`sbom.cdx.json`), in `share/wine/gecko/wine-gecko-2.47.4-x86/` and `-x86_64/` ([ADR 0043](adr/0043-ship-wine-gecko.md)). Source: `https://gitlab.winehq.org/wine/wine-gecko` |
 | Game Porting Toolkit / D3DMetal | Apple, proprietary | **Never.** User imports it from their own Apple ID download ([ADR 0032](adr/0032-gptk-import-only-no-redistribution.md)) |
 | Steam client | Valve, proprietary | Never |
-| Valve's `legacycompat` files (`Steam.dll` from the `bins_misc_ubuntu12` client package) | Valve, proprietary | **Never.** The user's Mac downloads them from Valve's client CDN, checked against Valve's manifest, into `~/Library/Application Support/gluon/legacycompat` ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)) |
+| Valve's `legacycompat` files (`Steam.dll`, `steamclient.dll` and `steamclient64.dll` from the `bins_misc_ubuntu12` client package) | Valve, proprietary | **Never.** The user's Mac downloads them from Valve's client CDN, checked against Valve's manifest, into `~/Library/Application Support/gluon/legacycompat` ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)) |
 
 ## FreeType notice
 FreeType is offered under the FreeType License (`docs/FTL.TXT` in its tarball) or the GPL-2.0-only; Gluon chooses the

@@ -18,23 +18,26 @@ JOBS="$(cpu_count)"
 readonly JOBS
 
 # Dobby is its own submodule (third_party/dobby); build its static library for arm64 directly.
+readonly DOBBY_CMAKE_ARGS=(
+  -DCMAKE_OSX_ARCHITECTURES=arm64 "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_MACOS" -DCMAKE_BUILD_TYPE=Release
+  -DDOBBY_GENERATE_SHARED=OFF -DDOBBY_DEBUG=OFF
+)
+
+# The library is rebuilt when the Dobby commit or the CMake arguments change. Only libdobby.a is used, so the CMake
+# files next to it, which name the checkout that configured them, do not stop another worktree from reusing the
+# directory.
 build_dobby() {
   local dobby_src="$ROOT/third_party/dobby"
   local dobby_build="$ROOT/build/dobby-arm64"
   local dobby_commit stamp
   [[ -f "$dobby_src/CMakeLists.txt" ]] || die "third_party/dobby missing (run: git submodule update --init)"
   dobby_commit="$(git -C "$dobby_src" rev-parse HEAD 2>/dev/null)" || die "cannot read third_party/dobby commit"
-  stamp="${dobby_commit}+macos=${MIN_MACOS}+Release"
-  if [[ -f "$dobby_build/libdobby.a" && "$(cat "$dobby_build/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+  stamp="$dobby_commit+$(printf '%s\n' "${DOBBY_CMAKE_ARGS[@]}" | shasum -a 256 | cut -d' ' -f1)"
+  if stamp_matches "$dobby_build" "$stamp" || reuse_from_worktree "$stamp" "$dobby_build"; then
     return 0
   fi
   rm -rf "$dobby_build"
-  cmake -S "$dobby_src" -B "$dobby_build" \
-    -DCMAKE_OSX_ARCHITECTURES=arm64 \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DDOBBY_GENERATE_SHARED=OFF \
-    -DDOBBY_DEBUG=OFF >/dev/null
+  cmake -S "$dobby_src" -B "$dobby_build" "${DOBBY_CMAKE_ARGS[@]}" >/dev/null
   cmake --build "$dobby_build" --target dobby_static -j"$JOBS" >/dev/null
   printf '%s\n' "$stamp" >"$dobby_build/.gluon-stamp"
 }
@@ -75,8 +78,6 @@ build_lsteamclient_pe() {
     dlls/lsteamclient/x86_64-windows/lsteamclient.dll >/dev/null
   cp -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/lsteamclient.dll"
   cp -f "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/lsteamclient.dll"
-  cp -f "$OUT/wine/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/steamclient64.dll"
-  cp -f "$OUT/wine/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/steamclient.dll"
 }
 
 # 2b. lsteamclient.so (x86_64 Unix side): components/lsteamclient/Makefile.
@@ -89,7 +90,6 @@ build_lsteamclient_unix() {
 build_lsteamclient() {
   build_lsteamclient_pe
   build_lsteamclient_unix
-  ln -sf lsteamclient.so "$OUT/wine/x86_64-unix/steamclient64.so"
 }
 
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks).

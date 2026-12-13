@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # The steps shared by the scripts that build libraries into a prefix from pinned source archives
 # (build-wine-libs.sh, build-gstreamer.sh): fetch and unpack each archive, build it, log it, and rebuild the prefix
-# only when its stamp changed. Source it after lib/common.sh, never execute it:
+# only when its stamp changed, or copy it from another worktree that built the same stamp. Source it after
+# lib/common.sh, never execute it:
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/build-prefix.sh"
 #
 # The sourcing script defines, before it calls anything here:
@@ -13,8 +14,8 @@
 #   configure_build_environment   exports what the builds need; it calls export_toolchain
 # and may define after_library_build, run in the same directory once a library is built.
 #
-# It provides DL, LOGS, DEPS, JOBS, OUT, export_toolchain, prefix_inputs_stamp and build_prefix_if_stale. Bash 3.2
-# compatible.
+# It provides DL, LOGS, DEPS, JOBS, OUT, export_toolchain, prefix_inputs_stamp, macho_deps and build_prefix_if_stale.
+# Bash 3.2 compatible.
 
 [[ -z "${_GLUON_BUILD_PREFIX_SH:-}" ]] || return 0
 _GLUON_BUILD_PREFIX_SH=1
@@ -65,12 +66,41 @@ build_library() {
   wait $! || die "$name failed, see build/logs/$name.log"
 }
 
-# build_prefix_if_stale <stamp> <what>: builds every library of LIBS into a fresh PFX unless PFX already holds <stamp>.
+# macho_deps <file>: the install names a Mach-O file links against that are not part of macOS (its own install name
+# is not one of them).
+macho_deps() {
+  local id
+  id="$(otool -D "$1" | sed -n 2p)"
+  otool -L "$1" | sed -n 's/^[[:space:]]\([^ ]*\) (.*/\1/p' | grep -v -E '^(/usr/lib/|/System/)' \
+    | grep -v -x -F -e "${id:-/}" || true
+}
+
+# make_pkgconfig_relocatable: writes the prefix's absolute path in every pkg-config file as the file's own location
+# (pkg-config's ${pcfiledir}, two directories below the prefix), so what pkg-config prints follows the prefix: into
+# another worktree that copies it, or behind the relative path Wine's configure finds it through.
+make_pkgconfig_relocatable() {
+  local pc line
+  # shellcheck disable=SC2016 # ${pcfiledir} is pkg-config's variable, written literally
+  local here='${pcfiledir}/../..'
+  for pc in "$PFX"/lib/pkgconfig/*.pc "$PFX"/share/pkgconfig/*.pc; do
+    [[ -f "$pc" ]] || continue
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      printf '%s\n' "${line//"$PFX"/$here}"
+    done <"$pc" >"$pc.tmp"
+    mv "$pc.tmp" "$pc"
+  done
+}
+
+# build_prefix_if_stale <stamp> <what>: builds every library of LIBS into a fresh PFX unless PFX already holds <stamp>
+# or another worktree has a prefix built with the same stamp (reuse_from_worktree).
 build_prefix_if_stale() {
   local stamp="$1" what="$2" name
   mkdir -p "$DL" "$LOGS" "$OUT/lib"
-  if [[ "$(cat "$PFX/.gluon-stamp" 2>/dev/null || true)" == "$stamp" ]]; then
+  if stamp_matches "$PFX" "$stamp"; then
     echo "$what already built"
+    return 0
+  fi
+  if reuse_from_worktree "$stamp" "$PFX"; then
     return 0
   fi
   rm -rf "$PFX" "$SRC_DIR"
@@ -80,5 +110,6 @@ build_prefix_if_stale() {
     build_library "$name"
   done
   rm -rf "$SRC_DIR"
+  make_pkgconfig_relocatable
   printf '%s\n' "$stamp" >"$PFX/.gluon-stamp"
 }

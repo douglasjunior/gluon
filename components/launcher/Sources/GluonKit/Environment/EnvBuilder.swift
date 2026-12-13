@@ -94,7 +94,7 @@ enum EnvBuilder {
             let search = routing.dllPath + [env.nonEmpty(EnvKey.wineDllPath)].compactMap { $0 }
             env[EnvKey.wineDllPath] = search.joined(separator: ":")
         }
-        overrides += ["lsteamclient=b", "steamclient=b", "steamclient64=b"]
+        overrides += ["lsteamclient=b"]
         env[EnvKey.wineDllOverrides] = overrides.joined(separator: ";") + ";" + (env[EnvKey.wineDllOverrides] ?? "")
     }
 

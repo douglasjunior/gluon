@@ -58,7 +58,7 @@ final class FailedRunSuggestionTests: XCTestCase {
     }
 
     func testAKnownNonDirectXCauseSuppressesTheOffer() {
-        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [.steamStubNotPlaced], after: run()))
+        XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [.legacyCompatNotPlaced], after: run()))
         XCTAssertFalse(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [.d3d12Routed(reason: "Engine/d3d12core.dll")],
                                                          after: run()))
         XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run()))

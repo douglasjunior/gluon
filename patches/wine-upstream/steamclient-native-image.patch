@@ -1,0 +1,195 @@
+What: loads Valve's steamclient.dll / steamclient64.dll as the module games see and makes lsteamclient run in its place
+(the same change as wine-cx/steamclient-native-image.patch, which has the full explanation).
+Why: the launcher is shared by both Wine bases and points ActiveProcess at Valve's DLLs, so this Wine has to load them
+the way Gluon's CodeWeavers Wine does: as the real module with each export that lsteamclient also has jumping into it.
+
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -1130,10 +1130,127 @@
+         ((const char *)proc < (const char *)exports + exp_size))
+         return NULL;
+     return proc;
++}
++
++
++/* Valve's own Steam client DLL, as DRM and games see it: steamclient.dll for 32-bit, steamclient64.dll for 64-bit */
++#ifdef _WIN64
++static const WCHAR steamclient_name[] = L"steamclient64.dll";
++#else
++static const WCHAR steamclient_name[] = L"steamclient.dll";
++#endif
++
++static BOOL is_steamclient_name( const WCHAR *path, SIZE_T len )
++{
++    const WCHAR *name = path + len;
++
++    while (name > path && name[-1] != '\\' && name[-1] != '/') name--;
++    return !RtlCompareUnicodeStrings( name, path + len - name, steamclient_name,
++                                      ARRAY_SIZE(steamclient_name) - 1, TRUE );
++}
++
++/* mov reg, target; jmp reg: 12 bytes on x86-64, 7 bytes on i386 */
++static NTSTATUS write_steamclient_jump( void *src, void *tgt )
++{
++#ifdef _WIN64
++    static const BYTE mov[] = { 0x48, 0xb8 };
++#else
++    static const BYTE mov[] = { 0xb8 };
++#endif
++    static const BYTE jmp[] = { 0xff, 0xe0 };
++    const SIZE_T jump_size = sizeof(mov) + sizeof(tgt) + sizeof(jmp);
++    SIZE_T size = jump_size;
++    void *addr = src;
++    BYTE *p = src;
++    NTSTATUS status;
++    ULONG old;
++
++    if ((status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_EXECUTE_READWRITE, &old )))
++        return status;
++    memcpy( p, mov, sizeof(mov) );
++    memcpy( p + sizeof(mov), &tgt, sizeof(tgt) );
++    memcpy( p + sizeof(mov) + sizeof(tgt), jmp, sizeof(jmp) );
++    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
++    NtFlushInstructionCache( NtCurrentProcess(), src, jump_size );
++    return status;
+ }
+ 
++/* Mapping rewrites the ImageBase of the header when it relocates the image; the DRM compares it with the file's. */
++static NTSTATUS restore_image_base( HMODULE module, const UNICODE_STRING *nt_name )
++{
++    IMAGE_NT_HEADERS *nt = RtlImageNtHeader( module );
++    UNICODE_STRING name = *nt_name;
++    OBJECT_ATTRIBUTES attr;
++    IO_STATUS_BLOCK io;
++    LARGE_INTEGER offset;
++    void *addr = module;
++    SIZE_T size = page_size;
++    NTSTATUS status;
++    ULONG old;
++    HANDLE file;
+ 
++    InitializeObjectAttributes( &attr, &name, OBJ_CASE_INSENSITIVE, 0, NULL );
++    if ((status = NtOpenFile( &file, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_SHARE_READ | FILE_SHARE_DELETE,
++                              FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE )))
++        return status;
++    if (!(status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old )))
++    {
++        offset.QuadPart = (ULONG_PTR)&nt->OptionalHeader.ImageBase - (ULONG_PTR)module;
++        status = NtReadFile( file, 0, NULL, NULL, &io, &nt->OptionalHeader.ImageBase,
++                             sizeof(nt->OptionalHeader.ImageBase), &offset, NULL );
++        NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, old, &old );
++    }
++    NtClose( file );
++    return status;
++}
++
+ /*************************************************************************
++ *		setup_steamclient
++ *
++ * Valve's steamclient.dll / steamclient64.dll is kept as the module games see (its headers, sections and file are
++ * what Steam DRM checks, and Steamworks code may keep pointers into it), while lsteamclient runs in its place: each
++ * export of the native image that lsteamclient also exports becomes a jump to lsteamclient's. Like Proton's Wine,
++ * which this follows, the native DLL's own code never runs: its imports are not resolved and so its entry point is not
++ * called. Any failure fails the load of the module: without lsteamclient behind it, the image would be Valve's.
++ */
++static NTSTATUS setup_steamclient( WINE_MODREF *wm, const UNICODE_STRING *nt_name, LPCWSTR load_path, DWORD *flags )
++{
++    static HMODULE lsteamclient;
++    UNICODE_STRING lsteamclient_name = RTL_CONSTANT_STRING( L"lsteamclient.dll" );
++    HMODULE src_mod = wm->ldr.DllBase;
++    const IMAGE_EXPORT_DIRECTORY *exports;
++    const DWORD *names;
++    NTSTATUS status = STATUS_SUCCESS;
++    void *src, *tgt;
++    DWORD i, size;
++
++    if (!lsteamclient && (status = LdrLoadDll( load_path, 0, &lsteamclient_name, &lsteamclient )))
++    {
++        ERR( "lsteamclient.dll is needed to use %s: %08lx\n", debugstr_us( nt_name ), status );
++        return status;
++    }
++
++    if ((exports = RtlImageDirectoryEntryToData( src_mod, TRUE, IMAGE_DIRECTORY_ENTRY_EXPORT, &size )))
++    {
++        names = get_rva( src_mod, exports->AddressOfNames );
++        for (i = 0; i < exports->NumberOfNames; i++)
++        {
++            const char *name = get_rva( src_mod, names[i] );
++
++            if (!(src = RtlFindExportedRoutineByName( src_mod, name ))) continue;
++            if (!(tgt = RtlFindExportedRoutineByName( lsteamclient, name ))) continue;
++            if ((status = write_steamclient_jump( src, tgt ))) return status;
++        }
++    }
++
++    *flags |= DONT_RESOLVE_DLL_REFERENCES;
++    if ((status = restore_image_base( src_mod, nt_name ))) return status;
++    TRACE( "%s runs lsteamclient\n", debugstr_us( nt_name ));
++    return STATUS_SUCCESS;
++}
++
++
++/*************************************************************************
+  *		import_dll
+  *
+  * Import the dll specified by the given import descriptor.
+@@ -2280,10 +2397,15 @@
+     wm->system = system;
+ 
+     update_load_config( *module );
++
++    /* A Wine builtin of that name is not Valve's image (an older prefix may hold a renamed lsteamclient) */
++    status = STATUS_SUCCESS;
++    if (!is_builtin && is_steamclient_name( nt_name->Buffer, nt_name->Length / sizeof(WCHAR) ))
++        status = setup_steamclient( wm, nt_name, load_path, &flags );
+ 
+     /* fixup imports */
+ 
+-    if (!(flags & DONT_RESOLVE_DLL_REFERENCES) &&
++    if (!status && !(flags & DONT_RESOLVE_DLL_REFERENCES) &&
+         ((nt->FileHeader.Characteristics & IMAGE_FILE_DLL) ||
+          nt->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_NATIVE))
+     {
+@@ -2291,24 +2413,25 @@
+             status = fixup_imports_ilonly( wm, load_path, &wm->ldr.EntryPoint );
+         else
+             status = fixup_imports( wm, load_path );
+-        if (status != STATUS_SUCCESS)
+-        {
+-            /* the module has only be inserted in the load & memory order lists */
+-            RemoveEntryList(&wm->ldr.InLoadOrderLinks);
+-            RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
+-            RemoveEntryList(&wm->ldr.HashLinks);
+-            RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
++    }
+ 
+-            /* FIXME: there are several more dangling references
+-             * left. Including dlls loaded by this dll before the
+-             * failed one. Unrolling is rather difficult with the
+-             * current structure and we can leave them lying
+-             * around with no problems, so we don't care.
+-             * As these might reference our wm, we don't free it.
+-             */
+-            *module = NULL;
+-            return status;
+-        }
++    if (status != STATUS_SUCCESS)
++    {
++        /* the module has only be inserted in the load & memory order lists */
++        RemoveEntryList(&wm->ldr.InLoadOrderLinks);
++        RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
++        RemoveEntryList(&wm->ldr.HashLinks);
++        RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
++
++        /* FIXME: there are several more dangling references
++         * left. Including dlls loaded by this dll before the
++         * failed one. Unrolling is rather difficult with the
++         * current structure and we can leave them lying
++         * around with no problems, so we don't care.
++         * As these might reference our wm, we don't free it.
++         */
++        *module = NULL;
++        return status;
+     }
+ 
+     TRACE( "loaded %s %p %p\n", debugstr_us(nt_name), wm, *module );
