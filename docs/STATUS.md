@@ -74,8 +74,6 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   `ActiveProcess\pid` alive, [0054](adr/0054-bridge-stays-until-every-game-process-exits.md)), then the game exits with
   no exception, also with `GLUON_D3D11=dxmt`. Cause not found; the DX12 executable and the D3DMetal route were not
   reached.
-- **Gotham Knights was not run with the final build** of this routing and bridge (its per-game quirk sets
-  `GLUON_D3D11=d3dmetal`; [GAMES.md](GAMES.md)).
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
