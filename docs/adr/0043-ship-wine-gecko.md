@@ -43,10 +43,16 @@ status is `Amended by 0043`.
 
 - Good: programs with an embedded HTML view start; no prompt and no download at run time; one script and one pinned
   source per add-on archive.
-- Bad: the two archives are 43,025,064 bytes (x86) and 41,935,496 bytes (x86_64) and unpack to about 225 MB (`du` of the two extracted releases) in the
-  runtime tree, which grows `Gluon.app` and the DMG; the DMG delta is in [STATUS.md](../STATUS.md). A new Wine base can
-  expect another version (`GECKO_VERSION`), so the pins move with the Wine base.
-- Wine Gecko is Mozilla code under several licenses, listed in [LICENSES.md](../LICENSES.md) with the source.
+- Bad: the two archives are 43,025,064 bytes (x86) and 41,935,496 bytes (x86_64) and unpack to about 225 MB (`du` of
+  the two extracted releases) in the runtime tree, which grows `Gluon.app` and the DMG by that much (the compressed DMG
+  delta was not measured). A new Wine base can expect another version (`GECKO_VERSION`), so the pins move with the Wine
+  base.
+- Licenses: Wine Gecko is Mozilla code under MPL-2.0, plus FFmpeg libraries (`mozavcodec.dll`, `mozavutil.dll`) under
+  LGPL-2.1-or-later; both apply, each to its own files, so `sbom.cdx.json` lists them as separate licenses and not as
+  an `OR` expression (nothing here is a choice). The archives carry no license texts, and neither does Wine Mono's, so
+  the stager copies none for either: it installs each release unmodified, as pinned. The licenses, their scope and the
+  source are in [LICENSES.md](../LICENSES.md), which ships in the DMG's `Licenses` folder with the source offer
+  (`scripts/package-app.sh`), and the source is the unmodified upstream release.
 
 ## More Information
 

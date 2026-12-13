@@ -1,13 +1,16 @@
 /*
- * Minimal Wine/mingw sample that creates an HTML document through mshtml, lets it load and reads its body. mshtml creates the
- * document only when Wine finds Wine Gecko (the engine behind mshtml and ieframe), so this is what a program that
- * embeds an HTML view needs; the 32-bit and 64-bit builds use the 32-bit and 64-bit Gecko.
+ * Minimal Wine/mingw sample that creates an HTML document through mshtml, lets it load and reads its body. mshtml
+ * creates the document only when Wine finds Wine Gecko (the engine behind mshtml and ieframe), so this is what a
+ * program that embeds an HTML view needs; the 32-bit and 64-bit builds use the 32-bit and 64-bit Gecko.
  */
 #define COBJMACROS
 #include <windows.h>
 #include <initguid.h> /* defines the GUIDs the headers below declare: libuuid has no CLSID_HTMLDocument */
 #include <mshtml.h>
 #include <stdio.h>
+
+#define READY_TIMEOUT_MS 10000
+#define POLL_MS          20
 
 int main(void) {
     HRESULT hr = CoInitialize(NULL);
@@ -34,8 +37,10 @@ int main(void) {
         return 1;
     }
 
-    /* The new document loads about:blank through Wine Gecko asynchronously: pump messages until it is complete. */
-    for (int waited = 0; waited < 10000; waited += 20) {
+    /* The new document loads about:blank through Wine Gecko asynchronously: pump messages until it is complete. A
+     * document that never completes is reported, and the body is read anyway, which is what a program would do. */
+    int complete = 0;
+    for (int waited = 0; !complete && waited < READY_TIMEOUT_MS; waited += POLL_MS) {
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
@@ -43,12 +48,12 @@ int main(void) {
         }
         BSTR state = NULL;
         if (SUCCEEDED(IHTMLDocument2_get_readyState(doc, &state)) && state) {
-            int complete = !wcscmp(state, L"complete");
+            complete = !wcscmp(state, L"complete");
             SysFreeString(state);
-            if (complete) break;
         }
-        Sleep(20);
+        if (!complete) Sleep(POLL_MS);
     }
+    if (!complete) fprintf(stderr, "the document was not complete after %d ms\n", READY_TIMEOUT_MS);
 
     IHTMLElement *body = NULL;
     hr = IHTMLDocument2_get_body(doc, &body);
