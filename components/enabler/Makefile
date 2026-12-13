@@ -20,6 +20,9 @@ PURE_SRCS := \
 	locator/anchor_db.c \
 	locator/macho_scan.c \
 	locator/steamclient_locate.c \
+	locator/steamservice_locate.c \
+	features/ceg_guids.c \
+	features/ceg_servicecall.c \
 	features/compat_proto.c \
 	features/env_filter.c \
 	features/terminate_policy.c \
@@ -32,6 +35,9 @@ RUNTIME_SRCS := \
 	core/enabler_hooks.c \
 	core/enabler_init.c \
 	core/enabler_log.c \
+	features/ceg_run.c \
+	features/feat_ceg_extract.c \
+	features/feat_ceg_servicecall.c \
 	features/feat_compat_enable.c \
 	features/feat_compat_webui.c \
 	features/feat_oslist_override.c \

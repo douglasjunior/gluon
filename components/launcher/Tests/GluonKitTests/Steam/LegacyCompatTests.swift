@@ -40,6 +40,18 @@ final class LegacyCompatTests: XCTestCase {
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
     }
 
+    /// The enabler runs SteamService.exe from Gluon's folder (ADR 0055); it is fetched but never copied anywhere.
+    func testSteamServiceIsFetchedFromValvesLegacycompatAndNeverPlaced() {
+        let service = LegacyCompat.files.first { $0.name == "SteamService.exe" }
+        XCTAssertEqual(service?.packageMember, "legacycompat/SteamService.exe")
+        XCTAssertEqual(service?.home, .appSupport)
+        write(fetched, "valve")
+        write(FileSystem.join(LegacyCompat.sourceDir(appSupport: appSupport), "SteamService.exe"), "service")
+        place()
+        XCTAssertFalse(FileSystem.entryExists(FileSystem.join(library, "SteamService.exe")))
+        XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
+    }
+
     func testPlaceDoesNothingBeforeTheFetchOrOutsideALibrary() {
         mkdir(library)
         place()

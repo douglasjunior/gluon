@@ -6,7 +6,8 @@ import Foundation
 /// launcher puts it at the root of the Steam library that holds the game, and records every file it wrote with the
 /// hash of what it wrote, so that uninstalling removes exactly those files and only while they are still Gluon's.
 /// Valve's `steamclient.dll` and `steamclient64.dll` belong to the prefix's Steam folder (`PrefixSetup` places them,
-/// ADR 0040); this type only lists them.
+/// ADR 0040); this type only lists them. Valve's `SteamService.exe` stays in the app-support folder, where the enabler
+/// runs it for Steam's CEG step (ADR 0055).
 public enum LegacyCompat {
     /// The folder of the fetched files in Gluon's app-support folder.
     public static let appSupportFolder = "legacycompat"
@@ -17,6 +18,8 @@ public enum LegacyCompat {
         case steamLibrary
         /// The prefix's Steam folder (`PrefixSetup.steamFolder`), the folder `ActiveProcess` names.
         case prefixSteamFolder
+        /// Gluon's app-support folder itself: the enabler runs it from there and nothing copies it.
+        case appSupport
     }
 
     /// A file taken from Valve's package, and where it ends up.
@@ -31,12 +34,17 @@ public enum LegacyCompat {
     static let steamClient32 = "steamclient.dll"
     static let steamClient64 = "steamclient64.dll"
 
+    /// Valve's Windows Steam service; its `/extractguids` mode reads a CEG executable's DRM GUIDs, the step Steam for
+    /// Linux runs for Proton games and the enabler runs for Gluon's (ADR 0055). The enabler names the same file.
+    static let steamService = "SteamService.exe"
+
     /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
-    /// overlay is the macOS one, nor `SteamService.exe`, a Windows service Gluon has no use for.
+    /// overlay is the macOS one.
     public static let files = [
         File(name: "Steam.dll", packageMember: "legacycompat/Steam.dll", home: .steamLibrary),
         File(name: steamClient32, packageMember: steamClient32, home: .prefixSteamFolder),
         File(name: steamClient64, packageMember: steamClient64, home: .prefixSteamFolder),
+        File(name: steamService, packageMember: "legacycompat/" + steamService, home: .appSupport),
     ]
 
     private static let placementsFileName = "legacycompat-placements.txt"

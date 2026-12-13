@@ -146,6 +146,17 @@ void enabler_config_load(EnablerConfig *cfg, const char *exec_path) {
     resolve_steam_build(cfg, exec_path);
 }
 
+bool enabler_config_gluon_runtime_dir(const EnablerConfig *cfg, char *out_dir, size_t out_cap) {
+    static const char k_gluon_compat_tool_id[] = "gluon_proton";
+    out_dir[0] = '\0';
+    if (cfg->compat_tools_dir[0] == '\0' || out_cap < PATH_MAX) return false;
+    char link_path[PATH_MAX];
+    snprintf(link_path, sizeof(link_path), "%s/%s", cfg->compat_tools_dir, k_gluon_compat_tool_id);
+    if (realpath(link_path, out_dir)) return true;
+    out_dir[0] = '\0';
+    return false;
+}
+
 bool enabler_config_is_disabled(const EnablerConfig *cfg, const char *feature_name) {
     if (!cfg || !feature_name || cfg->disable_list[0] == '\0') return false;
     size_t flen = strlen(feature_name);

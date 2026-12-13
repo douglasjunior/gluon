@@ -9,6 +9,8 @@ extension EnablerFeature {
         case .webpatch: return L("Compatibility UI panels")
         case .spawnFilter: return L("Child process environment filter")
         case .terminateFallback: return L("Stop button process termination")
+        case .cegExtract: return L("Custom executables for CEG games")
+        case .cegServicecall: return L("Steam service calls for CEG games")
         case .other(let raw): return raw
         }
     }

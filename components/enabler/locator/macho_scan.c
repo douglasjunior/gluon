@@ -175,6 +175,41 @@ bool macho_decode_strb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint
     return true;
 }
 
+static bool decode_load_store_unsigned(uint32_t insn, uint32_t opcode, uint32_t scale, uint8_t *out_rt, uint8_t *out_rn,
+                                       uint32_t *out_offset) {
+    if ((insn & 0xffc00000u) != opcode) return false;
+    if (out_rt) *out_rt = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_offset) *out_offset = ((insn >> 10) & 0xfffu) * scale;
+    return true;
+}
+
+bool macho_decode_ldr_x_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0xf9400000u, 8, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_ldr_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0xb9400000u, 4, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_str_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0xb9000000u, 4, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_cmp_w_imm(uint32_t insn, uint8_t *out_rn, uint32_t *out_imm) {
+    if ((insn & 0xffc0001fu) != 0x7100001fu) return false;
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_imm) *out_imm = (insn >> 10) & 0xfffu;
+    return true;
+}
+
+bool macho_decode_tbnz(uint32_t insn, uint8_t *out_rt, uint32_t *out_bit) {
+    if ((insn & 0x7f000000u) != 0x37000000u) return false;
+    if (out_rt) *out_rt = (uint8_t)(insn & 0x1fu);
+    if (out_bit) *out_bit = ((insn >> 31) << 5) | ((insn >> 19) & 0x1fu);
+    return true;
+}
+
 bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm) {
     if ((insn & 0xffc00000u) != 0x91000000u) return false;
     if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);

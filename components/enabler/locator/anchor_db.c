@@ -137,11 +137,51 @@ static const Field k_terminate_fallback[] = {
     U32("branch_lookahead", terminate_fallback.branch_lookahead),
 };
 
+static const Field k_ceg_extract[] = {
+    STR("stub_string", ceg_extract.stub_string),
+    STR("job_string", ceg_extract.job_string),
+    U32("stub_scan_back", ceg_extract.stub_scan_back),
+    U32("stub_scan_window", ceg_extract.stub_scan_window),
+    U32("job_scan_window", ceg_extract.job_scan_window),
+    U32("path_offset", ceg_extract.path_offset),
+    U32("appid_offset", ceg_extract.appid_offset),
+    U32("guid_drm_offset", ceg_extract.guid_drm_offset),
+    U32("guid_split_offset", ceg_extract.guid_split_offset),
+    U32("guid_merge_offset", ceg_extract.guid_merge_offset),
+    STR("ctor_string", ceg_extract.ctor_string),
+    U32("ctor_scan_window", ceg_extract.ctor_scan_window),
+    U32("flags_offset", ceg_extract.flags_offset),
+    U32("native_flags", ceg_extract.native_flags),
+    U32("compat_flags", ceg_extract.compat_flags),
+};
+
+static const Field k_ceg_servicecall_unverified[] = {
+    U32("result_failed", ceg_servicecall.unverified_layout.result_failed),
+};
+
+static const Field k_ceg_servicecall[] = {
+    STR("add_string", ceg_servicecall.add_string),
+    STR("call_string", ceg_servicecall.call_string),
+    U32("add_scan_back", ceg_servicecall.add_scan_back),
+    U32("call_scan_back", ceg_servicecall.call_scan_back),
+    U32("call_scan_window", ceg_servicecall.call_scan_window),
+    U32("in_size_arg_offset", ceg_servicecall.in_size_arg_offset),
+    U32("out_arg_offset", ceg_servicecall.out_arg_offset),
+    U32("out_size_arg_offset", ceg_servicecall.out_size_arg_offset),
+    U32("alloc_slot_offset", ceg_servicecall.alloc_slot_offset),
+    U32("result_ok", ceg_servicecall.result_ok),
+    U32("result_too_large", ceg_servicecall.result_too_large),
+    STR("work_item_string", ceg_servicecall.work_item_string),
+    U32("work_scan_window", ceg_servicecall.work_scan_window),
+    U32("work_flags_offset", ceg_servicecall.work_flags_offset),
+    U32_OR_ZERO("compat_call_bit", ceg_servicecall.compat_call_bit),
+    OBJECT("unverified_layout", k_ceg_servicecall_unverified),
+};
+
 static const Field k_anchors[] = {
-    OBJECT("compat_enable", k_compat_enable),
-    OBJECT("oslist_override", k_oslist_override),
-    OBJECT("compat_webui", k_compat_webui),
-    OBJECT("terminate_fallback", k_terminate_fallback),
+    OBJECT("compat_enable", k_compat_enable), OBJECT("oslist_override", k_oslist_override),
+    OBJECT("compat_webui", k_compat_webui),   OBJECT("terminate_fallback", k_terminate_fallback),
+    OBJECT("ceg_extract", k_ceg_extract),     OBJECT("ceg_servicecall", k_ceg_servicecall),
 };
 
 static const Field k_webpatch[] = {
@@ -166,6 +206,8 @@ CHECK_FIELD_COUNT(k_oslist_override);
 CHECK_FIELD_COUNT(k_unverified_layout);
 CHECK_FIELD_COUNT(k_compat_webui);
 CHECK_FIELD_COUNT(k_terminate_fallback);
+CHECK_FIELD_COUNT(k_ceg_extract);
+CHECK_FIELD_COUNT(k_ceg_servicecall);
 CHECK_FIELD_COUNT(k_anchors);
 CHECK_FIELD_COUNT(k_webpatch);
 CHECK_FIELD_COUNT(k_root);
@@ -419,6 +461,20 @@ static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
            check_extents(p, layout_path, layout, FIELD_COUNT(layout)) && check_vtable_slots(p, ul, layout_path);
 }
 
+/* The CEG hook reads the path and app id and writes the three GUIDs at these offsets of Steam's job object. */
+static bool check_ceg_extract(Parser *p, const CegExtractAnchor *c) {
+    enum { GUID_BYTES = 16 };
+    const Extent job[] = {
+        {"path_offset", (uint64_t)c->path_offset + sizeof(void *), ANCHOR_MAX_STRUCT_OFFSET},
+        {"appid_offset", (uint64_t)c->appid_offset + sizeof(uint32_t), ANCHOR_MAX_STRUCT_OFFSET},
+        {"guid_drm_offset", (uint64_t)c->guid_drm_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
+        {"guid_split_offset", (uint64_t)c->guid_split_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
+        {"guid_merge_offset", (uint64_t)c->guid_merge_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
+        {"flags_offset", (uint64_t)c->flags_offset + sizeof(uint32_t), ANCHOR_MAX_STRUCT_OFFSET},
+    };
+    return check_extents(p, "anchors.ceg_extract", job, FIELD_COUNT(job));
+}
+
 /* ---- Entry points ------------------------------------------------------------------------------------------ */
 
 static void set_error(char *err, size_t err_cap, const char *fmt, const char *arg) {
@@ -429,7 +485,10 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
     set_error(err, err_cap, "%s", "");
     memset(out, 0, sizeof(*out));
     Parser p = {.cursor = {.p = json_text}, .db = (uint8_t *)out, .err = err, .err_cap = err_cap};
-    if (parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui)) return true;
+    if (parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui) &&
+        check_ceg_extract(&p, &out->ceg_extract)) {
+        return true;
+    }
     memset(out, 0, sizeof(*out));
     return false;
 }

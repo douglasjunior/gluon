@@ -109,6 +109,56 @@ typedef struct {
     uint32_t branch_lookahead;
 } TerminateAnchor;
 
+/* CClientDRMDownloadJob: the GUID-extraction step macOS Steam leaves as a stub, and the job fields it works on. Every
+ * offset is confirmed by an instruction of the stub or of the job (steamclient_locate_ceg_extract). */
+typedef struct {
+    char stub_string[ANCHOR_STR_MAX]; /* the stub's failure log line */
+    char job_string[ANCHOR_STR_MAX];  /* the name the job gives the threaded step */
+    uint32_t stub_scan_back;
+    uint32_t stub_scan_window;
+    uint32_t job_scan_window; /* bytes on each side of the job's reference to job_string */
+    uint32_t path_offset;     /* const char *, the executable */
+    uint32_t appid_offset;    /* uint32_t */
+    uint32_t guid_drm_offset; /* three 16-byte GUIDs */
+    uint32_t guid_split_offset;
+    uint32_t guid_merge_offset;
+    /* The job constructor gives the job the download flags of a compatibility-tool launch on SteamOS and Linux
+     * (compat_flags) or those of a native one (native_flags); they go into the request to Valve. */
+    char ctor_string[ANCHOR_STR_MAX];
+    uint32_t ctor_scan_window;
+    uint32_t flags_offset;
+    uint32_t native_flags;
+    uint32_t compat_flags;
+} CegExtractAnchor;
+
+/* steamservice.dylib's service-module manager: AddModule keeps a module Valve's server sends, CallFunction calls a
+ * function in it (both confirmed in steamservice_locate_ceg_servicecall). */
+typedef struct {
+    char add_string[ANCHOR_STR_MAX];  /* AddModule's "invalid module" assert */
+    char call_string[ANCHOR_STR_MAX]; /* CallFunction's result assert */
+    uint32_t add_scan_back;
+    uint32_t call_scan_back;
+    uint32_t call_scan_window;
+    /* CallFunction's stack arguments, as offsets from its frame pointer: input size, the output buffer it allocates
+     * and the output size (capacity in, length out). */
+    uint32_t in_size_arg_offset;
+    uint32_t out_arg_offset;
+    uint32_t out_size_arg_offset;
+    uint32_t alloc_slot_offset; /* the vtable slot of Steam's allocator that allocates the output buffer */
+    uint32_t result_ok;
+    uint32_t result_too_large;
+    /* CWorkItemFunctionCall::ThreadProcess (the function after the one returning this name) runs a queued call:
+     * through CallFunction, or, when the work item's flags have compat_call_bit, through the compatibility-tool path
+     * macOS Steam leaves as a stub. */
+    char work_item_string[ANCHOR_STR_MAX];
+    uint32_t work_scan_window;
+    uint32_t work_flags_offset;
+    uint32_t compat_call_bit;
+    struct {
+        uint32_t result_failed; /* what Steam for Linux returns when steamservice.exe fails */
+    } unverified_layout;
+} CegServicecallAnchor;
+
 typedef struct {
     int schema_version;
     bool validated;
@@ -119,6 +169,8 @@ typedef struct {
     OslistOverrideAnchor oslist_override;
     CompatWebuiAnchor compat_webui;
     TerminateAnchor terminate_fallback;
+    CegExtractAnchor ceg_extract;
+    CegServicecallAnchor ceg_servicecall;
 
     /* steamui scripts that must contain every webpatch anchor (by file name). */
     char webpatch_files[WEBPATCH_FILE_MAX][ANCHOR_STR_MAX];
