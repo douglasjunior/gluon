@@ -64,7 +64,8 @@ security issues privately as described in [SECURITY.md](SECURITY.md).
   ([ADR 0035](docs/adr/0035-steam-build-data-and-repository-checks.md)).
 - **One place per fact.** A rule, list, path or constant is defined once and used from there.
 - **Cached build steps record their inputs.** A stamp hashes file contents by relative path (never absolute paths or
-  sizes), and the step writes its outputs where a changed stamp wipes them.
+  sizes), and the step writes its outputs where a changed stamp wipes them. Other worktrees reuse a result by its stamp
+  ([BUILDING.md](docs/BUILDING.md#worktrees-and-the-compiler-cache)).
 
 ## Architecture Decision Records
 

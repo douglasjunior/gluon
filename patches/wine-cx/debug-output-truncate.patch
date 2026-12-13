@@ -1,0 +1,93 @@
+What: makes ntdll's debug output (append_output in dlls/ntdll/unix/debug.c and in dlls/ntdll/thread.c, the Unix and the
+PE side) cut a message that does not fit in its buffer and end it with "...[truncated]", instead of aborting the
+process (Unix side) or raising STATUS_BUFFER_OVERFLOW (PE side).
+Why: one debug message must never kill a process. On macOS dlerror() lists every path dyld tried, so a failed dlopen
+logged with ERR (win32u's "Failed to load libvulkan") easily passes the 1024-byte buffer when
+DYLD_FALLBACK_LIBRARY_PATH or the rpaths are long, and the game died at start.
+The last byte of the buffer is kept for the newline: without it the line is never written.
+
+--- a/dlls/ntdll/thread.c
++++ b/dlls/ntdll/thread.c
+@@ -68,19 +68,31 @@
+     while (debug_options[nb_debug_options].name[0]) nb_debug_options++;
+ }
+ 
+-/* add a string to the output buffer */
++/* add a string to the output buffer; what does not fit is replaced by a marker, a message never raises an exception */
+ static int append_output( struct debug_info *info, const char *str, size_t len )
+ {
+-    if (len >= sizeof(info->output) - info->out_pos)
+-    {
+-        __wine_dbg_write( info->output, info->out_pos );
+-        info->out_pos = 0;
+-        ERR_(thread)( "debug buffer overflow:\n" );
+-        __wine_dbg_write( str, len );
+-        RtlRaiseStatus( STATUS_BUFFER_OVERFLOW );
++    static const char marker[] = "...[truncated]";
++    size_t marker_len = sizeof(marker) - 1;
++    /* the last byte of the buffer is kept for the newline, without which the line would never be written */
++    size_t newline = len && str[len - 1] == '\n';
++    size_t text = len - newline;
++    size_t room = sizeof(info->output) - 1 - info->out_pos;
++
++    if (text <= room)
++    {
++        memcpy( info->output + info->out_pos, str, text );
++        info->out_pos += text;
+     }
+-    memcpy( info->output + info->out_pos, str, len );
+-    info->out_pos += len;
++    else
++    {
++        size_t keep = room > marker_len ? room - marker_len : 0;
++        size_t marked = room - keep < marker_len ? room - keep : marker_len;
++
++        memcpy( info->output + info->out_pos, str, keep );
++        memcpy( info->output + info->out_pos + keep, marker, marked );
++        info->out_pos += keep + marked;
++    }
++    if (newline) info->output[info->out_pos++] = '\n';
+     return len;
+ }
+ 
+--- a/dlls/ntdll/unix/debug.c
++++ b/dlls/ntdll/unix/debug.c
+@@ -76,17 +76,31 @@
+ #endif
+ }
+ 
+-/* add a string to the output buffer */
++/* add a string to the output buffer; what does not fit is replaced by a marker, a message never aborts the process */
+ static int append_output( struct debug_info *info, const char *str, size_t len )
+ {
+-    if (len >= sizeof(info->output) - info->out_pos)
++    static const char marker[] = "...[truncated]";
++    size_t marker_len = sizeof(marker) - 1;
++    /* the last byte of the buffer is kept for the newline, without which the line would never be written */
++    size_t newline = len && str[len - 1] == '\n';
++    size_t text = len - newline;
++    size_t room = sizeof(info->output) - 1 - info->out_pos;
++
++    if (text <= room)
+     {
+-       fprintf( stderr, "wine_dbg_output: debugstr buffer overflow (contents: '%s')\n", info->output );
+-       info->out_pos = 0;
+-       abort();
++        memcpy( info->output + info->out_pos, str, text );
++        info->out_pos += text;
+     }
+-    memcpy( info->output + info->out_pos, str, len );
+-    info->out_pos += len;
++    else
++    {
++        size_t keep = room > marker_len ? room - marker_len : 0;
++        size_t marked = min( room - keep, marker_len );
++
++        memcpy( info->output + info->out_pos, str, keep );
++        memcpy( info->output + info->out_pos + keep, marker, marked );
++        info->out_pos += keep + marked;
++    }
++    if (newline) info->output[info->out_pos++] = '\n';
+     return len;
+ }
+ 

@@ -7,13 +7,27 @@ enum PrefixSetup {
         var names: [String]
     }
 
-    /// Source layouts inside a DLL directory: (64-bit subdir, 32-bit subdir), copied to system32 / syswow64.
+    /// Source layouts inside a DLL directory: (64-bit subdir, 32-bit subdir), copied to the prefix's 64-bit and 32-bit
+    /// system folders.
     private static let architectureLayouts = [("x64", "x32"), ("x64", "x86"), ("x86_64-windows", "i386-windows")]
+
+    /// Where a prefix keeps the DLLs of each bitness (in `C:\windows`).
+    static let system64Folder = "system32"
+    static let system32Folder = "syswow64"
+
+    /// The Steam folder of a prefix as Windows names it: where Valve's steamclient DLLs are placed and what
+    /// `ActiveProcess` names. The one definition; the host form below and the paths handed to `gluon_bridge.exe`
+    /// (`ActiveProcessDlls`) come from it.
+    static let steamFolder = #"C:\Program Files (x86)\Steam"#
+
+    /// `steamFolder` inside the prefix's host folder.
+    static let steamFolderInPrefix = "drive_c/" + steamFolder.dropFirst(3).replacingOccurrences(of: "\\", with: "/")
 
     // MARK: Pure: which DLLs
 
-    /// Steam client bridge DLLs, always installed.
-    static let steamClientDlls = DllSet(libSubdir: "wine", names: ["lsteamclient", "steamclient64", "steamclient"])
+    /// Steam client bridge DLL, always installed. Valve's own `steamclient.dll` and `steamclient64.dll`, which Wine
+    /// loads from the prefix's Steam folder and runs lsteamclient behind, are placed by `placeSteamClients`.
+    static let steamClientDlls = DllSet(libSubdir: "wine", names: ["lsteamclient"])
 
     /// Native replacement DLLs the chosen backends need (D3D11, then D3D9, then D3D12).
     static func backendDlls(for backends: Backends) -> [DllSet] {
@@ -43,8 +57,19 @@ enum PrefixSetup {
         let backends: Backends
     }
 
-    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, DLLs, registry.
-    static func prepare(_ req: Request, ops: Ops) throws {
+    struct Outcome: Equatable {
+        /// A Valve file could not be placed or replaced, in the prefix (`placeSteamClients`) or in the game's Steam
+        /// library (`LegacyCompat.place`).
+        var legacyCompatFailed = false
+        /// The DLLs `ActiveProcess` is to name, for `gluon_bridge.exe`.
+        var activeProcessDlls = ActiveProcessDlls.lsteamclient
+    }
+
+    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, Steam keys, DLLs and
+    /// Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed is
+    /// reported and the launch goes on (ADR 0039).
+    @discardableResult
+    static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         try ops.createDirectories(req.prefix)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
@@ -56,9 +81,13 @@ enum PrefixSetup {
         layout.ensureLegacyUserPaths(req.prefix)
 
         try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
-        SteamRegistry.ensureActiveProcess(wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
+        let library = LegacyCompat.place(appSupport: req.ctx.appSupportDir,
+                                         installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
+        let clients = placeSteamClients(appSupport: req.ctx.appSupportDir, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
+        return Outcome(legacyCompatFailed: library == .failed || clients.failed,
+                       activeProcessDlls: ActiveProcessDlls.choose(valveFilesInPrefix: clients.placed))
     }
 
     private static func install(_ set: DllSet, lib: String, prefix: String, ops: Ops) throws {
@@ -68,7 +97,7 @@ enum PrefixSetup {
     /// Copies native DLLs (DXVK, vkd3d-proton, DXMT, lsteamclient) into the prefix, 64-bit and 32-bit.
     static func installDlls(prefix: String, srcdir: String, names: [String], ops: Ops) throws {
         for (subdir64, subdir32) in architectureLayouts {
-            for (subdir, target) in [(subdir64, "system32"), (subdir32, "syswow64")] {
+            for (subdir, target) in [(subdir64, system64Folder), (subdir32, system32Folder)] {
                 let source = FileSystem.join(srcdir, subdir)
                 let destination = FileSystem.join(prefix, "drive_c", "windows", target)
                 if !FileSystem.isDir(source) || !FileSystem.isDir(destination) { continue }
@@ -78,5 +107,42 @@ enum PrefixSetup {
                 }
             }
         }
+    }
+
+    // MARK: Valve's steamclient DLLs
+
+    /// What `placeSteamClients` left in the prefix.
+    struct SteamClientsPlacement: Equatable {
+        /// The names of Valve's DLLs now in the prefix's Steam folder.
+        var placed: Set<String> = []
+        /// A DLL could not be copied or removed; the launch goes on, naming lsteamclient for it.
+        var failed = false
+    }
+
+    /// Makes the prefix's Steam folder hold exactly the Valve steamclient DLLs that setup fetched (ADR 0040): each
+    /// fetched DLL is copied in, and a DLL setup no longer holds is removed, so the folder never keeps a file the
+    /// fetch dropped. Like `installDlls` it always copies and never compares: a copy is cheap and a rule that skips
+    /// "unchanged" files must trust a size and a time that a changed file can share. The prefix is Gluon's own, so
+    /// nothing is recorded. A failure is a notice for that file, never a reason to stop the launch.
+    static func placeSteamClients(appSupport: String, prefix: String, ops: Ops) -> SteamClientsPlacement {
+        let folder = FileSystem.join(prefix, steamFolderInPrefix)
+        var result = SteamClientsPlacement()
+        for file in LegacyCompat.files where file.home == .prefixSteamFolder {
+            let source = FileSystem.join(LegacyCompat.sourceDir(appSupport: appSupport), file.name)
+            let destination = FileSystem.join(folder, file.name)
+            do {
+                if FileSystem.isFile(source) {
+                    try ops.createDirectories(folder)
+                    try ops.copyFile(source, destination)
+                    result.placed.insert(file.name)
+                } else if FileSystem.entryExists(destination) {
+                    try ops.unlink(destination)
+                }
+            } catch {
+                ops.notice("gluon: could not update \(file.name) in \(folder): \(error)\n")
+                result.failed = true
+            }
+        }
+        return result
     }
 }

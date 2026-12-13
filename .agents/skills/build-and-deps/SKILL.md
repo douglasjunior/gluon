@@ -7,8 +7,8 @@ description: How to change Gluon's build scripts, dependencies, cached build ste
 
 Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Makefiles, prebuilt runtime, packaging),
 [docs/RELEASING.md](../../../docs/RELEASING.md), [docs/LICENSES.md](../../../docs/LICENSES.md) and `sbom.cdx.json`
-(what ships and under which license), CONTRIBUTING.md ("Conventions", "Writing code"), ADRs 0020, 0021, 0032, 0033
-and 0035.
+(what ships and under which license), CONTRIBUTING.md ("Conventions", "Writing code"), ADRs 0020, 0021, 0032, 0033,
+0035 and 0052.
 
 ## Adding or bumping a dependency
 
@@ -24,16 +24,22 @@ and 0035.
 
 - A cached step records every input in its stamp, by content and relative path, in the same change that adds the input
   (CONTRIBUTING.md, "Cached build steps record their inputs"). Examples to follow: `build_dobby` in
-  `scripts/build-steam.sh` and `wine_source_stamp` in `scripts/build.sh`. A component built by `make` tracks its
+  `scripts/build-steam.sh` and `wine_stamp` in `scripts/build.sh`. A component built by `make` tracks its
   inputs with `-MMD` dependency files instead (`components/lsteamclient/Makefile`).
+- A cached step that other worktrees may copy (`reuse_from_worktree`) follows BUILDING.md, "Worktrees and the compiler
+  cache".
 - Native components build through their own `Makefile`, which includes `components/native.mk` for the deployment
   target, warnings and `clang-tidy`. Put a shared flag there, not in each Makefile; a script reads a value with
   `make -s print-<VAR>`.
 - A new file or directory that changes the runtime must be an input of `scripts/runtime-hash.sh`; bump `RUNTIME_FORMAT`
   only when a rebuild is needed and no input changed (BUILDING.md, "Prebuilt runtime").
 - New script: same shape as its neighbours (header comment with `Usage:`, `set -euo pipefail`, `usage()` printed with
-  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The three scripts copied
-  into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`) do not source `scripts/lib`.
+  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The four scripts copied
+  into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`, `fetch-legacycompat.sh`) do not source
+  `scripts/lib`.
+- A library built from a pinned archive into a prefix goes in the `LIBS` list of `scripts/build-wine-libs.sh` or
+  `scripts/build-gstreamer.sh` with a `build_<name>` function; the fetch, log, stamp and rebuild steps are in
+  `scripts/lib/build-prefix.sh` (its header lists the contract), a runtime hash input like the scripts.
 - Build scripts never install host packages; they stop and print what is missing (`scripts/check-build-tools.sh` for
   the pinned MinGW). Ask the user before installing anything (AGENTS.md).
 

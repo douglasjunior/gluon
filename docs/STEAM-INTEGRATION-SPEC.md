@@ -30,7 +30,7 @@ described in [CONFIGURATION.md](CONFIGURATION.md) and [ARCHITECTURE.md](ARCHITEC
 | Variable | Value | Used for |
 |---|---|---|
 | `STEAM_COMPAT_CLIENT_INSTALL_PATH` | `.../Steam.AppBundle/Steam/Contents/MacOS` | Finding `steamclient.dylib` |
-| `STEAM_DYLD_INSERT_LIBRARIES` | `steamloader.dylib` and `gameoverlayrenderer.dylib` | The overlay libraries `lsteamclient` loads |
+| `STEAM_DYLD_INSERT_LIBRARIES` | `steamloader.dylib` and `gameoverlayrenderer.dylib` | The overlay libraries the overlay loader loads into the game's process |
 | `STEAM_COMPAT_DATA_PATH` | `.../steamapps/compatdata/<appid>` | The Wine prefix (`<path>/pfx`) |
 | `STEAM_COMPAT_APP_ID`, `SteamAppId`, `SteamGameId` | `<appid>` | The game being launched |
 | `STEAM_COMPAT_INSTALL_PATH` | `.../steamapps/common/<game>` | The game folder (D3D12 detection) |
@@ -152,22 +152,71 @@ explains how to rebase it. The facts about the macOS client that the series reli
 
 - `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
 - 64-bit games load `steamclient64.dll`.
+- Games and their DRM open and check the DLL that `ActiveProcess\SteamClientDll` (32-bit) and `SteamClientDll64`
+  name, so it is Valve's real file, with lsteamclient running behind it
+  ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - macOS has no X11 keysym table for Steam Input's keycode conversion.
 - The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
   `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has 11
   vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
   (measured on the x86_64 slice with `lldb` and `strings`).
-- On macOS Steam does not inject its overlay into the game: `lsteamclient` loads the libraries listed in
-  `STEAM_DYLD_INSERT_LIBRARIES`, and `GameOverlayActivated_t` (callback 331) reports when the overlay opens.
+- On macOS Steam does not inject its overlay into the game, with or without Steamworks: it passes the libraries as
+  `STEAM_DYLD_INSERT_LIBRARIES` and leaves loading them to the compatibility tool (see "Overlay loading"). Only
+  `GameOverlayActivated_t` (callback 331), which `lsteamclient` forwards to the shim, reports when the overlay opens.
 - A game asking for an interface version `lsteamclient` does not wrap is reported once per process on stderr
   (`gluon: steam: missing interface <name> (appid <id>)`) and as a status-file line, ignoring write errors so the game
   is never affected.
+
+## Overlay loading
+
+Proton (checked on commit `164e0ccd`) does nothing special for the overlay: Steam on Linux puts `gameoverlayrenderer.so`
+in `LD_PRELOAD`, Proton's `proton` script copies its environment (`self.env = dict(os.environ)`) and every Wine process,
+wineserver included, runs with it, so a game without Steamworks has the overlay. The macOS equivalent differs in what
+macOS requires: Steam passes the libraries as `STEAM_DYLD_INSERT_LIBRARIES`, a name dyld ignores, so the tool decides
+which process gets them (`/usr/bin/arch` and `/usr/bin/env`, which start Wine, are SIP-protected and drop `DYLD_*`
+anyway), and Gluon loads them with `dlopen`, not through dyld's insertion, because the shim applies the overlay's
+`__interpose` entries itself and leaves the system libraries alone. The overlay belongs in the game's programs only:
+Wine's own programs (`wineserver`, `services.exe`, `explorer.exe`, `conhost.exe`, `winedbg.exe`, `cmd.exe`, ...) never
+render the game.
+
+1. The launcher, when Steam passes overlay libraries and `lib/libgluon_overlay_loader.dylib` exists, sets
+   `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader's path, `GLUON_OVERLAY_SHIM` to the shim and appends the GL fix to
+   `STEAM_DYLD_INSERT_LIBRARIES` ([CONFIGURATION.md](CONFIGURATION.md) has the opt-outs). Nothing sets
+   `DYLD_INSERT_LIBRARIES` for Wine.
+2. `gluon_bridge.exe`, just before it starts the game, sets two Windows variables: `__CX_UNIX_DYLD_INSERT_LIBRARIES`,
+   the value of `GLUON_GAME_DYLD_INSERT_LIBRARIES`, and `__CX_UNIX_GLUON_GAME_DIRECTORY`, the Windows form (Wine's
+   `wine_get_dos_file_name`) of `STEAM_COMPAT_INSTALL_PATH`, the game's install directory that Steam passes. Wine's
+   process creation (`dlls/ntdll/unix/process.c` of the pinned source, "Promote specially prefixed PE variables into the
+   Unix environment") turns them into `DYLD_INSERT_LIBRARIES` and `GLUON_GAME_DIRECTORY` for the processes it starts
+   from there on: the game and what the game starts. `wineserver`, `wineboot`, `services.exe` and the other helpers
+   start earlier or from elsewhere and never get them. The bridge sets neither when `STEAM_COMPAT_INSTALL_PATH` is
+   missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
+   the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
+   use the bridge and get no overlay.
+3. In each process that inherits the insertion, the loader's constructor acts only when the process's program (argv[1]
+   of the Wine process) is inside the game's install directory. Wine names a program the way it was started: the game,
+   which Steam starts by its Unix path, as a Unix path (compared with `STEAM_COMPAT_INSTALL_PATH`, case-sensitive, both
+   resolved with `realpath` so a symlinked library matches), and a program found through Wine, such as a launcher's
+   child or `explorer.exe`, as a Windows path (compared with `GLUON_GAME_DIRECTORY`, without case); both match whole
+   path components. A launcher in the game's folder and the game it starts both qualify; every Wine program is outside
+   the folder however it is started, and one `gluon: overlay: loader:` line says which program was skipped. In a
+   qualifying process it `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then `GLUON_OVERLAY_SHIM`, then calls
+   `gluon_overlay_shim_install`. A failure is logged the same way and skipped; with neither directory set nothing loads
+   and one `no game directory` line says so.
+4. `lsteamclient` loads nothing. When the game uses Steamworks it looks `gluon_overlay_shim_set_active` up in the global
+   namespace (the loader loaded the shim with `RTLD_GLOBAL`) and forwards `GameOverlayActivated_t` to it.
+
+`smoke.sh` checks the chain with stand-ins for Valve's overlay and the shim, in a game with and without Steamworks: one
+process, the game's, loads each library once, and `wineserver` and Wine's programs load none.
+
+A game without Steamworks has no `GameOverlayActivated_t`, so nothing tells the shim the overlay opened and input is not
+blocked while it is open (unvalidated; see STATUS.md).
 
 ## Overlay shim
 
 The universal `libgluon_overlay_shim.dylib` exports `gluon_overlay_shim_install(void)` and
 `gluon_overlay_shim_set_active(int)`; the launcher sets `GLUON_OVERLAY_SHIM` to it when Steam passes overlay libraries,
-unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)). It must:
+unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)), and the loader installs it. It must:
 
 1. **Bridge Metal 4 presents:** D3DMetal 4 presents with `MTL4CommandQueue signalDrawable:` and `[drawable present]`,
    while Valve's overlay hooks the Metal 3 `presentDrawable:`; the shim presents the drawable through Metal 3 so the

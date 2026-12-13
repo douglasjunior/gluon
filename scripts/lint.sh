@@ -125,7 +125,7 @@ check_native() {
     skip_or_fail "clang-tidy" "pinned clang-tidy unavailable on this machine"
     return
   fi
-  for component in enabler overlay-shim overlay-glfix lsteamclient steam-shim; do
+  for component in enabler overlay-shim overlay-glfix overlay-loader lsteamclient steam-shim; do
     make -s -C "components/$component" tidy CLANG_TIDY="$clang_tidy" || ok=0
   done
   if [[ "$ok" == 1 ]]; then pass "clang-tidy"; else fail "clang-tidy" "see the output above"; fi
@@ -157,6 +157,7 @@ check_dylib_exports() {
   shim_exports="$(nm -gU -arch arm64 "$lib/libgluon_overlay_shim.dylib" | awk '{print $NF}' | sort | xargs)"
   if [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_enabler.dylib")" ]] ||
      [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_glfix.dylib")" ]] ||
+     [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_loader.dylib")" ]] ||
      [[ "$shim_exports" != "_gluon_overlay_shim_install _gluon_overlay_shim_set_active" ]]; then
     fail "dylib-exports" "a dylib exports more than its declared entry points"
   else

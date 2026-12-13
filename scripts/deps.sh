@@ -19,7 +19,7 @@ git submodules under third_party/ (their commit is the submodule gitlink; the SB
 
 Usage:
   scripts/deps.sh get <name> <url|sha256|version|license|file>
-  scripts/deps.sh fetch <name> <dest>     download if missing, verify SHA-256 (fails loudly), print dest
+  scripts/deps.sh fetch <name> <dest>     download if missing (or copy another worktree's), verify SHA-256, print dest
   scripts/deps.sh check                   validate the SBOM against itself and the submodules
   scripts/deps.sh hash <name>...          stable SHA-256 over the selected components (cache keys)
   scripts/deps.sh sync                    rewrite submodule versions in the SBOM from the git gitlinks (after a bump)
@@ -60,13 +60,32 @@ get_field() {
   printf '%s\n' "$v"
 }
 
-# fetch_archive <name> <dest>: downloads the archive if missing, verifies its SHA-256 and prints dest.
+# copy_from_worktree <dest> <sha256>: copies <dest>, a path inside this checkout, from the same place in another
+# worktree where the file has <sha256>, and returns 1 when none has it.
+copy_from_worktree() {
+  local dest="$1" sha="$2" peer
+  worktree_reuse_enabled || return 1
+  [[ "$dest" == "$ROOT"/* ]] || return 1
+  while IFS= read -r peer; do
+    [[ -f "$peer/${dest#"$ROOT"/}" ]] || continue
+    rm -f "$dest.part"
+    clone_tree "$peer/${dest#"$ROOT"/}" "$dest.part" || continue
+    if [[ "$(sha256_file "$dest.part")" == "$sha" ]] && mv "$dest.part" "$dest"; then
+      return 0
+    fi
+  done < <(other_worktrees)
+  rm -f "$dest.part"
+  return 1
+}
+
+# fetch_archive <name> <dest>: unless dest exists, copies it from another worktree or downloads it; then verifies its
+# SHA-256 and prints dest.
 fetch_archive() {
   local name="$1" dest="$2" url sha got
   url="$(get_field "$name" url)"
   sha="$(get_field "$name" sha256)"
   mkdir -p "$(dirname "$dest")"
-  if [[ ! -f "$dest" ]]; then
+  if [[ ! -f "$dest" ]] && ! copy_from_worktree "$dest" "$sha"; then
     echo "==> Downloading $name $(get_field "$name" version)" >&2
     curl -fL --retry 3 -o "$dest.part" "$url" || { rm -f "$dest.part"; die "download failed: $url"; }
     mv "$dest.part" "$dest"

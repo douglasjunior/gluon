@@ -52,7 +52,10 @@ extension AppModel {
     /// Moves the progress rows along as the install flow reports its steps.
     private func advance(_ step: InstallStep) {
         switch step {
+        case .legacyCompat:
+            progress.rows.begin(JobStepID.legacyCompat, L("Downloading from Valve…"))
         case .register:
+            finish(JobStepID.legacyCompat)
             progress.rows.begin(JobStepID.register, L("Connecting…"))
         case .enabler:
             finish(JobStepID.register)
@@ -75,8 +78,8 @@ extension AppModel {
         guard await quitSteam() else { return }
 
         let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp))
-        let firstStep = removing ? JobStepID.remove : JobStepID.register
-        progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Connecting…"))
+        let firstStep = removing ? JobStepID.remove : JobStepID.legacyCompat
+        progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Downloading from Valve…"))
         do {
             if removing {
                 try await flow.uninstall(onLine: logSink())
