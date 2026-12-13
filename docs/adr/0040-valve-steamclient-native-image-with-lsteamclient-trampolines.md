@@ -53,21 +53,40 @@ Chosen option: "Mirror Proton", adapting only what macOS needs.
   launcher works with both Wine bases): the loader behaviour above, written in the PE loader with
   `NtProtectVirtualMemory` and `NtFlushInstructionCache` instead of Proton's raw `mprotect` in a Unix call. Gluon has no
   need for a Unix call here, and going through Wine's own protection bookkeeping keeps the pages' protection right
-  afterwards (the text goes back to its original protection). Not carried over: `PROTON_DISABLE_LSTEAMCLIENT`,
-  `gameoverlayrenderer` handling (Gluon's overlay is the macOS one, [0027](0027-own-overlay-shim.md)) and
-  `WINESTEAMNOEXEC` with its fault handler (for systems that forbid writable code). Valve's licence for the Wine source
-  is LGPL-2.1-or-later, the same as Gluon's Wine base, and the patch is published in this repository.
-- **Valve's files.** `LegacyCompat.files` (the one list) now also holds `steamclient.dll` and `steamclient64.dll`,
-  taken from the zip's root (the `legacycompat/` entries are links to them) and kept, like `Steam.dll`, in Gluon's
-  app-support folder. Their place is the prefix: the launcher copies them into
-  `<prefix>/drive_c/Program Files (x86)/Steam/` when they are missing or changed. The prefix is Gluon's own, so nothing
-  is recorded and Uninstall Gluon needs no extra step. `Steam.dll` stays at the library root.
+  afterwards (the text goes back to its original protection). Where Gluon departs from Proton:
+  - Valve's code never runs, in either bitness. Both images are loaded with `DONT_RESOLVE_DLL_REFERENCES`, which also
+    keeps Wine from calling the entry point, so the `tier0_s64`/`vstdlib_s64` redirect, Proton's jump over the entry
+    point and a loader flag for "do not call the entry point" are not needed. The header keeps the file's `ImageBase` in
+    both.
+  - Every step that can fail (loading `lsteamclient.dll`, changing a page's protection, reading the file) fails the
+    load of the module, as a failed import does. A game never gets Valve's image behind a successful `LoadLibrary`
+    with `lsteamclient` missing.
+  - A Wine builtin that happens to carry the name (a renamed `lsteamclient` copy in a prefix from before this ADR) is
+    not treated as Valve's image.
+  - Not carried over: `PROTON_DISABLE_LSTEAMCLIENT`, `gameoverlayrenderer` handling (Gluon's overlay is the macOS one,
+    [0027](0027-own-overlay-shim.md)) and `WINESTEAMNOEXEC` with its fault handler (for systems that forbid writable
+    code).
+
+  Valve's licence for the Wine source is LGPL-2.1-or-later, the same as Gluon's Wine base, and the patch is published
+  in this repository.
+- **Valve's files.** `LegacyCompat.files` (the one list) now also holds `steamclient.dll` and `steamclient64.dll`, taken
+  from the zip's root (the `legacycompat/` entries are links to them) and kept, like `Steam.dll`, in Gluon's app-support
+  folder. Their place is the prefix's Steam folder (`PrefixSetup.steamFolder`, `C:\Program Files (x86)\Steam`, the one
+  definition of that path): `PrefixSetup.placeSteamClients` makes the folder hold exactly the fetched DLLs on every
+  start, next to `installDlls` and by the same rule: it always copies. A rule that skips an "unchanged" file has to
+  trust a size and a time that a changed file can share, and a copy of two files is cheap. A DLL that setup no longer
+  holds is removed from the prefix, so the prefix never keeps what the fetch dropped. The prefix is Gluon's own, so
+  nothing is recorded and Uninstall Gluon needs no extra step. `Steam.dll` stays at the library root with its hashed
+  record (`LegacyCompat.place`).
 - **Registry.** `gluon_bridge.exe` is the only writer of `ActiveProcess`: it already rewrote `pid`, `ActiveUser`,
-  `SteamClientDll`, `SteamClientDll64` and `Universe` at every start, so the launcher's `SteamRegistry.ensureActiveProcess`
-  duplicated it and is removed. The bridge now writes `C:\Program Files (x86)\Steam\steamclient.dll` and
-  `steamclient64.dll`, like Proton's `wine.inf`. When a file is not there (setup could not fetch it) the bridge writes
-  the old `lsteamclient.dll` path, so games that do not check the DLL keep working, as [0039](0039-valve-legacycompat-files-fetched-from-valve.md)
-  promises for offline setups.
+  `SteamClientDll`, `SteamClientDll64` and `Universe` at every start, so the launcher's
+  `SteamRegistry.ensureActiveProcess` duplicated it and is removed. The launcher decides which DLLs the two values name
+  (`ActiveProcessDlls`): Valve's `steamclient.dll` and `steamclient64.dll` in the prefix's Steam folder, like Proton's
+  `wine.inf`, each one when `placeSteamClients` left it there, else that bitness's `lsteamclient.dll` in `system32` or
+  `syswow64`, so games that do not check the DLL keep working, as
+  [0039](0039-valve-legacycompat-files-fetched-from-valve.md) promises for offline setups. It hands the two Windows
+  paths to the bridge in `GLUON_STEAM_CLIENT_DLL` and `GLUON_STEAM_CLIENT_DLL64`, like it hands over the overlay loader;
+  the bridge writes them as they are and knows no path of its own.
 - **Removed, because Proton has no equivalent and they now do harm.** The `steamclient.dll` and `steamclient64.dll`
   copies of `lsteamclient.dll` in `lib/wine` and in the prefix, the `steamclient=b` and `steamclient64=b` overrides (a
   builtin override makes Wine refuse the native file) and the `steamclient64.so` link (nothing is loaded under that
@@ -82,8 +101,7 @@ Chosen option: "Mirror Proton", adapting only what macOS needs.
 - Good: SteamStub and any DRM that opens the Steam client DLL get Valve's real file; Mafia II's pointer into the image
   works; the allocator corruption is gone; Gluon's loader behaviour is Proton's, so Proton fixes can be compared.
 - Good: one fewer Gluon-specific lsteamclient patch and no renamed copies of `lsteamclient`.
-- Bad: another Wine patch (about 130 lines in `ntdll/loader.c` and one flag in `winternl.h`) to rebase onto each new
-  Wine base.
+- Bad: another Wine patch (about 130 lines in `ntdll/loader.c`) to rebase onto each new Wine base.
 - Bad: setup must have fetched Valve's files for the DRM case, and each prefix holds a copy of them. Without them games
   start as before, with `lsteamclient` named directly.
 

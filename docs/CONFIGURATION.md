@@ -120,10 +120,11 @@ answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the rea
 
 Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll`, which macOS Steam does not have
 ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
-[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's `bins_misc_ubuntu12`
-client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and SHA-256 against Valve's
-manifest and keeps `Steam.dll`, `steamclient.dll` and `steamclient64.dll` in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the
-package it came from). `./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
+[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's
+`bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and
+SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll` and `steamclient64.dll` in
+`~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came from).
+`./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
 
 The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains
 `steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when no file of that name is there, and writes one
@@ -132,9 +133,9 @@ deletes only the recorded files whose content still has the recorded hash; a fil
 and one that cannot be deleted stays in the record and is reported. A placement that fails (a read-only library, a
 volume that is gone) is a `gluon:` notice in `last-run.log` and the game starts anyway.
 
-The launcher also copies `steamclient.dll` and `steamclient64.dll` into `drive_c/Program Files (x86)/Steam` of the prefix
-when they are missing or the fetched ones changed. They are not recorded: the prefix is Gluon's own. The same failure
-rule applies; without them `gluon_bridge.exe` names `lsteamclient.dll` in `ActiveProcess`.
+At every start the launcher also makes `drive_c/Program Files (x86)/Steam` of the prefix hold copies of the fetched
+`steamclient.dll` and `steamclient64.dll` and nothing the fetch no longer holds. They are not recorded: the prefix is
+Gluon's own. The same failure rule applies; a bitness whose DLL is not there gets `lsteamclient.dll` in `ActiveProcess`.
 
 ## Backends at a glance
 

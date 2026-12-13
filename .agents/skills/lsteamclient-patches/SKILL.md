@@ -22,7 +22,7 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
 5. macOS-only code in files shared with other platforms goes under `#ifdef __APPLE__` (see 0003, 0007).
 6. `./scripts/prepare-lsteamclient.sh` must apply the whole series with `--fuzz=0`; then `./scripts/build.sh` (`components/lsteamclient/Makefile` rebuilds
    `lsteamclient.so` from what changed), `./scripts/smoke.sh` (its
-   `native steamclient.dll image` items) and `./scripts/lint.sh`.
+   `steamclient` items) and `./scripts/lint.sh`.
 7. Validate through Steam any change to loading, callbacks or interface wrappers; update the spec when a required
    behavior changes.
 

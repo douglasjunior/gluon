@@ -35,8 +35,8 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   `gluon-setup` CLI. `Steam.dll` for SteamStub games comes from Valve's CDN onto the user's Mac and into the root of
   the game's Steam library
   ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
-  come the same way into the prefix, and Wine loads them as the real modules with `lsteamclient` running behind their
-  exports, as in Proton ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
+  come the same way into the prefix, where Wine loads them with `lsteamclient` running behind them
+  ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
@@ -73,12 +73,12 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
-- **Mirror's Edge renders its 3D scene white at the display's native size (1470x956):** menus and the HUD draw, the scene
-  is white, fullscreen and windowed; 1280x720, 1440x900 and 1470x900 (windowed) render with the same effects. It is not
-  MSAA or floating-point render targets (each turned off at 1470x956, still white). A standalone D3D9 sample with a back
-  buffer the size of the screen and back-buffer reads does not reproduce it, and `+d3d9` traces of a white and a correct
-  run show the same device, render target and depth-stencil creation, so the trigger may not be the resolution alone.
-  Cause unknown; 1440x900 renders with every effect.
+- **Mirror's Edge renders its 3D scene white at the display's native size (1470x956):** menus and the HUD draw, the
+  scene is white, fullscreen and windowed; 1280x720, 1440x900 and 1470x900 (windowed) render with the same effects. It
+  is not MSAA or floating-point render targets (each turned off at 1470x956, still white). A standalone D3D9 sample with
+  a back buffer the size of the screen and back-buffer reads does not reproduce it, and `+d3d9` traces of a white and a
+  correct run show the same device, render target and depth-stencil creation, so the trigger may not be the resolution
+  alone. Cause unknown; 1440x900 renders with every effect.
 - **Fullscreen windows cover new top-level windows of other processes:** winemac puts the fullscreen window of the
   active application above everything of other applications, so a window another Wine process opens (an error box or
   launcher, Wine's crash dialog) stays behind it until the user switches with Cmd+Tab. Wine's crash dialog is therefore
@@ -171,17 +171,6 @@ launcher places `Steam.dll` at the root of the game's Steam library, an ancestor
 prefix, as Proton has it, did not help, and the same file in a folder above the game (or next to the exe) lets the
 game start.
 
-### SteamStub games (Mirror's Edge): "Application load error 3:0000065432"
-
-Mirror's Edge (app 17410, 32-bit, SteamStub 3.x) reads `ActiveProcess\SteamClientDll`, loads that module and opens the
-file to validate it; Wine's builtin `lsteamclient.dll` fails the check. With Valve's real `steamclient.dll` in the
-prefix the stub passes, but loading it as a builtin renamed copy of `lsteamclient` crashed in `create_win_interface`:
-`lsteamclient`'s allocator for Mafia II carves the `.data` of the module named `steamclient.dll`, which was
-`lsteamclient` itself (the experiment's `+steamclient` trace shows the page fault walking its interface list). Fixed
-as Proton does it: the native image is the module and the loader jumps its exports into `lsteamclient`
-([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)); Mirror's Edge now passes the stub
-through Steam and reaches its first level.
-
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
@@ -195,8 +184,7 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game
   through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
   `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon) and Valve's
-  steamclient DLLs in the game's prefix. A runtime built before the Wine loader patch needs a rebuild
-  (`./scripts/build.sh`).
+  steamclient DLLs in the game's prefix.
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
