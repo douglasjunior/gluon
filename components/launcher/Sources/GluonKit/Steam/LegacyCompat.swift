@@ -1,17 +1,43 @@
 import Foundation
 
-/// Valve's `legacycompat` files: the Windows files games with the original SteamStub DRM load at start-up. Linux Steam
-/// fills a `legacycompat` folder with them for Proton; macOS Steam has none, so setup fetches them from Valve into
-/// Gluon's app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own,
-/// so the launcher puts it at the root of the Steam library that holds the game, and records every file it wrote with
-/// the hash of what it wrote, so that uninstalling removes exactly those files and only while they are still Gluon's.
+/// Valve's `legacycompat` files: the Windows files games with Steam DRM load at start-up. Linux Steam fills a
+/// `legacycompat` folder with them for Proton; macOS Steam has none, so setup fetches them from Valve into Gluon's
+/// app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own, so the
+/// launcher puts it at the root of the Steam library that holds the game, and records every file it wrote with the
+/// hash of what it wrote, so that uninstalling removes exactly those files and only while they are still Gluon's.
+/// Valve's `steamclient.dll` and `steamclient64.dll` belong to the prefix's Steam folder (`PrefixSetup` places them,
+/// ADR 0040); this type only lists them.
 public enum LegacyCompat {
     /// The folder of the fetched files in Gluon's app-support folder.
     public static let appSupportFolder = "legacycompat"
 
-    /// The files taken from Valve's `legacycompat` folder, the only list of them. `steamclient*.dll` are not here
-    /// because Gluon's `lsteamclient` takes their place, nor the overlay renderer, because the overlay is the macOS one.
-    public static let files = ["Steam.dll"]
+    /// Where a fetched file is used.
+    public enum Home: Equatable {
+        /// The root of the Steam library that holds the game, an ancestor of the game's folder.
+        case steamLibrary
+        /// The prefix's Steam folder (`PrefixSetup.steamFolder`), the folder `ActiveProcess` names.
+        case prefixSteamFolder
+    }
+
+    /// A file taken from Valve's package, and where it ends up.
+    public struct File: Equatable {
+        public let name: String
+        /// The member's path in Valve's `bins_misc_ubuntu12` zip.
+        public let packageMember: String
+        public let home: Home
+    }
+
+    /// Valve's Steam client DLL for 32-bit and for 64-bit games.
+    static let steamClient32 = "steamclient.dll"
+    static let steamClient64 = "steamclient64.dll"
+
+    /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
+    /// overlay is the macOS one, nor `SteamService.exe`, a Windows service Gluon has no use for.
+    public static let files = [
+        File(name: "Steam.dll", packageMember: "legacycompat/Steam.dll", home: .steamLibrary),
+        File(name: steamClient32, packageMember: steamClient32, home: .prefixSteamFolder),
+        File(name: steamClient64, packageMember: steamClient64, home: .prefixSteamFolder),
+    ]
 
     private static let placementsFileName = "legacycompat-placements.txt"
 
@@ -76,10 +102,11 @@ public enum LegacyCompat {
     /// Placing is a convenience for the game, never a reason to stop the launch: a failure is a notice and `.failed`.
     static func place(appSupport: String, installPath: String, ops: Ops) -> Placement {
         guard let root = libraryRoot(installPath: installPath), FileSystem.isDir(root) else { return .complete }
+        let names = files.filter { $0.home == .steamLibrary }.map(\.name)
         var records = placed(appSupport: appSupport)
         let before = records
         do {
-            for name in files {
+            for name in names {
                 try place(name, into: root, appSupport: appSupport, records: &records, ops: ops)
             }
             if records != before {
@@ -88,7 +115,7 @@ public enum LegacyCompat {
             }
             return .complete
         } catch {
-            ops.notice("gluon: could not place \(files.joined(separator: ", ")) in \(root): \(error)\n")
+            ops.notice("gluon: could not place \(names.joined(separator: ", ")) in \(root): \(error)\n")
             return .failed
         }
     }

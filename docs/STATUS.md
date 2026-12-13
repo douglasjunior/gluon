@@ -34,7 +34,9 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
   `gluon-setup` CLI. `Steam.dll` for SteamStub games comes from Valve's CDN onto the user's Mac and into the root of
   the game's Steam library
-  ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)).
+  ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
+  come the same way into the prefix, where Wine loads them with `lsteamclient` running behind them
+  ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
@@ -71,10 +73,12 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam Cloud uploads** rely on Steam following the symlinked path roots; verified on The Witcher 3, not documented by
   Valve ([0014](adr/0014-prefix-profile-layout-and-steam-registry-keys.md)).
-- **Fullscreen mode changes are not scaled on Retina:** Mirror's Edge draws its 1280x720 fullscreen in the top-left
-  corner of the display, the rest stays gray. The cause is that winemac lists only the host's modes, so Wine neither
-  offers 4:3 modes nor scales a mode change; Gluon's Wine defaults `EmulateModeset` on in `wine.inf`
-  ([0045](adr/0045-emulate-display-mode-changes.md)). Mirror's Edge itself was not re-validated.
+- **Mirror's Edge renders its 3D scene white at the display's native size (1470x956):** menus and the HUD draw, the
+  scene is white, fullscreen and windowed; 1280x720, 1440x900 and 1470x900 (windowed) render with the same effects. It
+  is not MSAA or floating-point render targets (each turned off at 1470x956, still white). A standalone D3D9 sample with
+  a back buffer the size of the screen and back-buffer reads does not reproduce it, and `+d3d9` traces of a white and a
+  correct run show the same device, render target and depth-stencil creation, so the trigger may not be the resolution
+  alone. Cause unknown; 1440x900 renders with every effect.
 - **Fullscreen windows cover new top-level windows of other processes:** winemac puts the fullscreen window of the
   active application above everything of other applications, so a window another Wine process opens (an error box or
   launcher, Wine's crash dialog) stays behind it until the user switches with Cmd+Tab. Wine's crash dialog is therefore
@@ -176,10 +180,11 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
-- **SteamStub games (BioShock):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes only
-  `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game through
-  Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
-  `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon).
+- **SteamStub games (BioShock, Mirror's Edge):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes
+  only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game
+  through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
+  `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon) and Valve's
+  steamclient DLLs in the game's prefix.
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.

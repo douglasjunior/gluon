@@ -25,6 +25,10 @@ readonly PFX
 # A second prefix, created under DXMT's routing: wineboot copies the builtins it can find into a new prefix, so a
 # prefix created under another routing would mask a DLL that DXMT's routing cannot reach.
 readonly PFX_DXMT="$PFX-dxmt"
+# A third one for the Steam client checks, which place stand-in files in it: it is removed when the run ends, however it
+# ends, so that nothing of the stand-ins outlives the run.
+readonly PFX_STEAMCLIENT="$PFX-steamclient"
+readonly STEAMCLIENT_OUT="$ROOT/build/smoke-steamclient"
 required_failed=0
 
 report() { printf '%-4s %s%s\n' "$1" "$2" "${3:+ — $3}"; }
@@ -126,32 +130,44 @@ check_pe_sse_math() {
   [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
 }
 
-check_missing_interface() {
-  local status_tmp stderr_tmp rc=0 stderr_count json_count
-  mkdir -p "$ROOT/build"
-  status_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-status.XXXXXX")"
-  stderr_tmp="$(mktemp "${TMPDIR:-$ROOT/build}/gluon-smoke-stderr.XXXXXX")"
-  rm -f "$status_tmp"
-  if ! SteamAppId=12345 GLUON_STEAM_STATUS_FILE="$status_tmp" \
-      gluon_wined3d "$SAMPLES/steam_missing_iface_test.exe" >"$stderr_tmp" 2>&1; then
-    tail -n 5 "$stderr_tmp"
+# check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
+# bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
+# holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
+# placed in the prefix (the sample is told the file name), the sample finds it is the stand-in image, and lsteamclient still
+# answers CreateInterface, reporting the unknown interface once. With "fallback" nothing was fetched: ActiveProcess
+# must name lsteamclient.dll, and a copy left by an earlier case must be gone.
+check_steamclient() {
+  local bits="$1" files="$2" sample expected rc=0 log="$STEAMCLIENT_OUT/last-run.log"
+  local status_file="$STEAMCLIENT_OUT/status" support="$STEAMCLIENT_OUT/support" count
+  if [[ "$bits" == 64 ]]; then
+    sample="$SAMPLES/steam_missing_iface_test.exe" expected=steamclient64.dll
+  else
+    sample="$SAMPLES/steam_missing_iface_test32.exe" expected=steamclient.dll
+  fi
+  rm -rf "$STEAMCLIENT_OUT"
+  mkdir -p "$support/legacycompat"
+  if [[ "$files" == valve ]]; then
+    cp "$SAMPLES/standin64/steamclient64.dll" "$SAMPLES/standin32/steamclient.dll" "$support/legacycompat/"
+  else
+    expected=lsteamclient.dll
+  fi
+  (
+    export SteamAppId=12345 GLUON_APP_SUPPORT="$support" GLUON_LOG_FILE="$log" GLUON_STEAM_STATUS_FILE="$status_file"
+    gluon waitforexitandrun "$PFX_STEAMCLIENT" wined3d wined3d wined3d "$sample" "$expected"
+  ) || { tail -n 5 "$log"; return 1; }
+  count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$log" || true)"
+  if [[ "$rc" == 0 && "$count" != 1 ]]; then
+    echo "expected 1 stderr missing-interface line, got $count"
     rc=1
   fi
-  stderr_count="$(grep -c '^gluon: steam: missing interface SteamGluonMissingTest999 (appid 12345)$' "$stderr_tmp" || true)"
-  json_count="$(wc -l <"$status_tmp" 2>/dev/null | tr -d ' ' || echo 0)"
-  if [[ "$rc" == 0 && "$stderr_count" != 1 ]]; then
-    echo "expected 1 stderr missing-interface line, got $stderr_count"
+  if [[ "$rc" == 0 && "$(wc -l <"$status_file" 2>/dev/null | tr -d ' ')" != 1 ]]; then
+    echo "expected 1 JSONL line in status file: $(cat "$status_file" 2>/dev/null || true)"
     rc=1
   fi
-  if [[ "$rc" == 0 && "$json_count" != 1 ]]; then
-    echo "expected 1 JSONL line in status file, got $json_count"
+  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_file" >/dev/null 2>&1; then
+    echo "unexpected JSONL payload: $(cat "$status_file" 2>/dev/null || true)"
     rc=1
   fi
-  if [[ "$rc" == 0 ]] && ! jq -e '.source == "lsteamclient" and .event == "missing_interface" and .interface == "SteamGluonMissingTest999" and .appid == "12345" and (.time | length > 0)' "$status_tmp" >/dev/null 2>&1; then
-    echo "unexpected JSONL payload: $(cat "$status_tmp" 2>/dev/null || true)"
-    rc=1
-  fi
-  rm -f "$status_tmp" "$stderr_tmp"
   return "$rc"
 }
 
@@ -256,11 +272,21 @@ lock_smoke_run() {
     mkdir "$lock"
   fi
   echo $$ >"$lock/pid"
-  trap 'rm -rf "$ROOT/build/smoke.lock"' EXIT
+  # Also on an interruption: the exit status is the shell's usual one for the signal, and the trap on EXIT runs.
+  trap cleanup_smoke_run EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+
+# What a run leaves only while it runs: the lock and the stand-ins of the Steam client checks, which live in a prefix and
+# a folder of their own.
+cleanup_smoke_run() {
+  rm -rf "$ROOT/build/smoke.lock" "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT"
 }
 
 main() {
   lock_smoke_run
+  rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
   if [[ ! -x "$DIST/bin/wine" ]]; then
     echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
     exit 1
@@ -295,7 +321,10 @@ main() {
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
-  run_check "lsteamclient missing-interface report" 1 "" check_missing_interface
+  run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
+  run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
+  run_check "without Valve's files ActiveProcess names lsteamclient (64-bit)" 1 "" check_steamclient 64 fallback
+  run_check "without Valve's files ActiveProcess names lsteamclient (32-bit)" 1 "" check_steamclient 32 fallback
   run_check "Steam overlay loads in a game without Steamworks" 1 "" \
     check_overlay_loading "$SAMPLES/text_metrics_test.exe"
   run_check "Steam overlay loads once in a game with Steamworks" 1 "" \
