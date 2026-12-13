@@ -15,7 +15,8 @@ Each Steam client build requires a validated `components/enabler/anchors/<build>
 2. **Copy the previous anchor file** to `components/enabler/anchors/<new_build>.json` and update `"steam_build"` to
    `<new_build>`.
 
-3. **Build and run `anchor_probe`** against the installed `steamclient.dylib`:
+3. **Build and run `anchor_probe`** against the installed `steamclient.dylib` (it also probes `steamservice.dylib`
+   next to it, for `ceg_servicecall`):
 
    ```bash
    make -C components/enabler probe
@@ -27,7 +28,7 @@ Each Steam client build requires a validated `components/enabler/anchors/<build>
 4. **Fix any failing verified anchors.** If `anchor_probe` exits non-zero, disassemble the failing function in the arm64
    slice (`otool -tvV -arch arm64` or `llvm-objdump --macho --disassemble --arch-name=arm64`) around the anchor string
    xref, update the affected scan window, offset, or immediate in `<new_build>.json`, and re-run `anchor_probe` until
-   all four locators report `OK` and it exits `0`.
+   every locator reports `OK` and it exits `0`.
 
 5. **Confirm the values the probe cannot verify.** `anchor_probe` prints them after the verified fields, with the
    address of the function where each group is used. Disassemble that function and check the offsets in its loads and
@@ -42,6 +43,7 @@ Each Steam client build requires a validated `components/enabler/anchors/<build>
    | `specify_priority` | Priority of a per-game choice (250 on 1794536281; the global default has 75, as Steam's `compat_log.txt` prints for each mapping) | `InternalSpecifyCompatTool` | A choice made in the picker loses to the global default |
    | `vtable_*_slot` | Slots of the protobuf `MessageLite` vtable Steam calls on a notification | `ThreadedBroadcastNotification` | The picker does not refresh after a change; Steam may crash on the notification |
    | `cpp_string_sso_flag_offset` | Position of libc++'s short-string flag byte (23 for a 24-byte `std::string`) | Any code reading a message target name | Requests are not recognized |
+   | `ceg_servicecall.unverified_layout.result_failed` | The service-call result Steam for Linux returns when `steamservice.exe` fails (13); macOS has no such path to read it from | `steamservice.so` of Valve's `bins_ubuntu12` package, the compatibility-tool call path | A failed CEG service call is reported to Valve with the wrong result |
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in

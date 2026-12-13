@@ -5,6 +5,7 @@
 #include "core/enabler_status.h"
 #include "features/libc_features.h"
 #include "features/steamclient_features.h"
+#include "features/steamservice_features.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
@@ -23,6 +24,7 @@ static AnchorDB g_db;
 static SteamclientCtx g_sc_ctx;
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool g_sc_initialized = false;
+static atomic_bool g_svc_initialized = false;
 
 /* Hooking synchronously inside dyld's add-image callback (serialized by g_sc_lock) runs after
  * steamclient.dylib is mapped and slid, before dlopen returns and before any thread executes its code. */
@@ -49,13 +51,35 @@ static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t 
     pthread_mutex_unlock(&g_sc_lock);
 }
 
-static void on_dyld_image_added(const struct mach_header *mh, intptr_t vmaddr_slide) {
-    if (atomic_load_explicit(&g_sc_initialized, memory_order_acquire) || !mh) return;
-    Dl_info info;
-    if (dladdr(mh, &info) == 0 || !info.dli_fname || strstr(info.dli_fname, "steamclient.dylib") == NULL) {
-        return;
+/* steamclient.dylib loads steamservice.dylib later; same timing as above (serialized by g_sc_lock). */
+static void init_steamservice_features(const struct mach_header_64 *hdr, int64_t slide) {
+    pthread_mutex_lock(&g_sc_lock);
+    if (!atomic_load_explicit(&g_svc_initialized, memory_order_relaxed)) {
+        atomic_store_explicit(&g_svc_initialized, true, memory_order_release);
+        MachoImage svc;
+        if (!g_db.validated) {
+            feat_ceg_servicecall_refuse(&g_cfg, "unvalidated steam build");
+        } else if (!macho_image_from_header(hdr, slide, &svc)) {
+            feat_ceg_servicecall_refuse(&g_cfg, "steamservice sections missing");
+        } else {
+            feat_ceg_servicecall_init(&g_cfg, &g_db, &svc);
+        }
     }
-    init_steamclient_features((const struct mach_header_64 *)mh, (int64_t)vmaddr_slide);
+    pthread_mutex_unlock(&g_sc_lock);
+}
+
+static void on_dyld_image_added(const struct mach_header *mh, intptr_t vmaddr_slide) {
+    if (!mh) return;
+    bool sc_done = atomic_load_explicit(&g_sc_initialized, memory_order_acquire);
+    bool svc_done = atomic_load_explicit(&g_svc_initialized, memory_order_acquire);
+    if (sc_done && svc_done) return;
+    Dl_info info;
+    if (dladdr(mh, &info) == 0 || !info.dli_fname) return;
+    if (!sc_done && strstr(info.dli_fname, "steamclient.dylib")) {
+        init_steamclient_features((const struct mach_header_64 *)mh, (int64_t)vmaddr_slide);
+    } else if (!svc_done && strstr(info.dli_fname, "steamservice.dylib")) {
+        init_steamservice_features((const struct mach_header_64 *)mh, (int64_t)vmaddr_slide);
+    }
 }
 
 __attribute__((constructor)) static void gluon_enabler_init(void) {

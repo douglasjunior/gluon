@@ -13,23 +13,11 @@
 
 enum { TERMINATE_MAX_ANCESTOR_HOPS = 6 };
 
-static const char k_gluon_compat_tool_id[] = "gluon_proton";
-
 /* Hook state (see enabler_hooks.h). */
 static struct {
     bool (*orig_terminate_by_pid)(pid_t pid);
     char gluon_runtime_dir[PATH_MAX];
 } g_terminate;
-
-static void resolve_gluon_runtime_dir(const EnablerConfig *cfg, char *out_dir, size_t out_cap) {
-    out_dir[0] = '\0';
-    if (cfg->compat_tools_dir[0] == '\0') return;
-    char link_path[PATH_MAX];
-    snprintf(link_path, sizeof(link_path), "%s/%s", cfg->compat_tools_dir, k_gluon_compat_tool_id);
-    if (out_cap < PATH_MAX || !realpath(link_path, out_dir)) {
-        out_dir[0] = '\0';
-    }
-}
 
 static bool is_safe_game_target(pid_t pid, const char *runtime_dir) {
     pid_t self = getpid();
@@ -77,7 +65,7 @@ static const char *not_located(const SteamclientCtx *ctx) {
 
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
     uint64_t func_vm = ctx->terminate.func_vm;
-    resolve_gluon_runtime_dir(cfg, g_terminate.gluon_runtime_dir, sizeof(g_terminate.gluon_runtime_dir));
+    enabler_config_gluon_runtime_dir(cfg, g_terminate.gluon_runtime_dir, sizeof(g_terminate.gluon_runtime_dir));
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, func_vm), (void *)hook_terminate_by_pid, (void **)&g_terminate.orig_terminate_by_pid,
          "TerminateProcessByPid"},

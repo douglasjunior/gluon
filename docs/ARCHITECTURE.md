@@ -61,7 +61,7 @@ Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
-| Valve's legacycompat files | `Steam.dll`, `steamclient.dll` and `steamclient64.dll`, which games with Steam DRM load and check; never shipped, fetched on the user's Mac | Fetched from Valve ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)), see "Valve's legacycompat files" below |
+| Valve's legacycompat files | `Steam.dll`, `steamclient.dll` and `steamclient64.dll`, which games with Steam DRM load and check, and `SteamService.exe`, which reads CEG executables' DRM GUIDs for Steam; never shipped, fetched on the user's Mac | Fetched from Valve ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)), see "Valve's legacycompat files" below |
 | Test samples | D3D9/D3D11/D3D12 offscreen readback tests, text metrics and media decoding checks, mingw-w64 | Rewritten (`tests/samples/`) |
 
 ## Wine variants
@@ -119,25 +119,28 @@ The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment
 environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
 swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing` (a separate
-launch step) runs automatic D3D12 detection (`D3D12Detector.scan` / `D3D12Detector.detect`) when `GLUON_D3D11` is still
-unset and sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted` or `routed(reason:)`) is what the failed-run
-offer reads as an other cause. Results are cached in `~/Library/Caches/gluon/d3d12/<appid>.json`, keyed on the exe path
-and the mtimes of the exe and the install root. `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
+launch step) runs automatic D3D12 detection (`D3D12Detector.reason`) when `GLUON_D3D11` is still unset and sets it to
+`d3dmetal` for D3D12 titles; its outcome (`notRouted` or `routed(reason:)`) is what the failed-run offer reads as an
+other cause. The game's own arguments decide first and the install's file names otherwise
+([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
 lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:
-[ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md); adding a quirk:
+[ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and
+[ADR 0041](adr/0041-d3d12-from-the-game-command-line.md); adding a quirk:
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-per-game-quirk); disable with `/usr/bin/env GLUON_NO_QUIRKS=1 %command%`.
 
 ## Valve's legacycompat files
-`LegacyCompatFetcher` (setup side, never the launcher) stores Valve's `Steam.dll`, `steamclient.dll` and
-`steamclient64.dll` in Gluon's app-support folder. `LegacyCompat.place` (launcher, `PrefixSetup`) copies `Steam.dll` to
+`LegacyCompatFetcher` (setup side, never the launcher) stores Valve's `Steam.dll`, `steamclient.dll`,
+`steamclient64.dll` and `SteamService.exe` in Gluon's app-support folder. The enabler's `ceg_extract` runs
+`SteamService.exe` from there for Steam's CEG step. `LegacyCompat.place` (launcher, `PrefixSetup`) copies `Steam.dll` to
 the root of the Steam library that holds the game and records what it wrote; uninstall removes exactly those files.
 `PrefixSetup.placeSteamClients` keeps the steamclient DLLs in the prefix's Steam folder, unrecorded because the prefix
 is Gluon's own, and the launcher tells `gluon_bridge.exe` which DLLs `ActiveProcess` names. A failed placement is a
 `gluon:` notice and the launch goes on. Why:
 [ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
-[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md); folders, record and commands:
+[ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md),
+[ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md); folders, record and commands:
 [CONFIGURATION.md](CONFIGURATION.md#valves-legacycompat-files).
 
 ## Lower DirectX path

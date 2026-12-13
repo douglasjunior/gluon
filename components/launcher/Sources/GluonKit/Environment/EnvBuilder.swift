@@ -19,7 +19,7 @@ enum EnvBuilder {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.applyDefaults(env: &env)
-        let d3d12 = D3D12Routing.apply(ctx: ctx, env: &env, program: args.first, ops: ops)
+        let d3d12 = D3D12Routing.apply(ctx: ctx, env: &env, args: args, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)

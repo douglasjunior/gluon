@@ -156,7 +156,8 @@ were ruled out in an 18-run matrix.
 The `Unhandled page fault on execute access to 0020019008070C10` was not NVIDIA Streamline or nvapi. With the default
 `GLUON_D3D11=dxmt` the prefix gets DXMT's `dxgi.dll`, while GPTK's `d3d12.dll` expects D3DMetal's own `dxgi.dll`, so a
 unix dispatch pointer is NULL. A ten-line `D3D12CreateDevice` test crashes identically unless `GLUON_D3D11=d3dmetal`.
-Fix: [0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md).
+Fix: [0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md). Deep Rock Galactic's `-dx12` launch option
+crashed the same way ([0041](adr/0041-d3d12-from-the-game-command-line.md)).
 
 ### Hogwarts Legacy launch crash
 
@@ -170,6 +171,14 @@ Valve's overlay streams its vertex data with thousands of tiny `glBufferSubData`
 Metal-backed OpenGL each one forces a command-buffer submit. Fixed by the OpenGL fix in
 [0027](adr/0027-own-overlay-shim.md). Minimize/restore, App Nap, msync and wined3d `csmt` were tested and are not the
 cause.
+
+### Steam CEG on macOS (Just Cause 2)
+
+CEG games kept the holes in their executable because macOS Steam leaves out the steps Steam for Linux runs for a
+compatibility tool; the enabler runs them with Valve's `steamservice.exe` and a Wine patch keeps the service module
+under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
+[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
+[GAMES.md](GAMES.md)).
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
@@ -190,11 +199,11 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
 - **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
   `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
-- **SteamStub games (BioShock, Mirror's Edge):** run `./scripts/fetch-legacycompat.sh` in your own Terminal (it writes
-  only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download first), then start the game
-  through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
+- **SteamStub and CEG games (BioShock, Mirror's Edge, Just Cause 2):** run `./scripts/fetch-legacycompat.sh` in your
+  own Terminal (it writes only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download
+  first), then start the game through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
   `~/Library/Application Support/gluon/legacycompat-placements.txt`, removed again by Uninstall Gluon) and Valve's
-  steamclient DLLs in the game's prefix.
+  steamclient DLLs in the game's prefix. For a CEG game Steam runs the fetched `SteamService.exe` during the launch.
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.

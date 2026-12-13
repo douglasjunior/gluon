@@ -43,12 +43,18 @@ typedef struct {
 } TerminateLoc;
 
 typedef struct {
+    const char *failure; /* why it was not located; NULL when it was */
+    uint64_t stub_vm;    /* CClientDRMDownloadJob's GUID-extraction step */
+} CegExtractLoc;
+
+typedef struct {
     MachoImage sc;
     const AnchorDB *db;
     CompatEnableLoc compat_enable;
     OslistOverrideLoc oslist_override;
     CompatWebuiLoc compat_webui;
     TerminateLoc terminate;
+    CegExtractLoc ceg_extract;
     _Atomic(void *) compat_mgr;
     _Atomic(void *) webui_transport;
 } SteamclientCtx;
@@ -61,6 +67,7 @@ const char *steamclient_locate_oslist_override(const MachoImage *sc, const Oslis
                                                uint64_t compat_enable_vm, OslistOverrideLoc *out);
 const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *anchor, CompatWebuiLoc *out);
 const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAnchor *anchor, TerminateLoc *out);
+const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out);
 
 /* Runs every locator once and stores the results, with each failure reason, in ctx. */
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx);

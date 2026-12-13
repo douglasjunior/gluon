@@ -37,7 +37,7 @@ final class LegacyCompatFetcherTests: XCTestCase {
 
     /// A package zip with Valve's layout (`legacycompat/` holds Steam.dll and links to the steamclient DLLs at the
     /// zip's root), and the manifest entry that describes it.
-    private func publish(_ cdn: FakeCDN, steamDLL: String, members: [String] = ["Steam.dll", "SteamService.exe"],
+    private func publish(_ cdn: FakeCDN, steamDLL: String, members: [String] = ["Steam.dll", "SteamService.exe", "iscriptevaluator.exe"],
                          roots: [String] = ["steamclient.dll", "steamclient64.dll"], sha2: String? = nil) throws {
         let source = tmp.appendingPathComponent("zip-" + UUID().uuidString)
         try fileManager.createDirectory(at: source.appendingPathComponent("legacycompat"),
@@ -95,8 +95,10 @@ final class LegacyCompatFetcherTests: XCTestCase {
         XCTAssertEqual(fetched("Steam.dll"), "valve v1")
         XCTAssertEqual(fetched("steamclient.dll"), "valve steamclient.dll")
         XCTAssertEqual(fetched("steamclient64.dll"), "valve steamclient64.dll")
+        XCTAssertEqual(fetched("SteamService.exe"), "SteamService.exe")
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: paths.legacyCompatDir.path).sorted(),
-                       [LegacyCompatRecord.fileName, "Steam.dll", "steamclient.dll", "steamclient64.dll"].sorted())
+                       [LegacyCompatRecord.fileName, "Steam.dll", "SteamService.exe", "steamclient.dll",
+                        "steamclient64.dll"].sorted())
         XCTAssertFalse(FileSystem.isLink(paths.legacyCompatDir.appendingPathComponent("steamclient.dll").path))
         XCTAssertTrue(lines.contains { $0.contains("Fetched") })
         let mode = try fileManager.attributesOfItem(atPath: paths.legacyCompatDir.appendingPathComponent("Steam.dll").path)

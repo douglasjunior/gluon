@@ -79,9 +79,64 @@ Each feature exists because disabling it in an ablation run broke something user
    process, keeping other libraries, so games and Wine never load it.
 6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
    `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
+7. **`ceg_extract`**: give Steam's CEG download job the executable's DRM GUIDs, which macOS Steam never reads, and
+   the request flags of a compatibility-tool launch, as Steam for Linux does
+   ([CEG](#ceg-custom-executable-generation), [0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
+8. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
+   during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
 
-Out of scope, measured as unnecessary: CEG DRM interception, desktop shortcut and icon hooks, default-tool fallbacks and
-redirections, non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+Out of scope, measured as unnecessary: desktop shortcut and icon hooks, default-tool fallbacks and redirections,
+non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+
+### CEG (Custom Executable Generation)
+
+A CEG game ships its executable with holes that Steam fills with a binary built for the user's license when the game
+starts. Measured on build 1794536281 with Just Cause 2 (app 8190) and Sniper Elite V2 (app 63380), whose depot
+manifests mark the executable with file flag 128 (CustomExecutable), against Valve's Linux client of the same build
+(`steamclient.so` and `steamservice.so` of package `bins_ubuntu12`):
+
+- The launch enters the `UpdatingDRM` task, and `steamui` calls `IClientAppManager::RequestCustomBinaries`, which starts
+  a `CClientDRMDownloadJob`. Nothing in that path checks the platform or the compatibility tool.
+- **GUIDs.** The job first reads three DRM GUIDs (drm, split, merge) from the executable, on a worker thread. Steam for
+  Linux runs `<compatibility tool command> <steam>/legacycompat/steamservice.exe /extractguids <exe>` with `SteamGameId`
+  set, reads the GUIDs from `<exe>.guids` and deletes the file; it succeeds when the drm and split GUIDs are not zero.
+  The macOS step is a stub that logs `RequestCustomBinary: "<path>" <appid> ExtractDRMGuids failed <errno>`; with the
+  GUIDs left zero the job finishes as `OnDRMDownloadJobFinish: <appid> (OK)` without a request.
+- **Request flags.** The job's constructor sets its download flags to `0x8c` when `Plat_IsSteamOS()` and to `0xa`
+  otherwise; Steam adds `0x10` for a launch. With `0xa` Valve answers `RemoteCallFailed` (55), with `0x8c` `Pending`
+  (22), and the job waits up to 180 s for a second answer.
+- **Service call.** While the request is pending, Valve's server sends a service module (`LoadClientServiceCall`, a
+  Windows DLL) and calls a function in it (`IssueClientServiceCall: <call> <crc> <function> …`), flagged for the
+  compatibility tool. `CWorkItemFunctionCall::ThreadProcess` in `steamservice` sends such a call to a separate path
+  instead of `CClientModuleManagerBase::CallFunction`. In `steamservice.so` that path writes
+  `legacycompat/servicecall_<crc>.dll` and `servicecall_<call>.in`, runs
+  `steamservice.exe /runfunc <crc> <function> <call> <capacity>` under the compatibility tool and returns the bytes of
+  `servicecall_<call>.out` (an empty file is no output; more than the capacity is result 15; a failed run is 13). In
+  `steamservice.dylib` it returns 0, Steam asserts `eCallResult != k_ECallResultNone`, and the job ends with 55.
+  `CallFunction` loads Mach-O modules only.
+- `steamservice.exe` opens `legacycompat\servicecall_*` relative to its working folder, and looks for `steam.exe` next
+  to itself or in `%ProgramFiles(x86)%\Steam` (it logs `Failed to find Steam executable` otherwise and goes on). Its
+  module reopens directories by file id, among them the Steam install folder from
+  `HKLM\Software\Valve\Steam\InstallPath`; with that folder on `Z:\`, Wine's search for the file id walks the whole
+  disk unless the Wine patch below resolves it.
+- Steam does not write these log lines to its log files on macOS.
+
+`ceg_extract` hooks the GUID stub. It runs `<Gluon runtime>/gluon run <app support>/legacycompat/SteamService.exe
+/extractguids <exe>` with `SteamAppId`, `SteamGameId`, `STEAM_COMPAT_DATA_PATH` (the game's `compatdata` prefix) and
+`STEAM_COMPAT_INSTALL_PATH`, reads and deletes `<exe>.guids`, writes the GUIDs into the job and replaces the native
+flags with the compatibility-tool ones. When the run fails or writes no usable GUIDs, it calls the stub, so the job
+ends as it does without Gluon.
+
+`ceg_servicecall` hooks three functions of `steamservice.dylib`: `ThreadProcess` clears the compatibility-tool flag of
+a queued call so it reaches `CallFunction`; `AddModule` writes a Windows (`MZ`) module to
+`<app support>/legacycompat/servicecall_<crc>.dll`; `CallFunction` runs a call into such a module as `steamservice.exe
+/runfunc` in the prefix of the game whose CEG job runs, from the app-support folder, and returns the output through
+Steam's own allocator. A module Steam does not have gets Steam's own "not loaded" result, after which the server sends
+it. Every other module keeps Steam's path.
+
+Both features' locations and offsets are in the anchor file (`ceg_extract`, `ceg_servicecall`), each confirmed by an
+instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` instead of searching the tree, which below `Z:\`
+would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsgetpath.patch`).
 
 ### Anchors
 
@@ -112,7 +167,7 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 {"source":"lsteamclient","event":"missing_interface","interface":"<name>","appid":"<id>","time":"..."}
 ```
 
-- `process` is `steam_osx` or `steam_helper`; `feature` is one of the six names above; `state` is `ok`, `pending`,
+- `process` is `steam_osx` or `steam_helper`; `feature` is one of the feature names above; `state` is `ok`, `pending`,
   `failed` or `skipped` (disabled with `GLUON_ENABLER_DISABLE`).
 - `pending` means "not decided yet" and is never shown as a failure; `failed` is written only when the failure is
   established.
@@ -235,7 +290,7 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Hook disabled | Result | Verdict |
 |---|---|---|
 | Compatibility manager init, tool lookup, Windows-only lookup, local redirect | Everything worked | Excluded |
-| CEG DRM interception, desktop shortcut and icon hooks, focus workaround | Everything worked | Excluded |
+| CEG DRM interception, desktop shortcut and icon hooks, focus workaround | Everything worked on the ablation games, none of which uses CEG | Excluded (CEG later added as `ceg_extract` and `ceg_servicecall`, see [CEG](#ceg-custom-executable-generation)) |
 | `BIsCompatibilityToolEnabled` | The compatibility flag stayed 0 | Required (`compat_enable`) |
 | `GetOSListOverrideForApp` | Uninstalled Windows-only games showed "Available for Windows" | Required (`oslist_override`) |
 | WebUI route lookup | The compatibility picker stayed empty | Required (`compat_webui`) |

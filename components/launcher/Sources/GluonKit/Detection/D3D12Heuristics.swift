@@ -8,6 +8,29 @@ extension D3D12Detector {
         return lower.contains("dx12") || lower.contains("d3d12") || lower.contains("d3d_12")
     }
 
+    /// The Direct3D version a game's own command line asks for.
+    enum RendererRequest: Equatable {
+        /// A switch that selects Direct3D 12; `argument` is the switch as it was written.
+        case direct3D12(argument: String)
+        case direct3D11
+    }
+
+    /// The switches Gluon recognises: Unreal's `-dx12`/`-d3d12` and `-dx11`/`-d3d11`, Unity's `-force-d3d12` and
+    /// `-force-d3d11`. Compared whole and case-insensitively. Other spellings (such as `/dx12`) are not recognised.
+    private static let direct3D12Switches: Set<String> = ["-dx12", "-d3d12", "-force-d3d12"]
+    private static let direct3D11Switches: Set<String> = ["-dx11", "-d3d11", "-force-d3d11"]
+
+    /// What the game's own arguments (the program excluded) ask for, or nil when none names a version. When switches
+    /// conflict, Gluon's rule is that the last one wins.
+    static func rendererRequest(in arguments: ArraySlice<String>) -> RendererRequest? {
+        for argument in arguments.reversed() {
+            let lower = argument.lowercased()
+            if direct3D12Switches.contains(lower) { return .direct3D12(argument: argument) }
+            if direct3D11Switches.contains(lower) { return .direct3D11 }
+        }
+        return nil
+    }
+
     /// regex DefaultGraphicsRHI\s*=\s*DefaultGraphicsRHI_DX12 (ASCII case-insensitive) over bytes.
     static func matchesUEDx12(_ bytes: [UInt8]) -> Bool {
         func lower(_ byte: UInt8) -> UInt8 { (byte >= 65 && byte <= 90) ? byte + 32 : byte }

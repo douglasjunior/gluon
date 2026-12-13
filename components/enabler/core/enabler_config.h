@@ -16,6 +16,9 @@ typedef struct {
 } EnablerConfig;
 
 void enabler_config_load(EnablerConfig *cfg, const char *exec_path);
+/* The folder of Gluon's runtime: the real path of its compatibility tool in Steam's compatibilitytools.d. Writes ""
+ * and returns false when the tool is not there or out_cap is smaller than PATH_MAX. */
+bool enabler_config_gluon_runtime_dir(const EnablerConfig *cfg, char *out_dir, size_t out_cap);
 bool enabler_config_is_disabled(const EnablerConfig *cfg, const char *feature_name);
 
 /* Pure helper for parsing Steam build version from steam_client_osx.manifest text. */

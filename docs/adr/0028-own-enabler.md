@@ -1,7 +1,7 @@
 # 0028 — Own enabler (`components/enabler`)
 
-- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md) and
-  [0036](0036-no-migration-from-pre-release-installs.md)
+- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md),
+  [0036](0036-no-migration-from-pre-release-installs.md) and [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md)
 - Date: 2026-12-06
 
 ## Context and Problem Statement
