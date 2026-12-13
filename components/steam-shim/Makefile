@@ -15,7 +15,7 @@ all: $(OUT)/gluon_bridge.exe
 
 $(OUT)/gluon_bridge.exe: $(SRCS) command_line.h $(SHARED_HEADERS) $(MAKE_DEPS)
 	mkdir -p $(OUT)
-	$(MINGW_CC) $(MINGW_FLAGS) -o $@ $(SRCS) -ladvapi32
+	$(MINGW_CC) $(MINGW_FLAGS) -o $@ $(SRCS) -ladvapi32 -lntdll
 
 test: $(BUILD_DIR)/command_line_test
 	$(BUILD_DIR)/command_line_test

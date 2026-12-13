@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <windows.h>
+#include <winternl.h>
 
 /* Wine turns a variable named "__CX_UNIX_<NAME>" in the environment of a process it starts into <NAME> in that
  * process's Unix environment, and only there (dlls/ntdll/unix/process.c, "Promote specially prefixed PE variables"):
@@ -123,6 +124,30 @@ static void insert_libraries_into_game(void) {
     free(libraries);
 }
 
+/* Wine's ProcessWineMakeProcessSystem (winternl.h of Wine; mingw does not name it). */
+#define PROCESS_WINE_MAKE_PROCESS_SYSTEM ((PROCESSINFOCLASS)1000)
+
+/* The handle to wait on until the game is over: an event that Wine signals when every non-system process of the
+ * prefix has exited, or `child` when Wine cannot say.
+ *
+ * steam_api checks that the process ActiveProcess\pid names is alive (SteamAPI_IsSteamRunning), and many games start
+ * through a launcher that starts the game and exits. Waiting only for the launcher would end this process, and with
+ * it the pid, before the game starts. Proton's steam.exe does the same: it makes itself a system process, which Wine
+ * leaves out of "the processes that keep the session alive", and waits on the event it gets in return
+ * (steam_helper/steam.c). Proton's restart event (PROTON_STEAM_EXE_RESTART_APP) is not part of this: nothing in Gluon
+ * signals it (ADR 0054). */
+static HANDLE game_over_handle(HANDLE child) {
+    HANDLE all_processes_done = child;
+    NTSTATUS status = NtSetInformationProcess(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM,
+                                              &all_processes_done, sizeof(all_processes_done));
+    if (status != 0) {
+        fprintf(stderr, "gluon_bridge: cannot wait for the game's other processes (%08lx), waiting for its first\n",
+                (unsigned long)status);
+        return child;
+    }
+    return all_processes_done;
+}
+
 int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
@@ -140,7 +165,7 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    WaitForSingleObject(game_over_handle(pi.hProcess), INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);

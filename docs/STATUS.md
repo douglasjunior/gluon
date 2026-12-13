@@ -67,7 +67,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
   ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)). The 32-bit launcher of such a title (Sniper
   Elite 4) gets DXMT and its 64-bit processes D3DMetal ([0042](adr/0042-d3dmetal-routing-falls-back-to-dxmt-for-32-bit-processes.md));
-  not yet validated through Steam.
+  not yet validated through Steam. A game that a launcher starts needs `ActiveProcess\pid` alive after the launcher exits
+  (Sniper Elite 4 and 5, Gotham Knights; [0054](adr/0054-bridge-stays-until-every-game-process-exits.md)); the smoke
+  item passes, the games through Steam are not yet validated.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
