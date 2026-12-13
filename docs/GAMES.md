@@ -32,7 +32,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Mirror's Edge | 17410 | D3D9 (32-bit, UE3, SteamStub DRM) | wined3d | Played through Steam: title, menu, new game, intro movie, first level (tutorial), Steam overlay with its FPS counter, fullscreen scaled to the Retina display, clean exit | SteamStub validates Valve's `steamclient.dll`, which Wine loads as a native image with lsteamclient behind it ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)); about 30 fps median in the first level (wined3d `+fps`, 62 fps in menus), about 17 fps at 1440x900 with high settings, Apple M5; the 3D scene renders white at the native 1470x956 (STATUS, "Known issues"); audio and Steam Cloud not checked |
 | BioShock | 7670 | D3D9 (32-bit, SteamStub DRM) | wined3d | Starts through Steam and plays its intro videos | Needs Valve's `Steam.dll` fetched by setup and placed at the Steam library root ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); menu, gameplay and the D3D10 mode not yet checked; its D3D9 path, chosen with the per-game option on Home, starts the game through Steam ([ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md)) |
 | Grand Theft Auto: San Andreas | 12120 | D3D9 (32-bit, no Steamworks) | wined3d | Played through Steam: intro movies, menu, new game, gameplay with keyboard and mouse, clean audio and video (user-verified), Steam overlay opens, clean exit | Needs FreeType and fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)), emulated display modes ([ADR 0045](adr/0045-emulate-display-mode-changes.md)), the GStreamer media backend ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) and the overlay loaded in the game process ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)); median about 85 fps in gameplay with the game's frame limiter off, higher resolution and anti-aliasing (wined3d `+fps`, Apple M5); no Steam Cloud (saves stay in the prefix's `Documents`); game input while the overlay is open not checked |
-| Deep Rock Galactic | 548430 | D3D11 and D3D12 (UE4; picked by launch option) | DXMT (D3D11), D3DMetal (D3D12, needs GPTK imported) | Reaches the title screen through Steam in both | About 120 fps with D3D11 (vsync cap) and 89 fps with D3D12 on the title screen (Metal HUD, Apple M5); the D3D12 option is detected from its `-dx12` argument ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)); gameplay not yet checked |
+| Deep Rock Galactic | 548430 | D3D11 and D3D12 (UE4; picked by launch option) | DXMT (D3D11), D3DMetal (D3D12, needs GPTK imported) | Validation of this build through Steam is pending | Launch options `-dx12` (D3D12) and the default (D3D11); the D3D12 option is detected from its `-dx12` argument ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)); gameplay not checked |
 
 ## Notes
 
@@ -60,9 +60,9 @@ the Steam overlay and Steam Cloud were not exercised for them.
   Metal pipelines (`MTLCompilerService` at ~800% CPU, no progress UI); wait for it. It is cached: the next launch went
   straight to the game. With the **Low** preset and **FSR 3 Quality** the user measured about **30–45 fps** (Steam
   overlay FPS counter, Apple M5). Requires the default **Gluon** variant.
-- **Automatic D3D12 detection:** if the install contains a file or folder named `*dx12*` / `*d3d12*` (within 5 levels),
-  or a UE `Config/*.ini` sets `DefaultGraphicsRHI_DX12`, the launcher (`D3D12Routing`) sets `GLUON_D3D11=d3dmetal` (needs GPTK).
-  Verified: Hogwarts Legacy and The Witcher 3 detected; Captain Spirit, Little Nightmares and Guacamelee not. An
+- **Automatic D3D12 detection:** the launcher (`D3D12Routing`) sets `GLUON_D3D11=d3dmetal` (needs GPTK) for a game
+  whose launch arguments or install files say D3D12; the rules and switches are in
+  [CONFIGURATION.md](CONFIGURATION.md). By file names, verified: Hogwarts Legacy and The Witcher 3 detected; Captain Spirit, Little Nightmares and Guacamelee not. An
   exported `GLUON_D3D11` wins; `GLUON_NO_QUIRKS=1` disables it.
 - **Native macOS games with Gluon as the Steam Play default:** Tomb Raider (203160) downloaded its macOS build
   (`Tomb Raider.app`), ran natively and perfectly (user-verified), and no Gluon prefix was created. The global default

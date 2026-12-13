@@ -21,19 +21,19 @@ The Witcher 3. The same app id also runs Direct3D 11 from its other launch optio
 
 Chosen option: "The arguments decide first". When the arguments after the program contain a switch naming a Direct3D
 version, that switch decides the run: `-dx12`, `-d3d12` (Unreal Engine) and `-force-d3d12` (Unity) mean D3D12;
-`-dx11`, `-d3d11` and `-force-d3d11` mean it is not, even if the install has D3D12 files. The last such switch wins.
-Switches are matched whole and case-insensitively. Without one, the file detection of 0012 applies unchanged. The
+`-dx11`, `-d3d11` and `-force-d3d11` mean it is not, even if the install has D3D12 files. Conflicting switches are
+resolved by one fixed rule, Gluon's own: the last one wins. Switches are matched whole and case-insensitively. Without one, the file detection of 0012 applies unchanged. The
 argument decision is a function of the current command line only and is never cached; the file scan keeps its
-cache. `D3D12Routing` asks `D3D12Detector` and reports the argument as the reason in its notice and outcome. An
-exported `GLUON_D3D11` and `GLUON_NO_QUIRKS=1` still take precedence over both.
+cache; it does not need the program to exist on disk. `D3D12Routing` asks `D3D12Detector` and reports the argument as
+the reason in its notice and outcome. An exported `GLUON_D3D11` and `GLUON_NO_QUIRKS=1` still take precedence over both.
 
 This amends the "detector marks a title D3D12 from file names" decision of 0012.
 
 ### Consequences
 
 - Good: a game that offers both APIs gets the right `dxgi.dll` for each launch option, with no per-game table entry.
-- Bad: only switches that engines are known to read are recognised; a game with another convention still needs a quirk
-  or an exported variable.
+- Bad: only the listed switches are recognised; other spellings (such as `/dx12`), other renderer switches and games
+  with another convention are out of scope and still need a quirk or an exported variable.
 
 ## More Information
 

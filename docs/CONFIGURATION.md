@@ -28,7 +28,7 @@ a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr).
 | Variable | Values | Default | Effect |
 |---|---|---|---|
 | `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime. |
-| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `dxvk` needs a Vulkan driver. Quirked games and games detected as DirectX 12 (install file names, or `-dx12`, `-d3d12`, `-force-d3d12` in their launch arguments) set it to `d3dmetal` automatically. |
+| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `dxvk` needs a Vulkan driver. Quirked games and games detected as DirectX 12 set it to `d3dmetal` automatically: a switch in the game's launch arguments decides first (`-dx12`, `-d3d12` or `-force-d3d12` for D3D12; `-dx11`, `-d3d11` or `-force-d3d11` opt out, and the last switch wins), else file names in the install. |
 | `GLUON_D3D12` | `d3dmetal`, `vkd3d`, `wined3d` | `d3dmetal` | Direct3D 12 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `vkd3d` (experimental) needs KosmicKrisp. |
 | `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
