@@ -1,0 +1,88 @@
+What: on macOS, ntdll resolves a file opened by id (FILE_OPEN_BY_FILE_ID) with fsgetpath(), which maps a volume and
+inode to a path, before falling back to Wine's breadth-first search of every directory below the root handle.
+Why: the search is linear in the size of the tree. Below Z:\ (the Mac's root) it walks the whole disk and takes
+minutes. Valve's CEG service module (run by legacycompat/steamservice.exe /runfunc during a CEG download) opens
+directories by id relative to Z:\ when Steam's install path is on Z:, so the call outlives Steam's timeout and the
+game never gets its executable (Steam reports error 55). The path is only accepted when it lies below the root and
+fstatat() confirms the same device and inode, so the result is the one the search would find. The decision is
+docs/adr/0055-run-steams-ceg-steps-like-steam-for-linux.md.
+Removal: drop this patch when Wine resolves file ids on macOS without walking the tree.
+
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -95,6 +95,9 @@
+ #endif
+ #ifdef HAVE_SYS_STATFS_H
+ #include <sys/statfs.h>
++#endif
++#ifdef __APPLE__
++#include <sys/fsgetpath.h>
+ #endif
+ #ifdef HAVE_SYS_XATTR_H
+ #include <sys/xattr.h>
+@@ -3444,7 +3447,49 @@
+         closedir( dir );
+     }
+     return status;
++}
++
++
++#ifdef __APPLE__
++/******************************************************************************
++ *           find_file_id_by_path
++ *
++ * macOS resolves an inode of a volume to its path directly. Accept the path when it lies below the root directory
++ * and still names the same inode on the same device; otherwise the caller searches the tree.
++ */
++static BOOL find_file_id_by_path( int root_fd, char **unix_name, ULONG *len, ULONGLONG file_id, dev_t dev )
++{
++    char root_path[PATH_MAX], path[PATH_MAX];
++    const char *relative;
++    struct statfs root_fs;
++    struct stat st;
++    size_t root_len, size;
++
++    if (fstatfs( root_fd, &root_fs ) == -1) return FALSE;
++    if (fsgetpath( path, sizeof(path), &root_fs.f_fsid, file_id ) <= 0) return FALSE;
++    if (fcntl( root_fd, F_GETPATH, root_path ) == -1) return FALSE;
++
++    root_len = strlen( root_path );
++    if (root_len == 1 && root_path[0] == '/') relative = path + 1;
++    else if (!strncmp( path, root_path, root_len ) && path[root_len] == '/') relative = path + root_len + 1;
++    else return FALSE;
++    if (!*relative) return FALSE;
++
++    if (fstatat( root_fd, relative, &st, AT_SYMLINK_NOFOLLOW ) == -1) return FALSE;
++    if (st.st_dev != dev || st.st_ino != file_id) return FALSE;
++
++    size = strlen( relative ) + 1;
++    if (size > *len)
++    {
++        char *name = realloc( *unix_name, size );
++        if (!name) return FALSE;
++        *unix_name = name;
++        *len = size;
++    }
++    memcpy( *unix_name, relative, size );
++    return TRUE;
+ }
++#endif
+ 
+ 
+ /******************************************************************************
+@@ -3493,8 +3538,15 @@
+     if (!fstatat( root_fd, "..", &st, 0 ) && st.st_dev == root_st.st_dev && st.st_ino == file_id)
+     {
+         strcpy( unix_name, ".." );
++        status = STATUS_SUCCESS;
++    }
++#ifdef __APPLE__
++    /* Searching from a root such as Z:\ walks the whole disk. */
++    else if (find_file_id_by_path( root_fd, &unix_name, &len, file_id, root_st.st_dev ))
++    {
+         status = STATUS_SUCCESS;
+     }
++#endif
+     else
+     {
+         status = add_dir_to_queue( &dir_queue, "." );
