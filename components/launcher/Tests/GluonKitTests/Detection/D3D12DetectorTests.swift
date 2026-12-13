@@ -51,4 +51,22 @@ final class D3D12DetectorTests: XCTestCase {
         // the exe directly below common is not inside a game folder
         XCTAssertEqual(D3D12Detector.gameRoot("/s/steamapps/common/g.exe"), "/s/steamapps/common")
     }
+
+    func testRendererRequestFollowsEngineSwitches() {
+        func request(_ args: [String]) -> D3D12Detector.RendererRequest? {
+            D3D12Detector.rendererRequest(in: args[...])
+        }
+        XCTAssertEqual(request(["-nohmd", "-DX12"]), .direct3D12(argument: "-DX12"))
+        XCTAssertEqual(request(["-d3d12"]), .direct3D12(argument: "-d3d12"))
+        XCTAssertEqual(request(["-force-d3d12"]), .direct3D12(argument: "-force-d3d12"))
+        XCTAssertEqual(request(["-force-d3d11"]), .direct3D11)
+        XCTAssertNil(request(["-dx12x", "dx12", "/dx12", "-windowed"]))
+        XCTAssertNil(request([]))
+    }
+
+    func testConflictingSwitchesAreResolvedByTheLastOne() {
+        // Gluon's own rule, not a claim about how any engine parses its command line
+        XCTAssertEqual(D3D12Detector.rendererRequest(in: ["-dx12", "-dx11"][...]), .direct3D11)
+        XCTAssertEqual(D3D12Detector.rendererRequest(in: ["-dx11", "-dx12"][...]), .direct3D12(argument: "-dx12"))
+    }
 }

@@ -25,7 +25,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0009](0009-codeweavers-lgpl-wine-as-wine-base.md) | CodeWeavers' LGPL Wine source as the default Wine base | Accepted | 2026-11-29 |
 | [0010](0010-msync-on-by-default.md) | msync enabled by default | Accepted | 2026-11-29 |
 | [0011](0011-license-gpl-3-or-later.md) | License: GPL-3.0-or-later, bundled components keep theirs | Amended by 0033 | 2026-11-29 |
-| [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Accepted | 2026-11-29 |
+| [0012](0012-per-game-quirks-and-automatic-d3d12-detection.md) | Per-game quirks in code and automatic D3D12 detection | Amended by 0041 | 2026-11-29 |
 | [0013](0013-internal-tool-id-gluon-proton.md) | Internal compatibility tool id `gluon_proton` | Amended by 0036 | 2026-11-29 |
 | [0014](0014-prefix-profile-layout-and-steam-registry-keys.md) | Prefix profile layout (real `crossover`, `steamuser` link) and Steam registry keys | Amended by 0039, 0040 | 2026-11-29 |
 | [0015](0015-steam-overlay-shim-and-gl-fix.md) | Steam overlay: external shim plus Gluon's OpenGL fix | Superseded by 0027 | 2026-11-29 |
@@ -54,6 +54,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
 | [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Amended by 0040, 0055 | 2026-12-11 |
 | [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md) | Valve's steamclient DLLs are the loaded modules and lsteamclient runs behind them | Accepted | 2026-12-11 |
+| [0041](0041-d3d12-from-the-game-command-line.md) | D3D12 detection reads the game's command line | Accepted | 2026-12-11 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |

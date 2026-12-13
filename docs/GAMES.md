@@ -34,6 +34,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | Just Cause 2 | 8190 | D3D10 (32-bit, Steam CEG DRM) | DXMT | Played through Steam: title, menu, new game, intro cutscene, first mission (skydive) with keyboard, HUD, Steam overlay, autosave, Steam Cloud upload, clean exit | About 41 fps in the menu and 58–60 fps in the cutscene and gameplay (Metal HUD, Apple M5); audio not checked by ear. Needs Valve's `SteamService.exe` fetched by setup, which Steam runs for its CEG steps on the first launch ([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)) |
 | Sniper Elite V2 | 63380 | D3D9/D3D11 (32-bit, Steam CEG DRM), through an HTML launcher | — | Blocked: the launcher window never shows | Steam's CEG processing works through Steam (the executable is written on the first launch, [ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)); the launcher needs Wine Gecko (#17), and the game was not reached |
 | Grand Theft Auto: San Andreas | 12120 | D3D9 (32-bit, no Steamworks) | wined3d | Played through Steam: intro movies, menu, new game, gameplay with keyboard and mouse, clean audio and video (user-verified), Steam overlay opens, clean exit | Needs FreeType and fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)), emulated display modes ([ADR 0045](adr/0045-emulate-display-mode-changes.md)), the GStreamer media backend ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) and the overlay loaded in the game process ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)); median about 85 fps in gameplay with the game's frame limiter off, higher resolution and anti-aliasing (wined3d `+fps`, Apple M5); no Steam Cloud (saves stay in the prefix's `Documents`); game input while the overlay is open not checked |
+| Deep Rock Galactic | 548430 | D3D11 and D3D12 (UE4; picked by launch option) | DXMT (D3D11), D3DMetal (D3D12, needs GPTK imported) | Played through Steam in both: title, drop pod (tutorial) with mouse camera, Steam overlay, Steam Cloud, clean exit through the menu | D3D11 (default and `-dx11` options): title about 120 fps, drop pod 66–104 fps. D3D12 (`-dx12` option, detected from the argument, [ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)): title about 116 fps, drop pod about 93 fps; Apple M5, 1470x956, Metal HUD. Audio and a controller not checked |
 
 ## Notes
 
@@ -61,9 +62,9 @@ the Steam overlay and Steam Cloud were not exercised for them.
   Metal pipelines (`MTLCompilerService` at ~800% CPU, no progress UI); wait for it. It is cached: the next launch went
   straight to the game. With the **Low** preset and **FSR 3 Quality** the user measured about **30–45 fps** (Steam
   overlay FPS counter, Apple M5). Requires the default **Gluon** variant.
-- **Automatic D3D12 detection:** if the install contains a file or folder named `*dx12*` / `*d3d12*` (within 5 levels),
-  or a UE `Config/*.ini` sets `DefaultGraphicsRHI_DX12`, the launcher (`D3D12Routing`) sets `GLUON_D3D11=d3dmetal` (needs GPTK).
-  Verified: Hogwarts Legacy and The Witcher 3 detected; Captain Spirit, Little Nightmares and Guacamelee not. An
+- **Automatic D3D12 detection:** the launcher (`D3D12Routing`) sets `GLUON_D3D11=d3dmetal` (needs GPTK) for a game
+  whose launch arguments or install files say D3D12; the rules and switches are in
+  [CONFIGURATION.md](CONFIGURATION.md). By file names, verified: Hogwarts Legacy and The Witcher 3 detected; Captain Spirit, Little Nightmares and Guacamelee not. An
   exported `GLUON_D3D11` wins; `GLUON_NO_QUIRKS=1` disables it.
 - **Native macOS games with Gluon as the Steam Play default:** Tomb Raider (203160) downloaded its macOS build
   (`Tomb Raider.app`), ran natively and perfectly (user-verified), and no Gluon prefix was created. The global default

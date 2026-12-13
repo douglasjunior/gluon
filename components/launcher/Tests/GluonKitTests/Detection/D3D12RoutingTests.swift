@@ -6,12 +6,11 @@ final class D3D12RoutingTests: XCTestCase {
     override func setUp() { tmp = makeTemp() }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    func testShouldDetectOnlyWhenNothingElseDecidedTheBackend() {
-        XCTAssertTrue(D3D12Routing.shouldDetect(env: [:], programExists: true))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: [:], programExists: false))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: ["GLUON_D3D11": "dxmt"], programExists: true))
-        XCTAssertFalse(D3D12Routing.shouldDetect(env: ["GLUON_NO_QUIRKS": "1"], programExists: true))
-        XCTAssertTrue(D3D12Routing.shouldDetect(env: ["GLUON_D3D11": ""], programExists: true))
+    func testRoutingIsOpenOnlyWhenNothingElseDecidedTheBackend() {
+        XCTAssertTrue(D3D12Routing.isUndecided(env: [:]))
+        XCTAssertFalse(D3D12Routing.isUndecided(env: ["GLUON_D3D11": "dxmt"]))
+        XCTAssertFalse(D3D12Routing.isUndecided(env: ["GLUON_NO_QUIRKS": "1"]))
+        XCTAssertTrue(D3D12Routing.isUndecided(env: ["GLUON_D3D11": ""]))
     }
 
     private func d3d12Game() -> String {
@@ -25,7 +24,7 @@ final class D3D12RoutingTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "7"])
         var msgs: [String] = []
         var env = c.env
-        let outcome = D3D12Routing.apply(ctx: c, env: &env, program: exe, ops: Ops(dryRun: true, stderr: { msgs.append($0) }))
+        let outcome = D3D12Routing.apply(ctx: c, env: &env, args: [exe], ops: Ops(dryRun: true, stderr: { msgs.append($0) }))
         XCTAssertEqual(outcome, .routed(reason: "Engine/d3d12core.dll"))
         XCTAssertEqual(env["GLUON_D3D11"], "d3dmetal")
         XCTAssertEqual(msgs, ["gluon: D3D12 title detected (Engine/d3d12core.dll), using D3DMetal dxgi\n"])
@@ -36,14 +35,14 @@ final class D3D12RoutingTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "7"])
         let ops = Ops(dryRun: true, stderr: { _ in })
         var exported = c.env.merging(["GLUON_D3D11": "dxmt"]) { a, _ in a }
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &exported, program: exe, ops: ops), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &exported, args: [exe], ops: ops), .notRouted)
         XCTAssertEqual(exported["GLUON_D3D11"], "dxmt")
         var off = c.env.merging(["GLUON_NO_QUIRKS": "1"]) { a, _ in a }
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &off, program: exe, ops: ops), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &off, args: [exe], ops: ops), .notRouted)
         XCTAssertNil(off["GLUON_D3D11"])
         var env = c.env
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, program: FileSystem.join(tmp, "none.exe"), ops: ops), .notRouted)
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, program: nil, ops: ops), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [FileSystem.join(tmp, "none.exe")], ops: ops), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [], ops: ops), .notRouted)
         XCTAssertNil(env["GLUON_D3D11"])
     }
 
@@ -52,13 +51,91 @@ final class D3D12RoutingTests: XCTestCase {
         write(exe)
         let c = makeContext(tmp, ["SteamAppId": "8"])
         var env = c.env
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, program: exe, ops: Ops(dryRun: true, stderr: { _ in })), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [exe], ops: Ops(dryRun: true, stderr: { _ in })), .notRouted)
     }
 
     func testATableDefaultIsNotOverriddenByDetection() {
         let exe = d3d12Game()
         let c = makeContext(tmp, ["SteamAppId": "7"])
         var env = c.env.merging(["GLUON_D3D11": "d3dmetal"]) { a, _ in a }
-        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, program: exe, ops: Ops(dryRun: true, stderr: { _ in })), .notRouted)
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [exe], ops: Ops(dryRun: true, stderr: { _ in })), .notRouted)
+    }
+
+    // MARK: D3D12 requested on the game's command line
+
+    /// A game without D3D12 files whose launch option asks for it (Deep Rock Galactic: `-dx12`).
+    private func route(args: [String], env extra: [String: String] = [:], files: [String] = [])
+        -> (outcome: D3D12Routing.Outcome, env: [String: String], messages: [String]) {
+        let root = FileSystem.join(tmp, "steam/steamapps/common/G")
+        let exe = FileSystem.join(root, "g.exe")
+        write(exe)
+        for file in files { write(FileSystem.join(root, file)) }
+        let c = makeContext(tmp, ["SteamAppId": "7"].merging(extra) { _, new in new })
+        var messages: [String] = []
+        var env = c.env
+        let outcome = D3D12Routing.apply(ctx: c, env: &env, args: [exe] + args, ops: Ops(stderr: { messages.append($0) }))
+        return (outcome, env, messages)
+    }
+
+    func testDx12LaunchArgumentRoutesToD3DMetalAndNamesTheArgument() {
+        let run = route(args: ["-nohmd", "-dx12"])
+        XCTAssertEqual(run.outcome, .routed(reason: "launch argument -dx12"))
+        XCTAssertEqual(run.env["GLUON_D3D11"], "d3dmetal")
+        XCTAssertEqual(run.messages, ["gluon: D3D12 title detected (launch argument -dx12), using D3DMetal dxgi\n"])
+    }
+
+    func testDx11LaunchArgumentKeepsTheDefaultEvenWithD3D12Files() {
+        let run = route(args: ["-dx11"], files: ["Engine/d3d12core.dll"])
+        XCTAssertEqual(run.outcome, .notRouted)
+        XCTAssertNil(run.env["GLUON_D3D11"])
+        XCTAssertEqual(run.messages, [])
+    }
+
+    func testWithoutRendererArgumentsFilesDecide() {
+        XCTAssertEqual(route(args: ["-nohmd"]).outcome, .notRouted)
+        XCTAssertEqual(route(args: ["-nohmd"], files: ["Engine/d3d12core.dll"]).env["GLUON_D3D11"], "d3dmetal")
+    }
+
+    func testExportedBackendAndNoQuirksBeatTheLaunchArgument() {
+        XCTAssertEqual(route(args: ["-dx12"], env: ["GLUON_D3D11": "dxmt"]).env["GLUON_D3D11"], "dxmt")
+        XCTAssertNil(route(args: ["-dx12"], env: ["GLUON_NO_QUIRKS": "1"]).env["GLUON_D3D11"])
+    }
+
+    func testLaunchArgumentIsNotRememberedForTheNextLaunch() {
+        // the same app id runs DirectX 12 and DirectX 11 from different launch options
+        let root = FileSystem.join(tmp, "steam/steamapps/common/G")
+        let exe = FileSystem.join(root, "g.exe")
+        write(exe)
+        let c = makeContext(tmp, ["SteamAppId": "7"])
+        for (args, expected) in [(["-dx12"], "d3dmetal"), ([], nil), (["-dx12"], "d3dmetal")] as [([String], String?)] {
+            var env = c.env
+            D3D12Routing.apply(ctx: c, env: &env, args: [exe] + args, ops: Ops(stderr: { _ in }))
+            XCTAssertEqual(env["GLUON_D3D11"], expected)
+        }
+    }
+
+    func testDx12RoutesEvenWhenTheProgramIsNotOnDisk() {
+        // the arguments decide before any file is read; without a switch a missing program routes nothing
+        let c = makeContext(tmp, ["SteamAppId": "7"])
+        var env = c.env
+        let missing = FileSystem.join(tmp, "none.exe")
+        XCTAssertEqual(D3D12Routing.apply(ctx: c, env: &env, args: [missing, "-dx12"], ops: Ops(stderr: { _ in })),
+                       .routed(reason: "launch argument -dx12"))
+        XCTAssertEqual(env["GLUON_D3D11"], "d3dmetal")
+    }
+
+    func testDx12WritesNoCacheFile() {
+        let run = route(args: ["-dx12"])
+        XCTAssertEqual(run.outcome, .routed(reason: "launch argument -dx12"))
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
+    }
+
+    func testACachedFileScanDoesNotOverrideADx11Launch() {
+        let files = ["Engine/d3d12core.dll"]
+        XCTAssertEqual(route(args: [], files: files).outcome, .routed(reason: "Engine/d3d12core.dll"))
+        XCTAssertTrue(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
+        let dx11 = route(args: ["-dx11"], files: files)
+        XCTAssertEqual(dx11.outcome, .notRouted)
+        XCTAssertNil(dx11.env["GLUON_D3D11"])
     }
 }

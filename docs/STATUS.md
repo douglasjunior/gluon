@@ -146,7 +146,8 @@ were ruled out in an 18-run matrix.
 The `Unhandled page fault on execute access to 0020019008070C10` was not NVIDIA Streamline or nvapi. With the default
 `GLUON_D3D11=dxmt` the prefix gets DXMT's `dxgi.dll`, while GPTK's `d3d12.dll` expects D3DMetal's own `dxgi.dll`, so a
 unix dispatch pointer is NULL. A ten-line `D3D12CreateDevice` test crashes identically unless `GLUON_D3D11=d3dmetal`.
-Fix: [0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md).
+Fix: [0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md). Deep Rock Galactic's `-dx12` launch option
+crashed the same way ([0041](adr/0041-d3d12-from-the-game-command-line.md)).
 
 ### Hogwarts Legacy launch crash
 

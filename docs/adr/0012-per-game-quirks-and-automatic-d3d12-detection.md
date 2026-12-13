@@ -1,6 +1,6 @@
 # 0012 — Per-game quirks in code and automatic D3D12 detection
 
-- Status: Accepted
+- Status: Amended by [0041](0041-d3d12-from-the-game-command-line.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement
