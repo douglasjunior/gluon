@@ -10,38 +10,6 @@
 #include <wchar.h>
 #include <windows.h>
 
-/* Valve's steamclient DLLs, which the launcher copies into the prefix's Steam folder (LegacyCompat). Steam DRM opens
- * the files ActiveProcess names, and Wine's ntdll runs lsteamclient behind them
- * (patches/wine-cx/steamclient-native-image.patch). */
-#define STEAM_CLIENT_DLL64 L"C:\\Program Files (x86)\\Steam\\steamclient64.dll"
-#define STEAM_CLIENT_DLL   L"C:\\Program Files (x86)\\Steam\\steamclient.dll"
-/* Setup fetches Valve's files from the network; without them games that do not check the DLL still get lsteamclient. */
-#define LSTEAMCLIENT_DLL64 L"C:\\windows\\system32\\lsteamclient.dll"
-#define LSTEAMCLIENT_DLL   L"C:\\windows\\syswow64\\lsteamclient.dll"
-
-static const wchar_t *client_dll(const wchar_t *valve, const wchar_t *fallback) {
-    return GetFileAttributesW(valve) == INVALID_FILE_ATTRIBUTES ? fallback : valve;
-}
-
-static void set_string(HKEY key, const wchar_t *name, const wchar_t *value) {
-    RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
-}
-
-static void write_active_process(void) {
-    HKEY key = NULL;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, NULL, 0, KEY_SET_VALUE, NULL,
-                        &key, NULL) != ERROR_SUCCESS) {
-        return;
-    }
-    DWORD pid = GetCurrentProcessId(), user = 1;
-    RegSetValueExW(key, L"pid", 0, REG_DWORD, (const BYTE *)&pid, sizeof(pid));
-    RegSetValueExW(key, L"ActiveUser", 0, REG_DWORD, (const BYTE *)&user, sizeof(user));
-    set_string(key, L"SteamClientDll64", client_dll(STEAM_CLIENT_DLL64, LSTEAMCLIENT_DLL64));
-    set_string(key, L"SteamClientDll", client_dll(STEAM_CLIENT_DLL, LSTEAMCLIENT_DLL));
-    set_string(key, L"Universe", L"Public");
-    RegCloseKey(key);
-}
-
 /* Wine turns a variable named "__CX_UNIX_<NAME>" in the environment of a process it starts into <NAME> in that
  * process's Unix environment, and only there (dlls/ntdll/unix/process.c, "Promote specially prefixed PE variables"):
  * it is how this process sets a Unix variable for the game and for what the game starts, and not for wineserver or the
@@ -74,6 +42,40 @@ static wchar_t *read_variable(const wchar_t *name) {
         return NULL;
     }
     return value;
+}
+
+/* The launcher decides which Steam client DLLs ActiveProcess names (ActiveProcessDlls: Valve's files in the prefix when
+ * it placed them, else lsteamclient) and hands the Windows paths over in these variables (EnvKey.steamClientDll and
+ * steamClientDll64). Steam DRM opens the files they name, and Wine's ntdll runs lsteamclient behind Valve's
+ * (patches/wine-cx/steamclient-native-image.patch). */
+#define CLIENT_DLL_VARIABLE   L"GLUON_STEAM_CLIENT_DLL"
+#define CLIENT_DLL64_VARIABLE L"GLUON_STEAM_CLIENT_DLL64"
+
+static void set_string(HKEY key, const wchar_t *name, const wchar_t *value) {
+    RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
+}
+
+/* Writes the value `name` from the launcher's variable; a variable that is not set leaves the value as it is. */
+static void set_string_from_variable(HKEY key, const wchar_t *name, const wchar_t *variable) {
+    wchar_t *value = read_variable(variable);
+    if (value == NULL) return;
+    set_string(key, name, value);
+    free(value);
+}
+
+static void write_active_process(void) {
+    HKEY key = NULL;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, NULL, 0, KEY_SET_VALUE, NULL,
+                        &key, NULL) != ERROR_SUCCESS) {
+        return;
+    }
+    DWORD pid = GetCurrentProcessId(), user = 1;
+    RegSetValueExW(key, L"pid", 0, REG_DWORD, (const BYTE *)&pid, sizeof(pid));
+    RegSetValueExW(key, L"ActiveUser", 0, REG_DWORD, (const BYTE *)&user, sizeof(user));
+    set_string_from_variable(key, L"SteamClientDll64", CLIENT_DLL64_VARIABLE);
+    set_string_from_variable(key, L"SteamClientDll", CLIENT_DLL_VARIABLE);
+    set_string(key, L"Universe", L"Public");
+    RegCloseKey(key);
 }
 
 /* Sets `name` to `value` in the Unix environment of the processes this one starts from now on. */

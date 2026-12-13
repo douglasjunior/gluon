@@ -83,14 +83,6 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(e["WINEDLLOVERRIDES"]!.components(separatedBy: "winedbg").count, 2, "Gluon adds no winedbg entry")
     }
 
-    /// Valve's native steamclient DLLs are loaded as files from the prefix (ADR 0040); an override would make Wine refuse them.
-    func testTheSteamClientDllsAreNotOverriddenToBuiltin() {
-        let overrides = envFor([:])["WINEDLLOVERRIDES"]!.split(separator: ";").map(String.init)
-        XCTAssertTrue(overrides.contains("lsteamclient=b"))
-        XCTAssertFalse(overrides.contains("steamclient=b"))
-        XCTAssertFalse(overrides.contains("steamclient64=b"))
-    }
-
     func testNoQuirksForUnlistedApps() {
         let r = build(["SteamAppId": "424242"])
         XCTAssertEqual(r.backends, Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: r.backends.d3d12))

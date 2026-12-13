@@ -25,8 +25,9 @@ enum FailedRunSuggestion {
     /// A reason the launcher itself knows for a failure that has nothing to do with DirectX, so the lower path would
     /// not help.
     enum OtherCause: Equatable {
-        /// Valve's `Steam.dll` could not be placed in the game.
-        case steamStubNotPlaced
+        /// A file of Valve's legacycompat set could not be placed (`Steam.dll` in the game's Steam library, or a
+        /// steamclient DLL in the prefix), so a game with Steam DRM may stop at it.
+        case legacyCompatNotPlaced
         /// Automatic D3D12 detection routed the game to D3DMetal.
         case d3d12Routed(reason: String)
     }

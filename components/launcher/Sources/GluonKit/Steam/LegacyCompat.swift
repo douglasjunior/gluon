@@ -5,8 +5,8 @@ import Foundation
 /// app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own, so the
 /// launcher puts it at the root of the Steam library that holds the game, and records every file it wrote with the
 /// hash of what it wrote, so that uninstalling removes exactly those files and only while they are still Gluon's.
-/// Valve's `steamclient.dll` and `steamclient64.dll` go into the prefix's Steam folder, which `ActiveProcess` names;
-/// Wine loads them as the native image lsteamclient runs behind (ADR 0040).
+/// Valve's `steamclient.dll` and `steamclient64.dll` belong to the prefix's Steam folder (`PrefixSetup` places them,
+/// ADR 0040); this type only lists them.
 public enum LegacyCompat {
     /// The folder of the fetched files in Gluon's app-support folder.
     public static let appSupportFolder = "legacycompat"
@@ -15,7 +15,7 @@ public enum LegacyCompat {
     public enum Home: Equatable {
         /// The root of the Steam library that holds the game, an ancestor of the game's folder.
         case steamLibrary
-        /// `C:\Program Files (x86)\Steam` of the prefix, the folder `SteamClientDll` and `SteamClientDll64` name.
+        /// The prefix's Steam folder (`PrefixSetup.steamFolder`), the folder `ActiveProcess` names.
         case prefixSteamFolder
     }
 
@@ -27,16 +27,17 @@ public enum LegacyCompat {
         public let home: Home
     }
 
+    /// Valve's Steam client DLL for 32-bit and for 64-bit games.
+    static let steamClient32 = "steamclient.dll"
+    static let steamClient64 = "steamclient64.dll"
+
     /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
     /// overlay is the macOS one, nor `SteamService.exe`, a Windows service Gluon has no use for.
     public static let files = [
         File(name: "Steam.dll", packageMember: "legacycompat/Steam.dll", home: .steamLibrary),
-        File(name: "steamclient.dll", packageMember: "steamclient.dll", home: .prefixSteamFolder),
-        File(name: "steamclient64.dll", packageMember: "steamclient64.dll", home: .prefixSteamFolder),
+        File(name: steamClient32, packageMember: steamClient32, home: .prefixSteamFolder),
+        File(name: steamClient64, packageMember: steamClient64, home: .prefixSteamFolder),
     ]
-
-    /// The Steam folder inside a prefix, relative to it.
-    static let prefixSteamFolder = "drive_c/Program Files (x86)/Steam"
 
     private static let placementsFileName = "legacycompat-placements.txt"
 
@@ -133,33 +134,6 @@ public enum LegacyCompat {
         try ops.copyFile(source, destination)
         let entry = Placed(path: destination, sha256: wanted)
         if let index { records[index] = entry } else { records.append(entry) }
-    }
-
-    /// Copies Valve's steamclient DLLs into the prefix's Steam folder when they are missing or the fetched ones changed
-    /// (a copy keeps its source's size and time). The prefix is Gluon's own, so nothing is recorded (ADR 0040). Like
-    /// `place`, it never stops the launch: a failure is a notice and `.failed`, and the bridge then names
-    /// `lsteamclient.dll` directly. Nothing happens for a file that was not fetched.
-    static func placeInPrefix(appSupport: String, prefix: String, ops: Ops) -> Placement {
-        let folder = FileSystem.join(prefix, prefixSteamFolder)
-        let wanted = files.filter { $0.home == .prefixSteamFolder }
-        do {
-            for file in wanted {
-                let source = FileSystem.join(sourceDir(appSupport: appSupport), file.name)
-                let destination = FileSystem.join(folder, file.name)
-                guard FileSystem.isFile(source), !isCopy(destination, of: source) else { continue }
-                try ops.createDirectories(folder)
-                try ops.copyFile(source, destination)
-            }
-            return .complete
-        } catch {
-            ops.notice("gluon: could not place \(wanted.map(\.name).joined(separator: ", ")) in \(folder): \(error)\n")
-            return .failed
-        }
-    }
-
-    private static func isCopy(_ destination: String, of source: String) -> Bool {
-        FileSystem.isFile(destination) && FileSystem.size(destination) == FileSystem.size(source)
-            && FileSystem.mtime(destination) == FileSystem.mtime(source)
     }
 
     // MARK: Removing

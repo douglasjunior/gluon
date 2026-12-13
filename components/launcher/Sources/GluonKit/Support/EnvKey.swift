@@ -36,6 +36,9 @@ public enum EnvKey {
 
     // Handed to gluon_bridge.exe, which sets it as DYLD_INSERT_LIBRARIES for the game only
     static let gameDyldInsertLibraries = "GLUON_GAME_DYLD_INSERT_LIBRARIES"
+    // Handed to gluon_bridge.exe, which writes them as ActiveProcess's SteamClientDll and SteamClientDll64
+    static let steamClientDll = "GLUON_STEAM_CLIENT_DLL"
+    static let steamClientDll64 = "GLUON_STEAM_CLIENT_DLL64"
 
     // GStreamer, the media backend of Wine's winegstreamer
     static let gstPluginSystemPath = "GST_PLUGIN_SYSTEM_PATH_1_0"

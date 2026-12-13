@@ -85,7 +85,7 @@ public enum Launcher {
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
-        let env = built.env
+        var env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
         var otherCauses: [FailedRunSuggestion.OtherCause] = []
         if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
@@ -94,7 +94,8 @@ public enum Launcher {
                 PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
                 ops: ops
             )
-            if outcome.legacyCompatFailed { otherCauses.append(.steamStubNotPlaced) }
+            if outcome.legacyCompatFailed { otherCauses.append(.legacyCompatNotPlaced) }
+            env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
                         otherCauses: otherCauses)
