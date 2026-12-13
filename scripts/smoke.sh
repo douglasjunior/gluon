@@ -177,15 +177,17 @@ check_steamclient() {
 }
 
 # A launcher that starts the game and exits, run the way Steam runs a game: the pid ActiveProcess names, which
-# steam_api checks, must still be a running process when the game checks it, because the bridge stays until every game
-# process has exited (ADR 0054). The game reports in a file, as the launcher's exit code is the run's.
+# steam_api checks, must still be a running process when the game checks it after the launcher has exited, because the
+# bridge stays until every game process has exited (ADR 0054). The game reports in a file, as the run's exit code is
+# the launcher's (the bridge returns the code of the process it started): the sample's launcher exits with 42.
 check_launcher_chain() {
-  local out="$ROOT/build/smoke-launcher-chain" result reported
+  local out="$ROOT/build/smoke-launcher-chain" result reported code=0
   result="$out/result"
   rm -rf "$out"
   mkdir -p "$out"
   gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/steam_launcher_chain_test.exe" \
-    "$(windows_path "$result")" || { echo "the run failed"; return 1; }
+    "$(windows_path "$result")" || code=$?
+  [[ "$code" == 42 ]] || { echo "the run's exit code is $code, expected the launcher's 42"; return 1; }
   [[ -f "$result" ]] || { echo "the run ended before the game reported"; return 1; }
   reported="$(tr -d '\r' <"$result")"
   [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
