@@ -18,7 +18,7 @@ struct RuntimeSettings: View {
                 Spacer(minLength: 8)
                 Picker(selection: Binding(get: { model.defaultVariant }, set: { model.chooseDefaultVariant($0) })) {
                     ForEach(WineVariant.allCases, id: \.self) { variant in
-                        Text(verbatim: variant.title).tag(variant)
+                        Text(verbatim: variant.title).tag(variant).disabled(!model.isSupported(variant))
                     }
                 } label: { Text("Default for games") }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
@@ -32,8 +32,8 @@ struct RuntimeSettings: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Text(verbatim: variant.title).font(.system(size: 13)).foregroundColor(Theme.text1)
-                Text(verbatim: statusText(variant, status)).font(.system(size: 12))
-                    .foregroundColor(status == .outdated ? Theme.warn : Theme.text2)
+                Text(verbatim: variant.unsupportedNote(on: model.macOS) ?? statusText(variant, status))
+                    .font(.system(size: 12)).foregroundColor(status == .outdated ? Theme.warn : Theme.text2)
                 Spacer(minLength: 8)
                 if !busy { actions(variant, status) }
             }
@@ -46,9 +46,11 @@ struct RuntimeSettings: View {
         switch status {
         case .notInstalled:
             Button("Download") { Task { await model.downloadRuntime(variant) } }
-                .buttonStyle(OutlineButton()).disabled(model.catalog?.release(for: variant) == nil)
+                .buttonStyle(OutlineButton())
+                .disabled(model.catalog?.release(for: variant) == nil || !model.isSupported(variant))
         case .outdated:
             Button("Update") { Task { await model.downloadRuntime(variant) } }.buttonStyle(OutlineButton())
+                .disabled(!model.isSupported(variant))
             removeButton(variant)
         case .current:
             if !linked { removeButton(variant) }

@@ -21,12 +21,16 @@ public struct RuntimeInstaller: Sendable {
         try await RuntimeInstaller.untar($0, into: $1)
     }
 
+    /// The macOS this Mac runs; an unsupported runtime is not installed (`WineVariant.minimumMacOS`).
+    public var macOS = SystemCheck.macOSVersion()
+
     public init(paths: Paths = Paths()) { store = RuntimeStore(paths: paths) }
 
     private var paths: Paths { store.paths }
 
     public func install(_ variant: WineVariant, release: RuntimeRelease,
                         onPhase: @escaping @Sendable (RuntimeInstallPhase) -> Void = { _ in }) async throws {
+        try requireSupported(variant)
         let fileManager = FileManager.default
         // Inside runtimes/, so the final swap is a rename on one volume; the dot keeps it apart from the variants.
         let work = paths.runtimesDir.appendingPathComponent(".install-\(variant.rawValue)-\(UUID().uuidString)")
@@ -54,6 +58,14 @@ public struct RuntimeInstaller: Sendable {
             throw SetupError("the downloaded archive does not hold the \(variant.rawValue) runtime \(release.hash)")
         }
         try DirectoryReplacement.replace(paths.runtimeDir(variant), with: staged)
+    }
+
+    /// Throws for a runtime this Mac's macOS cannot run, so neither the app nor `gluon-setup` fetches or defaults to it.
+    public func requireSupported(_ variant: WineVariant) throws {
+        guard variant.isSupported(on: macOS) else {
+            throw SetupError("the \(variant.rawValue) runtime needs macOS \(variant.minimumMacOS.shortText) or later, "
+                + "and this Mac has macOS \(macOS.shortText)")
+        }
     }
 
     private func fetch(_ variant: WineVariant, _ release: RuntimeRelease, to archive: URL,

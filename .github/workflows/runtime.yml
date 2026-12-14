@@ -81,7 +81,8 @@ jobs:
       fail-fast: false
       matrix:
         variant: ${{ fromJSON(needs.plan.outputs.missing) }}
-    runs-on: macos-15
+    # The runner's SDK must be the variant's minimum macOS (min_macos in scripts/lib/common.sh) or newer.
+    runs-on: ${{ matrix.variant == 'arm64' && 'macos-26' || 'macos-15' }}
     # arm64 builds Wine for three architectures and FEX for two.
     timeout-minutes: ${{ matrix.variant == 'arm64' && 300 || 150 }}
     # One build per variant and hash, whichever workflow asks for it. A second run for the same hash waits, then finds

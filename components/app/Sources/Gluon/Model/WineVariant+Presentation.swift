@@ -28,6 +28,16 @@ extension WineVariant {
         }
     }
 
+    /// "Needs macOS 26" when the runtime cannot run on this macOS, else nil.
+    func unsupportedNote(on macOS: OperatingSystemVersion) -> String? {
+        isSupported(on: macOS) ? nil : L("Needs macOS %@", minimumMacOS.shortText)
+    }
+
+    /// The name in a menu, which cannot show the note in a separate view.
+    func menuTitle(on macOS: OperatingSystemVersion) -> String {
+        unsupportedNote(on: macOS).map { "\(title) (\($0))" } ?? title
+    }
+
     var badge: String {
         switch self {
         case .cx: return L("Recommended")

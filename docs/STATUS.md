@@ -17,7 +17,7 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
   text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
 - **Wine variants:** `cx` (CodeWeavers' Wine under Rosetta 2, with D3DMetal for D3D12) and `arm64` (WineHQ ARM64EC
-  with FEX, no Rosetta, no D3D12 backend yet, [0056](adr/0056-native-arm64-variant-with-fex.md)). The variant is
+  with FEX, no Rosetta, no D3D12 backend yet, macOS 26 or later, [0056](adr/0056-native-arm64-variant-with-fex.md)). The variant is
   chosen per game in Gluon.app; Steam always runs the one "Gluon" tool
   ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)).
 - **.NET and HTML views:** every runtime ships the Wine Mono and Wine Gecko releases its Wine expects (versions in

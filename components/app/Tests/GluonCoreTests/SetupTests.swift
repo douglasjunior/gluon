@@ -382,6 +382,7 @@ final class SetupTests: XCTestCase {
     /// A flow whose runtime installer downloads "archive" and unpacks an arm64 runtime with `releaseHash`.
     private func flowWithFakeDownloads(_ s: SteamSetup, downloads: Box) -> SetupFlow {
         var flow = SetupFlow(s)
+        flow.runtimes.macOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
         let hash = releaseHash
         flow.runtimes.download = { _, file, _ in
             downloads.legacyCompatFetches += 1
@@ -409,6 +410,27 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(out.contains("   It is installed and up to date."))
         try await flow.install(defaultVariant: .arm64, skipGptk: true)
         XCTAssertEqual(GluonSettings.load(e.paths).defaultVariant, .arm64)
+    }
+
+    func testAnUnsupportedRuntimeIsNeitherDownloadedNorMadeTheDefault() async throws {
+        let (e, s) = try makeEnv()
+        let downloads = Box()
+        var flow = flowWithFakeDownloads(s, downloads: downloads)
+        flow.runtimes.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
+        do {
+            try await flow.provideRuntime(.download(.arm64, release()))
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual("\(error)", "the arm64 runtime needs macOS 26 or later, and this Mac has macOS 15.4")
+        }
+        do {
+            try await flow.install(defaultVariant: .arm64, skipGptk: true)
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertTrue("\(error)".contains("needs macOS 26"))
+        }
+        XCTAssertEqual(downloads.legacyCompatFetches, 0)
+        XCTAssertNil(GluonSettings.load(e.paths).defaultVariant)
     }
 
     func testProvideRuntimeDryRunDownloadsNothing() async throws {

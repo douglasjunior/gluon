@@ -29,6 +29,8 @@ on Rosetta 2 (D3D12 through D3DMetal above all) cannot move to it yet. How the u
 - `wine.app` (bundle id `io.github.douglasjunior.gluon.wine`) is Developer ID signed with the hardened runtime and a
   provisioning profile granting `com.apple.developer.cross-architecture-support`, which FEX needs for 4 KB pages.
   Ad hoc signed, the game exits seconds after launch; a fork without the profile can build but not run games.
+- The variant needs macOS 26: Wine starts `wine.app` in that 4 KB page mode with `posix_spawnattr_set_4k_page_size_np`,
+  which macOS 26 introduced. It is built against the macOS 26 SDK with that deployment target; `cx` keeps macOS 15.
 - D3DMetal is unavailable: Apple's framework is x86_64 only. D3D9 goes to wined3d and D3D10/11 to DXMT; D3D12 has no
   backend yet (vkd3d-proton on a native Vulkan driver is the expected route).
 - The upstream Wine 11 variant is removed: `arm64` is the WineHQ-based variant.
@@ -39,6 +41,7 @@ on Rosetta 2 (D3D12 through D3DMetal above all) cannot move to it yet. How the u
 - Good: `smoke.sh` checks the debug registers with `tests/samples/debug_registers_test.c`.
 - Bad: two Wine bases and an emulator fork to rebase; signed builds need the provisioning profile.
 - Bad: no D3D12 and no D3DMetal on `arm64`; FEX's cost against Rosetta 2 is not measured beyond Sniper Elite 4.
+- Bad: a Mac on macOS 15 cannot use `arm64`, so a game that needs it (Sniper Elite 4) does not run there.
 
 ## More Information
 

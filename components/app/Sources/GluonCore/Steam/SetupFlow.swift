@@ -112,6 +112,7 @@ public struct SetupFlow {
         switch provision {
         case .download(let variant, let release):
             out.heading("Getting the \(variant.rawValue) runtime")
+            try runtimes.requireSupported(variant)
             if RuntimeStatus.of(runtimes.store.installed(variant), release: release) == .current {
                 out.log("   It is installed and up to date.")
                 return
@@ -141,6 +142,7 @@ public struct SetupFlow {
         guard setup.toolSourceIsComplete else {
             throw SetupError("no Gluon tool at \(setup.toolSource.path) (its launcher, gluon, is missing)")
         }
+        try runtimes.requireSupported(defaultVariant)
         guard setup.dryRun || runtimes.store.installed(defaultVariant) != nil else {
             throw SetupError("the \(defaultVariant.rawValue) runtime is not installed in "
                 + setup.paths.runtimeDir(defaultVariant).path)

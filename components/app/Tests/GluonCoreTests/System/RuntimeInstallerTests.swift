@@ -39,6 +39,7 @@ final class RuntimeInstallerTests: XCTestCase {
     /// An installer whose download writes `archive` and whose unpack builds `runtime/` with the given marker.
     private func installer(variant: String = "arm64", hash: String? = nil) -> RuntimeInstaller {
         var installer = RuntimeInstaller(paths: paths)
+        installer.macOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
         let data = archive
         installer.download = { _, file, progress in
             progress(Int64(data.count) / 2)
@@ -87,6 +88,21 @@ final class RuntimeInstallerTests: XCTestCase {
     }
 
     // MARK: Installer
+
+    func testARuntimeThisMacOSCannotRunIsRefusedBeforeAnyDownload() async throws {
+        var refused = installer()
+        refused.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
+        var downloaded = false
+        refused.download = { _, _, _ in downloaded = true }
+        do {
+            try await refused.install(.arm64, release: release())
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual("\(error)", "the arm64 runtime needs macOS 26 or later, and this Mac has macOS 15.4")
+        }
+        XCTAssertFalse(downloaded)
+        XCTAssertFalse(paths.runtimeDir(.arm64).entryExists)
+    }
 
     func testInstallsAVerifiedRuntimeAndReportsProgress() async throws {
         final class Phases: @unchecked Sendable { var all: [RuntimeInstallPhase] = [] }

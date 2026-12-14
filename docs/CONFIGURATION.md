@@ -142,6 +142,10 @@ The launcher then runs on `runtimes/<variant>` in `$GLUON_APP_SUPPORT`. When tha
 stops with a `gluon:` line on stderr, the launcher records `pendingRuntime` in the game's file and opens Gluon.app,
 which offers the download; the next launch that finds its runtime clears `pendingRuntime`.
 
+The `arm64` variant needs macOS 26 or later ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)); `cx` needs macOS 15.
+On an older macOS the launcher skips a quirk or `defaultVariant` that names `arm64`, and a launch that asks for it
+explicitly (rules 1 to 3) stops with a `gluon:` line naming the macOS it needs.
+
 | Key in `games/<appid>.json` | Meaning |
 |---|---|
 | `variant` | The user's choice of variant for the game; absent follows the quirk and `defaultVariant`. |

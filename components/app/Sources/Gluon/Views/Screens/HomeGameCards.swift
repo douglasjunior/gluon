@@ -42,7 +42,8 @@ struct GameCard: View {
                 Picker(selection: selection) {
                     Text(verbatim: L("Default (%@)", model.defaultVariant(of: game.id).title)).tag(WineVariant?.none)
                     ForEach(WineVariant.allCases, id: \.self) { variant in
-                        Text(verbatim: variant.title).tag(WineVariant?.some(variant))
+                        Text(verbatim: variant.menuTitle(on: model.macOS)).tag(WineVariant?.some(variant))
+                            .disabled(!model.isSupported(variant))
                     }
                 } label: { Text(verbatim: game.name) }
                     .labelsHidden().pickerStyle(.menu).fixedSize().disabled(model.modalOpen)

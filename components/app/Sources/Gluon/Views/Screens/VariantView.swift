@@ -44,6 +44,7 @@ private struct VariantCard: View {
 
     var body: some View {
         let selected = model.setupVariant == variant
+        let note = variant.unsupportedNote(on: model.macOS)
         Button { model.setupVariant = variant } label: {
             Card(selected: selected) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -51,7 +52,8 @@ private struct VariantCard: View {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                             .foregroundColor(selected ? Theme.blue : Theme.text3)
                         Spacer()
-                        Badge(verbatim: variant.badge, color: variant == .fallback ? Theme.blue : Theme.bgRaised)
+                        Badge(verbatim: note ?? variant.badge,
+                              color: note != nil ? Theme.warn : variant == .fallback ? Theme.blue : Theme.bgRaised)
                     }.frame(minHeight: 22)
                     Text(verbatim: variant.title).font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.text1)
@@ -66,6 +68,7 @@ private struct VariantCard: View {
                     }.font(.system(size: 12)).foregroundColor(Theme.text2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        }.buttonStyle(.plain).disabled(note != nil).opacity(note == nil ? 1 : 0.55)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

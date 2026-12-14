@@ -25,6 +25,10 @@ extension SnapshotScenes {
 
     static let runtimeScenes: [SnapshotScene] = [
         ("00-variant", { $0.runtimeStatus = [:]; $0.setupVariant = .cx; $0.route = .variant }),
+        ("00c-variant-old-macos", {
+            $0.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0)
+            $0.runtimeStatus = [:]; $0.setupVariant = .cx; $0.route = .variant
+        }),
         ("00b-variant-arm64", { $0.runtimeStatus = [:]; $0.setupVariant = .arm64; $0.route = .variant }),
         ("02e-check-arm64-no-rosetta", {
             $0.setupVariant = .arm64
@@ -64,6 +68,11 @@ extension SnapshotScenes {
             withGames($0)
             $0.runtimeStatus = [.cx: .outdated, .arm64: .notInstalled]
             downloading($0, .arm64)
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("11d-settings-runtimes-old-macos", {
+            $0.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0)
             $0.route = .home
             $0.presented = .settings
         }),

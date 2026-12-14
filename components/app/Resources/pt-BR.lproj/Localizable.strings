@@ -245,6 +245,7 @@
 "Needed by some copy protection" = "Exigido por algumas proteções contra cópia";
 "Experimental: no DirectX 12 yet" = "Experimental: ainda sem DirectX 12";
 "Experimental" = "Experimental";
+"Needs macOS %@" = "Requer macOS %@";
 "Downloading… %@ of %@" = "Baixando… %@ de %@";
 "Checking the download…" = "Verificando o download…";
 "Unpacking…" = "Descompactando…";

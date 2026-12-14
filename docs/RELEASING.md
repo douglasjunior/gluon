@@ -22,8 +22,9 @@ then a workflow artifact and nothing is published.
 
 **Runtimes.** Each variant's runtime (Wine and friends) is a content-addressed pre-release
 `runtime-<variant>-<hash12>` that `release.yml` reuses or builds, signs and publishes first (`runtime.yml`), so a release
-without runtime changes takes minutes. The app downloads the runtimes from those releases. See
-[Published runtimes](BUILDING.md#published-runtimes).
+without runtime changes takes minutes. The app downloads the runtimes from those releases. The `arm64`
+runtime is built on a macOS 26 runner because it needs macOS 26 ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)).
+See [Published runtimes](BUILDING.md#published-runtimes).
 
 ## Signing
 

@@ -7,17 +7,18 @@ import GluonKit
 extension AppModel {
     /// The runtime the launcher picks for the game now: its own choice, else what `defaultVariant(of:)` names.
     func effectiveVariant(of appId: String) -> WineVariant {
-        VariantResolver.effective(appId: appId, game: gameStates[appId] ?? GameState(), settings: settings)
+        VariantResolver.effective(appId: appId, game: gameStates[appId] ?? GameState(), settings: settings,
+                                 macOS: macOS)
     }
 
     /// The runtime the game follows when it has no choice of its own: its quirk, else the default chosen at setup.
     func defaultVariant(of appId: String) -> WineVariant {
-        VariantResolver.defaultFor(appId: appId, settings: settings)
+        VariantResolver.defaultFor(appId: appId, settings: settings, macOS: macOS)
     }
 
     /// Asks first when the runtime would change, since each runtime keeps its own copy of the game's Windows files.
     func requestVariant(_ variant: WineVariant?, for game: GameEntry) {
-        guard variant != gameStates[game.id]?.variant else { return }
+        guard variant != gameStates[game.id]?.variant, variant.map(isSupported) ?? true else { return }
         let change = VariantChange(appId: game.id, gameName: game.name, variant: variant)
         if (variant ?? defaultVariant(of: game.id)) == effectiveVariant(of: game.id) {
             confirmVariantChange(change)

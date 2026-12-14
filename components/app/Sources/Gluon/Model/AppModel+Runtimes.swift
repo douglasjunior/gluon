@@ -10,6 +10,9 @@ extension AppModel {
     /// The runtime of games that choose none.
     var defaultVariant: WineVariant { settings.defaultVariant ?? WineVariant.fallback }
 
+    /// This Mac's macOS can run the runtime.
+    func isSupported(_ variant: WineVariant) -> Bool { variant.isSupported(on: macOS) }
+
     func isInstalled(_ variant: WineVariant) -> Bool { runtimeStatus[variant]?.isInstalled ?? false }
 
     func loadCatalog() {
@@ -42,6 +45,7 @@ extension AppModel {
     /// whether it is installed afterwards.
     @discardableResult
     func downloadRuntime(_ variant: WineVariant) async -> Bool {
+        guard isSupported(variant) else { return false }
         if let running = runtimeTasks[variant] { return await running.value }
         guard let release = catalog?.release(for: variant) else {
             runtimeDownloads[variant] = RuntimeDownload(error: Self.noCatalogMessage)
@@ -52,7 +56,8 @@ extension AppModel {
             return false
         }
         runtimeDownloads[variant] = RuntimeDownload(phase: .downloading(received: 0, total: release.size))
-        let installer = RuntimeInstaller(paths: paths)
+        var installer = RuntimeInstaller(paths: paths)
+        installer.macOS = macOS
         let task = Task { [weak self] () -> Bool in
             do {
                 try await installer.install(variant, release: release) { phase in
@@ -96,7 +101,7 @@ extension AppModel {
 
     /// Settings' default runtime; one that is not installed is downloaded.
     func chooseDefaultVariant(_ variant: WineVariant) {
-        guard variant != settings.defaultVariant else { return }
+        guard variant != settings.defaultVariant, isSupported(variant) else { return }
         settings.defaultVariant = variant
         saveSettings()
         if !isInstalled(variant) { Task { await downloadRuntime(variant) } }

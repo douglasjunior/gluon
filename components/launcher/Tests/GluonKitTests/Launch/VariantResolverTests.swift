@@ -4,6 +4,8 @@ import XCTest
 final class VariantResolverTests: XCTestCase {
     var tmp = ""
     var support = ""
+    private let new = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+    private let old = OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)
     override func setUp() { tmp = makeTemp(); support = FileSystem.join(tmp, "support") }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
@@ -12,12 +14,27 @@ final class VariantResolverTests: XCTestCase {
     func testTheFirstChoiceThatIsSetWins() {
         typealias Choices = VariantResolver.Choices
         let all = Choices(variable: .arm64, game: .cx, quirk: .arm64, settings: .cx)
-        XCTAssertTrue(VariantResolver.choose(all) == (.arm64, .variable))
-        XCTAssertTrue(VariantResolver.choose(Choices(game: .cx, quirk: .arm64, settings: .arm64)) == (.cx, .game))
-        XCTAssertTrue(VariantResolver.choose(Choices(quirk: .arm64, settings: .cx)) == (.arm64, .quirk))
-        XCTAssertTrue(VariantResolver.choose(Choices(settings: .arm64)) == (.arm64, .settings))
-        XCTAssertTrue(VariantResolver.choose(Choices()) == (WineVariant.fallback, .fallback))
+        XCTAssertTrue(VariantResolver.choose(all, macOS: new) == (.arm64, .variable))
+        let gameFirst = Choices(game: .cx, quirk: .arm64, settings: .arm64)
+        XCTAssertTrue(VariantResolver.choose(gameFirst, macOS: new) == (.cx, .game))
+        XCTAssertTrue(VariantResolver.choose(Choices(quirk: .arm64, settings: .cx), macOS: new) == (.arm64, .quirk))
+        XCTAssertTrue(VariantResolver.choose(Choices(settings: .arm64), macOS: new) == (.arm64, .settings))
+        XCTAssertTrue(VariantResolver.choose(Choices(), macOS: new) == (WineVariant.fallback, .fallback))
         XCTAssertEqual(WineVariant.fallback, .cx)
+    }
+
+    func testAQuirkAndTheDefaultThatThisMacOSCannotRunAreSkipped() {
+        typealias Choices = VariantResolver.Choices
+        XCTAssertTrue(VariantResolver.choose(Choices(quirk: .arm64, settings: .cx), macOS: old) == (.cx, .settings))
+        XCTAssertTrue(VariantResolver.choose(Choices(quirk: .arm64, settings: .arm64), macOS: old)
+            == (.cx, .fallback))
+        XCTAssertTrue(VariantResolver.choose(Choices(settings: .arm64), macOS: old) == (.cx, .fallback))
+    }
+
+    func testAVariantTheUserChoseIsKeptEvenWhenThisMacOSCannotRunIt() {
+        typealias Choices = VariantResolver.Choices
+        XCTAssertTrue(VariantResolver.choose(Choices(variable: .arm64), macOS: old) == (.arm64, .variable))
+        XCTAssertTrue(VariantResolver.choose(Choices(game: .arm64), macOS: old) == (.arm64, .game))
     }
 
     func testTheVariableIsCaseInsensitiveAndAnUnknownNameIsIgnoredWithANotice() {
@@ -38,8 +55,9 @@ final class VariantResolverTests: XCTestCase {
         return root
     }
 
-    private func resolve(_ env: [String: String]) throws -> VariantResolver.Resolution {
-        try VariantResolver.resolve(env: env, appSupport: support, ops: Ops(stderr: { _ in }))
+    private func resolve(_ env: [String: String], macOS: OperatingSystemVersion? = nil) throws
+        -> VariantResolver.Resolution {
+        try VariantResolver.resolve(env: env, appSupport: support, ops: Ops(macOS: macOS ?? new, stderr: { _ in }))
     }
 
     private func saveGame(_ appId: String, variant: WineVariant) {
@@ -102,28 +120,66 @@ final class VariantResolverTests: XCTestCase {
         }
     }
 
+    func testAnUnsupportedQuirkOrDefaultFallsThroughInTheLauncher() throws {
+        install(.cx)
+        XCTAssertEqual(try resolve(["SteamAppId": "312660"], macOS: old).source, .fallback)
+        saveSettings(defaultVariant: .arm64)
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], macOS: old).variant, .cx)
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], macOS: new).variant, .arm64)
+    }
+
+    func testAnExplicitVariantThisMacOSCannotRunStopsTheLaunch() throws {
+        install(.arm64)
+        saveGame("70", variant: .arm64)
+        let dev = install(.arm64, at: FileSystem.join(tmp, "dev"))
+        let cases: [([String: String], VariantResolver.Source)] = [
+            (["GLUON_VARIANT": "arm64"], .variable),
+            (["SteamAppId": "70"], .game),
+            (["GLUON_RUNTIME_ROOT": dev], .runtimeRoot)
+        ]
+        for (env, source) in cases {
+            XCTAssertThrowsError(try resolve(env, macOS: old)) { error in
+                XCTAssertEqual(error as? VariantResolver.Failure, .needsNewerMacOS(.arm64, source: source, macOS: "15.4"))
+            }
+        }
+        XCTAssertEqual(VariantResolver.Failure.needsNewerMacOS(.arm64, source: .variable, macOS: "15.4").description,
+                       "the arm64 runtime (chosen by GLUON_VARIANT) needs macOS 26 or later, and this Mac has "
+                           + "macOS 15.4")
+    }
+
     // MARK: What the app shows
 
     func testTheEffectiveVariantFollowsTheRulesBelowTheEnvironment() {
         var game = GameState()
         var settings = GluonSettings()
-        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings), WineVariant.fallback)
+        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new),
+                       WineVariant.fallback)
         settings.defaultVariant = .arm64
-        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings), .arm64)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", settings: settings), .arm64)
+        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", settings: settings, macOS: new), .arm64)
         game.variant = .cx
-        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings), .cx)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", settings: settings), .arm64)
+        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", settings: settings, macOS: new), .arm64)
+    }
+
+    func testTheAppSkipsWhatTheLauncherSkips() {
+        var settings = GluonSettings()
+        settings.defaultVariant = .arm64
+        var game = GameState()
+        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: old), .cx)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", settings: settings, macOS: old), .cx)
+        game.variant = .arm64
+        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: old), .arm64)
     }
 
     func testAQuirkBeatsTheDefaultButNotTheGamesChoice() {
         var settings = GluonSettings()
         settings.defaultVariant = .cx
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", settings: settings), .arm64)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", settings: settings, macOS: new), .arm64)
         var game = GameState()
-        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings), .arm64)
+        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: new), .arm64)
         game.variant = .cx
-        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings), .cx)
+        XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: new), .cx)
     }
 
     func testTheLauncherChoosesWhatTheAppShows() throws {
@@ -135,7 +191,7 @@ final class VariantResolverTests: XCTestCase {
         game.variant = .arm64
         for (appId, state) in [("70", game), ("312660", GameState()), ("5", GameState())] {
             XCTAssertEqual(try resolve(["SteamAppId": appId]).variant,
-                           VariantResolver.effective(appId: appId, game: state, settings: settings))
+                           VariantResolver.effective(appId: appId, game: state, settings: settings, macOS: new))
         }
     }
 

@@ -13,6 +13,23 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
     /// The variant used when nothing else chooses one.
     public static let fallback = WineVariant.cx
 
+    /// The oldest macOS the variant's runtime runs on. The arm64 variant's Wine starts `wine.app` in the 4 KB page mode
+    /// FEX needs through `posix_spawnattr_set_4k_page_size_np`, which macOS 26 introduced. The same number is
+    /// `min_macos` in scripts/lib/common.sh, which builds the runtime for it.
+    public var minimumMacOS: OperatingSystemVersion {
+        switch self {
+        case .cx: return OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0)
+        case .arm64: return OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+        }
+    }
+
+    /// The runtime can run on this macOS.
+    public func isSupported(on version: OperatingSystemVersion) -> Bool {
+        let needed = minimumMacOS
+        return (version.majorVersion, version.minorVersion, version.patchVersion)
+            >= (needed.majorVersion, needed.minorVersion, needed.patchVersion)
+    }
+
     /// How the game's x86 code reaches the CPU.
     enum Translation: Equatable {
         /// Wine itself is x86_64 and runs under Rosetta 2.
@@ -65,5 +82,15 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
         case .cx: return "crossover"
         case .arm64: return login
         }
+    }
+}
+
+extension OperatingSystemVersion {
+    /// "26", "15.4" or "15.4.1": the version as people write it, without trailing zeros.
+    public var shortText: String {
+        var parts = [majorVersion]
+        if minorVersion != 0 || patchVersion != 0 { parts.append(minorVersion) }
+        if patchVersion != 0 { parts.append(patchVersion) }
+        return parts.map(String.init).joined(separator: ".")
     }
 }

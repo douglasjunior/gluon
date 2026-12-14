@@ -73,8 +73,15 @@ comment_block() {
 # cpu_count: number of logical CPUs, for make -j.
 cpu_count() { sysctl -n hw.ncpu; }
 
-# min_macos: the macOS deployment target of all native code, defined once in components/native.mk.
-min_macos() { make -s --no-print-directory -f "$ROOT/components/native.mk" print-MIN_MACOS; }
+# min_macos [variant]: the macOS deployment target of the variant's build (default: $VARIANT, else cx). cx takes the
+# one of all native code from components/native.mk; arm64 needs macOS 26, where Wine's loader gets the posix_spawn
+# 4 KB page-size attribute FEX needs. components/launcher's WineVariant.minimumMacOS must say the same.
+min_macos() {
+  case "${1:-${VARIANT:-cx}}" in
+    arm64) echo 26.0 ;;
+    *) make -s --no-print-directory -f "$ROOT/components/native.mk" print-MIN_MACOS ;;
+  esac
+}
 
 # default_version: the version of app builds made without --version (development builds).
 default_version() { echo 0.1.0; }

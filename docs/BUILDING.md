@@ -7,7 +7,8 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Requirements
 
 - An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). Gluon targets macOS
-  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
+  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor), 26+ for the `arm64` variant (`min_macos` in
+  `scripts/lib/common.sh`). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`).
 - Homebrew packages: `bison flex pkgconf cmake zstd meson ninja nasm`. `meson`, `ninja` and `nasm` build GStreamer and
@@ -313,6 +314,9 @@ and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables
   hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).
 
 ### Published runtimes
+
+The `arm64` runtime is built for macOS 26 and so on a `macos-26` runner (`cx`: macOS 15, `macos-15`); the floor of each
+variant is `min_macos` in `scripts/lib/common.sh` ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)).
 
 Each variant's runtime is a content-addressed GitHub pre-release `runtime-<variant>-<hash12>`, where the hash is
 `scripts/runtime-hash.sh --variant <variant>` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md), per variant
