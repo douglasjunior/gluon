@@ -27,7 +27,7 @@ final class SteamRegistryTests: XCTestCase {
     func testTheSteamPathIsWrittenWhenUserRegLacksIt() {
         let tmp = makeTemp()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         SteamRegistry.ensureSteamPath(ctx: makeContext(tmp), wine: ["w"], env: [:],
                                       prefix: FileSystem.join(tmp, "pfx"), ops: ops)
         XCTAssertEqual(ops.actions.count, 4)

@@ -80,24 +80,26 @@ struct AppManagementDialog: View {
     }
 }
 
-/// Offers the lower DirectX path of a game that closed with an error.
-struct DirectXOfferDialog: View {
+/// Offers a remedy for a game that closed early: its lower DirectX path or the other runtime.
+struct RunSuggestionDialog: View {
     @EnvironmentObject var model: AppModel
-    let offer: DirectXOffer
+    let offer: RunSuggestionOffer
 
     var body: some View {
         Modal(width: 460) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: offer.title).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                 Text(verbatim: offer.message).font(.system(size: 13)).foregroundColor(Theme.text2)
-                Text("Gluon can start this game in the lower DirectX from now on.")
-                    .font(.system(size: 13)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: offer.reason).font(.system(size: 13)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: offer.undoHint).font(.system(size: 12)).foregroundColor(Theme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
-                    Button { model.declineOffer(appId: offer.id) } label: { Text(verbatim: offer.notNowTitle) }
+                    Button { model.declineOffer(offer) } label: { Text(verbatim: offer.notNowTitle) }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
-                    Button { model.acceptOffer(appId: offer.id) } label: { Text(verbatim: offer.useTitle) }
+                    Button { model.acceptOffer(offer) } label: { Text(verbatim: offer.acceptTitle) }
                         .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                 }
             }

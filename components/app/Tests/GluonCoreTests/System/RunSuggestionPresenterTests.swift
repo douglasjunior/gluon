@@ -3,7 +3,7 @@ import GluonKit
 @testable import GluonCore
 
 @MainActor
-final class DirectXOfferPresenterTests: XCTestCase {
+final class RunSuggestionPresenterTests: XCTestCase {
     private var home = URL(fileURLWithPath: "/")
     private var store = GameStateStore()
     private var dialogs: [String] = []
@@ -20,8 +20,8 @@ final class DirectXOfferPresenterTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: home) }
 
-    private func presenter() -> DirectXOfferPresenter {
-        DirectXOfferPresenter(store: store, steamName: { $0 == "7670" ? "BioShock" : nil },
+    private func presenter() -> RunSuggestionPresenter {
+        RunSuggestionPresenter(store: store, steamName: { $0 == "7670" ? "BioShock" : nil },
                               show: { self.dialogs.append($0.gameName ?? $0.id) },
                               activate: { self.activations += 1 })
     }
@@ -29,7 +29,7 @@ final class DirectXOfferPresenterTests: XCTestCase {
     private func savePending(_ appId: String) throws {
         var state = GameState()
         state.directX = [.d3d9, .d3d10]
-        state.suggestionPending = true
+        state.pendingSuggestion = .lowerDirectX(.d3d9)
         state.exe = "/games/\(appId).exe"
         try state.save(appSupport: appSupport, appId: appId)
     }
@@ -60,12 +60,11 @@ final class DirectXOfferPresenterTests: XCTestCase {
         XCTAssertEqual(activations, 0)
     }
 
-    func testAcceptingSwitchesTheGameAndItIsNotShownAgain() throws {
+    func testAnAnsweredOfferIsNotShownAgain() throws {
         try savePending("7670")
         let presenter = presenter()
         presenter.presentPending()
-        try presenter.accept(appId: "7670")
-        XCTAssertTrue(GameState.load(appSupport: appSupport, appId: "7670").useLowerDirectX)
+        try store.setUseLowerDirectX(true, appId: "7670")
         XCTAssertEqual(store.pendingOffers { _ in nil }, [])
     }
 
@@ -73,12 +72,24 @@ final class DirectXOfferPresenterTests: XCTestCase {
         try savePending("7670")
         let first = presenter()
         first.presentPending()
-        try first.decline(appId: "7670")
-        // The launcher cannot offer it again (suggestionDismissed), and a new run of the app finds nothing.
-        XCTAssertTrue(GameState.load(appSupport: appSupport, appId: "7670").suggestionDismissed)
+        try store.dismiss(.lowerDirectX(.d3d9), appId: "7670")
+        let state = GameState.load(appSupport: appSupport, appId: "7670")
+        XCTAssertEqual(state.dismissedSuggestions, [.lowerDirectX(.d3d9)])
+        XCTAssertNil(state.pendingSuggestion)
         dialogs = []
         presenter().presentPending()
         XCTAssertEqual(dialogs, [])
+    }
+
+    func testChoosingTheRuntimeAnswersARuntimeOffer() throws {
+        var state = GameState()
+        state.directX = [.d3d11]
+        state.pendingSuggestion = .variant(.arm64)
+        try state.save(appSupport: appSupport, appId: "7670")
+        XCTAssertEqual(store.pendingOffers { _ in "BioShock" }.map(\.suggestion), [.variant(.arm64)])
+        try store.setVariant(.arm64, appId: "7670")
+        XCTAssertEqual(store.pendingOffers { _ in nil }, [])
+        XCTAssertEqual(GameState.load(appSupport: appSupport, appId: "7670").variant, .arm64)
     }
 
     func testAnUnansweredOfferIsShownAgainWhenTheAppRunsAgain() throws {

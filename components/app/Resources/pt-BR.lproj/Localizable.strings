@@ -232,6 +232,10 @@
 "Use DirectX %lld" = "Usar DirectX %lld";
 "Not now" = "Agora não";
 "Gluon can start this game in the lower DirectX from now on." = "O Gluon pode abrir este jogo no DirectX mais antigo a partir de agora.";
+"%@ closed right after starting. Try it with %@?" = "%@ fechou logo ao abrir. Quer testar com %@?";
+"Use %@" = "Usar %@";
+"Some games run better with Rosetta." = "Alguns jogos rodam melhor com o Rosetta.";
+"Some games, such as ones whose DRM needs x86 debug registers, only run on ARM native." = "Alguns jogos, como os que têm uma DRM que usa registradores de depuração x86, só rodam no ARM nativo.";
 "You can change this later on the Home screen, in the game's card: \"%@\"." = "Você pode mudar isso depois na tela inicial, no cartão do jogo: \"%@\".";
 "Not installed. Only Rosetta (x86) needs it." = "Não instalado. Só o Rosetta (x86) precisa dele.";
 "Rosetta (x86)" = "Rosetta (x86)";

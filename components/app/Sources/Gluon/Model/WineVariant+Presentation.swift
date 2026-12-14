@@ -24,7 +24,8 @@ extension WineVariant {
         case .cx:
             return [L("Works with the most games"), L("DirectX 12 through Apple's toolkit"), L("Needs Rosetta")]
         case .arm64:
-            return [L("No Rosetta needed"), L("Needed by some DRM, such as Denuvo"), L("Experimental: no DirectX 12 yet")]
+            return [L("No Rosetta needed"), L("Needed by some DRM, such as Denuvo"),
+                    L("Experimental: no DirectX 12 yet")]
         }
     }
 

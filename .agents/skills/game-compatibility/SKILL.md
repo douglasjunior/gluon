@@ -41,7 +41,7 @@ Follow CONTRIBUTING.md ("Adding a per-game quirk"). What it does not say:
   Backend selectors and overlay switches are read later and can be set by a quirk.
 - A pattern shared by many games belongs in `Detection/D3D12Detector.swift`, not in the table. Acting on a detection
   is `D3D12Routing` (`Detection/D3D12Routing.swift`), a step after the table, not part of `Quirks`; its outcome, not a
-  Bool, is what `FailedRunSuggestion` takes as an `OtherCause`.
+  Bool, is what `RunSuggestionPolicy` takes as an `OtherCause`.
 - A D3D12 title needs `GLUON_D3D11=d3dmetal` because DXMT's and D3DMetal's `dxgi.dll` cannot share a process
   (STATUS.md, "D3D12 on The Witcher 3 and Hogwarts Legacy").
 

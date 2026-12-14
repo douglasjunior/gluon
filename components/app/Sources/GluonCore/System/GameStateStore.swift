@@ -20,24 +20,24 @@ public struct GameStateStore {
         })
     }
 
-    /// The user's choice. Making it ends any pending offer.
+    /// The user's choice. Making it ends a pending offer of it.
     public func setUseLowerDirectX(_ on: Bool, appId: String) throws {
         var state = GameState.load(appSupport: appSupport, appId: appId)
         state.chooseLowerDirectX(on)
         try state.save(appSupport: appSupport, appId: appId)
     }
 
-    /// "Not now": the offer is withdrawn and not made again for this game.
-    public func dismissOffer(appId: String) throws {
+    /// "Not now": the suggestion is withdrawn and not made again for this game.
+    public func dismiss(_ suggestion: RunSuggestion, appId: String) throws {
         var state = GameState.load(appSupport: appSupport, appId: appId)
-        state.dismissOffer()
+        state.dismiss(suggestion)
         try state.save(appSupport: appSupport, appId: appId)
     }
 
-    /// The user's runtime for the game; nil follows the default (ADR 0057).
+    /// The user's runtime for the game; nil follows the default (ADR 0057). Making it ends a pending offer of one.
     public func setVariant(_ variant: WineVariant?, appId: String) throws {
         var state = GameState.load(appSupport: appSupport, appId: appId)
-        state.variant = variant
+        state.chooseVariant(variant)
         try state.save(appSupport: appSupport, appId: appId)
     }
 
@@ -52,9 +52,9 @@ public struct GameStateStore {
     }
 
     /// The offers waiting in the game files, by app id. `steamName` gives a game's name from Steam when it has one.
-    public func pendingOffers(steamName: (String) -> String?) -> [DirectXOffer] {
+    public func pendingOffers(steamName: (String) -> String?) -> [RunSuggestionOffer] {
         all().sorted { $0.key < $1.key }.compactMap {
-            DirectXOffer.make(appId: $0.key, state: $0.value, steamName: steamName($0.key))
+            RunSuggestionOffer.make(appId: $0.key, state: $0.value, steamName: steamName($0.key))
         }
     }
 }

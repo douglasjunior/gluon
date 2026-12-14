@@ -2,21 +2,21 @@ import SwiftUI
 import GluonCore
 import GluonKit
 
-/// The lower DirectX path of games that ship more than one: the per-game option on Home and the offer after a game
-/// closed with an error (ADR 0048).
+/// The per-game DirectX option on Home and the offers made after a game closed early (ADR 0048, ADR 0057). An offer
+/// has no flow of its own: accepting it makes the choice the matching Home option makes.
 extension AppModel {
     var gameStore: GameStateStore { GameStateStore(paths: paths) }
 
     func refreshGameStates() { gameStates = gameStore.all() }
 
     /// The per-game switch on Home.
-    func setLowerDirectX(_ on: Bool, for game: GameEntry) {
+    func setLowerDirectX(_ on: Bool, appId: String) {
         guard !dryRun else {
-            gameStates[game.id]?.chooseLowerDirectX(on)
+            gameStates[appId]?.chooseLowerDirectX(on)
             return
         }
         do {
-            try gameStore.setUseLowerDirectX(on, appId: game.id)
+            try gameStore.setUseLowerDirectX(on, appId: appId)
         } catch {
             add("Could not save the DirectX choice: \(error)")
         }
@@ -25,9 +25,9 @@ extension AppModel {
 
     // MARK: Offers
 
-    func makeOfferPresenter() -> DirectXOfferPresenter {
+    func makeSuggestionPresenter() -> RunSuggestionPresenter {
         let steamSupport = paths.steamSupport
-        return DirectXOfferPresenter(
+        return RunSuggestionPresenter(
             store: gameStore,
             steamName: { id in SteamLibrary(steamSupport: steamSupport).games().first { $0.id == id }?.name },
             show: { [weak self] offer in self?.queueOffer(offer) },
@@ -42,30 +42,39 @@ extension AppModel {
     func refreshOffers() {
         guard state.setupComplete else { return }
         refreshGameStates()
-        offerPresenter.presentPending()
+        suggestionPresenter.presentPending()
     }
 
-    func acceptOffer(appId: String) {
-        closeOffer(appId: appId)
-        guard !dryRun else { return }
-        do { try offerPresenter.accept(appId: appId) } catch { add("Could not save the DirectX choice: \(error)") }
+    /// The same choice as the Home option: the lower DirectX switch, or the runtime picker with its confirmation.
+    func acceptOffer(_ offer: RunSuggestionOffer) {
+        closeOffer(offer)
+        switch offer.suggestion {
+        case .lowerDirectX: setLowerDirectX(true, appId: offer.id)
+        case .variant(let variant): requestVariant(variant, appId: offer.id, gameName: offer.title)
+        }
+    }
+
+    func declineOffer(_ offer: RunSuggestionOffer) {
+        closeOffer(offer)
+        guard !dryRun else {
+            gameStates[offer.id]?.dismiss(offer.suggestion)
+            return
+        }
+        do {
+            try gameStore.dismiss(offer.suggestion, appId: offer.id)
+        } catch {
+            add("Could not save the answer: \(error)")
+        }
         refreshGameStates()
     }
 
-    func declineOffer(appId: String) {
-        closeOffer(appId: appId)
-        guard !dryRun else { return }
-        do { try offerPresenter.decline(appId: appId) } catch { add("Could not save the answer: \(error)") }
-        refreshGameStates()
-    }
-
-    private func closeOffer(appId: String) {
-        offerQueue.removeAll { $0.id == appId }
-        if case .directXOffer(let shown)? = presented, shown.id == appId { presented = nil }
+    private func closeOffer(_ offer: RunSuggestionOffer) {
+        offerQueue.removeAll { $0.id == offer.id }
+        if case .runSuggestion(let shown)? = presented, shown.id == offer.id { presented = nil }
         showNextOffer()
     }
 
-    private func queueOffer(_ offer: DirectXOffer) {
+    private func queueOffer(_ offer: RunSuggestionOffer) {
         if !offerQueue.contains(where: { $0.id == offer.id }) { offerQueue.append(offer) }
         showNextOffer()
     }
@@ -73,6 +82,6 @@ extension AppModel {
     /// Puts the oldest waiting offer in a dialog once no other dialog is open.
     func showNextOffer() {
         guard presented == nil, let next = offerQueue.first else { return }
-        presented = .directXOffer(next)
+        presented = .runSuggestion(next)
     }
 }

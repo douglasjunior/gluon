@@ -17,10 +17,11 @@ extension AppModel {
     }
 
     /// Asks first when the runtime would change, since each runtime keeps its own copy of the game's Windows files.
-    func requestVariant(_ variant: WineVariant?, for game: GameEntry) {
-        guard variant != gameStates[game.id]?.variant, variant.map(isSupported) ?? true else { return }
-        let change = VariantChange(appId: game.id, gameName: game.name, variant: variant)
-        if (variant ?? defaultVariant(of: game.id)) == effectiveVariant(of: game.id) {
+    /// The one way to change a game's runtime: the Home picker and the offer after a failed run both come here.
+    func requestVariant(_ variant: WineVariant?, appId: String, gameName: String) {
+        guard variant != gameStates[appId]?.variant, variant.map(isSupported) ?? true else { return }
+        let change = VariantChange(appId: appId, gameName: gameName, variant: variant)
+        if (variant ?? defaultVariant(of: appId)) == effectiveVariant(of: appId) {
             confirmVariantChange(change)
         } else {
             presented = .variantChange(change)
@@ -31,7 +32,7 @@ extension AppModel {
     func confirmVariantChange(_ change: VariantChange) {
         if presented == .variantChange(change) { presented = nil }
         if dryRun {
-            gameStates[change.appId, default: GameState()].variant = change.variant
+            gameStates[change.appId, default: GameState()].chooseVariant(change.variant)
         } else {
             do { try gameStore.setVariant(change.variant, appId: change.appId) } catch {
                 add("Could not save the runtime choice: \(error)")

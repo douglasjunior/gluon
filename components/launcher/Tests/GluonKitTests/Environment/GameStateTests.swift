@@ -12,8 +12,8 @@ final class GameStateTests: XCTestCase {
         state.exe = "/games/BioShock/Builds/Release/BioShock.exe"
         state.exeMtime = 1_700_000_000.5
         state.useLowerDirectX = true
-        state.suggestionPending = true
-        state.suggestionDismissed = true
+        state.pendingSuggestion = .variant(.arm64)
+        state.dismissedSuggestions = [.lowerDirectX(.d3d9), .variant(.cx)]
         state.variant = .arm64
         state.pendingRuntime = .arm64
         return state
@@ -26,7 +26,7 @@ final class GameStateTests: XCTestCase {
         return path
     }
 
-    private func refresh(_ exe: String, appId: String = "7670", ops: Ops = Ops(stderr: { _ in })) -> GameState? {
+    private func refresh(_ exe: String, appId: String = "7670", ops: Ops = testOps(stderr: { _ in })) -> GameState? {
         GameState.refreshed(appSupport: tmp, appId: appId, program: exe, ops: ops)
     }
 
@@ -34,13 +34,13 @@ final class GameStateTests: XCTestCase {
 
     func testSaveAndLoadRoundTrip() throws {
         let state = sample()
-        try state.save(appSupport: tmp, appId: "7670", ops: Ops(stderr: { _ in }))
+        try state.save(appSupport: tmp, appId: "7670", ops: testOps(stderr: { _ in }))
         XCTAssertTrue(FileSystem.isFile(FileSystem.join(tmp, "games", "7670.json")))
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), state)
     }
 
     func testDryRunReportsTheWriteAndSavesNothing() throws {
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         try sample().save(appSupport: tmp, appId: "7670", ops: ops)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "games")))
         XCTAssertTrue(ops.actions.contains("write " + FileSystem.join(tmp, "games", "7670.json")))
@@ -51,7 +51,7 @@ final class GameStateTests: XCTestCase {
         write(FileSystem.join(tmp, "games", "7670.json"), "{")
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
         write(FileSystem.join(tmp, "games", "7670.json"),
-              #"{"directX": "9", "useLowerDirectX": "yes", "suggestionPending": 1, "exe": 5, "extra": true}"#)
+              #"{"directX": "9", "useLowerDirectX": "yes", "pendingSuggestion": 1, "dismissedSuggestions": "x", "exe": 5, "extra": true}"#)
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
         write(FileSystem.join(tmp, "games", "7670.json"), #"{"variant": "upstream", "pendingRuntime": 1}"#)
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
@@ -67,7 +67,7 @@ final class GameStateTests: XCTestCase {
     func testOnlyNumericAppIdsHaveAFile() throws {
         for bad in ["", "default", "../x", "12a", "١٢"] {
             XCTAssertFalse(GameState.isValid(appId: bad), bad)
-            try sample().save(appSupport: tmp, appId: bad, ops: Ops(stderr: { _ in }))
+            try sample().save(appSupport: tmp, appId: bad, ops: testOps(stderr: { _ in }))
         }
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "games")))
         XCTAssertEqual(GameState.appId(fileName: "7670.json"), "7670")
@@ -115,7 +115,7 @@ final class GameStateTests: XCTestCase {
         _ = refresh(exe)
         var chosen = saved
         chosen.useLowerDirectX = true
-        try chosen.save(appSupport: tmp, appId: "7670", ops: Ops(stderr: { _ in }))
+        try chosen.save(appSupport: tmp, appId: "7670", ops: testOps(stderr: { _ in }))
 
         // Same path and mtime: not scanned again, even though the bytes differ.
         write(exe, "MZ d3d11.dll", mtime: Date(timeIntervalSince1970: 1_700_000_000))
@@ -148,23 +148,66 @@ final class GameStateTests: XCTestCase {
     }
 
     func testDryRunRefreshWritesNothing() {
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         XCTAssertEqual(refresh(makeExe(["d3d9", "d3d10"]), ops: ops)?.directX, [.d3d9, .d3d10])
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "games")))
         XCTAssertTrue(ops.actions.contains { $0.hasPrefix("write ") && $0.hasSuffix("games/7670.json") })
     }
 
-    func testAnswersChangeOnlyTheirOwnFlags() {
+    func testSuggestionsAreWrittenAsReadableSortedTokens() throws {
+        let json = String(decoding: try sample().encoded(), as: UTF8.self)
+        XCTAssertTrue(json.contains(#""pendingSuggestion" : "variant:arm64""#), json)
+        let cx = try XCTUnwrap(json.range(of: "variant:cx")), lower = try XCTUnwrap(json.range(of: "lowerDirectX:9"))
+        XCTAssertLessThan(lower.lowerBound, cx.lowerBound)
+        XCTAssertFalse(json.contains("suggestionPending"))
+    }
+
+    func testAnUnknownSuggestionIsDroppedAndTheRestKept() {
+        write(FileSystem.join(tmp, "games", "5.json"),
+              #"{"pendingSuggestion": "variant:upstream", "dismissedSuggestions": ["variant:cx", "lowerDirectX:8", "x"]}"#)
+        let state = GameState.load(appSupport: tmp, appId: "5")
+        XCTAssertNil(state.pendingSuggestion)
+        XCTAssertEqual(state.dismissedSuggestions, [.variant(.cx)])
+    }
+
+    func testTokensRoundTripAndNothingElseParses() {
+        for suggestion in [RunSuggestion.lowerDirectX(.d3d11), .lowerDirectX(.d3d9), .variant(.cx), .variant(.arm64)] {
+            XCTAssertEqual(RunSuggestion(token: suggestion.token), suggestion)
+        }
+        for bad in ["", "lowerDirectX", "lowerDirectX:", "lowerDirectX:12", "variant:", "variant:ARM64", "11"] {
+            XCTAssertNil(RunSuggestion(token: bad), bad)
+        }
+    }
+
+    func testChoosingTheLowerPathEndsOnlyAPendingSuggestionOfIt() {
         var state = sample()
         state.chooseLowerDirectX(false)
         XCTAssertFalse(state.useLowerDirectX)
-        XCTAssertFalse(state.suggestionPending)
-        XCTAssertTrue(state.suggestionDismissed)
-        state.suggestionPending = true
-        state.suggestionDismissed = false
-        state.dismissOffer()
-        XCTAssertFalse(state.suggestionPending)
-        XCTAssertTrue(state.suggestionDismissed)
+        XCTAssertEqual(state.pendingSuggestion, .variant(.arm64), "another remedy keeps waiting")
+        state.pendingSuggestion = .lowerDirectX(.d3d9)
+        state.chooseLowerDirectX(true)
+        XCTAssertNil(state.pendingSuggestion)
+        XCTAssertEqual(state.dismissedSuggestions, [.lowerDirectX(.d3d9), .variant(.cx)])
+    }
+
+    func testChoosingARuntimeEndsOnlyAPendingSuggestionOfARuntime() {
+        var state = sample()
+        state.pendingSuggestion = .lowerDirectX(.d3d9)
+        state.chooseVariant(.cx)
+        XCTAssertEqual(state.variant, .cx)
+        XCTAssertEqual(state.pendingSuggestion, .lowerDirectX(.d3d9))
+        state.pendingSuggestion = .variant(.arm64)
+        state.chooseVariant(nil)
+        XCTAssertNil(state.variant)
+        XCTAssertNil(state.pendingSuggestion)
+    }
+
+    func testDismissingWithdrawsTheSuggestionForGood() {
+        var state = sample()
+        state.dismissedSuggestions = []
+        state.dismiss(.variant(.arm64))
+        XCTAssertNil(state.pendingSuggestion)
+        XCTAssertEqual(state.dismissedSuggestions, [.variant(.arm64)])
         XCTAssertEqual(state.directX, [.d3d9, .d3d10])
     }
 }

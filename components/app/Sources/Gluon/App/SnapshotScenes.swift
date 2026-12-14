@@ -266,8 +266,8 @@ enum SnapshotScenes {
         ("15c-directx-offer", {
             withLowerDirectXGames($0)
             $0.route = .home
-            $0.presented = .directXOffer(
-                DirectXOffer(id: "2", gameName: "Sample Game Two With A Long Title That Keeps Going", lower: .d3d9))
+            let name = "Sample Game Two With A Long Title That Keeps Going"
+            $0.presented = .runSuggestion(RunSuggestionOffer(id: "2", gameName: name, suggestion: .lowerDirectX(.d3d9)))
         }),
     ]
 }

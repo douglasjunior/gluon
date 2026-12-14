@@ -38,7 +38,7 @@ final class RuntimeInstallerTests: XCTestCase {
 
     /// An installer whose download writes `archive` and whose unpack builds `runtime/` with the given marker.
     private func installer(variant: String = "arm64", hash: String? = nil) -> RuntimeInstaller {
-        var installer = RuntimeInstaller(paths: paths)
+        var installer = testInstaller(paths: paths)
         installer.macOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
         let data = archive
         installer.download = { _, file, progress in
@@ -196,7 +196,7 @@ final class RuntimeInstallerTests: XCTestCase {
         let packed = try await ProcessRunner.run("/usr/bin/tar", ["-cf", tar.path, "-C", source.path, "runtime"])
         XCTAssertTrue(packed.ok, packed.output)
         let data = try Data(contentsOf: tar)
-        var real = RuntimeInstaller(paths: paths)
+        var real = testInstaller(paths: paths)
         real.download = { _, file, _ in try data.write(to: file) }
         let release = RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/r.tar")!,
                                      sha256: Hashing.sha256Hex(data), size: Int64(data.count))

@@ -98,7 +98,7 @@ same window has **Show logs in Finder**, **Restore Steam** and **Uninstall Gluon
 Many games ship more than one Direct3D path (for example DirectX 9 and 10) and start on the highest. When the launcher
 starts a game it looks in the game's executable for the Direct3D DLL names (`d3d9`, `d3d10`, `d3d10_1`, `d3d10core`,
 `d3d11`) and saves what it found in `~/Library/Application Support/gluon/games/<appid>.json` (or
-`$GLUON_APP_SUPPORT/games/<appid>.json`), with the user's choice and the state of the suggestion below. Gluon.app also
+`$GLUON_APP_SUPPORT/games/<appid>.json`), with the user's choices and the state of the suggestions below. Gluon.app also
 writes that file. Detection reads the executable again only when its path or modification time changes.
 
 | Key | Meaning |
@@ -106,8 +106,10 @@ writes that file. Detection reads the executable again only when its path or mod
 | `directX` | The Direct3D generations the executable names, for example `[9, 10]`. |
 | `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
-| `suggestionPending` | The launcher saw the game close early; Gluon.app offers the lower path. |
-| `suggestionDismissed` | The user answered "Not now"; the game is not offered again. |
+| `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
+| `pendingRuntime` | The variant whose runtime is missing and made the launcher stop; Gluon.app offers its download. |
+| `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
+| `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
 A game that lists more than one generation gets **Use DirectX 9 for this game** (naming the lower generation) on its
 card on Gluon.app's Home screen. When `useLowerDirectX` is on, the launcher hides the highest generation's DLLs
@@ -118,12 +120,15 @@ game starts.
 
 A game that closes early looks like a failed start. "Early" is within 30 seconds of starting (`earlyExitSeconds`), and
 "failed" is a non-zero exit status or an `Unhandled page fault` / `Unhandled exception` line in the last 64 KiB of
-`last-run.log`. The launcher then records `suggestionPending` and opens Gluon.app in the background, which comes to the
-front and offers the lower path in a dialog, never a notification: "<Game> closed early. It also supports DirectX 9."
-It makes no offer when the launcher itself knows another cause for the failure (Valve's `Steam.dll` could not be
-placed, or D3D12 detection routed the game), because the lower path would not help. The dialog says how to switch back:
-on the Home screen, in the game's card, turn off **Use DirectX 9 for this game**, which stays there whatever the
-answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+`last-run.log`. The launcher then records one `pendingSuggestion` and opens Gluon.app in the background, which comes to
+the front and offers it in a dialog, never a notification. It suggests nothing when the launcher itself knows another
+cause for the failure (Valve's `Steam.dll` could not be placed, or D3D12 detection routed the game), when a suggestion
+already waits, or when the user declined the candidate. The candidates, in order: the lower path ("<Game> closed early.
+It also supports DirectX 9.") when the game has one and is not on it; else the other Wine variant ("<Game> closed
+right after starting. Try it with ARM native (FEX)?"), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
+`GLUON_VARIANT` or the user's choice for the game, this macOS cannot run it, or the executable names no Direct3D
+generation. Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
+game's card, whatever the answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Wine variant for a game
 

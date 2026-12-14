@@ -76,6 +76,12 @@ extension SnapshotScenes {
             $0.route = .home
             $0.presented = .settings
         }),
+        ("15e-variant-offer", {
+            withGames($0)
+            $0.route = .home
+            $0.presented = .runSuggestion(RunSuggestionOffer(
+                id: "1", gameName: "Sample Game One With A Long Title That Keeps Going", suggestion: .variant(.arm64)))
+        }),
         ("15d-variant-change-confirm", {
             withGames($0)
             $0.route = .home

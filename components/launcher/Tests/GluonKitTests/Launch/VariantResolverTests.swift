@@ -63,7 +63,7 @@ final class VariantResolverTests: XCTestCase {
     private func saveGame(_ appId: String, variant: WineVariant) {
         var state = GameState()
         state.variant = variant
-        try! state.save(appSupport: support, appId: appId, ops: Ops(stderr: { _ in }))
+        try! state.save(appSupport: support, appId: appId, ops: testOps(stderr: { _ in }))
     }
 
     private func saveSettings(defaultVariant: WineVariant) {

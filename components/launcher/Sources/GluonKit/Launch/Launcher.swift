@@ -65,8 +65,8 @@ public enum Launcher {
         var env: [String: String]
         /// The game as this run starts it; nil unless this is the game itself and Gluon can describe it.
         var game: GameState?
-        /// The launcher knows a reason besides DirectX why this run may fail (`FailedRunSuggestion`).
-        var otherCauses: [FailedRunSuggestion.OtherCause]
+        /// The launcher knows a reason besides DirectX why this run may fail (`RunSuggestionPolicy`).
+        var otherCauses: [RunSuggestionPolicy.OtherCause]
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
@@ -117,7 +117,7 @@ public enum Launcher {
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         var env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
-        var otherCauses: [FailedRunSuggestion.OtherCause] = []
+        var otherCauses: [RunSuggestionPolicy.OtherCause] = []
         if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
@@ -175,8 +175,8 @@ public enum Launcher {
         let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
                                cwd: prepared.replacedExeFolder)
         if let game = prepared.game {
-            let start = FailedRunSuggestion.Start(game: game, otherCauses: prepared.otherCauses, logPath: logPath)
-            FailedRunSuggestion.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
+            let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses, logPath: logPath)
+            RunSuggestionRecorder.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
                                          status: status, ctx: ctx, ops: ops)
         }
         return status

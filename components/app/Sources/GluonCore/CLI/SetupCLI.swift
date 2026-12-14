@@ -17,6 +17,8 @@ public struct SetupCLI {
     public var out: (String) -> Void
     public var err: (String) -> Void
     public var readAnswer: (String) -> String?
+    /// The macOS the runtimes must run on; injectable so tests do not depend on the Mac that runs them.
+    public var macOS: OperatingSystemVersion
 
     public init(env: [String: String] = ProcessInfo.processInfo.environment, paths: Paths? = nil,
                 steamApp: String = SteamSetup.defaultSteamApp,
@@ -26,7 +28,8 @@ public struct SetupCLI {
                     print(prompt, terminator: " ")
                     fflush(stdout)
                     return readLine()
-                }) {
+                },
+                macOS: OperatingSystemVersion = SystemCheck.macOSVersion()) {
         self.env = env
         // $HOME wins over the account home directory.
         self.paths = paths ?? Paths(home: env["HOME"].map { URL(fileURLWithPath: $0) }
@@ -35,6 +38,7 @@ public struct SetupCLI {
         self.out = out
         self.err = err
         self.readAnswer = readAnswer
+        self.macOS = macOS
     }
 
     public var usage: String {

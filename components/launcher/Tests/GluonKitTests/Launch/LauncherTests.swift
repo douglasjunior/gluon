@@ -9,7 +9,7 @@ final class LauncherTests: XCTestCase {
     func testVerbsAndUsage() {
         let c = makeContext(tmp)
         var out: [String] = []
-        let ops = Ops(dryRun: true, stderr: { out.append($0) })
+        let ops = testOps(dryRun: true, stderr: { out.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon"], ctx: c, ops: ops), 2)
         XCTAssertTrue(out.last!.contains("waitforexitandrun"))
         XCTAssertEqual(Launcher.main(argv: ["gluon", "frobnicate", "a"], ctx: c, ops: ops), 2)
@@ -21,7 +21,7 @@ final class LauncherTests: XCTestCase {
     func testDryRunNeverTouchesTheFilesystem() {
         let prefix = FileSystem.join(tmp, "cd/pfx")
         let c = makeContext(tmp, ["SteamAppId": "5", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         let rc = Launcher.main(argv: ["gluon", "run", "/nonexistent.exe"], ctx: c, ops: ops)
         XCTAssertEqual(rc, 0)
         XCTAssertFalse(FileSystem.exists(prefix))
@@ -87,7 +87,7 @@ final class LauncherTests: XCTestCase {
         let sup = FileSystem.join(tmp, "custom-support")
         let c = makeContext(tmp, ["GLUON_APP_SUPPORT": sup])
         var actions: [String] = []
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"], ctx: c, ops: ops), 0)
         actions = ops.actions
         XCTAssertTrue(actions.contains { $0 == "mkdir -p \(sup)" })
@@ -108,7 +108,7 @@ final class LauncherTests: XCTestCase {
         state.useLowerDirectX = true
         state.exe = FileSystem.absolutePath(game)
         state.exeMtime = FileSystem.mtime(game) ?? 0
-        try! state.save(appSupport: ctx.appSupportDir, appId: "292030", ops: Ops(stderr: { _ in }))
+        try! state.save(appSupport: ctx.appSupportDir, appId: "292030", ops: testOps(stderr: { _ in }))
         return launcher
     }
 
@@ -116,7 +116,7 @@ final class LauncherTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
         let launcher = installReplacedGame(in: c)
         var console: [String] = []
-        let ops = Ops(stderr: { console.append($0) })
+        let ops = testOps(stderr: { console.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", launcher], ctx: c, ops: ops), 0)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
@@ -137,7 +137,7 @@ final class LauncherTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
         let launcher = installReplacedGame(in: c)
         var console: [String] = []
-        let ops = Ops(stderr: { console.append($0) })
+        let ops = testOps(stderr: { console.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "run", launcher], ctx: c, ops: ops), 0)
         XCTAssertTrue(console.contains { $0.hasPrefix("gluon: exe_replace ") })
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "last-run.log")))
@@ -160,14 +160,14 @@ final class LauncherTests: XCTestCase {
     func testAnEarlyFailedRunOfAGameWithALowerPathRecordsTheOffer() {
         let c = makeContext(tmp, ["SteamAppId": "7670"])
         let exe = installGame(in: c)
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
-        XCTAssertTrue(savedGame(c).suggestionPending)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
+        XCTAssertEqual(savedGame(c).pendingSuggestion, .lowerDirectX(.d3d9))
     }
 
     func testAFailedRunWithQuirksOffDescribesNoGame() {
         let c = makeContext(tmp, ["SteamAppId": "7670", "GLUON_NO_QUIRKS": "1"])
         let exe = installGame(in: c)
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "games")))
     }
 
@@ -181,8 +181,8 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         chmod(library, 0o555)
         defer { chmod(library, 0o755) }
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
-        XCTAssertFalse(savedGame(c).suggestionPending)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
+        XCTAssertNil(savedGame(c).pendingSuggestion)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
         XCTAssertTrue(log.contains("gluon: could not place Steam.dll"), log)
@@ -195,7 +195,7 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         var console: [String] = []
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
-                                     ops: Ops(stderr: { console.append($0) })), 1)
+                                     ops: testOps(stderr: { console.append($0) })), 1)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
         XCTAssertEqual(console.count, 1)
@@ -208,7 +208,7 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         var console: [String] = []
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
-                                     ops: Ops(stderr: { console.append($0) })), 1)
+                                     ops: testOps(stderr: { console.append($0) })), 1)
         XCTAssertEqual(console.count, 1)
     }
 
@@ -222,7 +222,7 @@ final class LauncherTests: XCTestCase {
     func testALaunchOnAMissingRuntimeRecordsItForTheGameAndOpensGluonApp() {
         var commands: [[String]] = []
         var console: [String] = []
-        let ops = Ops(stderr: { console.append($0) }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        let ops = testOps(stderr: { console.append($0) }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
         let rc = Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"],
                                env: launchEnv(["SteamAppId": "312660"]), ops: ops)
         XCTAssertEqual(rc, 1)
@@ -242,9 +242,9 @@ final class LauncherTests: XCTestCase {
         chmod(wine, 0o755)
         var state = GameState()
         state.pendingRuntime = .arm64
-        try! state.save(appSupport: support, appId: "312660", ops: Ops(stderr: { _ in }))
+        try! state.save(appSupport: support, appId: "312660", ops: testOps(stderr: { _ in }))
         let rc = Launcher.main(argv: ["gluon", "run", "/tool.exe"], env: launchEnv(["SteamAppId": "312660"]),
-                               ops: Ops(stderr: { _ in }))
+                               ops: testOps(stderr: { _ in }))
         XCTAssertEqual(rc, 0, "bin/wine ran directly with the program as its first argument")
         XCTAssertNil(GameState.load(appSupport: support, appId: "312660").pendingRuntime)
     }
@@ -252,14 +252,14 @@ final class LauncherTests: XCTestCase {
     func testARuntimeRootThatIsNoRuntimeStopsTheLaunch() {
         var console: [String] = []
         let rc = Launcher.main(argv: ["gluon", "run", "/x.exe"], env: launchEnv(["GLUON_RUNTIME_ROOT": tmp]),
-                               ops: Ops(stderr: { console.append($0) }))
+                               ops: testOps(stderr: { console.append($0) }))
         XCTAssertEqual(rc, 1)
         XCTAssertEqual(console, ["gluon: \(VariantResolver.Failure.notARuntime(tmp))\n"])
     }
 
     func testPathQueriesNeedNoRuntime() {
         var commands: [[String]] = []
-        let ops = Ops(stderr: { _ in }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        let ops = testOps(stderr: { _ in }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "getcompatpath", "/x"], env: launchEnv([:]), ops: ops), 0)
         XCTAssertEqual(commands, [])
     }

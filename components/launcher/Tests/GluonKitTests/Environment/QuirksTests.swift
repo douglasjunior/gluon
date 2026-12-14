@@ -11,11 +11,11 @@ final class QuirksTests: XCTestCase {
         write(FileSystem.join(g, "REDprelauncher.exe")); write(FileSystem.join(g, "bin/x64_dx12/witcher3.exe"))
         var msg = ""
         let launcher = FileSystem.join(g, "REDprelauncher.exe")
-        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], ops: Ops(stderr: { msg += $0 }))!
+        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], ops: testOps(stderr: { msg += $0 }))!
         XCTAssertEqual(r.args, [FileSystem.join(g, "bin/x64_dx12/witcher3.exe"), "-a", "b c"])
         XCTAssertEqual(r.cwd, FileSystem.join(g, "bin/x64_dx12"))
         XCTAssertTrue(msg.hasPrefix("gluon: exe_replace "))
-        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], ops: Ops(stderr: { _ in })))
+        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], ops: testOps(stderr: { _ in })))
     }
 
     func testReplacementCandidatesAreRelativeToTheProgramAndCaseInsensitive() {

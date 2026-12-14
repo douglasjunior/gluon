@@ -80,7 +80,7 @@ struct ContentView: View {
         if model.presented == .removeConfirm { removeDialog }
         if model.presented == .settings { SettingsView() }
         if model.presented == .appManagement { AppManagementDialog() }
-        if case .directXOffer(let offer) = model.presented { DirectXOfferDialog(offer: offer) }
+        if case .runSuggestion(let offer) = model.presented { RunSuggestionDialog(offer: offer) }
         if case .variantChange(let change) = model.presented { VariantChangeDialog(change: change) }
     }
 

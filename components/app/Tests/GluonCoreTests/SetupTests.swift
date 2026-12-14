@@ -297,7 +297,7 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         _ = try config(e.paths, gameEntry)
         var steps: [InstallStep] = [], out: [String] = []
-        try await SetupFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
+        try await testFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onStep: { steps.append($0) }, onLine: { out.append($0) })
         XCTAssertEqual(steps, [.legacyCompat, .register, .enabler, .setDefault])
         XCTAssertEqual(e.signed.legacyCompatFetches, 1)
         XCTAssertTrue(out.contains { $0.hasPrefix("==> Registering Gluon") })
@@ -311,7 +311,7 @@ final class SetupTests: XCTestCase {
         let (e, base) = try makeEnv()
         var s = base; s.dryRun = true
         var out: [String] = []
-        try await SetupFlow(s).install(defaultVariant: .arm64, setDefault: true, onLine: { out.append($0) })
+        try await testFlow(s).install(defaultVariant: .arm64, setDefault: true, onLine: { out.append($0) })
         // A dry run walks every step and says what it would do, asking nothing, even before the runtime is there.
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would copy \(e.tool.path)") })
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would set defaultVariant to arm64") })
@@ -331,12 +331,12 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         _ = try config(e.paths, gameEntry)
         var out: [String] = []
-        try await SetupFlow(s, autoYes: false, confirm: { _ in false }).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onLine: { out.append($0) })
+        try await testFlow(s, autoYes: false, confirm: { _ in false }).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertFalse(s.toolsDir.entryExists)
         XCTAssertTrue(out.contains { $0.hasPrefix("   Skipped: change \(s.steamApp)") })
         e.signed.running = true
         out = []
-        try await SetupFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onLine: { out.append($0) })
+        try await testFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true, onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.contains("Steam is running; quit it") })
     }
 
@@ -344,7 +344,7 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         e.signed.legacyCompatFailure = SetupError("could not download steam_client_ubuntu12 from Valve: offline")
         var out: [String] = []
-        try await SetupFlow(s).install(defaultVariant: .cx, skipGptk: true, onLine: { out.append($0) })
+        try await testFlow(s).install(defaultVariant: .cx, skipGptk: true, onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.contains("Could not get them: could not download") })
         XCTAssertTrue(s.toolLink.isSymlink)
         XCTAssertTrue(s.enablerDestination.isRegularFile)
@@ -352,19 +352,19 @@ final class SetupTests: XCTestCase {
 
     func testFetchingValvesFilesAloneReportsItsFailure() async throws {
         let (e, s) = try makeEnv()
-        try await SetupFlow(s).fetchLegacyCompat()
+        try await testFlow(s).fetchLegacyCompat()
         XCTAssertEqual(e.signed.legacyCompatFetches, 1)
         e.signed.legacyCompatFailure = SetupError("offline")
-        do { try await SetupFlow(s).fetchLegacyCompat(); XCTFail() } catch { XCTAssertEqual("\(error)", "offline") }
+        do { try await testFlow(s).fetchLegacyCompat(); XCTFail() } catch { XCTAssertEqual("\(error)", "offline") }
     }
 
     func testInstallNeedsTheToolAndTheDefaultRuntime() async throws {
         let (e, s) = try makeEnv()
         var noTool = s; noTool.toolSource = tmp()
-        do { try await SetupFlow(noTool).install(defaultVariant: .cx, skipGptk: true); XCTFail() } catch {
+        do { try await testFlow(noTool).install(defaultVariant: .cx, skipGptk: true); XCTFail() } catch {
             XCTAssertTrue("\(error)".contains("no Gluon tool"))
         }
-        do { try await SetupFlow(s).install(defaultVariant: .arm64, skipGptk: true); XCTFail() } catch {
+        do { try await testFlow(s).install(defaultVariant: .arm64, skipGptk: true); XCTFail() } catch {
             XCTAssertTrue("\(error)".contains("arm64 runtime is not installed"))
         }
         XCTAssertFalse(s.toolLink.entryExists)
@@ -381,7 +381,7 @@ final class SetupTests: XCTestCase {
 
     /// A flow whose runtime installer downloads "archive" and unpacks an arm64 runtime with `releaseHash`.
     private func flowWithFakeDownloads(_ s: SteamSetup, downloads: Box) -> SetupFlow {
-        var flow = SetupFlow(s)
+        var flow = testFlow(s)
         flow.runtimes.macOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
         let hash = releaseHash
         flow.runtimes.download = { _, file, _ in
@@ -449,7 +449,7 @@ final class SetupTests: XCTestCase {
         let (e, s) = try makeEnv()
         let built = tmp()
         try write("arm64", built.appendingPathComponent("share/gluon/variant"))
-        try await SetupFlow(s).provideRuntime(.link([.arm64: built]))
+        try await testFlow(s).provideRuntime(.link([.arm64: built]))
         XCTAssertEqual(e.paths.runtimeDir(.arm64).symlinkDestination, built.path)
     }
 
@@ -466,11 +466,11 @@ final class SetupTests: XCTestCase {
                   s.legacyCompatPlacements)
         var dry = s; dry.dryRun = true
         var out: [String] = []
-        try await SetupFlow(dry).uninstall(onLine: { out.append($0) })
+        try await testFlow(dry).uninstall(onLine: { out.append($0) })
         XCTAssertTrue(out.contains { $0.hasPrefix("[dry-run] would remove the Valve files Gluon placed") })
         XCTAssertTrue(placed.isRegularFile)
         out = []
-        try await SetupFlow(s).uninstall(onLine: { out.append($0) })
+        try await testFlow(s).uninstall(onLine: { out.append($0) })
         XCTAssertFalse(placed.entryExists)
         XCTAssertTrue(foreign.isRegularFile)
         XCTAssertTrue(edited.isRegularFile, "a file whose content changed is not Gluon's to delete")
@@ -484,8 +484,8 @@ final class SetupTests: XCTestCase {
         let cfg = try config(e.paths, gameEntry)
         let plist = e.app.appendingPathComponent("Contents/Info.plist")
         let original = try Data(contentsOf: plist)
-        try await SetupFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true)
-        try await SetupFlow(s).uninstall()
+        try await testFlow(s).install(defaultVariant: .cx, skipGptk: true, setDefault: true)
+        try await testFlow(s).uninstall()
         XCTAssertEqual(try Data(contentsOf: plist), original)
         XCTAssertFalse(s.enablerDestination.entryExists)
         XCTAssertFalse(s.toolLink.entryExists)
@@ -494,10 +494,10 @@ final class SetupTests: XCTestCase {
 
     func testUninstallDryRunTouchesNothing() async throws {
         let (_, base) = try makeEnv()
-        try await SetupFlow(base).install(defaultVariant: .cx, skipGptk: true)
+        try await testFlow(base).install(defaultVariant: .cx, skipGptk: true)
         var s = base; s.dryRun = true
         var out: [String] = []
-        try await SetupFlow(s).uninstall(onLine: { out.append($0) })
+        try await testFlow(s).uninstall(onLine: { out.append($0) })
         XCTAssertTrue(s.enablerDestination.isRegularFile)
         XCTAssertTrue(s.toolLink.isSymlink)
         XCTAssertTrue(out.contains { $0.contains("[dry-run] would restore") })
@@ -556,7 +556,7 @@ final class SetupTests: XCTestCase {
     func testCLIParsesTheDevelopmentInstall() throws {
         let root = tmp(), tool = tmp(), arm = tmp()
         var err: [String] = []
-        let cli = SetupCLI(env: ["GLUON_ROOT": root.path], paths: Paths(home: tmp()), err: { err.append($0) })
+        let cli = testCLI(env: ["GLUON_ROOT": root.path], paths: Paths(home: tmp()), err: { err.append($0) })
         let parsed = try XCTUnwrap(cli.parseInstallOptions(["--tool", tool.path, "--runtime", "arm64=\(arm.path)",
                                                             "--default-variant", "arm64", "--dry-run", "--yes"]).options)
         XCTAssertEqual(parsed.tool, tool)
@@ -573,7 +573,7 @@ final class SetupTests: XCTestCase {
 
     func testCLIDefaultsToTheCheckoutsBuildAndPicksTheDefaultVariant() throws {
         let root = tmp()
-        let cli = SetupCLI(env: ["GLUON_ROOT": root.path], paths: Paths(home: tmp()))
+        let cli = testCLI(env: ["GLUON_ROOT": root.path], paths: Paths(home: tmp()))
         var options = try XCTUnwrap(cli.parseInstallOptions([]).options)
         XCTAssertEqual(options.tool, root.appendingPathComponent("dist/tool"))
         XCTAssertEqual(options.runtimes, [:])
@@ -596,7 +596,7 @@ final class SetupTests: XCTestCase {
         let built = tmp()
         try write("arm64", built.appendingPathComponent("share/gluon/variant"))
         var out: [String] = [], err: [String] = []
-        let cli = SetupCLI(env: ["GLUON_ROOT": tmp().path], paths: e.paths, steamApp: e.app.path,
+        let cli = testCLI(env: ["GLUON_ROOT": tmp().path], paths: e.paths, steamApp: e.app.path,
                            out: { out.append($0) }, err: { err.append($0) })
         let install = await cli.run(["install", "--tool", e.tool.path, "--runtime", "arm64=\(built.path)",
                                      "--default-variant", "arm64", "--dry-run", "--skip-gptk", "--set-default"])
@@ -612,7 +612,7 @@ final class SetupTests: XCTestCase {
         let bad = await cli.run(["uninstall", "--bogus"]); XCTAssertEqual(bad, 2)
         let unknown = await cli.run(["install-steam"]); XCTAssertEqual(unknown, 2)
         let gptk = await cli.run(["import-gptk", "--dist", "x", "y"]); XCTAssertEqual(gptk, 2)
-        let noRuntime = await SetupCLI(env: ["GLUON_ROOT": tmp().path], paths: Paths(home: tmp()), err: { err.append($0) })
+        let noRuntime = await testCLI(env: ["GLUON_ROOT": tmp().path], paths: Paths(home: tmp()), err: { err.append($0) })
             .run(["install", "--tool", e.tool.path, "--dry-run"])
         XCTAssertEqual(noRuntime, 1)
         XCTAssertTrue(err.last?.contains("no runtime to install") ?? false)
@@ -621,7 +621,7 @@ final class SetupTests: XCTestCase {
     func testCLIFetchLegacyCompatDryRunNeedsNoNetwork() async throws {
         let (e, _) = try makeEnv()
         var out: [String] = [], err: [String] = []
-        let cli = SetupCLI(env: ["GLUON_ROOT": tmp().path], paths: e.paths, steamApp: e.app.path,
+        let cli = testCLI(env: ["GLUON_ROOT": tmp().path], paths: e.paths, steamApp: e.app.path,
                            out: { out.append($0) }, err: { err.append($0) })
         let code = await cli.run(["fetch-legacycompat", "--dry-run"])
         XCTAssertEqual(code, 0)

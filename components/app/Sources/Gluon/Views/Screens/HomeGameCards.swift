@@ -29,7 +29,7 @@ struct GameCard: View {
     /// The runtime this game runs on, and the download of one it was switched to.
     private var variantRow: some View {
         let selection = Binding<WineVariant?>(get: { model.gameStates[game.id]?.variant },
-                                              set: { model.requestVariant($0, for: game) })
+                                              set: { model.requestVariant($0, appId: game.id, gameName: game.name) })
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -56,7 +56,7 @@ struct GameCard: View {
     private func lowerDirectXRow(state: GameState, lower: DirectXVersion) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: DirectXOffer.switchTitle(lower: lower))
+                Text(verbatim: RunSuggestionOffer.switchTitle(lower: lower))
                     .font(.system(size: 13)).foregroundColor(Theme.text1)
                 Text("Try it if the game closes early or misbehaves. It applies the next time the game starts.")
                     .font(.system(size: 11)).foregroundColor(Theme.text2)
@@ -64,7 +64,7 @@ struct GameCard: View {
             }
             Spacer(minLength: 8)
             Toggle(isOn: Binding(get: { state.useLowerDirectX },
-                                 set: { model.setLowerDirectX($0, for: game) })) { Text(verbatim: game.name) }
+                                 set: { model.setLowerDirectX($0, appId: game.id) })) { Text(verbatim: game.name) }
                 .labelsHidden().toggleStyle(.switch).tint(Theme.blue)
         }.padding(.top, 6)
     }

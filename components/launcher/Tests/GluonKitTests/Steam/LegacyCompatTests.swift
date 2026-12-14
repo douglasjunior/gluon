@@ -21,7 +21,7 @@ final class LegacyCompatTests: XCTestCase {
 
     @discardableResult
     private func place(_ ops: Ops? = nil) -> LegacyCompat.Placement {
-        LegacyCompat.place(appSupport: appSupport, installPath: installPath, ops: ops ?? Ops(stderr: { _ in }))
+        LegacyCompat.place(appSupport: appSupport, installPath: installPath, ops: ops ?? testOps(stderr: { _ in }))
     }
 
     func testTheLibraryRootIsTheFolderThatHoldsSteamapps() {
@@ -58,7 +58,7 @@ final class LegacyCompatTests: XCTestCase {
         XCTAssertFalse(FileSystem.entryExists(placed))
         write(fetched, "valve")
         XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, installPath: "/nonexistent/games/X",
-                                          ops: Ops(stderr: { _ in })), .complete)
+                                          ops: testOps(stderr: { _ in })), .complete)
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
@@ -68,7 +68,7 @@ final class LegacyCompatTests: XCTestCase {
         write(fetched, "v2")
         place()
         XCTAssertEqual(text(placed), "v2")
-        let again = Ops(dryRun: true, stderr: { _ in })
+        let again = testOps(dryRun: true, stderr: { _ in })
         place(again)
         XCTAssertEqual(again.actions, [])
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [placed])
@@ -88,7 +88,7 @@ final class LegacyCompatTests: XCTestCase {
     func testDryRunReportsTheCopyAndTheRecordAndWritesNothing() {
         write(fetched, "valve")
         mkdir(library)
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         place(ops)
         XCTAssertEqual(ops.actions.first, "copy \(fetched) \(placed)")
         XCTAssertEqual(ops.actions.count, 2)
@@ -147,7 +147,7 @@ final class LegacyCompatTests: XCTestCase {
         chmod(library, 0o555)
         defer { chmod(library, 0o755) }
         var notices: [String] = []
-        XCTAssertEqual(place(Ops(stderr: { notices.append($0) })), .failed)
+        XCTAssertEqual(place(testOps(stderr: { notices.append($0) })), .failed)
         XCTAssertEqual(notices.count, 1)
         XCTAssertTrue(notices[0].hasPrefix("gluon: could not place Steam.dll in \(library)"))
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
@@ -161,7 +161,7 @@ final class LegacyCompatTests: XCTestCase {
         mkdir(FileSystem.join(prefix, "drive_c"))
         chmod(library, 0o555)
         defer { chmod(library, 0o755) }
-        let ops = Ops(stderr: { _ in }, runner: { _, _, _ in 0 })
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
         let outcome = try PrefixSetup.prepare(
             PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
                                 backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d)),
@@ -182,7 +182,7 @@ final class LegacyCompatTests: XCTestCase {
         let context = makeContext(tmp, ["GLUON_APP_SUPPORT": appSupport, "SteamAppId": "5",
                                         "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd"),
                                         "STEAM_COMPAT_INSTALL_PATH": installPath])
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "run", "/nonexistent.exe"], ctx: context, ops: ops), 0)
         XCTAssertTrue(ops.actions.contains("copy \(fetched) \(placed)"))
     }

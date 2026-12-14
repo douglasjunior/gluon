@@ -58,7 +58,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |
-| [0048](0048-directx-fallback-for-multi-api-games.md) | Lower DirectX path for games that ship more than one | Accepted | 2026-12-12 |
+| [0048](0048-directx-fallback-for-multi-api-games.md) | Lower DirectX path for games that ship more than one | Amended by 0057 | 2026-12-12 |
 | [0049](0049-no-wine-crash-dialog.md) | Do not open Wine's crash dialog, and keep winedbg's backtrace | Accepted | 2026-12-12 |
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |
 | [0051](0051-load-the-overlay-in-the-game-process.md) | Load the Steam overlay in the game's process, with or without Steamworks | Accepted | 2026-12-12 |

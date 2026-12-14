@@ -27,8 +27,8 @@ enum Presented: Equatable {
     case cancel
     case removeConfirm
     case appManagement
-    /// A game closed with an error and has a lower DirectX path to offer.
-    case directXOffer(DirectXOffer)
+    /// A game closed with an error and a remedy is on offer: its lower DirectX path or the other runtime.
+    case runSuggestion(RunSuggestionOffer)
     /// "Switch how this game runs?", before a game's runtime changes.
     case variantChange(VariantChange)
 }

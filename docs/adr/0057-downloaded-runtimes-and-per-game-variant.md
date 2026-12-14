@@ -66,6 +66,17 @@ saves follow the active prefix instead of existing twice. The DXMT shader cache
 and the GStreamer registry are kept per variant. Data a game keeps elsewhere in the prefix (registry, `ProgramData`)
 stays with the old prefix, so the app warns before a switch that progress of a game without Steam Cloud can be lost.
 
+### After a game closes early
+
+The offer Gluon.app makes after an early exit ([0048](0048-directx-fallback-for-multi-api-games.md)) becomes one
+mechanism with two remedies, decided by one pure policy in the launcher, one offer at a time: the game's lower DirectX
+path first (it keeps the prefix), else the other variant, when that variant runs on this macOS and supports the game's
+DirectX generation, the variant that failed was not the user's explicit choice, and the user did not decline that
+offer before. Accepting the variant goes through the same switch as the Home picker. This is how a game that needs
+`arm64` is found without a list of games or guesses about its DRM: Denuvo alone does not mean it (Hogwarts Legacy uses
+Denuvo and runs on `cx`), and nothing in the executable says whether it uses the x86 debug registers. Quirks keep the
+variant of games already known to need one.
+
 ### Publishing and downloading
 
 - `scripts/build.sh --variant=<variant>` builds `dist/runtimes/<variant>`; `scripts/build-tool.sh` builds `dist/tool`.
@@ -95,6 +106,7 @@ remove the size concern that kept Gecko out ([0037](0037-ship-wine-mono.md)). Th
 
 ## More Information
 
+- Amends [0048](0048-directx-fallback-for-multi-api-games.md): the failed-run offer also suggests the other variant.
 - Supersedes the embedded runtime of [0017](0017-swiftui-setup-app-distributed-as-dmg.md) and its move-to-Applications
   requirement; amends [0021](0021-content-addressed-prebuilt-runtime.md), [0023](0023-developer-id-signed-and-notarized.md)
   and [0037](0037-ship-wine-mono.md).

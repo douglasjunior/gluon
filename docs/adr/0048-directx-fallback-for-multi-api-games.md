@@ -1,6 +1,6 @@
 # 0048 — Lower DirectX path for games that ship more than one
 
-- Status: Accepted
+- Status: Amended by [0057](0057-downloaded-runtimes-and-per-game-variant.md)
 - Date: 2026-12-12
 
 ## Context and Problem Statement

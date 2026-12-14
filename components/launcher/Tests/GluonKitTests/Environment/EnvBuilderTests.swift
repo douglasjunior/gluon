@@ -6,7 +6,7 @@ final class EnvBuilderTests: XCTestCase {
     override func setUp() { tmp = makeTemp() }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    private func quietOps() -> Ops { Ops(dryRun: true, stderr: { _ in }) }
+    private func quietOps() -> Ops { testOps(dryRun: true, stderr: { _ in }) }
 
     private func build(_ env: [String: String], variant: WineVariant = .cx) -> EnvBuilder.Result {
         let c = makeContext(tmp, env, variant: variant)
@@ -53,7 +53,7 @@ final class EnvBuilderTests: XCTestCase {
     func testTheArm64VariantFallsBackFromD3DMetalAndHasNoMsync() {
         var msgs: [String] = []
         let c = makeContext(tmp, ["SteamAppId": "292030"], variant: .arm64)
-        let r = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { msgs.append($0) }))
+        let r = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: testOps(dryRun: true, stderr: { msgs.append($0) }))
         XCTAssertNil(r.env["WINEMSYNC"])
         XCTAssertEqual(r.backends.d3d11, .dxmt)
         XCTAssertEqual(r.backends.d3d12, .wined3d)

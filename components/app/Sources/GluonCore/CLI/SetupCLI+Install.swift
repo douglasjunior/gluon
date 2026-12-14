@@ -119,6 +119,6 @@ extension SetupCLI {
         SetupFlow(setup, autoYes: assumeYes, confirm: { [readAnswer] prompt in
             guard let answer = readAnswer(prompt + " [y/N]") else { return false }
             return answer.lowercased().hasPrefix("y") && answer.count == 1
-        })
+        }, macOS: macOS)
     }
 }

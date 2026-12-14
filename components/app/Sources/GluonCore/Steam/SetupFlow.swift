@@ -16,9 +16,11 @@ public struct SetupFlow {
     public var openGptkPage: () async -> Void
 
     public init(_ setup: SteamSetup, autoYes: Bool = true, confirm: @escaping (String) -> Bool = { _ in false },
-                openGptkPage: @escaping () async -> Void = {}) {
+                openGptkPage: @escaping () async -> Void = {},
+                macOS: OperatingSystemVersion = SystemCheck.macOSVersion()) {
         self.setup = setup
         runtimes = RuntimeInstaller(paths: setup.paths)
+        runtimes.macOS = macOS
         self.autoYes = autoYes
         self.confirm = confirm
         self.openGptkPage = openGptkPage

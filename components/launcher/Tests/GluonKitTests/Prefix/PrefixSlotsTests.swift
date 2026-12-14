@@ -9,7 +9,7 @@ final class PrefixSlotsTests: XCTestCase {
 
     private var prefix: String { FileSystem.join(tmp, "cd/pfx") }
     private func slots(dryRun: Bool = false) -> PrefixSlots {
-        PrefixSlots(prefix: prefix, ops: Ops(dryRun: dryRun, stderr: { self.notices.append($0) }))
+        PrefixSlots(prefix: prefix, ops: testOps(dryRun: dryRun, stderr: { self.notices.append($0) }))
     }
     private func text(_ path: String) -> String? { FileSystem.readBytes(path).map { String(decoding: $0, as: UTF8.self) } }
     private func marker(_ dir: String) -> String? { text(FileSystem.join(dir, PrefixSlots.markerName)) }
@@ -76,12 +76,12 @@ final class PrefixSlotsTests: XCTestCase {
     }
 
     func testATrailingSlashNamesTheSameSlots() {
-        XCTAssertEqual(PrefixSlots(prefix: prefix + "/", ops: Ops(stderr: { _ in })).parked(.arm64), prefix + ".arm64")
+        XCTAssertEqual(PrefixSlots(prefix: prefix + "/", ops: testOps(stderr: { _ in })).parked(.arm64), prefix + ".arm64")
     }
 
     func testADryRunReportsTheSwitchAndMovesNothing() throws {
         write(FileSystem.join(prefix, "drive_c/cx.txt"), "cx")
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         _ = try PrefixSlots(prefix: prefix, ops: ops).activate(.arm64)
         XCTAssertEqual(ops.actions, ["rename \(prefix) \(prefix).cx", "write \(prefix)/.gluon-variant"])
         XCTAssertFalse(FileSystem.entryExists(prefix + ".cx"))
@@ -97,7 +97,7 @@ final class PrefixSlotsTests: XCTestCase {
     }
 
     private func layout(_ variant: WineVariant) -> ProfileLayout {
-        ProfileLayout(variant: variant, login: "tester", ops: Ops(stderr: { _ in }))
+        ProfileLayout(variant: variant, login: "tester", ops: testOps(stderr: { _ in }))
     }
 
     func testTheUsersDataMovesFromTheParkedPrefixAndTheNewerCopyWins() {
@@ -136,7 +136,7 @@ final class PrefixSlotsTests: XCTestCase {
     func testNothingIsCarriedWithoutAProfileOnBothSides() {
         write(FileSystem.join(prefix + ".cx", "drive_c/users/crossover/Documents/a"), "a")
         mkdir(prefix)
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         PrefixSlots(prefix: prefix, ops: ops).carryProfile(from: PrefixSlots.Switch(from: .cx, parked: prefix + ".cx"),
                                                             layout: layout(.arm64))
         XCTAssertEqual(ops.actions, [])

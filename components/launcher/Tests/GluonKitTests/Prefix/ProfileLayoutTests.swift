@@ -7,7 +7,7 @@ final class ProfileLayoutTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
     func layout(variant: WineVariant = .cx, login: String = "douglas") -> ProfileLayout {
-        ProfileLayout(variant: variant, login: login, ops: Ops(stderr: { _ in }))
+        ProfileLayout(variant: variant, login: login, ops: testOps(stderr: { _ in }))
     }
     func users() -> String { FileSystem.join(tmp, "pfx", "drive_c", "users") }
     func fullSetup(_ l: ProfileLayout) { l.ensureSteamuser(FileSystem.join(tmp, "pfx")); l.ensureRealShellDirs(FileSystem.join(tmp, "pfx")); l.ensureLegacyUserPaths(FileSystem.join(tmp, "pfx")) }

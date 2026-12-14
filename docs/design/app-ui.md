@@ -354,6 +354,15 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     The game can start once the download is done." (**Switch** / **Cancel**). A runtime that is not installed is then
     downloaded, with a progress bar, "Downloading… 450 MB of 1.1 GB" and **Cancel** on the card; a failed download
     shows "The download did not finish. Check your internet connection and try again." with **Try again**.
+  - **Offer after a game closed early** (`pendingSuggestion` in the game's file): the launcher opens Gluon in the
+    background and it comes to the front with one dialog per game, queued behind any dialog already open and shown once
+    per run of the app. Title: the game's name (Steam's, else the executable's, else "App <id>"). Lower DirectX:
+    "<Game> closed early. It also supports DirectX 9.", "Gluon can start this game in the lower DirectX from now on.",
+    **Use DirectX 9**. Other runtime: "<Game> closed right after starting. Try it with ARM native (FEX)?", "Some games,
+    such as ones whose DRM needs x86 debug registers, only run on ARM native." (Rosetta: "Some games run better with
+    Rosetta."), **Use ARM native (FEX)**. Both end with where to undo it on Home (the **Use DirectX 9 for this game**
+    switch, or **Runs with**) and **Not now**, which is not offered again. **Use DirectX N** sets the switch;
+    **Use <runtime>** is the **Runs with** choice, with its confirmation and download.
   - Empty state: controller icon, **No games yet**, "Open Steam, pick a Windows game and press Play. It shows up here
     after it runs with Gluon."
   - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link opens the

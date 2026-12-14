@@ -10,7 +10,7 @@ final class LowerDirectXTests: XCTestCase {
     }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    private func quietOps() -> Ops { Ops(dryRun: true, stderr: { _ in }) }
+    private func quietOps() -> Ops { testOps(dryRun: true, stderr: { _ in }) }
 
     private func context(_ extra: [String: String] = [:]) -> Context {
         makeContext(tmp, ["SteamAppId": "7670", "GLUON_APP_SUPPORT": support].merging(extra) { a, _ in a })
@@ -59,7 +59,7 @@ final class LowerDirectXTests: XCTestCase {
     func testTheChoiceIsLoggedWithAGluonLine() {
         var lines: [String] = []
         let c = context()
-        let ops = Ops(dryRun: true, stderr: { lines.append($0) })
+        let ops = testOps(dryRun: true, stderr: { lines.append($0) })
         _ = EnvBuilder.build(ctx: c, env: c.env, args: [], hiding: .d3d10, ops: ops)
         XCTAssertEqual(lines, ["gluon: lower DirectX chosen for this game, hiding Direct3D 10 "
                                + "(d3d10, d3d10_1, d3d10core)\n"])

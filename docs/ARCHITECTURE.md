@@ -154,8 +154,9 @@ is Gluon's own, and the launcher tells `gluon_bridge.exe` which DLLs `ActiveProc
 `DirectXDetector` finds the Direct3D generations a game executable names, and `GameState` (`GluonKit`, the one reader
 and writer of `games/<appid>.json` for the launcher and Gluon.app) keeps them. When the user chose the lower path in
 Gluon.app, `EnvBuilder` hides the highest generation's DLLs through `WINEDLLOVERRIDES` (`LowerDirectX`) and the game
-falls back by itself. After a game with a lower path closes early, `FailedRunSuggestion` records a pending suggestion
-and runs `open -g` on Gluon.app, which shows a dialog (`DirectXOfferPresenter`); Home has the option on each game's
+falls back by itself. After a game closes early, `RunSuggestionPolicy` picks one remedy (this path, else the other
+Wine variant) and `RunSuggestionRecorder` records it as `pendingSuggestion` and runs `open -g` on Gluon.app, which shows
+a dialog (`RunSuggestionPresenter`); Home has the option on each game's
 card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file, the keys and the thresholds:
 [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
 

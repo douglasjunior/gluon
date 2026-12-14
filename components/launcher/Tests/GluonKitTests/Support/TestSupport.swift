@@ -2,6 +2,17 @@ import Foundation
 import XCTest
 @testable import GluonKit
 
+/// The macOS every test runs on unless it names another: new enough for every variant, so no test depends on the Mac
+/// that runs it.
+let testMacOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+
+/// An `Ops` with a fixed macOS; the tests never read the host's.
+func testOps(dryRun: Bool = false, macOS: OperatingSystemVersion = testMacOS, stderr: @escaping (String) -> Void,
+             log: FileHandle? = nil,
+             runner: @escaping Ops.CommandRunner = { Spawn.run($0, env: $1, quiet: $2) }) -> Ops {
+    Ops(dryRun: dryRun, macOS: macOS, stderr: stderr, log: log, runner: runner)
+}
+
 func makeTemp() -> String {
     let p = NSTemporaryDirectory() + "gluonkit-\(UUID().uuidString)"
     try! FileManager.default.createDirectory(atPath: p, withIntermediateDirectories: true)

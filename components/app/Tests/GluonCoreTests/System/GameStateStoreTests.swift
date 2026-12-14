@@ -19,7 +19,7 @@ final class GameStateStoreTests: XCTestCase {
     private func game(pending: Bool = false) -> GameState {
         var state = GameState()
         state.directX = [.d3d9, .d3d10]
-        state.suggestionPending = pending
+        state.pendingSuggestion = pending ? .lowerDirectX(.d3d9) : nil
         return state
     }
 
@@ -50,19 +50,19 @@ final class GameStateStoreTests: XCTestCase {
         try store.setUseLowerDirectX(true, appId: "7670")
         let state = load("7670")
         XCTAssertTrue(state.useLowerDirectX)
-        XCTAssertFalse(state.suggestionPending)
+        XCTAssertNil(state.pendingSuggestion)
         XCTAssertEqual(state.directX, [.d3d9, .d3d10])
         try store.setUseLowerDirectX(false, appId: "7670")
         XCTAssertFalse(load("7670").useLowerDirectX)
-        XCTAssertFalse(load("7670").suggestionDismissed)
+        XCTAssertEqual(load("7670").dismissedSuggestions, [])
     }
 
     func testDismissingWithdrawsTheOfferForGood() throws {
         try save(game(pending: true), appId: "7670")
-        try store.dismissOffer(appId: "7670")
+        try store.dismiss(.lowerDirectX(.d3d9), appId: "7670")
         let state = load("7670")
-        XCTAssertFalse(state.suggestionPending)
-        XCTAssertTrue(state.suggestionDismissed)
+        XCTAssertNil(state.pendingSuggestion)
+        XCTAssertEqual(state.dismissedSuggestions, [.lowerDirectX(.d3d9)])
         XCTAssertFalse(state.useLowerDirectX)
     }
 
@@ -90,7 +90,7 @@ final class GameStateStoreTests: XCTestCase {
         try store.setVariant(.arm64, appId: "7670")
         XCTAssertEqual(load("7670").variant, .arm64)
         XCTAssertEqual(load("7670").directX, [.d3d9, .d3d10])
-        XCTAssertTrue(load("7670").suggestionPending)
+        XCTAssertEqual(load("7670").pendingSuggestion, .lowerDirectX(.d3d9), "a suggestion of another remedy waits")
         try store.setVariant(nil, appId: "7670")
         XCTAssertNil(load("7670").variant)
         // A game that never ran gets its file from the choice.

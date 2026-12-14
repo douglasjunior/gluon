@@ -1,12 +1,13 @@
 import Foundation
 
 /// Shows each pending offer once per run of the app, always in a dialog (ADR 0048). The effects are injected so the
-/// policy is testable without windows.
+/// policy is testable without windows. Answering is not here: each remedy goes through the same path as the matching
+/// option on Home.
 @MainActor
-public final class DirectXOfferPresenter {
+public final class RunSuggestionPresenter {
     private let store: GameStateStore
     private let steamName: (String) -> String?
-    private let show: (DirectXOffer) -> Void
+    private let show: (RunSuggestionOffer) -> Void
     private let activate: () -> Void
     private var shown = Set<String>()
 
@@ -15,7 +16,7 @@ public final class DirectXOfferPresenter {
     ///   - activate: brings the app to the front; run once per call that shows something, because the launcher opens
     ///     the app in the background and a dialog nobody sees is no offer.
     public init(store: GameStateStore, steamName: @escaping (String) -> String?,
-                show: @escaping (DirectXOffer) -> Void, activate: @escaping () -> Void) {
+                show: @escaping (RunSuggestionOffer) -> Void, activate: @escaping () -> Void) {
         self.store = store
         self.steamName = steamName
         self.show = show
@@ -30,10 +31,4 @@ public final class DirectXOfferPresenter {
         fresh.forEach(show)
         activate()
     }
-
-    /// "Use DirectX N": the game starts on its lower path from now on.
-    public func accept(appId: String) throws { try store.setUseLowerDirectX(true, appId: appId) }
-
-    /// "Not now": the game is not offered again.
-    public func decline(appId: String) throws { try store.dismissOffer(appId: appId) }
 }
