@@ -122,7 +122,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
   - **Rosetta (x86)**, no badge: "Runs games the way most Windows games expect, through Apple's Rosetta." ·
     "Works with the most games" · "DirectX 12 through Apple's toolkit" · "Needs Rosetta".
   - **ARM native (FEX)**, *Experimental*: "Runs games on the Apple chip directly, without Rosetta." · "No Rosetta
-    needed" · "Needed by some copy protection" · "Experimental: no DirectX 12 yet".
+    needed" · "Needed by some DRM, such as Denuvo" · "Experimental: no DirectX 12 yet".
   - A runtime this Mac cannot run shows "Needs macOS N" in place of its badge and cannot be picked.
 - **No preselection on a first install:** neither card is selected until the user picks one. A saved
   `defaultVariant` that this Mac supports (re-running setup) stays preselected.

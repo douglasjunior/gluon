@@ -242,7 +242,7 @@
 "DirectX 12 through Apple's toolkit" = "DirectX 12 pelo toolkit da Apple";
 "Needs Rosetta" = "Precisa do Rosetta";
 "No Rosetta needed" = "Não precisa do Rosetta";
-"Needed by some copy protection" = "Exigido por algumas proteções contra cópia";
+"Needed by some DRM, such as Denuvo" = "Necessário para alguns DRMs, como o Denuvo";
 "Experimental: no DirectX 12 yet" = "Experimental: ainda sem DirectX 12";
 "Experimental" = "Experimental";
 "Needs macOS %@" = "Requer macOS %@";
