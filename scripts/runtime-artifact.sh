@@ -86,12 +86,32 @@ load_hash() {
 tag_of() { printf 'runtime-%s-%s' "$1" "$(printf '%s' "$2" | cut -c1-12)"; }
 base_of() { printf 'gluon-runtime-%s-%s' "$1" "$2"; }
 
-# runtime_exists <hash>: 0 when the variant's release has both the archive and its checksum.
+# runtime_exists <hash>: 0 when the variant's published release has both the archive and its checksum. A draft, which
+# is what an interrupted publish leaves, does not count.
 runtime_exists() {
-  local h="$1" base assets
+  local h="$1" base release
   base="$(base_of "$VARIANT" "$h")"
-  assets="$(gh_ release view "$(tag_of "$VARIANT" "$h")" --json assets --jq '.assets[].name' 2>/dev/null)" || return 1
-  grep -qx "$base.tar.xz" <<<"$assets" && grep -qx "$base.tar.xz.sha256" <<<"$assets"
+  release="$(gh_ release view "$(tag_of "$VARIANT" "$h")" --json isDraft,assets \
+    --jq 'select(.isDraft | not) | .assets[].name' 2>/dev/null)" || return 1
+  grep -qx "$base.tar.xz" <<<"$release" && grep -qx "$base.tar.xz.sha256" <<<"$release"
+}
+
+# STALE_DRAFT_SECONDS: how old a draft release must be to count as left over rather than being uploaded by a run that
+# publishes the same runtime right now (an upload takes minutes).
+readonly STALE_DRAFT_SECONDS=3600
+
+# delete_stale_drafts <tag>: deletes the stale draft releases of the tag, which a publish that did not finish leaves
+# behind and which would make a second release for the tag. The release API lists drafts only to a token that can
+# write, which publishing needs anyway.
+delete_stale_drafts() {
+  local tag="$1" repo id
+  repo="$(repository)"
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    log "Deleting the unfinished draft of $tag (release $id)"
+    gh api -X DELETE "repos/$repo/releases/$id" >/dev/null || die "could not delete the draft release $id of $tag"
+  done < <(gh api --paginate "repos/$repo/releases" --jq \
+    ".[] | select(.draft and .tag_name == \"$tag\" and (now - (.created_at | fromdateiso8601)) > $STALE_DRAFT_SECONDS) | .id")
 }
 
 # write_runtime_sbom <out dir> <base name>: CycloneDX SBOM of the runtime: the components that went into it plus the
@@ -190,6 +210,7 @@ publish_runtime() {
   done
   sha="${RUNTIME_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
   log "Publishing pre-release $tag"
+  delete_stale_drafts "$tag"
   # Draft first, publish after the assets are uploaded: a half-uploaded runtime is never visible to `runtime_exists`.
   if ! gh_ release create "$tag" "$d/$base.tar.xz" "$d/$base.tar.xz.sha256" "$d/$base.cdx.json" \
     --target "$sha" --draft --prerelease --latest=false \
@@ -207,7 +228,14 @@ Gluon.app downloads it through the \`runtimes.json\` of its release. It is not a
     fi
     die "could not create release $tag"
   fi
-  gh_ release edit "$tag" --draft=false --prerelease --latest=false >/dev/null
+  if ! gh_ release edit "$tag" --draft=false --prerelease --latest=false >/dev/null; then
+    # A concurrent run may have published the same runtime first (its own draft is then left for delete_stale_drafts).
+    if runtime_exists "$HASH"; then
+      log "$tag was published concurrently; nothing to do"
+      return 0
+    fi
+    die "could not publish release $tag"
+  fi
 }
 
 # ensure_runtime: dist/runtimes/<variant> at the current hash, fetched when it is released and built otherwise.

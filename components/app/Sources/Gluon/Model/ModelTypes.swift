@@ -42,19 +42,6 @@ struct VariantChange: Equatable {
     var variant: WineVariant?
 }
 
-/// A runtime download started from Home or Settings: its progress, or why it failed.
-struct RuntimeDownload: Equatable {
-    var phase: RuntimeInstallPhase?
-    var error: String?
-}
-
-/// Games the launcher could not start because their runtime is missing, by runtime.
-struct PendingRuntime: Identifiable, Equatable {
-    var variant: WineVariant
-    var gameNames: [String]
-    var id: WineVariant { variant }
-}
-
 enum TaskStatus {
     case waiting, running, done, failed
 }

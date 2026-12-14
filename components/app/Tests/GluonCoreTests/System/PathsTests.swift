@@ -22,8 +22,13 @@ final class PathsTests: XCTestCase {
         try GluonSettings().save(paths)
         try fileManager.createDirectory(at: paths.toolDir, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.runtimeDir(.cx), withIntermediateDirectories: true)
+        let toolWork = paths.newToolWorkDir()
+        try fileManager.createDirectory(at: toolWork, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: paths.newRuntimeWorkDir(.arm64), withIntermediateDirectories: true)
 
         paths.removeUserData()
+
+        XCTAssertFalse(fileManager.fileExists(atPath: toolWork.path), "a stopped tool install's folder goes too")
 
         XCTAssertFalse(fileManager.fileExists(atPath: paths.toolDir.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.runtimesDir.path))

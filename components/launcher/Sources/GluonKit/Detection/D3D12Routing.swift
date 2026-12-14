@@ -2,9 +2,9 @@ import Foundation
 
 /// Automatic D3D12 routing: a game `D3D12Detector` takes for a D3D12 title gets D3DMetal's dxgi/d3d11. The detector
 /// reads the game's own launch arguments first and the install's files otherwise. It runs after the per-game table
-/// (`Quirks`), so an exported or table-set GLUON_D3D11 always wins. `decide` is the one place that says whether a game
-/// needs Direct3D 12; it needs no runtime, so the launcher asks it before choosing one (`VariantResolver`). `apply`
-/// then sets the variable for the game `decide` routed.
+/// (`Quirks`), so an exported or table-set GLUON_D3D11 always wins. `decide` is the one place that says what a game
+/// requires of its runtime (`Outcome.requirement`); it needs no runtime, so the launcher asks it before choosing one
+/// (`VariantResolver`). `apply` then sets the variable for the game `decide` routed.
 enum D3D12Routing {
     enum Outcome: Equatable {
         /// Detection did not run (opted out, GLUON_D3D11 names another backend, no program) or found nothing, or the
@@ -16,8 +16,15 @@ enum D3D12Routing {
         /// game needs it, and nothing is left to detect.
         case preset
 
-        /// The game cannot run without a Direct3D 12 backend.
-        var needsD3D12: Bool { self != .notRouted }
+        /// What the game requires of its runtime: a routed game is a Direct3D 12 game and needs any backend for it;
+        /// a preset one was sent to D3DMetal by name and needs D3DMetal itself.
+        var requirement: RuntimeRequirement {
+            switch self {
+            case .notRouted: return .none
+            case .routed: return .direct3D12
+            case .preset: return .d3dMetal
+            }
+        }
     }
 
     /// Whether nothing has decided the D3D10/11 backend yet: quirks are not switched off and GLUON_D3D11 is unset.

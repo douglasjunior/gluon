@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes nothing; the DMG is a workflow artifact.
+        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact. Runtimes it has to build are still published, by their input hash, when the signing secrets exist.
         required: true
 
 permissions:
@@ -30,10 +30,11 @@ concurrency:
 jobs:
   # Content-addressed runtimes (docs/adr/0021-content-addressed-prebuilt-runtime.md, docs/adr/0057-downloaded-runtimes-and-per-game-variant.md):
   # reuses the release `runtime-<variant>-<hash12>` of each variant whose inputs are unchanged and builds, signs and
-  # publishes the others first.
+  # publishes the others first. The `release` job needs it, so it does not run either for a runtime pre-release.
   runtime:
     name: Runtimes
-    # The runtime pre-releases themselves (tag runtime-<hash12>) are not app releases.
+    # The runtime pre-releases themselves (tag runtime-<variant>-<hash12>) are not app releases. The ones runtime.yml
+    # creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
     if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
     uses: ./.github/workflows/runtime.yml
     with:
@@ -46,12 +47,12 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 75 # notarization can take a while
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SIGN: ${{ secrets.CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Check pinned dependencies
         run: ./scripts/deps.sh check
@@ -76,6 +77,7 @@ jobs:
 
       - name: Write runtimes.json
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CX_HASH: ${{ needs.runtime.outputs.cx-hash }}
           ARM64_HASH: ${{ needs.runtime.outputs.arm64-hash }}
         run: |
@@ -102,6 +104,7 @@ jobs:
       - name: Upload DMG to Release
         if: github.event_name == 'release'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" --clobber
@@ -109,6 +112,7 @@ jobs:
       - name: Note in the release that it is not signed
         if: github.event_name == 'release' && env.SIGN != 'true'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           note="> This release is not signed with a Developer ID nor notarized. macOS asks you to choose Open Anyway on first launch."

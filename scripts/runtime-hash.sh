@@ -9,15 +9,18 @@
 # Inputs, per variant (derived from what build.sh and the scripts it runs, and stage-runtime.sh, read):
 #   - the variant's SBOM components (runtime_components in scripts/lib/common.sh), by their pins.
 #   - git-tracked files, by content (working tree, not mtimes), sorted: the build and staging scripts and their shared
-#     libraries, the variant's Wine patches (and for arm64 the FEX patches and scripts), patches/lsteamclient, the
-#     native components the runtime holds, and the license files staged into it.
+#     libraries, the signing and packing of the published runtime (sign-runtime.sh, components/app/Runtime.entitlements
+#     and runtime-artifact.sh), the variant's Wine patches (and for arm64 the FEX patches and scripts),
+#     patches/lsteamclient, the native components the runtime holds, and the license files staged into it. Whoever
+#     publishes a runtime, from whichever branch, therefore published what any other run with the same hash would.
 #   - the variant's name and RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a
 #     pack format change, or a toolchain change on the GitHub runner image that should invalidate old runtimes).
 # NOT inputs, so changes to the tool or the app reuse the runtimes: the launcher, the enabler and the manifests
-# (scripts/build-tool.sh), the Swift app, tests, docs, workflows, sign-runtime.sh, runtime-artifact.sh and
-# package-app.sh. The signature is not an input either: only signed runtimes are published (docs/RELEASING.md). The
-# packaging scripts do source scripts/lib/common.sh, so a change to that file rebuilds the runtimes even when it only
-# matters to packaging; that is accepted, because the build scripts depend on it too (ADR 0024).
+# (scripts/build-tool.sh), the Swift app and its Launcher.entitlements, tests, docs, workflows, ci-signing.sh (it only
+# imports the certificate: the identity signs the same files either way) and package-app.sh. The signature itself is
+# not an input either: only signed and notarized runtimes are published (docs/RELEASING.md). The packaging scripts do
+# source scripts/lib/common.sh, so a change to that file rebuilds the runtimes even when it only matters to packaging;
+# that is accepted, because the build scripts depend on it too (ADR 0024).
 # Deterministic across machines: needs only git, jq, shasum, sort.
 set -euo pipefail
 
@@ -32,6 +35,7 @@ readonly COMMON_INPUT_PATHS="
 scripts/build.sh scripts/build-wine-libs.sh scripts/build-gstreamer.sh scripts/build-steam.sh scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/stage-wine-addons.sh scripts/prepare-lsteamclient.sh scripts/stage-runtime.sh
 scripts/deps.sh scripts/runtime-hash.sh scripts/lib/common.sh scripts/lib/build-prefix.sh
+scripts/sign-runtime.sh scripts/runtime-artifact.sh components/app/Runtime.entitlements
 patches/lsteamclient
 components/native.mk components/overlay-shim components/overlay-glfix components/overlay-loader components/lsteamclient
 components/steam-shim components/shared

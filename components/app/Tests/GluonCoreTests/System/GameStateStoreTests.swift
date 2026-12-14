@@ -116,7 +116,7 @@ final class GameStateStoreTests: XCTestCase {
     func testNotNowToARuntimeOfferClearsThatGameAndChangesNothingElse() throws {
         var waiting = game(pending: true)
         waiting.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
-        waiting.needsD3D12 = true
+        waiting.requirement = .direct3D12
         waiting.variant = .arm64
         try save(waiting, appId: "1")
         try save(waiting, appId: "2")
@@ -125,7 +125,7 @@ final class GameStateStoreTests: XCTestCase {
         expected.pendingRuntime = nil
         XCTAssertEqual(load("1"), expected, "the need persists, so the next launch asks again")
         XCTAssertNotNil(load("2").pendingRuntime)
-        XCTAssertEqual(store.pendingOffers { _ in "G" }.map(\.key), ["suggestion:1", "suggestion:2", "runtime:2"])
+        XCTAssertEqual(store.pendingOffers { _ in "G" }.map(\.appId), ["1", "2", "2"])
         try store.clearPendingRuntime(appId: "9")
         XCTAssertFalse(FileManager.default.fileExists(atPath: gamesDir.appendingPathComponent("9.json").path))
     }

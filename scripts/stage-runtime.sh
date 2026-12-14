@@ -45,7 +45,8 @@ What it does (all reproducible, nothing is installed on the host):
      and /System (rewritten to @rpath / @loader_path); fails if anything is left;
   3. strips Mach-O (strip -S/-x) and PE debug info and signs the changed Mach-O files ad hoc. The arm64 wine.app is
      left as build.sh signed it: signing a file inside it would drop the bundle's entitlements;
-  4. writes share/gluon/runtime-hash (scripts/runtime-hash.sh) and the license files.
+  4. writes share/gluon/runtime-hash (scripts/runtime-hash.sh) and the license files, with the license of the toolchain
+     whose runtime libraries are linked into the PE files (llvm-mingw for arm64).
 Needs only macOS base tools, plus the PE strip of the variant's MinGW toolchain (a build-time tool).
 EOF
 }
@@ -79,7 +80,7 @@ check_paths() {
 # 1. Copy the tree.
 copy_tree() {
   local excludes=(
-    --exclude=__pycache__ --exclude=.DS_Store '--exclude=/.gluon-*' --exclude=/include --exclude=/share/man
+    --exclude=__pycache__ --exclude=.DS_Store '--exclude=.gluon-*' --exclude=/include --exclude=/share/man
     --exclude=/lib/gptk --exclude=/lib/pkgconfig '--exclude=*.a' '--exclude=/lib/wine/*/*.a'
   )
   local tool
@@ -191,14 +192,13 @@ strip_pe_files() {
   done >"$PE_LIST"
   if [[ "$VARIANT" == arm64 ]]; then
     strip="$LLVM_MINGW/bin/llvm-strip"
-    [[ -x "$strip" ]] || { warn "$strip not found; PE files keep their debug info"; return 0; }
+    [[ -x "$strip" ]] || die "$strip not found; run ./scripts/build.sh --variant=arm64 or pass --no-strip"
     log "Stripping PE debug info (llvm-strip --strip-debug)"
     xargs -n 50 -P 4 "$strip" --strip-debug <"$PE_LIST" 2>/dev/null || true
     return 0
   fi
   if ! command -v x86_64-w64-mingw32-strip >/dev/null || ! command -v i686-w64-mingw32-strip >/dev/null; then
-    warn "mingw strip not found; PE files keep their debug info (install mingw-w64 on the build machine)"
-    return 0
+    die "the MinGW strip is not on PATH (mingw-w64 on the build machine); install it or pass --no-strip"
   fi
   log "Stripping PE debug info (mingw strip --strip-debug)"
   grep '/i386-windows/' "$PE_LIST" | xargs -n 50 -P 4 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true
@@ -224,6 +224,12 @@ write_metadata() {
   "$ROOT/scripts/runtime-hash.sh" --variant="$VARIANT" >"$OUT/share/gluon/runtime-hash"
   cp -f "$ROOT/LICENSE" "$OUT/share/licenses/gluon-LICENSE"
   cp -f "$ROOT/docs/LICENSES.md" "$OUT/share/licenses/LICENSES.md"
+  # llvm-mingw's compiler-rt, libc++ and libunwind are linked statically into the arm64 PE files; its LICENSE.TXT has
+  # the notices their licenses ask binary distributions to carry (docs/LICENSES.md).
+  if [[ "$VARIANT" == arm64 ]]; then
+    [[ -f "$LLVM_MINGW/LICENSE.TXT" ]] || die "$LLVM_MINGW/LICENSE.TXT not found; run ./scripts/build.sh --variant=arm64"
+    cp -f "$LLVM_MINGW/LICENSE.TXT" "$OUT/share/licenses/llvm-mingw-LICENSE.TXT"
+  fi
 }
 
 # Audit: no absolute dependency or install name may be left, and app bundles must still verify.

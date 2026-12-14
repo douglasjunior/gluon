@@ -75,7 +75,7 @@ enum PrefixSetup {
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
-        let switched = try slots.activate(req.ctx.variant)
+        try slots.activate(req.ctx.variant)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         }
@@ -84,7 +84,7 @@ enum PrefixSetup {
         layout.ensureSteamuser(req.prefix)
         layout.ensureRealShellDirs(req.prefix)
         layout.ensureLegacyUserPaths(req.prefix)
-        if let switched { slots.carryProfile(from: switched, layout: layout) }
+        slots.carryPending(layout: layout)
 
         let variant = req.ctx.variant
 

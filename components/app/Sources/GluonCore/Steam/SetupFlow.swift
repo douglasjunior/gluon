@@ -115,7 +115,7 @@ public struct SetupFlow {
         case .download(let variant, let release):
             out.heading("Getting the \(variant.rawValue) runtime")
             try runtimes.requireSupported(variant)
-            if RuntimeStatus.of(runtimes.store.installed(variant), release: release) == .current {
+            if RuntimeStatus.of(runtimes.store.installed(variant), release: release).isUpToDate {
                 out.log("   It is installed and up to date.")
                 return
             }
@@ -141,9 +141,7 @@ public struct SetupFlow {
     public func install(defaultVariant: WineVariant, skipGptk: Bool = false, setDefault: Bool = false,
                         onStep: ((InstallStep) -> Void)? = nil, onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
-        guard setup.toolSourceIsComplete else {
-            throw SetupError("no Gluon tool at \(setup.toolSource.path) (its launcher, gluon, is missing)")
-        }
+        guard setup.toolSourceIsComplete else { throw SetupError(setup.missingToolMessage) }
         try runtimes.requireSupported(defaultVariant)
         guard setup.dryRun || runtimes.store.installed(defaultVariant) != nil else {
             throw SetupError("the \(defaultVariant.rawValue) runtime is not installed in "
@@ -185,7 +183,7 @@ public struct SetupFlow {
 
     private func registerGluon(_ out: Output) async throws {
         out.heading("Registering Gluon in Steam's compatibility tools")
-        try await perform("copy \(setup.toolSource.path) to \(setup.paths.toolDir.path) and link "
+        try await perform("copy \(setup.toolSource?.path ?? "-") to \(setup.paths.toolDir.path) and link "
                           + "\(setup.toolLink.path) to it", out) {
             try setup.installTool()
             try setup.registerTool()

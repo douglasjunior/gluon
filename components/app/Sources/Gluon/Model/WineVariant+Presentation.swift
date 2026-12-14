@@ -18,15 +18,21 @@ extension WineVariant {
         }
     }
 
-    /// Short facts for the choice cards, the good ones first.
+    /// Short facts for the choice cards, the good ones first. What the runtime lacks follows from its properties, so
+    /// a runtime that gains Direct3D 12 or stops needing Rosetta loses the line by itself.
     var traits: [String] {
+        var good: [String] = []
+        if !needsRosetta { good.append(L("No Rosetta needed")) }
         switch self {
-        case .cx:
-            return [L("Works with the most games"), L("DirectX 12 through Apple's toolkit"), L("Needs Rosetta")]
-        case .arm64:
-            return [L("No Rosetta needed"), L("Needed by some DRM, such as Denuvo"),
-                    L("Experimental: no DirectX 12 yet")]
+        case .cx: good.append(L("Works with the most games"))
+        // Some DRM needs the x86 debug registers, which only this runtime gives a game; Gluon does not detect DRM.
+        case .arm64: good.append(L("Needed by some DRM, such as Denuvo"))
         }
+        if supportsD3DMetal { good.append(L("DirectX 12 through Apple's toolkit")) }
+        var lacks: [String] = []
+        if !supportsD3D12 { lacks.append(L("No DirectX 12 yet")) }
+        if needsRosetta { lacks.append(L("Needs Rosetta")) }
+        return good + lacks
     }
 
     /// "Needs macOS 26" when the runtime cannot run on this macOS, else nil.
@@ -42,16 +48,21 @@ extension WineVariant {
         }
     }
 
-    /// Why a game that needs DirectX 12 (or not) cannot be put on this runtime: "Needs macOS 26", else "No DirectX 12
-    /// on ARM yet". Nil when it can. The rule is `WineVariant.runs`.
-    func unavailableNote(on macOS: OperatingSystemVersion, needsD3D12: Bool) -> String? {
+    /// Why a game that requires `requirement` cannot be put on this runtime: "Needs macOS 26", "No DirectX 12 on ARM
+    /// yet" or "No D3DMetal on ARM". Nil when it can. The rule is `WineVariant.runs`.
+    func unavailableNote(on macOS: OperatingSystemVersion, requirement: RuntimeRequirement) -> String? {
         if let note = unsupportedNote(on: macOS) { return note }
-        return runs(needingD3D12: needsD3D12, on: macOS) ? nil : L("No DirectX 12 on %@ yet", architectureName)
+        guard !satisfies(requirement) else { return nil }
+        switch requirement {
+        case .none: return nil
+        case .direct3D12: return L("No DirectX 12 on %@ yet", architectureName)
+        case .d3dMetal: return L("No D3DMetal on %@", architectureName)
+        }
     }
 
     /// The name in a menu, which cannot show the note in a separate view.
-    func menuTitle(on macOS: OperatingSystemVersion, needsD3D12: Bool) -> String {
-        unavailableNote(on: macOS, needsD3D12: needsD3D12).map { "\(title) (\($0))" } ?? title
+    func menuTitle(on macOS: OperatingSystemVersion, requirement: RuntimeRequirement) -> String {
+        unavailableNote(on: macOS, requirement: requirement).map { "\(title) (\($0))" } ?? title
     }
 
     /// The card's badge; nil when the runtime needs none.

@@ -57,10 +57,20 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
     /// suggestions after a failed run) follows without another change.
     public var supportsD3D12: Bool { supportsD3DMetal }
 
-    /// A game can run on this runtime: this macOS runs it, and it has Direct3D 12 when the game needs it. The one
-    /// rule behind the runtime a launch picks for such a game and the runtimes Home lets the user choose.
-    public func runs(needingD3D12: Bool, on version: OperatingSystemVersion) -> Bool {
-        isSupported(on: version) && (!needingD3D12 || supportsD3D12)
+    /// The runtime gives the game what it requires.
+    public func satisfies(_ requirement: RuntimeRequirement) -> Bool {
+        switch requirement {
+        case .none: return true
+        case .direct3D12: return supportsD3D12
+        case .d3dMetal: return supportsD3DMetal
+        }
+    }
+
+    /// A game can run on this runtime: this macOS runs it, and it satisfies what the game requires. The one rule
+    /// behind the runtime a launch picks in place of a suggestion, the runtimes Home lets the user choose and the
+    /// runtime a failed run is offered.
+    public func runs(requiring requirement: RuntimeRequirement, on version: OperatingSystemVersion) -> Bool {
+        isSupported(on: version) && satisfies(requirement)
     }
 
     /// msync is part of CodeWeavers' Wine; WineHQ Wine has no such option.

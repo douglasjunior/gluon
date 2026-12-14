@@ -21,11 +21,28 @@ public struct RuntimeStore: Sendable {
         RuntimeStatus.of(installed(variant), release: catalog?.release(for: variant))
     }
 
-    /// Removes the runtime (only the link, for a linked one).
+    /// Removes the runtime (only the link, for a linked one). Throws `RuntimeInstallFailure.inUse` while a game runs
+    /// on it.
     public func remove(_ variant: WineVariant) throws {
         let dir = paths.runtimeDir(variant)
         guard dir.entryExists else { return }
+        let lock = try lockInstalled(variant)
+        defer { withExtendedLifetime(lock) {} }
         do { try FileManager.default.removeItem(at: dir) } catch { throw SetupError(wrapping: error) }
+    }
+
+    /// Takes the installed runtime's lock for its replacement or removal, without waiting; nil when no runtime is
+    /// installed, so there is nothing a game could run on. Throws `RuntimeInstallFailure.inUse` while a game runs on
+    /// it, or `other` when the lock cannot be taken.
+    public func lockInstalled(_ variant: WineVariant) throws -> RuntimeLock? {
+        guard installed(variant) != nil else { return nil }
+        do {
+            return try RuntimeLock(runtime: paths.runtimeDir(variant).path, mode: .exclusive)
+        } catch RuntimeLock.Failure.busy {
+            throw RuntimeInstallFailure.inUse(variant)
+        } catch {
+            throw RuntimeInstallFailure.other("\(error)")
+        }
     }
 
     /// Development: makes `runtimes/<variant>` a link to a runtime built in the checkout, replacing what was there.

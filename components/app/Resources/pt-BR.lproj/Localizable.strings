@@ -239,7 +239,7 @@
 "Some games run better with Rosetta." = "Alguns jogos rodam melhor com o Rosetta.";
 "Some games, such as ones whose DRM needs x86 debug registers, only run on ARM native." = "Alguns jogos, como os que têm uma DRM que usa registradores de depuração x86, só rodam no ARM nativo.";
 "You can change this later on the Home screen, in the game's card: \"%@\"." = "Você pode mudar isso depois na tela inicial, no cartão do jogo: \"%@\".";
-"Not installed. Only Rosetta (x86) needs it." = "Não instalado. Só o Rosetta (x86) precisa dele.";
+"Not installed, and not needed: ARM native (FEX) runs without it." = "Não instalado, e não é necessário: o ARM nativo (FEX) roda sem ele.";
 "Rosetta (x86)" = "Rosetta (x86)";
 "ARM native (FEX)" = "ARM nativo (FEX)";
 "Runs games the way most Windows games expect, through Apple's Rosetta." = "Roda os jogos do jeito que a maioria dos jogos de Windows espera, pelo Rosetta da Apple.";
@@ -249,13 +249,15 @@
 "Needs Rosetta" = "Precisa do Rosetta";
 "No Rosetta needed" = "Não precisa do Rosetta";
 "Needed by some DRM, such as Denuvo" = "Necessário para alguns DRMs, como o Denuvo";
-"Experimental: no DirectX 12 yet" = "Experimental: ainda sem DirectX 12";
+"No DirectX 12 yet" = "Ainda sem DirectX 12";
 "Experimental" = "Experimental";
 "Needs macOS %@" = "Requer macOS %@";
 "No DirectX 12 on %@ yet" = "Ainda sem DirectX 12 no %@";
+"No D3DMetal on %@" = "Sem D3DMetal no %@";
 "%@ uses DirectX 12" = "%@ usa DirectX 12";
+"%@ runs with Apple's D3DMetal" = "%@ roda com o D3DMetal da Apple";
 "DirectX 12 only runs with %@ for now. Download it?" = "Por enquanto, o DirectX 12 só roda com %@. Baixar?";
-"DirectX 12 only runs with %@ for now. Download it? (%@)" = "Por enquanto, o DirectX 12 só roda com %@. Baixar? (%@)";
+"D3DMetal is only available with %@. Download it?" = "O D3DMetal só está disponível com %@. Baixar?";
 "Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked." = "O Rosetta não foi instalado e este runtime precisa dele. Tente de novo e digite a senha do Mac quando pedir.";
 "Downloading… %@ of %@" = "Baixando… %@ de %@";
 "Checking the download…" = "Verificando o download…";
@@ -293,3 +295,9 @@
 "Update" = "Atualizar";
 "Choose another default first." = "Escolha outro padrão antes.";
 "Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted." = "O Steam vai fechar e abrir de novo. O Gluon sai do Steam e os arquivos do Gluon, inclusive os runtimes baixados e o toolkit de DirectX 12 que você adicionou, são apagados deste Mac. Seus jogos e seus saves não são apagados.";
+"Getting ready…" = "Preparando…";
+"Close the game running with %@ first." = "Feche antes o jogo que está rodando com %@.";
+"Not enough free space: the runtime needs about %@ and %@ is free. Free up some space and try again." = "Não há espaço livre suficiente: o runtime precisa de cerca de %@ e há %@ livres. Libere espaço e tente de novo.";
+"The download arrived damaged, so Gluon did not install it. Try again." = "O download chegou danificado, então o Gluon não o instalou. Tente de novo.";
+"Gluon could not unpack the download. Try again. If it keeps happening, report a bug." = "O Gluon não conseguiu descompactar o download. Tente de novo. Se continuar acontecendo, relate um bug.";
+"Something went wrong. Try again. If it keeps happening, report a bug." = "Algo deu errado. Tente de novo. Se continuar acontecendo, relate um bug.";

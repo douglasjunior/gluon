@@ -108,8 +108,8 @@ writes that file. Detection reads the executable again only when its path or mod
 | `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
-| `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen` or `needsD3D12`); Gluon.app offers its download. |
-| `needsD3D12` | Whether the game's last start was one that needs Direct3D 12, written by the launcher for Gluon.app. Default `false`. |
+| `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen`, `needsD3D12` or `needsD3DMetal`); Gluon.app offers its download. A request with another variant or reason is dropped. |
+| `requirement` | What the game's last start required of its runtime, written by the launcher for Gluon.app: `none`, `direct3D12` (detected as a Direct3D 12 game) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -129,9 +129,12 @@ declined the candidate. The candidates, in order: the lower path ("Try <Game> wi
 also supports DirectX 9.") when the game has one and is not on it; else the other Wine variant ("Try <Game> with ARM
 native (FEX)?", "It closed right after starting."), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
 `GLUON_VARIANT` or the user's choice for the game, this macOS cannot run it, or the executable names no Direct3D
-generation. A run that D3D12 detection took for Direct3D 12 skips the lower path and is offered only a variant with a
-D3D12 backend (`cx` after an early exit on `arm64`, nothing after one on `cx`). Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
-game's card, whatever the answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+generation. The other variant must also give the game what it requires (`requirement`), so a Direct3D 12 game or one
+set to D3DMetal is not offered `arm64`. A run that D3D12 detection took for Direct3D 12 skips the lower path; a game
+set to D3DMetal by its quirk or by you, such as The Witcher 3, keeps it. The launcher decides on the game's file as it
+is when the game ends, so an answer given in Gluon.app during the run counts. Accepting the variant is the **Runs
+with** choice on Home. The dialog says how to switch back, in the game's card, whatever the answer.
+[ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Wine variant for a game
 
@@ -146,19 +149,24 @@ Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, wit
 5. `defaultVariant` in `settings.json`;
 6. `cx`.
 
-Rules 4 to 6 are suggestions. One that names a runtime without Direct3D 12 (`arm64`) is replaced by `cx` for a game that
-needs Direct3D 12, and the dry run and the launcher's notices name that ("the game's need for Direct3D 12, in place of
-<rule>"). A game needs it when `GLUON_D3D11` already names `d3dmetal` (a quirk, or you) or the detection below finds
-it: the game's launch arguments, else file names in its install. Rules 1 to 3 are your word and are never replaced,
-so a Direct3D 12 game you put on `arm64` runs there without D3DMetal. When no runtime that has Direct3D 12 runs on this
-macOS, the launch stops with a `gluon:` line saying so.
+Rules 4 to 6 are suggestions. One that names a runtime without what the game requires is replaced by the first runtime
+that has it (today `cx`), and the dry run and the launcher's notices name that ("the game's need for Direct3D 12, in
+place of <rule>", or "for D3DMetal"). A game requires a Direct3D 12 backend when the detection below finds it (the
+game's launch arguments, else file names in its install), and D3DMetal itself when `GLUON_D3D11` already names
+`d3dmetal` (a quirk, or you). Rules 1 to 3 are your word and are never replaced, so a Direct3D 12 game you put on
+`arm64` runs there without D3DMetal. When no runtime that has what the game requires runs on this macOS, the launch
+stops with a `gluon:` line saying so.
 
 The launcher then runs on `runtimes/<variant>` in `$GLUON_APP_SUPPORT`. When that runtime is not installed, the launch
 stops with a `gluon:` line on stderr, the launcher records `pendingRuntime` in the game's file and opens Gluon.app,
 which offers the download; the next launch that finds its runtime clears `pendingRuntime`. The record names why:
-`variantChosen` (a rule above chose the runtime; Home shows a card) or `needsD3D12` (the game needs Direct3D 12;
-Gluon.app asks in a dialog, "<Game> uses DirectX 12", and **Not now** clears the record, so the next launch asks
-again).
+`variantChosen` (a rule above chose the runtime; Home shows a card), `needsD3D12` or `needsD3DMetal` (the game requires
+what only that runtime has; Gluon.app asks in a dialog, "<Game> uses DirectX 12" or "<Game> runs with Apple's
+D3DMetal", and **Not now** clears the record, so the next launch asks again).
+
+While a game runs, the launcher holds a shared lock on `runtimes/<variant>/.gluon-in-use`. Gluon.app does not update or
+remove a runtime a game runs on: it says to close the game first. A game started while Gluon.app replaces its runtime
+stops with a `gluon:` line saying so.
 
 The `arm64` variant needs macOS 26 or later ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)); `cx` needs macOS 15.
 On an older macOS the launcher skips a quirk or `defaultVariant` that names `arm64`, and a launch that asks for it
@@ -168,13 +176,17 @@ explicitly (rules 1 to 3) stops with a `gluon:` line naming the macOS it needs.
 |---|---|
 | `variant` | The user's choice of variant for the game; absent follows the quirk and `defaultVariant`. |
 | `pendingRuntime` | The variant whose runtime the last launch did not find; Gluon.app offers to download it. |
+| `requirement` | What the game required of its runtime at its last start. |
 
 The game's prefix, `compatdata/<appid>/pfx`, always belongs to the variant that runs, so Steam Cloud keeps finding
-saves there. Its `.gluon-variant` file names its variant (a prefix without it is `cx`). When the game starts on another
-variant, the launcher renames `pfx` to `pfx.<old variant>`, renames `pfx.<new variant>` back to `pfx` (or lets Wine
-create a new prefix), and moves `Documents`, `Saved Games`, `AppData/Local` and `AppData/Roaming` from the old prefix's
-profile into the new one, keeping the newer of two copies of a file and the other in `pfx/gluon-profile-backup`.
-Anything else the game keeps in the prefix (registry, `ProgramData`) stays with the old prefix.
+saves there. Its `.gluon-variant` file names its variant; `cx` is the base variant, so a prefix without the file is
+`cx`'s. A new prefix is made as `pfx.new` with that file and then renamed to `pfx`. When the game starts on another
+variant, the launcher marks the incoming prefix (`pfx.<new variant>`, or a new one) with `.gluon-carry-from` naming the
+old variant, renames `pfx` to `pfx.<old variant>` and the incoming prefix to `pfx`. Once Wine has made its profile, it
+moves `Documents`, `Saved Games`, `AppData/Local` and `AppData/Roaming` from the old prefix's profile into the new one,
+keeping the newer of two copies of a file and the other in `pfx/gluon-profile-backup`, and removes the mark. A launch
+that stops before that leaves the mark, and the next launch moves the saves. Anything else the game keeps in the prefix
+(registry, `ProgramData`) stays with the old prefix.
 
 ## Valve's legacycompat files
 

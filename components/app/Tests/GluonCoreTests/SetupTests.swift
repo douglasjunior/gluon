@@ -93,6 +93,23 @@ final class SetupTests: XCTestCase {
         XCTAssertThrowsError(try broken.installTool())
     }
 
+    func testAToolInstallRemovesWorkFoldersAnInterruptedOneLeft() throws {
+        let (e, s) = try makeEnv()
+        try write("half a copy", e.paths.appSupport.appendingPathComponent(".tool-stale/gluon"))
+        try s.installTool()
+        XCTAssertEqual(e.paths.toolWorkDirs(), [])
+        XCTAssertTrue(e.paths.toolDir.appendingPathComponent("gluon").isRegularFile)
+    }
+
+    func testACopyOfGluonWithoutAToolCannotInstallAndSaysWhy() async throws {
+        var (_, s) = try makeEnv()
+        s.toolSource = nil
+        XCTAssertFalse(s.toolSourceIsComplete)
+        XCTAssertThrowsError(try s.installTool()) { error in
+            XCTAssertEqual("\(error)", "this copy of Gluon holds no tool to install; download Gluon again")
+        }
+    }
+
     func testEnablerInstallAndUninstallRoundTrip() async throws {
         let (e, s) = try makeEnv()
         try s.installTool()
@@ -567,7 +584,6 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(cli.parseInstallOptions(["--runtime", arm.path]).exitCode, 2)
         XCTAssertEqual(cli.parseInstallOptions(["--runtime", "cx=/nonexistent"]).exitCode, 1)
         XCTAssertEqual(cli.parseInstallOptions(["--default-variant", "x86"]).exitCode, 2)
-        XCTAssertEqual(cli.parseInstallOptions(["--with-wine11"]).exitCode, 2)
         XCTAssertEqual(cli.parseInstallOptions(["--tool"]).exitCode, 2)
     }
 

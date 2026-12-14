@@ -11,32 +11,31 @@ enum RunSuggestionRecorder {
         /// The game's state as the run starts it, with the Direct3D generations it ran on.
         var game: GameState
         var otherCauses: [RunSuggestionPolicy.OtherCause]
-        var needsD3D12 = false
+        var requirement = RuntimeRequirement.none
         var logPath: String
     }
 
-    /// `ctx` names the runtime the run used and the rule that chose it.
+    /// `ctx` names the runtime the run used and the rule that chose it. The policy runs on the game's file as it is
+    /// after the run, since the user may have answered or changed a choice in Gluon.app meanwhile, with the Direct3D
+    /// generations the run started with.
     static func afterRun(_ start: Start, elapsed: TimeInterval, status: Int32, ctx: Context, ops: Ops) {
         // The tail is Latin-1 because that never fails, even when it starts inside a multi-byte character, and the
         // markers are ASCII.
         let tail = FileSystem.readTail(start.logPath, limit: logTailBytes).flatMap {
             String(bytes: $0, encoding: .isoLatin1)
         }
-        let launch = RunSuggestionPolicy.Launch(game: start.game, otherCauses: start.otherCauses,
-                                                needsD3D12: start.needsD3D12, variant: ctx.variant,
-                                                source: ctx.variantSource, macOS: ops.macOS)
         let run = RunSuggestionPolicy.Run(elapsed: elapsed, status: status, logTail: tail ?? "")
-        guard let suggestion = RunSuggestionPolicy.suggestion(for: launch, after: run) else { return }
-        // The app may have saved its own fields during the run, so only the launcher's field is changed.
-        let appId = Context.appId(ctx.env)
-        var current = GameState.load(appSupport: ctx.appSupportDir, appId: appId)
-        current.pendingSuggestion = suggestion
-        do {
-            try current.save(appSupport: ctx.appSupportDir, appId: appId, ops: ops)
-        } catch {
-            ops.notice("gluon: cannot save the suggestion \(suggestion.token): \(error)\n")
-            return
+        var recorded: RunSuggestion?
+        let saved = GameState.update(appSupport: ctx.appSupportDir, appId: Context.appId(ctx.env), ops: ops) { state in
+            var game = state
+            game.directX = start.game.directX
+            let launch = RunSuggestionPolicy.Launch(game: game, otherCauses: start.otherCauses,
+                                                    requirement: start.requirement, variant: ctx.variant,
+                                                    source: ctx.variantSource, macOS: ops.macOS)
+            recorded = RunSuggestionPolicy.suggestion(for: launch, after: run)
+            if let recorded { state.pendingSuggestion = recorded }
         }
+        guard let suggestion = recorded, saved else { return }
         ops.notice("gluon: the game closed early; suggesting \(suggestion.token) in Gluon.app\n")
         ops.openGluonApp(background: true)
     }

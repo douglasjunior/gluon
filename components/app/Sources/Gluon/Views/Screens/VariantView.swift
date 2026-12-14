@@ -31,7 +31,7 @@ struct VariantView: View {
     }
 
     private var downloadHint: String? {
-        guard let variant = model.setupVariant, model.runtimeStatus[variant] != .current,
+        guard let variant = model.setupVariant, !(model.runtimeStatus[variant]?.isUpToDate ?? false),
               let release = model.catalog?.release(for: variant) else { return nil }
         return L("Gluon downloads it during setup (%@).", RuntimeSize.text(release.size))
     }

@@ -122,7 +122,11 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
   - **Rosetta (x86)**, no badge: "Runs games the way most Windows games expect, through Apple's Rosetta." ·
     "Works with the most games" · "DirectX 12 through Apple's toolkit" · "Needs Rosetta".
   - **ARM native (FEX)**, *Experimental*: "Runs games on the Apple chip directly, without Rosetta." · "No Rosetta
-    needed" · "Needed by some DRM, such as Denuvo" · "Experimental: no DirectX 12 yet".
+    needed" · "Needed by some DRM, such as Denuvo" · "No DirectX 12 yet".
+  - The facts about Rosetta and DirectX 12 follow the runtime's properties (`needsRosetta`, `supportsD3D12`,
+    `supportsD3DMetal`), so they change by themselves when a runtime does. The DRM line is a fact about some DRM:
+    some need the x86 debug registers, which only ARM native gives a game, and Denuvo is an example; Gluon does not
+    detect DRM.
   - A runtime this Mac cannot run shows "Needs macOS N" in place of its badge and cannot be picked.
 - **No preselection on a first install:** neither card is selected until the user picks one. A saved
   `defaultVariant` that this Mac supports (re-running setup) stays preselected.
@@ -145,7 +149,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
      **Install** opens the standard administrator prompt (`softwareupdate --install-rosetta`). A failed or cancelled
      install says "The install did not finish. Press Install again and enter your Mac password when asked." Required
      only when the chosen runtime is Rosetta (x86) or a Rosetta (x86) runtime is installed; otherwise a missing Rosetta
-     reads "Not installed. Only Rosetta (x86) needs it." and does not hold Continue back.
+     reads "Not installed, and not needed: ARM native (FEX) runs without it." and does not hold Continue back.
   4. **Steam**: "Found at /Applications/Steam.app." Not found: "Steam is not installed. Download it, install it, then
      press Check again." Action **Download Steam** (opens the browser).
   5. **Free space**: "182 GB free (about 6 GB needed)." Short: "Only X GB free. Gluon needs about 6 GB. Free up some
@@ -343,20 +347,25 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
   - **Runtime requests** (above the games): when the launcher stopped a game because the runtime it was given is not
     installed (`pendingRuntime` with the reason `variantChosen` in the game's file), a card "<games> needs <runtime>", "Gluon has to download it before the game
     can start.", **Download** and **Not now**; a running download shows its progress bar instead. The request is
-    cleared once that runtime is installed, or by Not now. A game that stopped because it needs DirectX 12 is a dialog,
-    below, not a card.
+    cleared once that runtime is installed, or by Not now. A game that stopped because it requires what only another
+    runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Source: Steam config and compatibility logs.
   - **Runs with** on every game card: a menu with "Default (<default runtime>)", "Rosetta (x86)" and "ARM native
     (FEX)", hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the
-    runtime without it is disabled with the note "No DirectX 12 on ARM yet" in its name, like "Needs macOS 26" for one
-    this Mac cannot run, and "Default (<runtime>)" names the one the launcher uses for that game. A change of the runtime the game actually uses first
-    asks "Run <game> with <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon copies your
-    saves in Documents, Saved Games and AppData over to the other one.", the warning "Progress the game keeps anywhere
-    else can be lost, unless the game uses Steam Cloud.", and, when that runtime is missing, "Gluon downloads it first.
-    The game can start once the download is done." (**Switch** / **Cancel**). A runtime that is not installed is then
-    downloaded, with a progress bar, "Downloading… 450 MB of 1.1 GB" and **Cancel** on the card; a failed download
-    shows "The download did not finish. Check your internet connection and try again." with **Try again**.
+    runtime without it is disabled with the note "No DirectX 12 on ARM yet" in its name ("No D3DMetal on ARM" for a
+    game set to D3DMetal), like "Needs macOS 26" for one this Mac cannot run, and "Default (<runtime>)" names the one
+    the launcher uses for that game. A change of the runtime the game actually uses first asks "Run <game> with
+    <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon moves your saves in Documents,
+    Saved Games and AppData over to the one in use.", the warning "Progress the game keeps anywhere else can be lost,
+    unless the game uses Steam Cloud.", and, when that runtime is missing, "Gluon downloads it first. The game can start
+    once the download is done." (**Switch** / **Cancel**); a change that keeps the game on the runtime it uses is saved
+    without asking. A runtime that is not installed is then downloaded: the card shows "Getting ready…" while Rosetta
+    is checked, then a progress bar, "Downloading… 450 MB of 1.1 GB", and **Cancel** throughout. A download that fails
+    says why, with **Try again**: "Not enough free space: the runtime needs about 4.4 GB and 2.1 GB is free. Free up
+    some space and try again." (checked before every download), "The download did not finish. Check your internet
+    connection and try again.", "The download arrived damaged, so Gluon did not install it. Try again." or "Gluon could
+    not unpack the download. Try again. If it keeps happening, report a bug."
   - **Offer after a game closed early** (`pendingSuggestion` in the game's file): the launcher opens Gluon in the
     background and it comes to the front with one dialog per game, queued behind any dialog already open and shown once
     per run of the app. Title: the question, which names the game once (Steam's name, else the executable's, else "App <id>"); the
@@ -366,13 +375,16 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     registers, only run on ARM native." (Rosetta: "Some games run better with Rosetta."), **Use ARM native (FEX)**. Both end with where to undo it on Home (the **Use DirectX 9 for this game**
     switch, or **Runs with**) and **Not now**, which is not offered again. **Use DirectX N** sets the switch;
     **Use <runtime>** is the **Runs with** choice, with its confirmation and download.
-  - **Offer for a runtime with DirectX 12** (`pendingRuntime` with the reason `needsD3D12`): the same dialog family and
-    queue. Title "<Game> uses DirectX 12", body "DirectX 12 only runs with Rosetta (x86) for now. Download it? (1.4
-    GB)" (the size from the catalog; without one, no size), **Not now** and **Download**. **Download** installs the
-    runtime like any other download, with the progress bar on the game's card; a runtime that runs under Rosetta first
-    uses setup's Rosetta check and administrator prompt, and says "Rosetta did not install, and this runtime needs it.
-    Try again and enter your Mac password when asked." when it does not. **Not now** clears the request and nothing
-    else, so the next start of the game asks again.
+  - **Offer for the runtime a game requires** (`pendingRuntime` with the reason `needsD3D12` or `needsD3DMetal`): the
+    same dialog family and queue; a new offer for a game whose earlier one was shown is shown too. Title "<Game> uses
+    DirectX 12", body "DirectX 12 only runs with Rosetta (x86) for now. Download it? (1.4 GB)"; for a game set to
+    D3DMetal (its quirk, or the user), "<Game> runs with Apple's D3DMetal", "D3DMetal is only available with Rosetta
+    (x86). Download it? (1.4 GB)" (the size from the catalog; without one, no size). **Not now** and **Download**.
+    **Download** installs the runtime like any other download, with the progress bar on the game's card; a runtime
+    that runs under Rosetta first uses setup's Rosetta check and administrator prompt, and says "Rosetta did not
+    install, and this runtime needs it. Try again and enter your Mac password when asked." when it does not. **Not
+    now** clears the request and nothing else, so the next start of the game asks again. After a download that fails,
+    the offer comes back the next time Gluon starts.
   - Empty state: controller icon, **No games yet**, "Open Steam, pick a Windows game and press Play. It shows up here
     after it runs with Gluon."
   - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link opens the
@@ -415,11 +427,14 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
   - "Changes apply the next time a game starts." (no Steam restart).
 - **How games run:**
   - **Default for games** (segmented Rosetta (x86) / ARM native (FEX)), "Games set to Default on the Home screen use
-    it." Choosing one that is not installed downloads it.
+    it.
   - One row per runtime: its name and "Installed · 4.2 GB", "Update available" (amber: the installed hash differs from
     `runtimes.json`), "Not installed" or "Development build" (linked by `gluon-setup`), with **Download**, **Update**
-    and **Remove** as they apply. Remove is disabled for the default runtime ("Choose another default first."). A
-    running download shows its progress bar and **Cancel**.
+    and **Remove** as they apply; a development build has none. Remove is disabled for the default runtime ("Choose
+    another default first."). A running download shows its progress bar and **Cancel**, and its failure the same
+    messages as on Home. Choosing a default that is not installed downloads it and makes it the default only once it
+    is installed. A runtime a game runs on is neither updated nor removed: the row says "Close the game running with
+    <runtime> first."
 - **Help:** **Show logs in Finder** ("Folder with the logs to attach to a bug report.") opens `~/Library/Logs/Gluon/`.
 - **Remove:** red buttons that open §3.5 in removal mode:
   - **Restore Steam**: "Take Gluon out of Steam and put Steam back the way it was."
@@ -474,6 +489,7 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
 - `--snapshot <dir>` (debug builds only) is fully headless (`NSApplication` policy `.prohibited`, off-screen window, no
   Dock icon, a watchdog) and always exits. It writes one PNG per screen and state: errors, needs-action rows, DirectX 12
   postponed, App Management help, Restore and Uninstall preview and confirmation, the runtime choice, a runtime
-  download in progress, a runtime request, the runtime switch confirmation, Settings with runtimes, empty "Your
+  download in progress, a runtime request, the offers for DirectX 12 and D3DMetal, the runtime switch confirmation,
+  Settings with runtimes and with a runtime in use, empty "Your
   games", Steam not found, and more. Render another language with `-AppleLanguages "(pt-BR)"`; set
   `GLUON_APP_SUPPORT` and `GLUON_STEAM_SUPPORT` so nothing real is read.

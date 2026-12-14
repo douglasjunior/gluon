@@ -8,7 +8,7 @@
 #               which is enough for UI work and for runtimes installed with gluon-setup
 #   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application
 #               identity (name or SHA-1) every Mach-O of the tool, then Contents/MacOS/Gluon and the bundle, are signed
-#               with --timestamp --options runtime: the launcher with components/app/Runtime.entitlements, the enabler
+#               with --timestamp --options runtime: the launcher with components/app/Launcher.entitlements, the enabler
 #               (a library Steam loads) with none, the app with Gluon.entitlements. Any signing error fails the build.
 #   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
 set -euo pipefail
@@ -90,13 +90,13 @@ build_icon() {
 # is_macho_file <file>: true for Mach-O files, whatever their mode or extension.
 is_macho_file() { grep -q 'Mach-O' < <(file -b "$1"); }
 
-# sign_tool_file <file>: the launcher passes DYLD_* variables to Wine and Steam starts it with its overlay libraries,
-# so it gets the runtime's entitlements; the enabler is a library loaded into Steam, where its own entitlements would
-# be ignored.
+# sign_tool_file <file>: the launcher gets Launcher.entitlements (Steam starts it with its overlay libraries and it
+# passes DYLD_* variables to Wine); the enabler is a library loaded into Steam, where its own entitlements would be
+# ignored.
 sign_tool_file() {
   local f="$1"
   local -a entitlements=()
-  [[ "$f" == *.dylib ]] || entitlements=(--entitlements "$HERE/Runtime.entitlements")
+  [[ "$f" == *.dylib ]] || entitlements=(--entitlements "$HERE/Launcher.entitlements")
   if [[ "$ID" == - ]]; then
     codesign --force --sign - "$f" >/dev/null || die "could not sign $f"
   else

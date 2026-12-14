@@ -44,7 +44,7 @@ public struct SystemCheck {
         let ok = await Rosetta.isInstalled()
         let missing = rosettaRequired
             ? L("Not installed yet. Gluon needs it to run Windows games.")
-            : L("Not installed. Only Rosetta (x86) needs it.")
+            : L("Not installed, and not needed: ARM native (FEX) runs without it.")
         return CheckItem(id: .rosetta, status: ok ? .ok : .needsAction, detail: ok ? L("Installed.") : missing,
                          required: rosettaRequired)
     }

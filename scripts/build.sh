@@ -349,7 +349,7 @@ main() {
   check_prerequisites
   if [[ "$VARIANT" == arm64 ]]; then use_llvm_mingw; fi
   use_compiler_cache
-  # Everything built below, Wine included, targets Gluon's minimum macOS (components/native.mk).
+  # Everything built below, Wine included, targets the variant's minimum macOS (min_macos in lib/common.sh).
   MACOSX_DEPLOYMENT_TARGET="$(min_macos)"
   export MACOSX_DEPLOYMENT_TARGET
   build_wine_libs

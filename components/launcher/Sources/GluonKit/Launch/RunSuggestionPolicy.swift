@@ -33,9 +33,9 @@ enum RunSuggestionPolicy {
         /// The game's state as the run starts it, with the Direct3D generations it ran on.
         var game: GameState
         var otherCauses: [OtherCause]
-        /// `D3D12Routing` took the run for a Direct3D 12 one, whichever runtime it ran on. A fact of its own rather
-        /// than an `OtherCause`: it explains no failure by itself, it narrows which runtime could fix one.
-        var needsD3D12: Bool = false
+        /// What the run required of its runtime (`D3D12Routing`), whichever runtime it ran on. A fact of its own
+        /// rather than an `OtherCause`: it explains no failure by itself, it narrows which remedy could fix one.
+        var requirement = RuntimeRequirement.none
         /// The runtime the run used and the rule that chose it.
         var variant: WineVariant
         var source: VariantResolver.Source
@@ -44,23 +44,22 @@ enum RunSuggestionPolicy {
 
     /// The suggestion to record, or nil. Nothing is suggested when the run did not fail early, when `otherCauses`
     /// explains the failure, or while a suggestion waits for an answer. Then, in order:
-    /// - the game's lower Direct3D path, when it has one, does not run on it and the user did not decline it (not for
-    ///   a Direct3D 12 run, which has no lower path to try);
+    /// - the game's lower Direct3D path, when it has one, does not run on it and the user did not decline it; not for
+    ///   a game the launcher detected as Direct3D 12 (`direct3D12`), which it routed for Direct3D 12 itself. A game
+    ///   set to D3DMetal by its quirk or the user keeps the offer;
     /// - the other runtime, when the run's runtime was not the user's word (an environment variable or the choice for
-    ///   the game: they already tried what they asked for), this macOS runs it and the user did not decline it. A
-    ///   Direct3D 12 run (`needsD3D12`) is offered only a runtime with a D3D12 backend (`supportsD3D12`), so a game
-    ///   that needs it gets nothing while `cx` is the only one. Any other game needs its Direct3D generations known, since both runtimes
-    ///   route Direct3D 9 to 11.
+    ///   the game: they already tried what they asked for), the game's Direct3D generations are known, and that
+    ///   runtime runs on this macOS, satisfies what the game requires (`WineVariant.runs`) and was not declined.
     static func suggestion(for launch: Launch, after run: Run) -> RunSuggestion? {
         let game = launch.game
         guard run.failedEarly, launch.otherCauses.isEmpty, game.pendingSuggestion == nil else { return nil }
-        if !launch.needsD3D12, game.hasLowerPath, !game.useLowerDirectX, let lower = game.lower,
+        if launch.requirement != .direct3D12, game.hasLowerPath, !game.useLowerDirectX, let lower = game.lower,
            !game.dismissedSuggestions.contains(.lowerDirectX(lower)) {
             return .lowerDirectX(lower)
         }
-        guard !launch.source.isUsersWord, launch.needsD3D12 || !game.directX.isEmpty else { return nil }
+        guard !launch.source.isUsersWord, !game.directX.isEmpty else { return nil }
         return WineVariant.allCases.lazy
-            .filter { $0 != launch.variant && $0.runs(needingD3D12: launch.needsD3D12, on: launch.macOS) }
+            .filter { $0 != launch.variant && $0.runs(requiring: launch.requirement, on: launch.macOS) }
             .map(RunSuggestion.variant)
             .first { !game.dismissedSuggestions.contains($0) }
     }

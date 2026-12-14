@@ -12,7 +12,7 @@ final class AppModel: ObservableObject {
 
     let paths = Paths()
     let log = AppLog()
-    /// The tool setup installs; without one in the bundle, the installed tool is reinstalled as it is.
+    /// The tool setup installs; nil in a copy of Gluon.app that holds none, which then cannot install (`SteamSetup`).
     let toolSource: URL? = Paths.bundledTool()
     let dryRun: Bool = CommandLine.arguments.contains("--dry-run") || AppEnvKey.isDryRun()
 
@@ -33,7 +33,7 @@ final class AppModel: ObservableObject {
     var macOS = SystemCheck.macOSVersion()
     @Published var runtimeStatus: [WineVariant: RuntimeStatus] = [:]
     @Published var runtimeSizes: [WineVariant: Int64] = [:]
-    @Published var runtimeDownloads: [WineVariant: RuntimeDownload] = [:]
+    @Published var runtimeDownloads = RuntimeDownloads()
 
     // MARK: Check your Mac
 
@@ -165,7 +165,7 @@ final class AppModel: ObservableObject {
 
     /// The setup steps for this Steam.app, in a dry run when the app is in one.
     func makeSetup(app: String) -> SteamSetup {
-        SteamSetup(toolSource: toolSource ?? paths.toolDir, paths: paths, steamApp: app, dryRun: dryRun)
+        SteamSetup(toolSource: toolSource, paths: paths, steamApp: app, dryRun: dryRun)
     }
 
     // MARK: Settings and app lifecycle

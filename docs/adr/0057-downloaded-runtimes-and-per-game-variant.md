@@ -36,7 +36,9 @@ All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (
   `Gluon.app/Contents/Resources/tool`, and `compatibilitytools.d/gluon_proton` links to it.
 - `runtimes/<variant>/` is one installed runtime per variant (`cx`, `arm64`): Wine, the graphics backends, lsteamclient,
   the bridge, the overlay shim, Mono, Gecko, GStreamer and fonts. Its `share/gluon/variant` names the variant and
-  `share/gluon/runtime-hash` the published hash. An install or update extracts next to it and renames into place.
+  `share/gluon/runtime-hash` the published hash. An install or update checks the free space first, extracts in a work
+  folder next to it (`runtimes/.install-<variant>-*`, which the next install of that variant and Uninstall remove when
+  one was left behind) and renames into place.
 
 ### Choosing the variant
 
@@ -50,12 +52,16 @@ All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (
 5. The default chosen at setup: `defaultVariant` in `settings.json`.
 6. `cx`.
 
-A game the launcher identifies as Direct3D 12 needs a variant with a D3D12 backend (`WineVariant.supportsD3D12`;
-today only `cx`, through D3DMetal). When rules 4 to 6 chose one without it, the launcher takes one that has it; an
-explicit choice (rules 1 to 3) is never overridden, and Gluon.app does not offer a variant without D3D12 for such a
-game. If that runtime is not installed, the launcher stops and Gluon.app asks whether to download it, as for any
-missing runtime, saying that DirectX 12 needs it. The rule follows the property, so it ends by itself when `arm64` has a
-D3D12 backend.
+What a game requires of its runtime is one fact, `RuntimeRequirement`, derived from `D3D12Routing`'s outcome before
+the choice: a game the launcher detects as Direct3D 12 requires a D3D12 backend (`WineVariant.supportsD3D12`; today
+only `cx`, through D3DMetal), and a game whose `GLUON_D3D11` already names D3DMetal (its quirk, or the user) requires
+D3DMetal itself (`supportsD3DMetal`). `WineVariant.satisfies` answers it. When rules 4 to 6 chose a variant that does
+not satisfy it, the launcher takes the first one that does; an explicit choice (rules 1 to 3) is never overridden, and
+Gluon.app does not offer such a variant for the game. The launcher records the requirement in the game's file, so the
+app resolves the same runtime. If that runtime is not installed, the launcher stops and Gluon.app asks whether to
+download it, as for any missing runtime, saying that the game uses DirectX 12 or runs with D3DMetal. The rules follow
+the properties, so a game that only needs Direct3D 12 can run on `arm64` once it has a D3D12 backend, while a game set
+to D3DMetal still needs `cx`.
 
 The launcher then works on `runtimes/<variant>/` exactly as it worked on its own directory before. Translation (Rosetta
 or FEX), D3DMetal support and the Windows architecture directories are properties of `WineVariant`; `GLUON_ARCH` is
@@ -65,24 +71,41 @@ download.
 ### One prefix per variant
 
 `compatdata/<appid>/pfx` is always the prefix of the variant that runs, so Steam Cloud keeps working; `pfx/.gluon-variant`
-names its variant (a prefix without it is `cx`). The prefixes of other variants are parked as `pfx.<variant>`.
-`PrefixSlots` is the single owner of the swap: before a run whose variant differs from the active prefix, it parks `pfx`,
-moves `pfx.<variant>` back (or lets Wine create a new prefix), and after the profile layout is in place moves the
-user's Documents, Saved Games and AppData from the parked prefix with `ProfileMerge.mergeNewer` (the newer file wins), so
-saves follow the active prefix instead of existing twice. The DXMT shader cache
-and the GStreamer registry are kept per variant. Data a game keeps elsewhere in the prefix (registry, `ProgramData`)
-stays with the old prefix, so the app warns before a switch that progress of a game without Steam Cloud can be lost.
+names its variant. `cx` is the base variant, and by definition a prefix without the marker is `cx`'s. The prefixes of
+other variants are parked as `pfx.<variant>`. `PrefixSlots` is the single owner of the swap, and every step leaves
+each prefix whole under one name: a new prefix is put together with its marker as `pfx.new` and renamed to `pfx`, so no
+prefix is ever active without its marker. Before a run whose variant differs from the active prefix, it marks the
+incoming prefix (`pfx.<variant>`, or a new one) with `.gluon-carry-from` naming the outgoing variant, parks `pfx` and
+renames the incoming prefix to `pfx`. After the profile layout is in place, whenever that mark is there, it moves the
+user's Documents, Saved Games and AppData from the parked prefix with `ProfileMerge.mergeNewer` (the newer file wins),
+so saves follow the active prefix instead of existing twice, and removes the mark once every folder moved; a launch
+that stops before that leaves the mark for the next one. A parked prefix without a profile ends the carry with a
+notice. The DXMT shader cache and the GStreamer registry are kept per variant. Data a game keeps elsewhere in the
+prefix (registry, `ProgramData`) stays with the old prefix, so the app warns before a switch that progress of a game
+without Steam Cloud can be lost.
 
 ### After a game closes early
 
 The offer Gluon.app makes after an early exit ([0048](0048-directx-fallback-for-multi-api-games.md)) becomes one
 mechanism with two remedies, decided by one pure policy in the launcher, one offer at a time: the game's lower DirectX
-path first (it keeps the prefix), else the other variant, when that variant runs on this macOS and supports the game's
-DirectX generation, the variant that failed was not the user's explicit choice, and the user did not decline that
-offer before. Accepting the variant goes through the same switch as the Home picker. This is how a game that needs
-`arm64` is found without a list of games or guesses about its DRM: Denuvo alone does not mean it (Hogwarts Legacy uses
-Denuvo and runs on `cx`), and nothing in the executable says whether it uses the x86 debug registers. Quirks keep the
-variant of games already known to need one.
+path first (it keeps the prefix; not for a game detected as Direct3D 12), else the other variant, when that variant runs
+on this macOS and satisfies the game's `RuntimeRequirement`, the game's Direct3D generations are known, the variant that
+failed was not the user's explicit choice, and the user did not decline that offer before. The policy runs on the
+game's file as it is when the game ends, so answers given during the run count. Accepting the variant goes through the
+same switch as the Home picker. This is how a game that needs `arm64` is found without a list of games or guesses about
+its DRM: some DRM needs the x86 debug registers, which only `arm64` gives a game, and Denuvo is one such DRM in some
+games, but Denuvo alone does not mean it (Hogwarts Legacy uses Denuvo and runs on `cx`), and nothing in the executable
+says whether a game uses the registers. Gluon does not detect DRM; the app's "Needed by some DRM, such as Denuvo" says
+no more than that. Quirks keep the variant of games already known to need one.
+
+### A runtime in use
+
+A runtime must not change under a running game. The launcher holds a shared `flock` on
+`runtimes/<variant>/.gluon-in-use` (`RuntimeLock`, owned by GluonKit and used by both sides) for the whole
+`waitforexitandrun` run. Gluon.app's install,
+update and removal take it exclusively without waiting: while a game holds it, the app refuses and says to close the
+game first; while the app holds it, a game that starts stops with a `gluon:` line. The kernel drops a lock with its
+process, so a crash leaves nothing locked.
 
 ### Publishing and downloading
 
@@ -91,15 +114,21 @@ variant of games already known to need one.
   pre-release `runtime-<variant>-<hash12>` with `gluon-runtime-<variant>-<hash>.tar.xz`, its `.sha256` and its SBOM
   ([0021](0021-content-addressed-prebuilt-runtime.md), now per variant). The archive is xz because macOS's own `tar`
   reads it: its libarchive has no zstd and would need a `zstd` program most Macs do not have.
-- CI signs every Mach-O of a runtime with Developer ID and `Runtime.entitlements`, signs the `arm64` `wine.app`
-  (bundle id `io.github.douglasjunior.gluon.wine`) with its own entitlements and provisioning profile, and notarizes the
-  runtime before packing it ([0023](0023-developer-id-signed-and-notarized.md), now covering runtimes).
+- CI builds a runtime without secrets, then signs every Mach-O of it with Developer ID and the hardened runtime, and
+  notarizes it before packing ([0023](0023-developer-id-signed-and-notarized.md), now covering runtimes). Only the Wine
+  loaders (`bin/wine`, `lib/wine/*-unix/wine`) get entitlements, `Runtime.entitlements`: `disable-executable-page-protection`
+  (Windows code is mapped as writable and executable memory; it also permits what `allow-jit` and
+  `allow-unsigned-executable-memory` do), `disable-library-validation` and `allow-dyld-environment-variables`. The
+  `arm64` `wine.app` (bundle id `io.github.douglasjunior.gluon.wine`) has its own entitlements and provisioning profile,
+  and the tool's launcher `Launcher.entitlements` (the last two). A runtime is published only when signed and
+  notarized; the signing and packing scripts and `Runtime.entitlements` are inputs of the hash.
 - The release writes `runtimes.json` (variant, hash, URL, SHA-256, size) into `Gluon.app`. Setup asks the user for a
   default variant and downloads it; the app downloads another variant when the user chooses it for a game or in
-  Settings, and verifies size and SHA-256 before installing.
+  Settings, and verifies size and SHA-256 before installing. A default chosen in Settings becomes the default only once
+  its runtime is installed. A failed download says which of its causes it was (no space, the network, a damaged
+  archive, an archive that does not unpack), since each has its own remedy.
 
-Wine Gecko ships in every runtime, per [0043](0043-ship-wine-gecko.md). The upstream Wine 11 variant and its
-`gluon_proton_wine11` tool are removed; `arm64` is the WineHQ-based variant.
+Wine Gecko ships in every runtime, per [0043](0043-ship-wine-gecko.md).
 
 ### Consequences
 

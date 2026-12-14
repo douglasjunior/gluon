@@ -23,11 +23,21 @@ final class WineVariantTests: XCTestCase {
     func testOnlyTheVariantsWithADirect3D12BackendRunAGameThatNeedsIt() {
         XCTAssertTrue(WineVariant.cx.supportsD3D12)
         XCTAssertFalse(WineVariant.arm64.supportsD3D12)
-        XCTAssertTrue(WineVariant.cx.runs(needingD3D12: true, on: version(15)))
-        XCTAssertFalse(WineVariant.arm64.runs(needingD3D12: true, on: version(26)))
-        XCTAssertTrue(WineVariant.arm64.runs(needingD3D12: false, on: version(26)))
-        XCTAssertFalse(WineVariant.arm64.runs(needingD3D12: false, on: version(15)), "the macOS still decides")
-        XCTAssertFalse(WineVariant.cx.runs(needingD3D12: true, on: version(14)))
+        XCTAssertTrue(WineVariant.cx.runs(requiring: .direct3D12, on: version(15)))
+        XCTAssertFalse(WineVariant.arm64.runs(requiring: .direct3D12, on: version(26)))
+        XCTAssertTrue(WineVariant.arm64.runs(requiring: .none, on: version(26)))
+        XCTAssertFalse(WineVariant.arm64.runs(requiring: .none, on: version(15)), "the macOS still decides")
+        XCTAssertFalse(WineVariant.cx.runs(requiring: .direct3D12, on: version(14)))
+    }
+
+    func testEachRequirementIsAnsweredByItsOwnProperty() {
+        for variant in WineVariant.allCases {
+            XCTAssertTrue(variant.satisfies(.none))
+            XCTAssertEqual(variant.satisfies(.direct3D12), variant.supportsD3D12, "\(variant)")
+            XCTAssertEqual(variant.satisfies(.d3dMetal), variant.supportsD3DMetal, "\(variant)")
+        }
+        XCTAssertTrue(WineVariant.cx.runs(requiring: .d3dMetal, on: version(15)))
+        XCTAssertFalse(WineVariant.arm64.runs(requiring: .d3dMetal, on: version(26)))
     }
 
     func testAVersionIsWrittenWithoutTrailingZeros() {

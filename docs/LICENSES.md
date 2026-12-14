@@ -30,7 +30,10 @@ else in the table. "The runtime" below means each runtime of a variant (`cx`, `a
 | unordered_dense (`fex-unordered-dense`, FEX submodule) | MIT | Yes, compiled into FEX (header-only) |
 | xxHash library (`fex-xxhash`, FEX submodule) | BSD-2-Clause | Yes, linked statically into FEX |
 | cpp-optparse (`fex-cpp-optparse`, FEX submodule) | MIT | Yes, linked statically into FEX |
-| llvm-mingw (`arm64` build toolchain) | ISC and Apache-2.0 WITH LLVM-exception | No (build-time cross-compiler pinned in `sbom.cdx.json`, not redistributed) |
+| llvm-mingw (`arm64` build toolchain) | ISC (its scripts), Apache-2.0 WITH LLVM-exception (LLVM) | The compiler and the other tools are not redistributed (build-time cross-compiler pinned in `sbom.cdx.json`); the libraries it links into PE files are, in the next two rows |
+| LLVM runtime libraries from llvm-mingw: compiler-rt builtins, libc++, libc++abi, libunwind | Apache-2.0 WITH LLVM-exception; some compiler-rt files are under the legacy MIT and UIUC licenses, which llvm-mingw's `LICENSE.TXT` reproduces | Yes, statically linked into the `arm64` runtime's PE files built with llvm-mingw: FEX's `libarm64ecfex.dll` and `libwow64fex.dll` (libc++, libc++abi, libunwind and the builtins; FEX's MinGW toolchain file links with `-static`) and, where the linker needs them, the builtins in the others. The LLVM exception lifts the notice conditions of Apache-2.0 for object code; the runtime carries llvm-mingw's `LICENSE.TXT` as `share/licenses/llvm-mingw-LICENSE.TXT` for the legacy files. Source: llvm-project, at the version of the pinned llvm-mingw release |
+| mingw-w64 runtime (startup objects, `libmingw32`, `libmingwex`, the import libraries): llvm-mingw's copy for `arm64`, GNU mingw-w64 14.0.0 (Homebrew, pinned in `scripts/check-build-tools.sh`) for `cx` | ZPL-2.1; files marked as public domain, BSD or LGPL keep those licenses | Yes, statically linked into the PE files the toolchain builds (FEX's DLLs, `gluon_bridge.exe`, `lsteamclient.dll`). ZPL-2.1 asks binary distributions to reproduce its notice: [mingw-w64 notice](#mingw-w64-notice). Source: `https://www.mingw-w64.org` |
+| libgcc of the GCC in Homebrew's `mingw-w64` (`cx`) | GPL-3.0-or-later WITH GCC-exception-3.1 (GCC Runtime Library Exception) | Yes, statically linked into the `cx` runtime's PE files that GCC links (`gluon_bridge.exe`, `lsteamclient.dll`). The exception allows it next to code under other licenses; Gluon itself is GPL-3.0-or-later. Source: the GCC release of that formula, `https://gcc.gnu.org` |
 | Rosetta 2 | Apple, proprietary | Not bundled; installed by macOS |
 | nettle 3.10.1 (GnuTLS dependency) | LGPL-3.0-or-later / GPL-2.0-or-later (dual) | Yes, as dylibs (`libnettle`, `libhogweed`) in the runtime's `lib` |
 | GnuTLS 3.8.9 (Wine schannel TLS) | LGPL-2.1-or-later | Yes, as dylib (`libgnutls`) in the runtime's `lib` |
@@ -57,6 +60,35 @@ FreeType Team. This file is that documentation (it ships as `Licenses/LICENSES.m
 folder):
 
 > Portions of this software are copyright © 2024 The FreeType Project (www.freetype.org). All rights reserved.
+
+## mingw-w64 notice
+The PE files of the runtimes contain parts of the mingw-w64 runtime, which is under the Zope Public License 2.1
+(files it marks as public domain, BSD or LGPL excepted). As that license requires of binary distributions:
+
+> Copyright (c) 2009 - 2013 by the mingw-w64 project. See the AUTHORS file of mingw-w64 for the list of contributors.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+> following conditions are met:
+>
+> 1. Redistributions in source code must retain the accompanying copyright notice, this list of conditions, and the
+>    following disclaimer.
+> 2. Redistributions in binary form must reproduce the accompanying copyright notice, this list of conditions, and the
+>    following disclaimer in the documentation and/or other materials provided with the distribution.
+> 3. Names of the copyright holders must not be used to endorse or promote products derived from this software without
+>    prior written permission from the copyright holders.
+> 4. The right to distribute this software or to use it for any purpose does not give you the right to use Servicemarks
+>    (sm) or Trademarks (tm) of the copyright holders. Use of them is covered by separate agreement with the copyright
+>    holders.
+> 5. If any files are modified, you must cause the modified files to carry prominent notices stating that you changed
+>    the files and the date of any change.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS "AS IS" AND ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+> EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+> CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+> OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+> LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+> ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,

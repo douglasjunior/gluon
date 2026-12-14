@@ -37,52 +37,60 @@ final class VariantResolverTests: XCTestCase {
         XCTAssertTrue(VariantResolver.choose(Choices(game: .arm64), macOS: old) == (.arm64, .game))
     }
 
-    // MARK: A game that needs Direct3D 12
+    // MARK: What the game requires
 
-    func testASuggestedVariantWithoutD3D12IsReplacedByOneThatHasIt() {
+    func testASuggestedVariantWithoutWhatTheGameRequiresIsReplacedByOneThatHasIt() {
         typealias Choices = VariantResolver.Choices
-        let cases: [(Choices, VariantResolver.Source)] = [
-            (Choices(settings: .arm64, needsD3D12: true), .settings),
-            (Choices(quirk: .arm64, settings: .arm64, needsD3D12: true), .quirk),
-            (Choices(needsD3D12: true), .fallback)
-        ]
-        for (choices, from) in cases.dropLast() {
-            XCTAssertTrue(VariantResolver.choose(choices, macOS: new) == (.cx, .needsD3D12(from: from)))
+        for requirement in [RuntimeRequirement.direct3D12, .d3dMetal] {
+            let cases: [(Choices, VariantResolver.Source)] = [
+                (Choices(settings: .arm64, requirement: requirement), .settings),
+                (Choices(quirk: .arm64, settings: .arm64, requirement: requirement), .quirk)
+            ]
+            for (choices, from) in cases {
+                XCTAssertTrue(VariantResolver.choose(choices, macOS: new) == (.cx, .required(requirement, from: from)))
+            }
+            XCTAssertTrue(VariantResolver.choose(Choices(requirement: requirement), macOS: new) == (.cx, .fallback),
+                          "cx already has it")
+            XCTAssertTrue(VariantResolver.choose(Choices(settings: .cx, requirement: requirement), macOS: new)
+                == (.cx, .settings))
         }
-        XCTAssertTrue(VariantResolver.choose(cases[2].0, macOS: new) == (.cx, .fallback), "cx already has it")
         XCTAssertTrue(VariantResolver.choose(Choices(settings: .arm64), macOS: new) == (.arm64, .settings),
-                      "a game that does not need it keeps the pick")
-        XCTAssertTrue(VariantResolver.choose(Choices(settings: .cx, needsD3D12: true), macOS: new) == (.cx, .settings))
+                      "a game that requires nothing keeps the pick")
     }
 
-    func testAnExplicitChoiceIsNeverReplacedForD3D12() {
+    func testAnExplicitChoiceIsNeverReplaced() {
         typealias Choices = VariantResolver.Choices
-        XCTAssertTrue(VariantResolver.choose(Choices(variable: .arm64, needsD3D12: true), macOS: new)
+        XCTAssertTrue(VariantResolver.choose(Choices(variable: .arm64, requirement: .direct3D12), macOS: new)
             == (.arm64, .variable))
-        XCTAssertTrue(VariantResolver.choose(Choices(game: .arm64, settings: .cx, needsD3D12: true), macOS: new)
+        XCTAssertTrue(VariantResolver.choose(Choices(game: .arm64, settings: .cx, requirement: .d3dMetal), macOS: new)
             == (.arm64, .game))
-        XCTAssertFalse(VariantResolver.Source.needsD3D12(from: .quirk).isUsersWord)
+        XCTAssertFalse(VariantResolver.Source.required(.direct3D12, from: .quirk).isUsersWord)
     }
 
-    func testTheReplacementMustRunOnThisMacOSOrNoneIsLeftAndTheLauncherSaysSo() {
-        let choices = VariantResolver.Choices(settings: .arm64, needsD3D12: true)
-        // No runtime that has Direct3D 12 runs here (a test-only scenario: today cx runs wherever arm64 does).
-        let picked = VariantResolver.choose(choices, macOS: new, candidates: [.arm64])
-        XCTAssertTrue(picked == (.arm64, .settings))
-        XCTAssertThrowsError(try VariantResolver.requireD3D12(picked.variant, source: picked.source, needsD3D12: true,
-                                                              macOS: new)) { error in
-            XCTAssertEqual(error as? VariantResolver.Failure, .noD3D12Runtime(.arm64, source: .settings, macOS: "26"))
+    func testARuntimeThatLacksWhatTheGameRequiresIsRefusedUnlessTheUserNamedIt() {
+        XCTAssertThrowsError(try VariantResolver.requireSatisfied(.direct3D12, by: .arm64, source: .settings,
+                                                                  macOS: new)) { error in
+            XCTAssertEqual(error as? VariantResolver.Failure,
+                           .noRuntimeSatisfies(.direct3D12, .arm64, source: .settings, macOS: "26"))
             XCTAssertEqual("\(error)", "the game needs Direct3D 12, which the arm64 runtime (chosen by the default "
                            + "variant in settings.json) does not have, and no runtime that has it runs on macOS 26")
         }
-        XCTAssertNoThrow(try VariantResolver.requireD3D12(.arm64, source: .variable, needsD3D12: true, macOS: new))
-        XCTAssertNoThrow(try VariantResolver.requireD3D12(.arm64, source: .settings, needsD3D12: false, macOS: new))
+        XCTAssertThrowsError(try VariantResolver.requireSatisfied(.d3dMetal, by: .arm64, source: .fallback,
+                                                                  macOS: new)) { error in
+            XCTAssertTrue("\(error)".hasPrefix("the game needs D3DMetal, which the arm64 runtime"), "\(error)")
+        }
+        XCTAssertNoThrow(try VariantResolver.requireSatisfied(.direct3D12, by: .arm64, source: .variable, macOS: new))
+        XCTAssertNoThrow(try VariantResolver.requireSatisfied(.none, by: .arm64, source: .settings, macOS: new))
+        XCTAssertNoThrow(try VariantResolver.requireSatisfied(.d3dMetal, by: .cx, source: .settings, macOS: new))
     }
 
-    func testTheSourceNamesTheReasonAndTheRuleItReplaced() {
-        XCTAssertEqual(VariantResolver.Source.needsD3D12(from: .settings).description,
+    func testTheSourceNamesTheRequirementAndTheRuleItReplaced() {
+        XCTAssertEqual(VariantResolver.Source.required(.direct3D12, from: .settings).description,
                        "the game's need for Direct3D 12, in place of the default variant in settings.json")
-        XCTAssertEqual(VariantResolver.Source.needsD3D12(from: .quirk).pendingReason, .needsD3D12)
+        XCTAssertEqual(VariantResolver.Source.required(.d3dMetal, from: .quirk).description,
+                       "the game's need for D3DMetal, in place of the game's quirk")
+        XCTAssertEqual(VariantResolver.Source.required(.direct3D12, from: .quirk).pendingReason, .needsD3D12)
+        XCTAssertEqual(VariantResolver.Source.required(.d3dMetal, from: .settings).pendingReason, .needsD3DMetal)
         XCTAssertEqual(VariantResolver.Source.quirk.pendingReason, .variantChosen)
     }
 
@@ -104,10 +112,10 @@ final class VariantResolverTests: XCTestCase {
         return root
     }
 
-    private func resolve(_ env: [String: String], needsD3D12: Bool = false, macOS: OperatingSystemVersion? = nil) throws
-        -> VariantResolver.Resolution {
-        try VariantResolver.resolve(env: env, appSupport: support, needsD3D12: needsD3D12,
-                                    ops: Ops(macOS: macOS ?? new, stderr: { _ in }))
+    private func resolve(_ env: [String: String], requirement: RuntimeRequirement = .none,
+                         macOS: OperatingSystemVersion? = nil) throws -> VariantResolver.Resolution {
+        try VariantResolver.resolve(env: env, appSupport: support, requirement: requirement,
+                                    ops: testOps(macOS: macOS ?? new, stderr: { _ in }))
     }
 
     private func saveGame(_ appId: String, variant: WineVariant) {
@@ -170,17 +178,22 @@ final class VariantResolverTests: XCTestCase {
         }
     }
 
-    func testTheLauncherPutsAGameThatNeedsD3D12OnCxUnlessTheUserChoseOtherwise() throws {
+    func testTheLauncherPutsAGameThatRequiresD3D12OrD3DMetalOnCxUnlessTheUserChoseOtherwise() throws {
         saveSettings(defaultVariant: .arm64)
-        XCTAssertEqual(try resolve(["SteamAppId": "70"], needsD3D12: true).variant, .cx)
-        XCTAssertEqual(try resolve(["SteamAppId": "70"], needsD3D12: true).source, .needsD3D12(from: .settings))
-        XCTAssertEqual(try resolve(["SteamAppId": "312660"], needsD3D12: true).source, .needsD3D12(from: .quirk))
-        XCTAssertEqual(try resolve(["SteamAppId": "70"], needsD3D12: false).variant, .arm64)
-        XCTAssertEqual(try resolve(["SteamAppId": "70", "GLUON_VARIANT": "arm64"], needsD3D12: true).variant, .arm64)
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], requirement: .direct3D12).variant, .cx)
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], requirement: .direct3D12).source,
+                       .required(.direct3D12, from: .settings))
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], requirement: .d3dMetal).source,
+                       .required(.d3dMetal, from: .settings))
+        XCTAssertEqual(try resolve(["SteamAppId": "312660"], requirement: .direct3D12).source,
+                       .required(.direct3D12, from: .quirk))
+        XCTAssertEqual(try resolve(["SteamAppId": "70"]).variant, .arm64)
+        XCTAssertEqual(try resolve(["SteamAppId": "70", "GLUON_VARIANT": "arm64"], requirement: .direct3D12).variant,
+                       .arm64)
         saveGame("70", variant: .arm64)
-        XCTAssertEqual(try resolve(["SteamAppId": "70"], needsD3D12: true).source, .game)
+        XCTAssertEqual(try resolve(["SteamAppId": "70"], requirement: .d3dMetal).source, .game)
         let dev = install(.arm64, at: FileSystem.join(tmp, "dev"))
-        XCTAssertEqual(try resolve(["GLUON_RUNTIME_ROOT": dev], needsD3D12: true).source, .runtimeRoot)
+        XCTAssertEqual(try resolve(["GLUON_RUNTIME_ROOT": dev], requirement: .direct3D12).source, .runtimeRoot)
     }
 
     func testAnUnsupportedQuirkOrDefaultFallsThroughInTheLauncher() throws {
@@ -219,21 +232,23 @@ final class VariantResolverTests: XCTestCase {
                        WineVariant.fallback)
         settings.defaultVariant = .arm64
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", needsD3D12: false, settings: settings, macOS: new), .arm64)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .none, settings: settings, macOS: new), .arm64)
         game.variant = .cx
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", needsD3D12: false, settings: settings, macOS: new), .arm64)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .none, settings: settings, macOS: new), .arm64)
     }
 
-    func testTheAppFollowsTheRecordedNeedForD3D12LikeTheLauncher() {
+    func testTheAppFollowsTheRecordedRequirementLikeTheLauncher() {
         var settings = GluonSettings()
         settings.defaultVariant = .arm64
         var game = GameState()
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64)
-        game.needsD3D12 = true
+        game.requirement = .direct3D12
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", needsD3D12: true, settings: settings, macOS: new), .cx)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", needsD3D12: false, settings: settings, macOS: new), .arm64)
+        game.requirement = .d3dMetal
+        XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .direct3D12, settings: settings, macOS: new), .cx)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .none, settings: settings, macOS: new), .arm64)
         game.variant = .arm64
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64,
                        "the user's choice stays")
@@ -244,7 +259,7 @@ final class VariantResolverTests: XCTestCase {
         settings.defaultVariant = .arm64
         var game = GameState()
         XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: old), .cx)
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", needsD3D12: false, settings: settings, macOS: old), .cx)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", requirement: .none, settings: settings, macOS: old), .cx)
         game.variant = .arm64
         XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: old), .arm64)
     }
@@ -252,7 +267,7 @@ final class VariantResolverTests: XCTestCase {
     func testAQuirkBeatsTheDefaultButNotTheGamesChoice() {
         var settings = GluonSettings()
         settings.defaultVariant = .cx
-        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", needsD3D12: false, settings: settings, macOS: new), .arm64)
+        XCTAssertEqual(VariantResolver.defaultFor(appId: "312660", requirement: .none, settings: settings, macOS: new), .arm64)
         var game = GameState()
         XCTAssertEqual(VariantResolver.effective(appId: "312660", game: game, settings: settings, macOS: new), .arm64)
         game.variant = .cx

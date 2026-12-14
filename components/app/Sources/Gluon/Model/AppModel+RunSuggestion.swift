@@ -69,8 +69,9 @@ extension AppModel {
         refreshGameStates()
     }
 
-    /// Downloads the runtime the game needs. The request stays until it is installed, so a download that fails is
-    /// offered again.
+    /// Downloads the runtime the game needs. The request stays in the game's file until the runtime is installed, so
+    /// after a download that fails the offer comes back the next time Gluon starts; meanwhile the failure shows
+    /// under the runtime in Settings.
     func acceptRuntimeOffer(_ offer: RuntimeOffer) {
         closeOffer(.runtime(offer))
         Task { await downloadRuntime(offer.variant) }

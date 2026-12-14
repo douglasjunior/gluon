@@ -38,19 +38,26 @@ extension GameState {
         try ops.writeFile(GameState.path(appSupport: appSupport, appId: appId), text)
     }
 
-    /// Changes the launcher's fields only, saving the file when that changes it: the app may have saved its own fields
-    /// since the launcher last read them. A launch that is not a game's (`appId` is no Steam app id) changes nothing.
-    /// Never throws: the facts are advisory, and the launch goes on without them.
-    static func update(appSupport: String, appId: String, ops: Ops, _ change: (inout GameState) -> Void) {
-        guard isValid(appId: appId) else { return }
+    /// Applies `change` to the file as it is now, keeping only what it does to the launcher's fields
+    /// (`takeLauncherFields`): the app may have saved its own fields since the launcher last read the file, and the
+    /// launcher never writes them. Saves only when the file changes. A launch that is not a game's (`appId` is no
+    /// Steam app id) changes nothing. Never throws: the facts are advisory, and the launch goes on without them.
+    /// Returns false when the change could not be saved.
+    @discardableResult
+    static func update(appSupport: String, appId: String, ops: Ops, _ change: (inout GameState) -> Void) -> Bool {
+        guard isValid(appId: appId) else { return false }
         var state = load(appSupport: appSupport, appId: appId)
+        var changed = state
+        change(&changed)
         let before = state
-        change(&state)
-        guard state != before else { return }
+        state.takeLauncherFields(from: changed)
+        guard state != before else { return true }
         do {
             try state.save(appSupport: appSupport, appId: appId, ops: ops)
+            return true
         } catch {
             ops.notice("gluon: cannot save the state of app \(appId): \(error)\n")
+            return false
         }
     }
 
@@ -62,7 +69,7 @@ extension GameState {
 
     /// The state of `appId` with its Direct3D generations up to date for `program`, or nil when `program` is not a
     /// file on disk or `appId` is not a Steam app id (this launch is not a game run Gluon can describe). The
-    /// executable is scanned only when `needsScan` says so, and the state is saved only then.
+    /// executable is scanned only when `needsScan` says so, and the state is saved only then, through `update`.
     static func refreshed(appSupport: String, appId: String, program: String, ops: Ops) -> GameState? {
         guard isValid(appId: appId), FileSystem.isFile(program), let mtime = FileSystem.mtime(program) else {
             return nil
@@ -74,7 +81,7 @@ extension GameState {
         state.exe = exe
         state.exeMtime = mtime
         // Detection is advisory: a state that cannot be saved only costs a rescan on the next start.
-        try? state.save(appSupport: appSupport, appId: appId, ops: ops)
+        update(appSupport: appSupport, appId: appId, ops: ops) { $0.takeLauncherFields(from: state) }
         return state
     }
 }

@@ -29,23 +29,22 @@ extension AppModel {
     func cancelJob() {
         presented = nil
         job?.cancel()
-        guard previewMode == .install else {
+        let steamTouched = progress.rows.first(where: { $0.id == JobStepID.quit })?.status != .waiting
+        switch SetupJobPlan.cancelOutcome(for: previewMode, steamTouched: steamTouched) {
+        case .home:
             route = .home
-            return
-        }
-        // Cancelled during the download: Steam was not touched, so there is nothing to undo.
-        guard progress.rows.first(where: { $0.id == JobStepID.quit })?.status != .waiting else {
+        case .connect:
             route = .connect
-            return
-        }
-        let setup = makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp)
-        Task {
-            do {
-                try await SetupFlow(setup).uninstall(onLine: logSink())
-            } catch {
-                add("Undoing the cancelled install: \(error)")
+        case .undoThenConnect:
+            let setup = makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp)
+            Task {
+                do {
+                    try await SetupFlow(setup).uninstall(onLine: logSink())
+                } catch {
+                    add("Undoing the cancelled install: \(error)")
+                }
+                route = .connect
             }
-            route = .connect
         }
     }
 
@@ -124,13 +123,17 @@ extension AppModel {
                 finish(JobStepID.runtime, L("Already installed"))
                 return true
             }
-            fail(JobStepID.runtime, Self.noCatalogMessage)
+            fail(JobStepID.runtime, RuntimeInstallFailure.noCatalog.message)
             return false
         }
         do {
             try await flow.provideRuntime(.download(variant, release), onPhase: { [weak self] phase in
                 Task { @MainActor in self?.progress.rows.update(JobStepID.runtime, phase.detail) }
             }, onLine: logSink())
+        } catch let failure as RuntimeInstallFailure {
+            add("\(failure)")
+            fail(JobStepID.runtime, failure.message)
+            return false
         } catch {
             if !Task.isCancelled { reportFailure(error, defaultRow: JobStepID.runtime) }
             return false

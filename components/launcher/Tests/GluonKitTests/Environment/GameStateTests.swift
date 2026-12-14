@@ -16,7 +16,7 @@ final class GameStateTests: XCTestCase {
         state.dismissedSuggestions = [.lowerDirectX(.d3d9), .variant(.cx)]
         state.variant = .arm64
         state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .needsD3D12)
-        state.needsD3D12 = true
+        state.requirement = .direct3D12
         return state
     }
 
@@ -163,28 +163,58 @@ final class GameStateTests: XCTestCase {
         XCTAssertFalse(json.contains("suggestionPending"))
     }
 
-    func testARuntimeRequestKeepsItsReasonAndTheNeedForD3D12() throws {
+    func testARuntimeRequestKeepsItsReasonAndTheRequirement() throws {
         let json = String(decoding: try sample().encoded(), as: UTF8.self)
         XCTAssertTrue(json.contains(#""reason" : "needsD3D12""#), json)
-        XCTAssertTrue(json.contains(#""needsD3D12" : true"#), json)
-        write(FileSystem.join(tmp, "games", "5.json"), #"{"pendingRuntime": {"variant": "cx", "reason": "needsD3D12"}}"#)
-        XCTAssertEqual(GameState.load(appSupport: tmp, appId: "5").pendingRuntime,
-                       RuntimeRequest(variant: .cx, reason: .needsD3D12))
+        XCTAssertTrue(json.contains(#""requirement" : "direct3D12""#), json)
+        for reason in [RuntimeRequest.Reason.variantChosen, .needsD3D12, .needsD3DMetal] {
+            write(FileSystem.join(tmp, "games", "5.json"),
+                  #"{"pendingRuntime": {"variant": "cx", "reason": "\#(reason.rawValue)"}}"#)
+            XCTAssertEqual(GameState.load(appSupport: tmp, appId: "5").pendingRuntime,
+                           RuntimeRequest(variant: .cx, reason: reason))
+        }
     }
 
-    func testARuntimeRequestWithoutAKnownReasonIsThePlainOneAndWithoutAKnownRuntimeIsDropped() {
+    func testARuntimeRequestWithoutAKnownRuntimeOrReasonIsDropped() {
         func load(_ json: String) -> GameState {
             write(FileSystem.join(tmp, "games", "5.json"), json)
             return GameState.load(appSupport: tmp, appId: "5")
         }
-        XCTAssertEqual(load(#"{"pendingRuntime": {"variant": "arm64"}}"#).pendingRuntime,
-                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
-        XCTAssertEqual(load(#"{"pendingRuntime": {"variant": "arm64", "reason": "later"}}"#).pendingRuntime,
-                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertNil(load(#"{"pendingRuntime": {"variant": "arm64"}}"#).pendingRuntime)
+        XCTAssertNil(load(#"{"pendingRuntime": {"variant": "arm64", "reason": "later"}}"#).pendingRuntime)
         XCTAssertNil(load(#"{"pendingRuntime": {"variant": "upstream", "reason": "needsD3D12"}}"#).pendingRuntime)
-        XCTAssertNil(load(#"{"pendingRuntime": "arm64"}"#).pendingRuntime, "the plain name an older Gluon wrote")
-        let state = load(#"{"needsD3D12": "yes"}"#)
-        XCTAssertFalse(state.needsD3D12)
+        XCTAssertNil(load(#"{"pendingRuntime": "arm64"}"#).pendingRuntime)
+        XCTAssertEqual(load(#"{"requirement": "yes", "variant": "arm64"}"#).requirement, RuntimeRequirement.none)
+        XCTAssertEqual(load(#"{"requirement": "d3dMetal"}"#).requirement, .d3dMetal)
+    }
+
+    func testUpdateChangesOnlyTheLaunchersFieldsOnTheFileAsItIsNow() {
+        let ops = testOps(stderr: { _ in })
+        var onDisk = GameState()
+        onDisk.variant = .arm64
+        onDisk.useLowerDirectX = true
+        onDisk.dismissedSuggestions = [.variant(.cx)]
+        try! onDisk.save(appSupport: tmp, appId: "7670", ops: ops)
+        XCTAssertTrue(GameState.update(appSupport: tmp, appId: "7670", ops: ops) {
+            $0.requirement = .d3dMetal
+            $0.pendingSuggestion = .lowerDirectX(.d3d9)
+            $0.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
+            $0.variant = .cx
+            $0.useLowerDirectX = false
+            $0.dismissedSuggestions = []
+        })
+        var expected = onDisk
+        expected.requirement = .d3dMetal
+        expected.pendingSuggestion = .lowerDirectX(.d3d9)
+        expected.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
+        XCTAssertEqual(saved, expected, "the app's fields are never the launcher's to write")
+    }
+
+    func testUpdateSavesNothingWhenNothingChangesAndNothingForANonGame() {
+        let ops = testOps(dryRun: true, stderr: { _ in })
+        XCTAssertTrue(GameState.update(appSupport: tmp, appId: "7670", ops: ops) { $0.variant = .arm64 })
+        XCTAssertFalse(GameState.update(appSupport: tmp, appId: "tool", ops: ops) { $0.requirement = .d3dMetal })
+        XCTAssertEqual(ops.actions, [])
     }
 
     func testAnUnknownSuggestionIsDroppedAndTheRestKept() {

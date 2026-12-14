@@ -80,9 +80,9 @@ final class D3D12RoutingTests: XCTestCase {
         XCTAssertEqual(decide(["SteamAppId": "990080"]), .preset, "the per-game table sets it")
         XCTAssertEqual(decide(["SteamAppId": "990080", "GLUON_NO_QUIRKS": "1"]), .notRouted)
         XCTAssertEqual(decide(["GLUON_D3D11": "dxmt"]), .notRouted)
-        XCTAssertTrue(D3D12Routing.Outcome.routed(reason: "x").needsD3D12)
-        XCTAssertTrue(D3D12Routing.Outcome.preset.needsD3D12)
-        XCTAssertFalse(D3D12Routing.Outcome.notRouted.needsD3D12)
+        XCTAssertEqual(D3D12Routing.Outcome.routed(reason: "x").requirement, .direct3D12)
+        XCTAssertEqual(D3D12Routing.Outcome.preset.requirement, .d3dMetal, "set by name, so D3DMetal itself")
+        XCTAssertEqual(D3D12Routing.Outcome.notRouted.requirement, RuntimeRequirement.none)
     }
 
     func testTheDecisionNeedsNoRuntimeAndChangesNoEnvironment() {

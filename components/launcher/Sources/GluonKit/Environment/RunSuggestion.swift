@@ -18,7 +18,7 @@ public enum RunSuggestion: Hashable, Codable {
         }
     }
 
-    /// The suggestion a `token` names, or nil for text that names none (a damaged file, a newer Gluon's remedy).
+    /// The suggestion a `token` names, or nil for text that names none.
     public init?(token: String) {
         if token.hasPrefix(Self.lowerDirectXPrefix),
            let number = Int(token.dropFirst(Self.lowerDirectXPrefix.count)),

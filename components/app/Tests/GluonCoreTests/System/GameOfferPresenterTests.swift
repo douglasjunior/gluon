@@ -86,7 +86,7 @@ final class GameOfferPresenterTests: XCTestCase {
         state.directX = [.d3d11]
         state.pendingSuggestion = .variant(.arm64)
         try state.save(appSupport: appSupport, appId: "7670")
-        XCTAssertEqual(store.pendingOffers { _ in "BioShock" }.map(\.key), ["suggestion:7670"])
+        XCTAssertEqual(store.pendingOffers { _ in "BioShock" }.map(\.appId), ["7670"])
         try store.setVariant(.arm64, appId: "7670")
         XCTAssertEqual(store.pendingOffers { _ in nil }, [])
         XCTAssertEqual(GameState.load(appSupport: appSupport, appId: "7670").variant, .arm64)
@@ -125,5 +125,18 @@ final class GameOfferPresenterTests: XCTestCase {
         presenter.presentPending()
         presenter.presentPending()
         XCTAssertEqual(dialogs, ["BioShock", "BioShock"])
+    }
+
+    func testANewOfferForAGameAlreadyShownIsShownInTheSameRun() throws {
+        try savePending("7670")
+        let presenter = presenter()
+        presenter.presentPending()
+        try store.dismiss(.lowerDirectX(.d3d9), appId: "7670")
+        var state = GameState.load(appSupport: appSupport, appId: "7670")
+        state.pendingSuggestion = .variant(.arm64)
+        try state.save(appSupport: appSupport, appId: "7670")
+        presenter.presentPending()
+        XCTAssertEqual(dialogs, ["BioShock", "BioShock"])
+        XCTAssertEqual(activations, 2)
     }
 }

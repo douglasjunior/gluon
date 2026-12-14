@@ -56,11 +56,15 @@ final class RuntimeCatalogTests: XCTestCase {
         XCTAssertEqual(RuntimeStatus.of(installed(hashA), release: release), .current)
         XCTAssertEqual(RuntimeStatus.of(installed(hashB), release: release), .outdated)
         XCTAssertEqual(RuntimeStatus.of(installed(nil), release: release), .outdated, "a runtime with no hash")
-        XCTAssertEqual(RuntimeStatus.of(installed(hashB, linked: true), release: release), .current,
+        XCTAssertEqual(RuntimeStatus.of(installed(hashB, linked: true), release: release), .linked,
                        "a development link is never replaced")
+        XCTAssertEqual(RuntimeStatus.of(installed(hashB, linked: true), release: nil), .linked)
         XCTAssertEqual(RuntimeStatus.of(installed(hashB), release: nil), .current, "nothing to compare with")
         XCTAssertFalse(RuntimeStatus.notInstalled.isInstalled)
         XCTAssertTrue(RuntimeStatus.outdated.isInstalled)
+        XCTAssertTrue(RuntimeStatus.linked.isInstalled)
+        XCTAssertEqual([RuntimeStatus.notInstalled, .current, .outdated, .linked].map(\.isUpToDate),
+                       [false, true, false, true])
     }
 
     func testDownloadFractionAndSpaceNeeded() {

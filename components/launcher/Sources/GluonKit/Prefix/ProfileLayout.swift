@@ -25,8 +25,14 @@ struct ProfileLayout {
         return names
     }
 
+    /// The folder of a prefix that holds the Windows profiles.
+    static func usersDir(_ prefix: String) -> String { FileSystem.join(prefix, "drive_c", "users") }
+
+    /// The profile Steam Cloud follows: steamuser, a link to the real profile once `ensureSteamuser` ran.
+    static func steamuserDir(_ prefix: String) -> String { FileSystem.join(usersDir(prefix), steamuserName) }
+
     /// The real profile directory Wine uses; steamuser is only a symlink to it.
-    func profileDir(_ prefix: String) -> String { FileSystem.join(prefix, "drive_c", "users", profileNames[0]) }
+    func profileDir(_ prefix: String) -> String { FileSystem.join(Self.usersDir(prefix), profileNames[0]) }
 
     private func backupRoot(_ prefix: String, stamp: String) -> String {
         FileSystem.join(prefix, Self.backupDirName, stamp)
@@ -37,7 +43,7 @@ struct ProfileLayout {
     /// Makes drive_c/users/steamuser a relative symlink to the profile Wine really uses, migrating old layouts
     /// (steamuser real + Wine name symlinked is swapped, two real profiles are merged). Idempotent.
     func ensureSteamuser(_ prefix: String) {
-        let users = FileSystem.join(prefix, "drive_c", "users")
+        let users = Self.usersDir(prefix)
         if !FileSystem.isDir(users) { return }
         let names = profileNames
         guard let primary = names.first else { return }

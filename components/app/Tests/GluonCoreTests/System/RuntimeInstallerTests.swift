@@ -73,6 +73,20 @@ final class RuntimeInstallerTests: XCTestCase {
         XCTAssertFalse(paths.runtimeDir(.cx).entryExists)
     }
 
+    func testARuntimeAGameRunsOnIsNotRemoved() throws {
+        let store = RuntimeStore(paths: paths)
+        try makeRuntime(at: paths.runtimeDir(.cx), variant: "cx", hash: oldHash)
+        var game: RuntimeLock? = try RuntimeLock(runtime: paths.runtimeDir(.cx).path, mode: .shared)
+        XCTAssertThrowsError(try store.remove(.cx)) { error in
+            XCTAssertEqual(error as? RuntimeInstallFailure, .inUse(.cx))
+        }
+        XCTAssertNotNil(store.installed(.cx))
+        withExtendedLifetime(game) {}
+        game = nil
+        try store.remove(.cx)
+        XCTAssertNil(store.installed(.cx))
+    }
+
     func testLinkingADevelopmentRuntime() throws {
         let store = RuntimeStore(paths: paths)
         let built = home.appendingPathComponent("dist/runtimes/arm64")
@@ -144,12 +158,15 @@ final class RuntimeInstallerTests: XCTestCase {
             (installer(variant: "cx"), release()),
             (installer(hash: oldHash), release()),
         ]
-        for (installer, release) in wrong {
+        let failures: [RuntimeInstallFailure] = [.checksumMismatch, .checksumMismatch,
+                                                 .unpackFailed("the archive does not hold the arm64 runtime " + newHash),
+                                                 .unpackFailed("the archive does not hold the arm64 runtime " + newHash)]
+        for ((installer, release), failure) in zip(wrong, failures) {
             do {
                 try await installer.install(.arm64, release: release)
                 XCTFail("installed a runtime that does not match")
             } catch {
-                XCTAssertTrue(error is SetupError, "\(error)")
+                XCTAssertEqual(error as? RuntimeInstallFailure, failure)
             }
             XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/old").isRegularFile,
                           "the installed runtime stays")
@@ -164,10 +181,68 @@ final class RuntimeInstallerTests: XCTestCase {
             try await failing.install(.arm64, release: release())
             XCTFail("a failed download installed something")
         } catch {
-            XCTAssertTrue("\(error)".contains("could not download the arm64 runtime"), "\(error)")
+            guard case .network? = error as? RuntimeInstallFailure else { return XCTFail("\(error)") }
         }
         XCTAssertNil(RuntimeStore(paths: paths).installed(.arm64))
         XCTAssertEqual(leftovers, [])
+    }
+
+    func testTooLittleFreeSpaceStopsTheInstallBeforeTheDownload() async throws {
+        var full = installer()
+        full.freeSpace = { _ in 10 }
+        var downloaded = false
+        full.download = { _, _, _ in downloaded = true }
+        do {
+            try await full.install(.arm64, release: release())
+            XCTFail("installed without the space it needs")
+        } catch {
+            XCTAssertEqual(error as? RuntimeInstallFailure,
+                           .noSpace(needed: release().requiredDiskBytes, available: 10))
+        }
+        XCTAssertFalse(downloaded)
+        XCTAssertEqual(leftovers, [])
+        var unknown = installer()
+        unknown.freeSpace = { _ in nil }
+        try await unknown.install(.arm64, release: release())
+        XCTAssertNotNil(RuntimeStore(paths: paths).installed(.arm64), "a volume that does not say is not refused")
+    }
+
+    func testARuntimeAGameRunsOnIsNotReplacedAndNoGameStartsDuringTheInstall() async throws {
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash, file: "bin/old")
+        var game: RuntimeLock? = try RuntimeLock(runtime: paths.runtimeDir(.arm64).path, mode: .shared)
+        var downloaded = false
+        var refused = installer()
+        refused.download = { _, _, _ in downloaded = true }
+        do {
+            try await refused.install(.arm64, release: release())
+            XCTFail("replaced a runtime a game runs on")
+        } catch {
+            XCTAssertEqual(error as? RuntimeInstallFailure, .inUse(.arm64))
+        }
+        XCTAssertFalse(downloaded)
+        withExtendedLifetime(game) {}
+        game = nil
+        let runtime = paths.runtimeDir(.arm64).path
+        var during = installer()
+        let data = archive
+        final class Seen: @unchecked Sendable { var gameRefused = false }
+        let seen = Seen()
+        during.download = { _, file, _ in
+            seen.gameRefused = (try? RuntimeLock(runtime: runtime, mode: .shared)) == nil
+            try data.write(to: file)
+        }
+        try await during.install(.arm64, release: release())
+        XCTAssertTrue(seen.gameRefused, "the runtime is locked while it is replaced")
+    }
+
+    func testWorkFoldersLeftByAnInterruptedInstallOfTheSameRuntimeAreRemoved() async throws {
+        let stale = paths.runtimesDir.appendingPathComponent(".install-arm64-stale")
+        let other = paths.runtimesDir.appendingPathComponent(".install-cx-running")
+        try write("x", stale.appendingPathComponent("runtime.tar.xz"))
+        try write("x", other.appendingPathComponent("runtime.tar.xz"))
+        XCTAssertEqual(paths.runtimeWorkDirs(.arm64).map(\.lastPathComponent), [stale.lastPathComponent])
+        try await installer().install(.arm64, release: release())
+        XCTAssertEqual(leftovers, [".install-cx-running"], "another runtime's install may still be running")
     }
 
     func testCancellingLeavesTheInstalledRuntime() async throws {

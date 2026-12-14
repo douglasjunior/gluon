@@ -1,9 +1,11 @@
 import Foundation
 import GluonKit
 
-/// Installs a runtime listed in the catalog (ADR 0057): downloads its archive, checks it against the catalog's size
-/// and SHA-256, unpacks it next to `runtimes/<variant>`, checks that it is the runtime the catalog named, and swaps it
-/// into place. A failure or cancellation at any point leaves the installed runtime as it was.
+/// Installs a runtime listed in the catalog (ADR 0057): checks the free space, downloads its archive, checks it against
+/// the catalog's size and SHA-256, unpacks it next to `runtimes/<variant>`, checks that it is the runtime the catalog
+/// named, and swaps it into place. The installed runtime stays locked (`RuntimeLock`) from the start, so no game starts
+/// on it meanwhile, and the install refuses to start while a game runs on it. A failure or cancellation at any point
+/// leaves the installed runtime as it was. Every failure is a `RuntimeInstallFailure`.
 public struct RuntimeInstaller: Sendable {
     /// The archive's single top-level folder.
     private static let archiveRoot = "runtime"
@@ -25,6 +27,11 @@ public struct RuntimeInstaller: Sendable {
     public var unpack: @Sendable (_ archive: URL, _ folder: URL) async throws -> Void = {
         try await RuntimeInstaller.untar($0, into: $1)
     }
+    /// The bytes free for an install on the volume of a folder; injectable so tests need no full disk.
+    public var freeSpace: @Sendable (_ folder: URL) -> Int64? = { folder in
+        (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage
+    }
 
     /// The macOS this Mac runs; an unsupported runtime is not installed (`WineVariant.minimumMacOS`).
     public var macOS = SystemCheck.macOSVersion()
@@ -35,14 +42,17 @@ public struct RuntimeInstaller: Sendable {
 
     public func install(_ variant: WineVariant, release: RuntimeRelease,
                         onPhase: @escaping @Sendable (RuntimeInstallPhase) -> Void = { _ in }) async throws {
-        try requireSupported(variant)
+        do { try requireSupported(variant) } catch { throw RuntimeInstallFailure.other("\(error)") }
+        let lock = try store.lockInstalled(variant)
+        defer { withExtendedLifetime(lock) {} }
         let fileManager = FileManager.default
-        // Inside runtimes/, so the final swap is a rename on one volume; the dot keeps it apart from the variants.
-        let work = paths.runtimesDir.appendingPathComponent(".install-\(variant.rawValue)-\(UUID().uuidString)")
+        let work = paths.newRuntimeWorkDir(variant)
         do {
+            for stale in paths.runtimeWorkDirs(variant) { try fileManager.removeItem(at: stale) }
             try fileManager.createDirectory(at: work, withIntermediateDirectories: true)
-        } catch { throw SetupError(wrapping: error) }
+        } catch { throw RuntimeInstallFailure.other(SetupError(wrapping: error).message) }
         defer { try? fileManager.removeItem(at: work) }
+        try requireSpace(for: release, in: work)
 
         let archive = work.appendingPathComponent(Self.archiveName)
         try await fetch(variant, release, to: archive, onPhase: onPhase)
@@ -55,14 +65,26 @@ public struct RuntimeInstaller: Sendable {
             try fileManager.createDirectory(at: unpacked, withIntermediateDirectories: true)
             try await unpack(archive, unpacked)
             try fileManager.removeItem(at: archive)
-        } catch { throw SetupError(wrapping: error) }
+        } catch {
+            throw RuntimeInstallFailure.unpackFailed((error as? SetupError)?.message ?? error.localizedDescription)
+        }
         try Task.checkCancellation()
         let staged = unpacked.appendingPathComponent(Self.archiveRoot)
         guard let marker = RuntimeStore.marker(at: staged), marker.variant == variant,
               marker.hash == release.hash else {
-            throw SetupError("the downloaded archive does not hold the \(variant.rawValue) runtime \(release.hash)")
+            throw RuntimeInstallFailure.unpackFailed("the archive does not hold the \(variant.rawValue) runtime "
+                + release.hash)
         }
-        try DirectoryReplacement.replace(paths.runtimeDir(variant), with: staged)
+        do {
+            try DirectoryReplacement.replace(paths.runtimeDir(variant), with: staged)
+        } catch { throw RuntimeInstallFailure.other("\(error)") }
+    }
+
+    /// Throws `noSpace` when the volume cannot hold what the install needs (`RuntimeRelease.requiredDiskBytes`). A
+    /// volume that does not say is given the benefit of the doubt: the download then fails on its own.
+    private func requireSpace(for release: RuntimeRelease, in folder: URL) throws {
+        guard let available = freeSpace(folder), available < release.requiredDiskBytes else { return }
+        throw RuntimeInstallFailure.noSpace(needed: release.requiredDiskBytes, available: available)
     }
 
     /// Throws for a runtime this Mac's macOS cannot run, so neither the app nor `gluon-setup` fetches or defaults to it.
@@ -81,7 +103,7 @@ public struct RuntimeInstaller: Sendable {
             try await download(release.url, archive) { throttle.report($0) }
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw SetupError("could not download the \(variant.rawValue) runtime: \(error.localizedDescription)")
+            throw RuntimeInstallFailure.network(error.localizedDescription)
         }
     }
 
@@ -89,10 +111,7 @@ public struct RuntimeInstaller: Sendable {
         let size = (try? FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? Int64) ?? -1
         guard size == release.size,
               let data = try? Data(contentsOf: archive, options: .alwaysMapped),
-              Hashing.sha256Hex(data) == release.sha256 else {
-            throw SetupError("the downloaded \(variant.rawValue) runtime does not match its size and checksum; "
-                + "refusing it")
-        }
+              Hashing.sha256Hex(data) == release.sha256 else { throw RuntimeInstallFailure.checksumMismatch }
     }
 
     /// Unpacks with the system tar, which detects the compression by itself.

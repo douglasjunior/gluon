@@ -22,4 +22,14 @@ final class SetupJobPlanTests: XCTestCase {
         XCTAssertTrue(JobKind.restore.isRemoval)
         XCTAssertTrue(JobKind.uninstall.isRemoval)
     }
+
+    func testCancellingUndoesOnlyAnInstallThatReachedSteam() {
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: false), .connect,
+                       "cancelled during the download: Steam was not touched")
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: true), .undoThenConnect)
+        for kind in [JobKind.restore, .uninstall] {
+            XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: true), .home)
+            XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: false), .home)
+        }
+    }
 }

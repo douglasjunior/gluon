@@ -109,7 +109,7 @@ the profile are created once, as [RELEASING.md](RELEASING.md#the-arm64-wineapp-a
 | `GLUON_SIGN_IDENTITY` | the Developer ID Application identity (its name or SHA-1) |
 | `APPLE_TEAM_ID` | without `GLUON_SIGN_IDENTITY`: the `Developer ID Application: ... (<team>)` identity in the keychains |
 | `GLUON_PROVISIONING_PROFILE` | path of the Developer ID provisioning profile of `io.github.douglasjunior.gluon.wine`; its App ID is checked |
-| `GLUON_ALLOW_ADHOC_SIGN=1` | build `arm64` without an identity or a profile: `wine.app` is signed ad hoc, which compiles but does not start on an unmodified macOS. For forks without an Apple Developer account and for CI without the signing secrets |
+| `GLUON_ALLOW_ADHOC_SIGN=1` | build `arm64` without an identity or a profile: `wine.app` is signed ad hoc, which compiles but does not start on an unmodified macOS. For forks without an Apple Developer account, and for CI, which builds ad hoc and signs the staged runtime afterwards |
 
 Without an identity and a profile, and without `GLUON_ALLOW_ADHOC_SIGN=1`, `build.sh --variant=arm64` stops before it
 builds. The `cx` runtime needs none of them.
@@ -329,28 +329,47 @@ its `share/gluon/runtime-hash` holds the hash.
 
 `runtime.yml` runs on every push to `main`, on `workflow_dispatch` (input `publish`, default `false`) and from
 `release.yml`. A `plan` job computes both hashes and looks for their releases; a matrix job over the variants that have
-none builds each one (`cx` on Rosetta 2 with Homebrew's MinGW, `arm64` with the pinned llvm-mingw), then:
+none builds each one (`cx` on Rosetta 2 with Homebrew's MinGW, `arm64` with the pinned llvm-mingw). Its first step looks
+for the release again and ends the job when another run published it meanwhile. Then:
 
-1. `scripts/stage-runtime.sh --variant=<variant>`: the relocatable, stripped runtime in
-   `build/runtime-stage/<variant>/runtime`, with `share/gluon/runtime-hash`. It never re-signs `wine.app`.
-2. With the `CSC_LINK` secret: `scripts/sign-runtime.sh <dir>` signs every Mach-O with the Developer ID,
-   `components/app/Runtime.entitlements` and the hardened runtime, then the `arm64` `wine.app` with its own
-   entitlements and the profile from `GLUON_PROVISIONING_PROFILE_BASE64`, and notarizes the tree as a zip.
-   `scripts/ci-signing.sh` imports the certificate and the profile and removes them at the end.
-3. `scripts/runtime-artifact.sh --variant <variant> pack build/runtime-pack --src <dir>`.
-4. `scripts/runtime-artifact.sh --variant <variant> publish build/runtime-pack`, tagging the built commit
-   (`--target`), when publishing was asked for (a push to `main`, `publish: true` or `release.yml`) and the runtime is
-   signed. Otherwise the packed runtime is a workflow artifact. Only signed runtimes are published, because the
-   signature is not an input of the hash.
+1. `scripts/build.sh --variant=<variant>` with `GLUON_ALLOW_ADHOC_SIGN=1` and no secret in the environment: the
+   multi-hour build of third-party code never sees the signing material, and the `arm64` `wine.app` is signed ad hoc.
+2. `scripts/stage-runtime.sh --variant=<variant>`: the relocatable, stripped runtime in
+   `build/runtime-stage/<variant>/runtime`, with `share/gluon/runtime-hash`. It never re-signs `wine.app`. It fails when
+   the strip tool of the variant's MinGW is missing.
+3. With all the signing secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, the three `APPLE_*` and, for `arm64`,
+   `GLUON_PROVISIONING_PROFILE_BASE64`): `scripts/ci-signing.sh` imports the certificate and the profile only now,
+   `scripts/sign-runtime.sh <dir>` signs every Mach-O again with the Developer ID and the hardened runtime (the Wine
+   loaders also with `components/app/Runtime.entitlements`), then the `arm64` `wine.app` with its own entitlements and
+   the profile, checks that no ad hoc signature is left and notarizes the tree as a zip; `ci-signing.sh cleanup`
+   removes the keychain and the profile at the end ([RELEASING.md](RELEASING.md#signing)).
+4. `scripts/runtime-artifact.sh --variant <variant> pack build/runtime-pack --src <dir>`.
+5. `scripts/runtime-artifact.sh --variant <variant> publish build/runtime-pack`, tagging the built commit
+   (`--target`), when publishing was asked for (a push to `main`, `publish: true` or `release.yml`) and the runtime was
+   signed and notarized. A draft release of the tag that an interrupted publish left (older than an hour) is deleted
+   first, and only published releases count as existing. Otherwise the packed runtime is a workflow artifact. Only
+   signed and notarized runtimes are published, because the signature is not an input of the hash.
+- **Concurrency:** the build job of a push or a manual run waits in a group per variant and hash; GitHub keeps one
+  running and one waiting run per group and cancels an older waiting one, which is harmless because the newer one does
+  the same work. A run of `release.yml` has a group of its own, so nothing can cancel the runtime job a release
+  waits for; it may build a runtime that another run is building too, and whichever publishes first wins.
+- **Build tools:** the Homebrew formulas the build installs (`bison flex pkgconf cmake zstd meson ninja nasm`) are not
+  pinned: Homebrew installs only the current version of a formula, so a pin could only be checked, not installed, and
+  the runner image brings whatever it has. Only the compilers that shape the shipped bytes are pinned, because they
+  can be checked: MinGW for `cx` (`scripts/check-build-tools.sh`) and llvm-mingw for `arm64` (`sbom.cdx.json`).
+  A runtime built with other versions of the rest is accepted as the same runtime; bump `RUNTIME_FORMAT` when a tool
+  update should rebuild them.
 
 - **Inputs of a hash:** defined in one place, `scripts/runtime-hash.sh`: the variant's SBOM components
-  (`runtime_components` in `scripts/lib/common.sh`), the build and staging scripts and `scripts/lib/`, the variant's
-  patches (`patches/wine-<variant>`, and `patches/fex` with `build-fex.sh` and `prepare-fex.sh` for `arm64`),
+  (`runtime_components` in `scripts/lib/common.sh`), the build and staging scripts and `scripts/lib/`, the signing and
+  packing of the published runtime (`sign-runtime.sh`, `components/app/Runtime.entitlements`, `runtime-artifact.sh`),
+  the variant's patches (`patches/wine-<variant>`, and `patches/fex` with `build-fex.sh` and `prepare-fex.sh` for `arm64`),
   `patches/lsteamclient`, `components/native.mk`, the native components the runtime holds
   (`overlay-shim`, `overlay-glfix`, `overlay-loader`, `lsteamclient`, `steam-shim`, `shared`), `LICENSE` and
   `docs/LICENSES.md` (staged into the runtime), the variant's name and `RUNTIME_FORMAT`. The tool (launcher, enabler,
-  manifests), the app, tests, docs, workflows, `sign-runtime.sh`, `runtime-artifact.sh` and `package-app.sh` are not
-  inputs. `scripts/runtime-hash.sh --variant <variant> --list` prints the hashed manifest.
+  manifests), the app, tests, docs, workflows, `ci-signing.sh` and `package-app.sh` are not inputs, so the runtime
+  published from any branch is what any other run with the same hash publishes.
+  `scripts/runtime-hash.sh --variant <variant> --list` prints the hashed manifest.
 - **Force a rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump
   `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run
   rebuilds what it needs.
@@ -372,7 +391,7 @@ none builds each one (`cx` on Rosetta 2 with Homebrew's MinGW, `arm64` with the 
 - Flow: `build-tool.sh`, `runtimes.json`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from
   `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh` (ad hoc by default; with `GLUON_SIGN_IDENTITY`
   or `--sign` every Mach-O of the tool is signed with the identity, a timestamp and the hardened runtime, the launcher
-  with `components/app/Runtime.entitlements` and the enabler without entitlements, then the app with
+  with `components/app/Launcher.entitlements` and the enabler without entitlements, then the app with
   `Gluon.entitlements`), a D3DMetal/GPTK audit that fails the build, then `hdiutil create`. With an identity the DMG is
   signed too; with `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` it is notarized (`notarytool --wait`)
   and stapled, and the `.sha256` is computed after stapling (`--no-notarize` skips this; `GLUON_REQUIRE_SIGNING=1` makes

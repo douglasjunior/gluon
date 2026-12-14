@@ -41,51 +41,59 @@ extension AppModel {
         }
     }
 
-    /// Installs or updates a runtime from the catalog, joining a download of it that is already running. Returns
-    /// whether it is installed afterwards.
+    /// Installs or updates a runtime from the catalog, joining a download of it that is already running. The runtime
+    /// is claimed (`RuntimeDownloads.claim`) and its task recorded before anything waits, so its buttons turn off at
+    /// once, a second request joins the first, and Cancel reaches the task even while Rosetta is being installed.
+    /// Returns whether it is installed afterwards.
     @discardableResult
     func downloadRuntime(_ variant: WineVariant) async -> Bool {
         guard isSupported(variant) else { return false }
         if let running = runtimeTasks[variant] { return await running.value }
         guard let release = catalog?.release(for: variant) else {
-            runtimeDownloads[variant] = RuntimeDownload(error: Self.noCatalogMessage)
+            runtimeDownloads.refuse(variant, .noCatalog)
             return false
         }
         if dryRun {
             add("[dry-run] would download \(release.url.absoluteString) into \(paths.runtimeDir(variant).path)")
             return false
         }
-        guard await ensureRosetta(for: variant) else {
-            runtimeDownloads[variant] = RuntimeDownload(error: Self.rosettaMissingMessage)
-            return false
-        }
-        runtimeDownloads[variant] = RuntimeDownload(phase: .downloading(received: 0, total: release.size))
-        var installer = RuntimeInstaller(paths: paths)
-        installer.macOS = macOS
+        guard runtimeDownloads.claim(variant) else { return false }
         let task = Task { [weak self] () -> Bool in
-            do {
-                try await installer.install(variant, release: release) { phase in
-                    Task { @MainActor in self?.runtimeDownloads[variant]?.phase = phase }
-                }
-                return true
-            } catch {
-                if !(error is CancellationError) { self?.add("Runtime \(variant.rawValue): \(error)") }
-                return false
-            }
+            guard let self else { return false }
+            let outcome = await performDownload(variant, release: release)
+            runtimeDownloads.finish(variant, outcome)
+            runtimeTasks[variant] = nil
+            refreshRuntimes()
+            refreshRuntimeSizes()
+            if outcome == .installed { clearPendingRuntime(variant) }
+            return outcome == .installed
         }
         runtimeTasks[variant] = task
-        let installed = await task.value
-        runtimeTasks[variant] = nil
-        let failed = !installed && !task.isCancelled
-        runtimeDownloads[variant] = failed ? RuntimeDownload(error: Self.downloadFailedMessage) : nil
-        refreshRuntimes()
-        refreshRuntimeSizes()
-        if installed { clearPendingRuntime(variant) }
-        return installed
+        return await task.value
+    }
+
+    private func performDownload(_ variant: WineVariant, release: RuntimeRelease) async -> RuntimeDownloads.Outcome {
+        let rosettaReady = await ensureRosetta(for: variant)
+        if Task.isCancelled { return .cancelled }
+        guard rosettaReady else { return .failed(.rosettaMissing) }
+        var installer = RuntimeInstaller(paths: paths)
+        installer.macOS = macOS
+        do {
+            try await installer.install(variant, release: release) { phase in
+                Task { @MainActor [weak self] in self?.runtimeDownloads.advance(variant, to: phase) }
+            }
+            return .installed
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            add("Runtime \(variant.rawValue): \(error)")
+            return .failed(error as? RuntimeInstallFailure ?? .other("\(error)"))
+        }
     }
 
     func cancelRuntimeDownload(_ variant: WineVariant) { runtimeTasks[variant]?.cancel() }
 
+    /// Removes a runtime; while a game runs on it, Settings says to close the game first.
     func removeRuntime(_ variant: WineVariant) {
         guard !dryRun else {
             add("[dry-run] would remove \(paths.runtimeDir(variant).path)")
@@ -95,31 +103,26 @@ extension AppModel {
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) { try store.remove(variant) }.value
+                runtimeDownloads.finish(variant, .cancelled)
             } catch {
                 add("Could not remove the \(variant.rawValue) runtime: \(error)")
+                runtimeDownloads.refuse(variant, error as? RuntimeInstallFailure ?? .other("\(error)"))
             }
             refreshRuntimes()
             refreshRuntimeSizes()
         }
     }
 
-    /// Settings' default runtime; one that is not installed is downloaded.
+    /// Settings' default runtime. One that is not installed is downloaded first and becomes the default only once it
+    /// is installed, so games never default to a runtime they cannot start on.
     func chooseDefaultVariant(_ variant: WineVariant) {
         guard variant != settings.defaultVariant, isSupported(variant) else { return }
+        guard !isInstalled(variant) else { return saveDefaultVariant(variant) }
+        Task { if await downloadRuntime(variant) { saveDefaultVariant(variant) } }
+    }
+
+    private func saveDefaultVariant(_ variant: WineVariant) {
         settings.defaultVariant = variant
         saveSettings()
-        if !isInstalled(variant) { Task { await downloadRuntime(variant) } }
-    }
-
-    static var noCatalogMessage: String {
-        L("This copy of Gluon cannot download it. Download Gluon again and replace this copy.")
-    }
-
-    private static var rosettaMissingMessage: String {
-        L("Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked.")
-    }
-
-    private static var downloadFailedMessage: String {
-        L("The download did not finish. Check your internet connection and try again.")
     }
 }

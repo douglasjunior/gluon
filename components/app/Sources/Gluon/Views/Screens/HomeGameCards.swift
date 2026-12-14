@@ -42,7 +42,7 @@ struct GameCard: View {
                 Picker(selection: selection) {
                     Text(verbatim: L("Default (%@)", model.defaultVariant(of: game.id).title)).tag(WineVariant?.none)
                     ForEach(WineVariant.allCases, id: \.self) { variant in
-                        Text(verbatim: variant.menuTitle(on: model.macOS, needsD3D12: model.needsD3D12(game.id)))
+                        Text(verbatim: variant.menuTitle(on: model.macOS, requirement: model.requirement(of: game.id)))
                             .tag(WineVariant?.some(variant))
                             .disabled(!model.canChoose(variant, appId: game.id))
                     }
@@ -82,7 +82,7 @@ struct PendingRuntimeCard: View {
                 Image(systemName: "arrow.down.circle.fill").font(.system(size: 20)).foregroundColor(Theme.blue)
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: L("%@ needs %@", ListFormatter.localizedString(byJoining: pending.gameNames),
+                    Text(verbatim: L("%@ needs %@", ListFormatter.localizedString(byJoining: model.gameNames(pending)),
                                      pending.variant.title))
                         .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                         .fixedSize(horizontal: false, vertical: true)

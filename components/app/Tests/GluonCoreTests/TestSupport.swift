@@ -13,6 +13,7 @@ func testFlow(_ setup: SteamSetup, autoYes: Bool = true, confirm: @escaping (Str
 func testInstaller(paths: Paths) -> RuntimeInstaller {
     var installer = RuntimeInstaller(paths: paths)
     installer.macOS = testMacOS
+    installer.freeSpace = { _ in Int64.max }
     return installer
 }
 

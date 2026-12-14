@@ -12,29 +12,30 @@ extension AppModel {
     }
 
     /// The runtime the game follows when it has no choice of its own: its quirk, else the default chosen at setup,
-    /// else one with DirectX 12 when the launcher found the game needs it.
+    /// else one that has what the launcher found the game requires.
     func defaultVariant(of appId: String) -> WineVariant {
-        VariantResolver.defaultFor(appId: appId, needsD3D12: needsD3D12(appId), settings: settings, macOS: macOS)
+        VariantResolver.defaultFor(appId: appId, requirement: requirement(of: appId), settings: settings, macOS: macOS)
     }
 
-    /// The launcher took the game for one that needs DirectX 12 the last time it started it.
-    func needsD3D12(_ appId: String) -> Bool { gameStates[appId]?.needsD3D12 ?? false }
+    /// What the game required of its runtime the last time the launcher started it.
+    func requirement(of appId: String) -> RuntimeRequirement { gameStates[appId]?.requirement ?? .none }
 
-    /// The user may pick the runtime for the game: this Mac runs it and it has DirectX 12 when the game needs it.
+    /// The user may pick the runtime for the game: this Mac runs it and it has what the game requires.
     func canChoose(_ variant: WineVariant, appId: String) -> Bool {
-        variant.runs(needingD3D12: needsD3D12(appId), on: macOS)
+        variant.runs(requiring: requirement(of: appId), on: macOS)
     }
 
-    /// Asks first when the runtime would change, since each runtime keeps its own copy of the game's Windows files.
     /// The one way to change a game's runtime: the Home picker and the offer after a failed run both come here.
+    /// `VariantChangeDecision` says whether it is saved at once or confirmed first.
     func requestVariant(_ variant: WineVariant?, appId: String, gameName: String) {
-        guard variant != gameStates[appId]?.variant,
-              variant.map({ canChoose($0, appId: appId) }) ?? true else { return }
         let change = VariantChange(appId: appId, gameName: gameName, variant: variant)
-        if (variant ?? defaultVariant(of: appId)) == effectiveVariant(of: appId) {
-            confirmVariantChange(change)
-        } else {
-            presented = .variantChange(change)
+        switch VariantChangeDecision.decide(requested: variant, current: gameStates[appId]?.variant,
+                                            target: variant ?? defaultVariant(of: appId),
+                                            effective: effectiveVariant(of: appId),
+                                            allowed: variant.map { canChoose($0, appId: appId) } ?? true) {
+        case .ignore: break
+        case .apply: confirmVariantChange(change)
+        case .confirm: presented = .variantChange(change)
         }
     }
 
@@ -55,18 +56,13 @@ extension AppModel {
 
     // MARK: Runtimes the launcher asked for
 
-    /// The missing runtimes the launcher stopped games for, with the names of those games.
-    var pendingRuntimes: [PendingRuntime] {
+    /// The missing runtimes the launcher stopped games for (`PendingRuntime.cards`).
+    var pendingRuntimes: [PendingRuntime] { PendingRuntime.cards(for: gameStates) }
+
+    /// The names of the games a card waits for: Steam's, else the app id.
+    func gameNames(_ pending: PendingRuntime) -> [String] {
         let names = Dictionary(games.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        var byVariant: [WineVariant: [String]] = [:]
-        for (appId, state) in gameStates.sorted(by: { $0.key < $1.key }) {
-            // A request for DirectX 12 is the offer's dialog, not a card.
-            guard let request = state.pendingRuntime, request.reason == .variantChosen else { continue }
-            byVariant[request.variant, default: []].append(names[appId] ?? L("Game %@", appId))
-        }
-        return WineVariant.allCases.compactMap { variant in
-            byVariant[variant].map { PendingRuntime(variant: variant, gameNames: $0) }
-        }
+        return pending.appIds.map { names[$0] ?? L("Game %@", $0) }
     }
 
     /// Downloads the runtime; `downloadRuntime` clears the request once it is installed.

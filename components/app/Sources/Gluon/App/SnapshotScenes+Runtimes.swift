@@ -19,8 +19,8 @@ extension SnapshotScenes {
     }
 
     private static func downloading(_ model: AppModel, _ variant: WineVariant) {
-        model.runtimeDownloads[variant] = RuntimeDownload(
-            phase: .downloading(received: 450_000_000, total: 1_100_000_000))
+        _ = model.runtimeDownloads.claim(variant)
+        model.runtimeDownloads.advance(variant, to: .downloading(received: 450_000_000, total: 1_100_000_000))
     }
 
     static let runtimeScenes: [SnapshotScene] = [
@@ -35,7 +35,8 @@ extension SnapshotScenes {
             $0.checks = [CheckItem(id: .chip, status: .ok, detail: L("This Mac has an Apple chip.")),
                          CheckItem(id: .macos, status: .ok, detail: L("macOS %@", "27.2")),
                          CheckItem(id: .rosetta, status: .needsAction,
-                                   detail: L("Not installed. Only Rosetta (x86) needs it."), required: false),
+                                   detail: L("Not installed, and not needed: ARM native (FEX) runs without it."),
+                                   required: false),
                          CheckItem(id: .steam, status: .ok, detail: L("Found at %@", "/Applications/Steam.app")),
                          CheckItem(id: .space, status: .ok, detail: L("%lld GB free (about %lld GB needed).", 182, 5))]
             $0.route = .check
@@ -70,9 +71,9 @@ extension SnapshotScenes {
             // the default, which is ARM, and shows what the launcher would use instead.
             var chosen = GameState()
             chosen.variant = .arm64
-            chosen.needsD3D12 = true
+            chosen.requirement = .direct3D12
             var followsDefault = GameState()
-            followsDefault.needsD3D12 = true
+            followsDefault.requirement = .direct3D12
             $0.gameStates = ["1": chosen, "2": followsDefault]
             $0.settings.defaultVariant = .arm64
             $0.route = .home
@@ -81,6 +82,14 @@ extension SnapshotScenes {
             withGames($0)
             $0.runtimeStatus = [.cx: .outdated, .arm64: .notInstalled]
             downloading($0, .arm64)
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("11e-settings-runtime-in-use", {
+            withGames($0)
+            $0.runtimeStatus = [.cx: .outdated, .arm64: .current]
+            $0.runtimeDownloads.refuse(.cx, .inUse(.cx))
+            $0.runtimeDownloads.refuse(.arm64, .noSpace(needed: 4_400_000_000, available: 2_100_000_000))
             $0.route = .home
             $0.presented = .settings
         }),
@@ -98,7 +107,14 @@ extension SnapshotScenes {
         ("15f-runtime-offer-d3d12", {
             withGames($0)
             $0.route = .home
-            $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "Sample Game One", variant: .cx))
+            $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "Sample Game One", variant: .cx,
+                                                      reason: .needsD3D12))
+        }),
+        ("15g-runtime-offer-d3dmetal", {
+            withGames($0)
+            $0.route = .home
+            $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "The Witcher 3", variant: .cx,
+                                                      reason: .needsD3DMetal))
         }),
         ("15d-variant-change-confirm", {
             withGames($0)

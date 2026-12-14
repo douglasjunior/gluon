@@ -35,19 +35,19 @@ public enum Launcher {
     }
 
     /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
-    /// Whether the game needs Direct3D 12 is decided first, since it takes part in the choice; for the game itself it
-    /// is also recorded, which is how Gluon.app knows it.
+    /// What the game requires of its runtime is decided first, since it takes part in the choice; for the game itself
+    /// it is also recorded, which is how Gluon.app knows it.
     private static func context(verb: Verb, args: [String], env: [String: String], ops: Ops) -> Context? {
         let appSupport = Context.appSupportDir(env: env)
         let appId = Context.appId(env)
         let routing = D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
         if verb == .waitForExitAndRun {
-            GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.needsD3D12 = routing.needsD3D12 }
+            GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.requirement = routing.requirement }
         }
         let resolution: VariantResolver.Resolution
         do {
             resolution = try VariantResolver.resolve(env: env, appSupport: appSupport,
-                                                     needsD3D12: routing.needsD3D12, ops: ops)
+                                                     requirement: routing.requirement, ops: ops)
         } catch {
             ops.fatal("gluon: \(error)\n")
             return nil
@@ -74,8 +74,8 @@ public enum Launcher {
         var game: GameState?
         /// The launcher knows a reason besides DirectX why this run may fail (`RunSuggestionPolicy`).
         var otherCauses: [RunSuggestionPolicy.OtherCause]
-        /// The game needs Direct3D 12 (`D3D12Routing`).
-        var needsD3D12: Bool
+        /// What the game requires of its runtime (`D3D12Routing`).
+        var requirement: RuntimeRequirement
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
@@ -98,7 +98,7 @@ public enum Launcher {
     }
 
     /// `waitforexitandrun` for real: the log opens before anything else, so that every notice of this launch lands in
-    /// it ahead of the game's output.
+    /// it ahead of the game's output. The runtime stays locked against Gluon.app's updates until the game ends.
     private static func launchLogged(args: [String], ctx: Context, ops: Ops) -> Int32 {
         let path = logPath(ctx: ctx)
         let log: FileHandle
@@ -109,6 +109,19 @@ public enum Launcher {
             return 1
         }
         let logged = ops.logging(to: log)
+        let lock: RuntimeLock?
+        do {
+            lock = try RuntimeLock(runtime: ctx.root, mode: .shared)
+        } catch RuntimeLock.Failure.busy {
+            logged.fatal("gluon: Gluon.app is installing or removing the \(ctx.variant.rawValue) runtime; start the "
+                         + "game again when it has finished\n")
+            return 1
+        } catch {
+            // A runtime Gluon cannot write to (a read-only development build) cannot be updated either.
+            logged.notice("gluon: the runtime is not locked against updates: \(error)\n")
+            lock = nil
+        }
+        defer { withExtendedLifetime(lock) {} }
         do {
             let prepared = try prepare(.waitForExitAndRun, args: args, ctx: ctx, ops: logged)
             return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
@@ -136,7 +149,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
-                        otherCauses: otherCauses, needsD3D12: ctx.routing.needsD3D12)
+                        otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch
@@ -184,7 +197,7 @@ public enum Launcher {
                                cwd: prepared.replacedExeFolder)
         if let game = prepared.game {
             let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses,
-                                                   needsD3D12: prepared.needsD3D12, logPath: logPath)
+                                                   requirement: prepared.requirement, logPath: logPath)
             RunSuggestionRecorder.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
                                          status: status, ctx: ctx, ops: ops)
         }

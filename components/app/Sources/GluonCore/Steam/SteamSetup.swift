@@ -19,8 +19,9 @@ public struct SteamSetup {
     private static let launcherInTool = "gluon"
     private static let enablerInTool = "lib/libgluon_enabler.dylib"
 
-    /// The tool to install: Gluon.app's `Contents/Resources/tool`, or a development build.
-    public var toolSource: URL
+    /// The tool to install: Gluon.app's `Contents/Resources/tool`, or a development build; nil for a copy of Gluon.app
+    /// that holds none, which can still take Gluon out of Steam but not install it.
+    public var toolSource: URL?
     public var paths: Paths
     public var steamApp: String
     public var dryRun: Bool
@@ -34,7 +35,7 @@ public struct SteamSetup {
     /// Fetches Valve's legacycompat files (network); injectable so tests never reach Valve.
     public var fetchLegacyCompat: (_ onLine: @escaping (String) -> Void) async throws -> LegacyCompatFetcher.Outcome
 
-    public init(toolSource: URL, paths: Paths = Paths(), steamApp: String = SteamSetup.defaultSteamApp,
+    public init(toolSource: URL?, paths: Paths = Paths(), steamApp: String = SteamSetup.defaultSteamApp,
                 dryRun: Bool = false) {
         self.toolSource = toolSource
         self.paths = paths
@@ -81,22 +82,28 @@ public struct SteamSetup {
 
     /// The tool source has the launcher Steam runs.
     public var toolSourceIsComplete: Bool {
-        FileManager.default.isExecutableFile(atPath: toolSource.appendingPathComponent(Self.launcherInTool).path)
+        guard let launcher = toolSource?.appendingPathComponent(Self.launcherInTool) else { return false }
+        return FileManager.default.isExecutableFile(atPath: launcher.path)
+    }
+
+    /// Why the tool cannot be installed, for the error of a step that needs it.
+    var missingToolMessage: String {
+        guard let toolSource else { return "this copy of Gluon holds no tool to install; download Gluon again" }
+        return "no Gluon tool at \(toolSource.path) (its launcher, \(Self.launcherInTool), is missing)"
     }
 
     // MARK: Step: install the tool and register it (compatibilitytools.d link)
 
     /// Copies the tool source into `Paths.toolDir`, replacing the installed tool in one step (ADR 0057). Nothing to
-    /// do when the source is the installed tool itself.
+    /// do when the source is the installed tool itself. Work folders an earlier install left behind go first.
     public func installTool() throws {
-        guard toolSourceIsComplete else {
-            throw SetupError("no Gluon tool at \(toolSource.path) (its launcher, \(Self.launcherInTool), is missing)")
-        }
+        guard let toolSource, toolSourceIsComplete else { throw SetupError(missingToolMessage) }
         let destination = paths.toolDir
         guard toolSource.resolvingSymlinksInPath() != destination.resolvingSymlinksInPath() else { return }
-        let staged = paths.appSupport.appendingPathComponent(".tool-" + UUID().uuidString)
+        let staged = paths.newToolWorkDir()
         defer { try? FileManager.default.removeItem(at: staged) }
         do {
+            for stale in paths.toolWorkDirs() { try FileManager.default.removeItem(at: stale) }
             try FileManager.default.createDirectory(at: paths.appSupport, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: toolSource, to: staged)
         } catch { throw SetupError(wrapping: error) }
@@ -145,7 +152,7 @@ public struct SteamSetup {
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
-        guard toolSource.appendingPathComponent(Self.enablerInTool).isRegularFile, await canTryOut() else {
+        guard toolSource?.appendingPathComponent(Self.enablerInTool).isRegularFile == true, await canTryOut() else {
             return .init(launched: false, mapping: mapping)
         }
         if dryRun { return .init(launched: true, mapping: mapping) }

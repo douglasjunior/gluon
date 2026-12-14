@@ -28,21 +28,19 @@ struct RuntimeSettings: View {
 
     private func row(_ variant: WineVariant) -> some View {
         let status = model.runtimeStatus[variant] ?? .notInstalled
-        let busy = model.runtimeDownloads[variant]?.phase != nil
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Text(verbatim: variant.title).font(.system(size: 13)).foregroundColor(Theme.text1)
                 Text(verbatim: variant.unsupportedNote(on: model.macOS) ?? statusText(variant, status))
                     .font(.system(size: 12)).foregroundColor(status == .outdated ? Theme.warn : Theme.text2)
                 Spacer(minLength: 8)
-                if !busy { actions(variant, status) }
+                if !model.runtimeDownloads.isBusy(variant) { actions(variant, status) }
             }
             RuntimeProgressView(variant: variant)
         }
     }
 
     @ViewBuilder private func actions(_ variant: WineVariant, _ status: RuntimeStatus) -> some View {
-        let linked = model.runtimeStore.installed(variant)?.isLinked ?? false
         switch status {
         case .notInstalled:
             Button("Download") { Task { await model.downloadRuntime(variant) } }
@@ -53,7 +51,9 @@ struct RuntimeSettings: View {
                 .disabled(!model.isSupported(variant))
             removeButton(variant)
         case .current:
-            if !linked { removeButton(variant) }
+            removeButton(variant)
+        case .linked:
+            EmptyView()
         }
     }
 
@@ -68,8 +68,8 @@ struct RuntimeSettings: View {
         switch status {
         case .notInstalled: return L("Not installed")
         case .outdated: return L("Update available")
+        case .linked: return L("Development build")
         case .current:
-            if model.runtimeStore.installed(variant)?.isLinked ?? false { return L("Development build") }
             return model.runtimeSizes[variant].map { L("Installed · %@", RuntimeSize.text($0)) } ?? L("Installed")
         }
     }

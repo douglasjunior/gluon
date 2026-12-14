@@ -26,11 +26,12 @@ final class RunSuggestionTests: XCTestCase {
 
     /// A game with D3D9 and D3D10 that ran on `cx`, chosen by the default, on macOS 26.
     private func suggestion(_ edit: (inout GameState) -> Void = { _ in },
-                            otherCauses: [RunSuggestionPolicy.OtherCause] = [], needsD3D12: Bool = false,
+                            otherCauses: [RunSuggestionPolicy.OtherCause] = [],
+                            requirement: RuntimeRequirement = .none,
                             variant: WineVariant = .cx, source: VariantResolver.Source = .settings, macOS: OperatingSystemVersion? = nil,
                             after run: RunSuggestionPolicy.Run? = nil) -> RunSuggestion? {
         let launch = RunSuggestionPolicy.Launch(game: game(edit), otherCauses: otherCauses,
-                                                needsD3D12: needsD3D12, variant: variant,
+                                                requirement: requirement, variant: variant,
                                                 source: source, macOS: macOS ?? macOS26)
         return RunSuggestionPolicy.suggestion(for: launch, after: run ?? self.run())
     }
@@ -94,23 +95,17 @@ final class RunSuggestionTests: XCTestCase {
     }
 
     func testARoutedD3D12RunOnCxIsOfferedNothingBecauseArm64CannotRunD3D12() {
-        XCTAssertNil(suggestion({ $0.directX = [] }, needsD3D12: true))
-        XCTAssertNil(suggestion({ $0.directX = [.d3d11] }, needsD3D12: true))
-        XCTAssertNil(suggestion(needsD3D12: true), "a D3D12 run has no lower path to try")
+        XCTAssertNil(suggestion({ $0.directX = [] }, requirement: .direct3D12))
+        XCTAssertNil(suggestion({ $0.directX = [.d3d11] }, requirement: .direct3D12))
+        XCTAssertNil(suggestion(requirement: .direct3D12), "the detected D3D12 game has no lower path to try")
     }
 
-    func testAD3D12RunOnArm64IsOfferedCx() {
-        XCTAssertEqual(suggestion({ $0.directX = [] }, needsD3D12: true, variant: .arm64), .variant(.cx))
-        XCTAssertEqual(suggestion(needsD3D12: true, variant: .arm64), .variant(.cx))
-    }
-
-    func testTheD3D12OfferFollowsTheVariantRules() {
-        let empty: (inout GameState) -> Void = { $0.directX = [] }
-        XCTAssertNil(suggestion(empty, needsD3D12: true, variant: .arm64, source: .game))
-        XCTAssertNil(suggestion({ $0.directX = []; $0.dismissedSuggestions = [.variant(.cx)] },
-                                needsD3D12: true, variant: .arm64))
-        XCTAssertNil(suggestion(empty, otherCauses: [.legacyCompatNotPlaced], needsD3D12: true, variant: .arm64))
-        XCTAssertNil(suggestion(empty, needsD3D12: true, variant: .arm64, after: run(elapsed: 600)))
+    func testAGameSetToD3DMetalIsOfferedItsLowerPathButNoRuntimeWithoutD3DMetal() {
+        // The Witcher 3 (292030): its quirk sets D3DMetal, and its executable names Direct3D 10 and 11.
+        let witcher: (inout GameState) -> Void = { $0.directX = [.d3d10, .d3d11] }
+        XCTAssertEqual(suggestion(witcher, requirement: .d3dMetal, source: .quirk), .lowerDirectX(.d3d10))
+        XCTAssertNil(suggestion({ $0.directX = [.d3d10, .d3d11]; $0.useLowerDirectX = true }, requirement: .d3dMetal),
+                     "arm64 has no D3DMetal")
     }
 
     func testAnEarlyNonZeroExitCounts() {
@@ -220,13 +215,26 @@ final class RunSuggestionTests: XCTestCase {
 
     func testAfterRunKeepsTheFieldsTheAppSavedDuringTheRun() {
         var onDisk = game()
-        onDisk.exe = "/games/other.exe"
+        onDisk.variant = .cx
+        onDisk.dismissedSuggestions = [.variant(.arm64)]
         save(onDisk)
         var effects = Effects()
         afterRun(game(), effects: &effects)
         let state = GameState.load(appSupport: support, appId: "7670")
-        XCTAssertNotNil(state.pendingSuggestion)
-        XCTAssertEqual(state.exe, "/games/other.exe")
+        XCTAssertEqual(state.pendingSuggestion, .lowerDirectX(.d3d9))
+        XCTAssertEqual(state.variant, .cx)
+        XCTAssertEqual(state.dismissedSuggestions, [.variant(.arm64)])
+    }
+
+    func testAfterRunDecidesOnTheAnswersTheAppSavedDuringTheRun() {
+        save(game { $0.dismissedSuggestions = [.lowerDirectX(.d3d9)] })
+        var effects = Effects()
+        afterRun(game(), effects: &effects)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7670").pendingSuggestion, .variant(.arm64),
+                       "the lower path was declined while the game ran")
+        save(game { $0.useLowerDirectX = true; $0.pendingSuggestion = nil; $0.dismissedSuggestions = [.variant(.arm64)] })
+        afterRun(game(), effects: &effects)
+        XCTAssertNil(GameState.load(appSupport: support, appId: "7670").pendingSuggestion)
     }
 
     func testAfterRunDoesNotRepeatAPendingSuggestion() {

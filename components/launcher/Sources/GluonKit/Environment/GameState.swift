@@ -21,15 +21,15 @@ public struct GameState: Codable, Equatable {
     public var variant: WineVariant?
     /// The launcher stopped because this runtime is not installed: Gluon.app should offer its download.
     public var pendingRuntime: RuntimeRequest?
-    /// The launcher took the game's last launch for one that needs Direct3D 12 (`D3D12Routing`), which Gluon.app cannot
-    /// tell without starting it, and needs to name the runtime the game would run on.
-    public var needsD3D12 = false
+    /// What the game's last launch required of its runtime (`D3D12Routing`), which Gluon.app cannot tell without
+    /// starting the game and needs to offer the runtimes the launcher would pick.
+    public var requirement = RuntimeRequirement.none
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
-             needsD3D12
+             requirement
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -44,13 +44,13 @@ public struct GameState: Codable, Equatable {
         exe = value(.exe, defaults.exe)
         exeMtime = value(.exeMtime, defaults.exeMtime)
         useLowerDirectX = value(.useLowerDirectX, defaults.useLowerDirectX)
-        // A suggestion this Gluon does not know is dropped alone, so one stale entry never loses the others.
+        // A suggestion that names no remedy is dropped alone, so one damaged entry never loses the others.
         pendingSuggestion = RunSuggestion(token: value(.pendingSuggestion, ""))
         let dismissed: [String] = value(.dismissedSuggestions, [])
         dismissedSuggestions = Set(dismissed.compactMap(RunSuggestion.init(token:)))
         variant = value(.variant, defaults.variant)
         pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
-        needsD3D12 = value(.needsD3D12, defaults.needsD3D12)
+        requirement = value(.requirement, defaults.requirement)
     }
 
     /// Writes `dismissedSuggestions` sorted, so a file does not change when nothing did.
@@ -64,7 +64,7 @@ public struct GameState: Codable, Equatable {
         try values.encode(dismissedSuggestions.map(\.token).sorted(), forKey: .dismissedSuggestions)
         try values.encodeIfPresent(variant, forKey: .variant)
         try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
-        try values.encode(needsD3D12, forKey: .needsD3D12)
+        try values.encode(requirement, forKey: .requirement)
     }
 
     // MARK: Derived
@@ -79,6 +79,16 @@ public struct GameState: Codable, Equatable {
     public var lower: DirectXVersion? { directX.dropLast().last }
 
     // MARK: Answers
+
+    /// Takes the fields the launcher writes from `other` and keeps the rest, which are Gluon.app's.
+    mutating func takeLauncherFields(from other: GameState) {
+        directX = other.directX
+        exe = other.exe
+        exeMtime = other.exeMtime
+        pendingSuggestion = other.pendingSuggestion
+        pendingRuntime = other.pendingRuntime
+        requirement = other.requirement
+    }
 
     /// The user's choice of the lower path; making it ends a pending suggestion of it.
     public mutating func chooseLowerDirectX(_ on: Bool) {

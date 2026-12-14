@@ -106,9 +106,7 @@
       ],
       "licenses": [
         {
-          "license": {
-            "id": "ISC"
-          }
+          "expression": "ISC AND Apache-2.0 WITH LLVM-exception AND ZPL-2.1"
         }
       ],
       "externalReferences": [

@@ -15,4 +15,20 @@ public enum SetupJobPlan {
             return [JobStepID.quit, JobStepID.remove, JobStepID.files]
         }
     }
+
+    /// Where cancelling a job leads.
+    public enum CancelOutcome: Equatable, Sendable {
+        /// A restore or uninstall stops where it is; the user is back on Home.
+        case home
+        /// An install stopped before it touched Steam: nothing to undo.
+        case connect
+        /// An install that already began changing Steam is undone (`SetupFlow.uninstall`) first.
+        case undoThenConnect
+    }
+
+    /// `steamTouched`: the install got past its runtime download to the step that quits Steam.
+    public static func cancelOutcome(for kind: JobKind, steamTouched: Bool) -> CancelOutcome {
+        guard kind == .install else { return .home }
+        return steamTouched ? .undoThenConnect : .connect
+    }
 }

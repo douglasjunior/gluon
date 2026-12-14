@@ -7,6 +7,9 @@ public struct Paths: Sendable {
     private static let anchorsFolderName = "anchors"
     private static let toolFolderName = "tool"
     private static let anchorsInTool = "share/gluon/anchors"
+    /// Work folders of an install: a dot keeps them apart from what they replace, and each install makes its own.
+    private static let toolWorkPrefix = ".tool-"
+    private static let runtimeWorkPrefix = ".install-"
 
     public var home: URL
 
@@ -29,6 +32,34 @@ public struct Paths: Sendable {
     public var toolDir: URL { URL(fileURLWithPath: layout.toolDir) }
     public var runtimesDir: URL { URL(fileURLWithPath: layout.runtimesDir) }
     public func runtimeDir(_ variant: WineVariant) -> URL { URL(fileURLWithPath: layout.runtimeDir(variant)) }
+
+    // MARK: Work folders
+
+    /// A new folder to copy the tool into before it replaces `toolDir`; beside it, so the swap is a rename.
+    public func newToolWorkDir() -> URL { appSupport.appendingPathComponent(Self.toolWorkPrefix + UUID().uuidString) }
+
+    /// A new folder to download and unpack `variant`'s runtime in; inside `runtimesDir`, so the swap is a rename.
+    public func newRuntimeWorkDir(_ variant: WineVariant) -> URL {
+        runtimesDir.appendingPathComponent(runtimeWorkPrefix(variant) + UUID().uuidString)
+    }
+
+    /// The tool's work folders that are on disk: an install removes its own, so any found was left by one that
+    /// stopped (a crash, a forced quit).
+    public func toolWorkDirs() -> [URL] { entries(of: appSupport, prefixed: Self.toolWorkPrefix) }
+
+    /// `variant`'s runtime work folders that are on disk; see `toolWorkDirs`.
+    public func runtimeWorkDirs(_ variant: WineVariant) -> [URL] {
+        entries(of: runtimesDir, prefixed: runtimeWorkPrefix(variant))
+    }
+
+    private func runtimeWorkPrefix(_ variant: WineVariant) -> String {
+        Self.runtimeWorkPrefix + variant.rawValue + "-"
+    }
+
+    private func entries(of folder: URL, prefixed prefix: String) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix(prefix) }.sorted().map { folder.appendingPathComponent($0) }
+    }
 
     public var stateFile: URL { appSupport.appendingPathComponent(Self.stateFileName) }
     public var settingsFile: URL { appSupport.appendingPathComponent(GluonSettings.fileName) }
@@ -56,12 +87,14 @@ public struct Paths: Sendable {
     public var downloads: URL { home.appendingPathComponent("Downloads") }
 
     /// What "Uninstall Gluon" deletes from `appSupport`: state, settings, the imported toolkit, fetched Valve files,
-    /// the per-game files, the tool and the runtimes. Steam backups are kept.
+    /// the per-game files, the tool, the runtimes (with their work folders) and the tool's work folders. Steam backups
+    /// are kept.
     public var userData: [URL] {
         [stateFile, settingsFile, appSupport.appendingPathComponent(GptkLocation.appSupportFolder),
          appSupport.appendingPathComponent(Self.anchorsFolderName), legacyCompatDir,
          appSupport.appendingPathComponent(Context.steamStatusFileName),
          URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)), toolDir, runtimesDir]
+            + toolWorkDirs()
     }
 
     public func removeUserData() {

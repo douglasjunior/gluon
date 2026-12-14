@@ -127,7 +127,7 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   [GAMES.md](GAMES.md) tested on it, and FEX's cost measured against Rosetta 2, before it can become the default.
 - **x86 debug registers through the ARM64EC context** (own PR): Wine and FEX exchange `Dr0`-`Dr7` and `EFLAGS.RF`
   through a private exception code today (`patches/wine-arm64/ntdll-arm64ec-debug-registers.patch`,
-  `patches/fex/arm64ec-debug-registers.patch`), and `NtContinue` makes a round trip into FEX for every control context.
+  `patches/fex/0003-arm64ec-debug-context.patch`), and `NtContinue` makes a round trip into FEX for every control context.
   The ARM64EC convention carries x64 registers inside the ARM64 context: FEX's `ARM64EC/Module.cpp` already maps
   `Dr0`-`Dr3` to `Bvr[0..3]`, `Dr6` to `Bcr[0]` and `Dr7` to `Bcr[1]`, disabled as incorrect. Confirm the mapping Windows
   uses (Microsoft's ARM64EC ABI), carry it in Wine's `context_x64_to_arm`/`context_arm_to_x64` and the Unix side, enable

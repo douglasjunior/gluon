@@ -54,7 +54,7 @@ extension AppModel {
         check.rosettaRequired = setupVariant?.needsRosetta == true
             || WineVariant.allCases.contains { $0.needsRosetta && runtimeStore.installed($0) != nil }
         if let variant = setupVariant, let release = catalog?.release(for: variant),
-           runtimeStatus[variant] != .current {
+           !(runtimeStatus[variant]?.isUpToDate ?? false) {
             check.requiredBytes = max(check.requiredBytes, release.requiredDiskBytes)
         }
         return check

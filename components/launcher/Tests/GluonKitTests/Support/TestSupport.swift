@@ -6,11 +6,21 @@ import XCTest
 /// that runs it.
 let testMacOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
 
-/// An `Ops` with a fixed macOS; the tests never read the host's.
+/// The commands `testOps` was asked to run, in order. Shared by every test that does not pass its own runner.
+final class CommandRecorder {
+    private(set) var commands: [[String]] = []
+    func record(_ cmd: [String]) { commands.append(cmd) }
+}
+
+/// An `Ops` with a fixed macOS; the tests never read the host's. Commands go to `recorder` and report success instead
+/// of running, so no test starts Wine or opens Gluon.app; a test that needs another answer passes its own runner.
 func testOps(dryRun: Bool = false, macOS: OperatingSystemVersion = testMacOS, stderr: @escaping (String) -> Void,
-             log: FileHandle? = nil,
-             runner: @escaping Ops.CommandRunner = { Spawn.run($0, env: $1, quiet: $2) }) -> Ops {
-    Ops(dryRun: dryRun, macOS: macOS, stderr: stderr, log: log, runner: runner)
+             log: FileHandle? = nil, recorder: CommandRecorder = CommandRecorder(),
+             runner: Ops.CommandRunner? = nil) -> Ops {
+    Ops(dryRun: dryRun, macOS: macOS, stderr: stderr, log: log, runner: runner ?? { cmd, _, _ in
+        recorder.record(cmd)
+        return 0
+    })
 }
 
 func makeTemp() -> String {
