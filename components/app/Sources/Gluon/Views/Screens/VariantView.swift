@@ -24,15 +24,15 @@ struct VariantView: View {
                 HStack {
                     Button("Back") { model.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") { model.go(.check) }.buttonStyle(FilledButton())
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(.defaultAction).disabled(model.setupVariant == nil)
                 }
             }
         }
     }
 
     private var downloadHint: String? {
-        guard model.runtimeStatus[model.setupVariant] != .current,
-              let release = model.catalog?.release(for: model.setupVariant) else { return nil }
+        guard let variant = model.setupVariant, model.runtimeStatus[variant] != .current,
+              let release = model.catalog?.release(for: variant) else { return nil }
         return L("Gluon downloads it during setup (%@).", RuntimeSize.text(release.size))
     }
 }
@@ -52,8 +52,9 @@ private struct VariantCard: View {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                             .foregroundColor(selected ? Theme.blue : Theme.text3)
                         Spacer()
-                        Badge(verbatim: note ?? variant.badge,
-                              color: note != nil ? Theme.warn : variant == .fallback ? Theme.blue : Theme.bgRaised)
+                        if let text = note ?? variant.badge {
+                            Badge(verbatim: text, color: note != nil ? Theme.warn : Theme.bgRaised)
+                        }
                     }.frame(minHeight: 22)
                     Text(verbatim: variant.title).font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.text1)

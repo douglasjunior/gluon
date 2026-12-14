@@ -117,15 +117,19 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 
 ### 3.1a How should your games run (runtime choice)
 - **Title:** How should your games run? **Subtitle:** "Pick the default. You can change it for each game later."
-- **Layout:** two radio cards side by side (selected: `border.selected`, `bg.raised`), each with a badge, a title, one
-  line and three short facts:
-  - **Rosetta (x86)**, *Recommended* (blue): "Runs games the way most Windows games expect, through Apple's Rosetta." ·
+- **Layout:** two radio cards side by side (selected: `border.selected`, `bg.raised`), each with a title, one
+  line, three short facts and a badge when it has one:
+  - **Rosetta (x86)**, no badge: "Runs games the way most Windows games expect, through Apple's Rosetta." ·
     "Works with the most games" · "DirectX 12 through Apple's toolkit" · "Needs Rosetta".
   - **ARM native (FEX)**, *Experimental*: "Runs games on the Apple chip directly, without Rosetta." · "No Rosetta
     needed" · "Needed by some copy protection" · "Experimental: no DirectX 12 yet".
+  - A runtime this Mac cannot run shows "Needs macOS N" in place of its badge and cannot be picked.
+- **No preselection on a first install:** neither card is selected until the user picks one. A saved
+  `defaultVariant` that this Mac supports (re-running setup) stays preselected.
 - Under the cards: "If a game has problems, try it with the other one from the Gluon window."
-- **Footer:** left = "Gluon downloads it during setup (1.4 GB)." (the size from `runtimes.json`; hidden when that
-  runtime is already installed and current); right = Back (Welcome), **Continue** (Check your Mac).
+- **Footer:** left = "Gluon downloads it during setup (1.4 GB)." (the size from `runtimes.json`; hidden when no runtime
+  is chosen yet, or when the chosen one is already installed and current); right = Back (Welcome), **Continue**
+  (Check your Mac), disabled until a runtime is chosen.
 - The choice becomes `defaultVariant` in `settings.json` when the install finishes.
 - **Backend:** `RuntimeCatalog` (the bundled `runtimes.json`), `RuntimeStore` (what is installed).
 

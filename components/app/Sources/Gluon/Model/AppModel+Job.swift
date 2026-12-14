@@ -13,11 +13,14 @@ extension AppModel {
     }
 
     func startJob() {
+        // Continue waits for a runtime choice, so an install always has one; removals do not use it.
+        if previewMode == .install, setupVariant == nil { return }
         presented = nil
         progress.failed = false
         logLines = []
         progress.title = SetupJobPlan.title(for: previewMode)
-        progress.rows = SetupJobPlan.steps(for: previewMode, setDefault: setDefault, variant: setupVariant)
+        progress.rows = SetupJobPlan.steps(for: previewMode, setDefault: setDefault,
+                                           variant: setupVariant ?? WineVariant.fallback)
             .map { TaskRow(id: $0.id, title: $0.title, detail: $0.detail) }
         route = .progress
         job = Task { await runJob() }
@@ -86,8 +89,8 @@ extension AppModel {
         do {
             if removing {
                 try await flow.uninstall(onLine: logSink())
-            } else {
-                try await flow.install(defaultVariant: setupVariant, skipGptk: true, setDefault: setDefault,
+            } else if let variant = setupVariant {
+                try await flow.install(defaultVariant: variant, skipGptk: true, setDefault: setDefault,
                                        onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
                                        onLine: logSink())
             }
@@ -113,7 +116,7 @@ extension AppModel {
     /// First install row: the chosen runtime, downloaded while Steam is still open. Returns false (row failed) when
     /// it cannot be installed.
     private func provideRuntime(_ flow: SetupFlow) async -> Bool {
-        let variant = setupVariant
+        guard let variant = setupVariant else { return false }
         progress.rows.begin(JobStepID.runtime, L("Checking…"))
         guard let release = catalog?.release(for: variant) else {
             // A development copy without a catalog uses what `gluon-setup install` linked.
@@ -178,7 +181,7 @@ extension AppModel {
         state.defaultForWindowsGames = setDefault
         state.steamAppPath = steamPath
         settings = GluonSettings.load(paths)
-        if dryRun { settings.defaultVariant = setupVariant }
+        if dryRun, let variant = setupVariant { settings.defaultVariant = variant }
     }
 
     private func finishRestore() async {

@@ -38,9 +38,10 @@ extension WineVariant {
         unsupportedNote(on: macOS).map { "\(title) (\($0))" } ?? title
     }
 
-    var badge: String {
+    /// The card's badge; nil when the runtime needs none.
+    var badge: String? {
         switch self {
-        case .cx: return L("Recommended")
+        case .cx: return nil
         case .arm64: return L("Experimental")
         }
     }

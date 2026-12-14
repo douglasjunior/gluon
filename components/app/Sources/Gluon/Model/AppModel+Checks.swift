@@ -42,9 +42,10 @@ extension AppModel {
     /// chosen in setup.
     private func makeSystemCheck() -> SystemCheck {
         var check = SystemCheck(paths: paths)
-        check.rosettaRequired = setupVariant.needsRosetta
+        check.rosettaRequired = setupVariant?.needsRosetta == true
             || WineVariant.allCases.contains { $0.needsRosetta && runtimeStore.installed($0) != nil }
-        if let release = catalog?.release(for: setupVariant), runtimeStatus[setupVariant] != .current {
+        if let variant = setupVariant, let release = catalog?.release(for: variant),
+           runtimeStatus[variant] != .current {
             check.requiredBytes = max(check.requiredBytes, release.requiredDiskBytes)
         }
         return check

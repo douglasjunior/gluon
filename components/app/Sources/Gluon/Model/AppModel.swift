@@ -27,7 +27,8 @@ final class AppModel: ObservableObject {
     /// The runtimes this copy of Gluon can download (`runtimes.json`); nil when it has none or it is unreadable.
     @Published var catalog: RuntimeCatalog?
     /// The runtime chosen in the setup wizard; it becomes `settings.defaultVariant` when the install finishes.
-    @Published var setupVariant = WineVariant.fallback
+    /// Nil until the user picks one on a first install; Continue waits for it.
+    @Published var setupVariant: WineVariant?
     /// The macOS this Mac runs, which decides the runtimes it can use; replaced in snapshot scenes.
     var macOS = SystemCheck.macOSVersion()
     @Published var runtimeStatus: [WineVariant: RuntimeStatus] = [:]
@@ -127,7 +128,7 @@ final class AppModel: ObservableObject {
         state = SetupState.load(paths)
         settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
-        setupVariant = settings.defaultVariant.flatMap { isSupported($0) ? $0 : nil } ?? WineVariant.fallback
+        setupVariant = settings.defaultVariant.flatMap { isSupported($0) ? $0 : nil }
         loadCatalog()
         refreshRuntimes()
         gptkImported = GptkImporter(paths: paths).isImported()
