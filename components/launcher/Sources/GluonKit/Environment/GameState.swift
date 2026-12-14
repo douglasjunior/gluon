@@ -19,13 +19,17 @@ public struct GameState: Codable, Equatable {
     public var dismissedSuggestions = Set<RunSuggestion>()
     /// The runtime the user chose for this game in Gluon.app; nil follows the quirk and the default (ADR 0057).
     public var variant: WineVariant?
-    /// The launcher stopped because this variant's runtime is not installed: Gluon.app should offer its download.
-    public var pendingRuntime: WineVariant?
+    /// The launcher stopped because this runtime is not installed: Gluon.app should offer its download.
+    public var pendingRuntime: RuntimeRequest?
+    /// The launcher took the game's last launch for one that needs Direct3D 12 (`D3D12Routing`), which Gluon.app cannot
+    /// tell without starting it, and needs to name the runtime the game would run on.
+    public var needsD3D12 = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime
+        case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
+             needsD3D12
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -46,6 +50,7 @@ public struct GameState: Codable, Equatable {
         dismissedSuggestions = Set(dismissed.compactMap(RunSuggestion.init(token:)))
         variant = value(.variant, defaults.variant)
         pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
+        needsD3D12 = value(.needsD3D12, defaults.needsD3D12)
     }
 
     /// Writes `dismissedSuggestions` sorted, so a file does not change when nothing did.
@@ -59,6 +64,7 @@ public struct GameState: Codable, Equatable {
         try values.encode(dismissedSuggestions.map(\.token).sorted(), forKey: .dismissedSuggestions)
         try values.encodeIfPresent(variant, forKey: .variant)
         try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
+        try values.encode(needsD3D12, forKey: .needsD3D12)
     }
 
     // MARK: Derived

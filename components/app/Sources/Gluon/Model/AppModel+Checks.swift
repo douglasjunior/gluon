@@ -22,20 +22,29 @@ extension AppModel {
         }
     }
 
+    /// The Install button of the Rosetta row.
     func installRosetta() {
+        Task { await ensureRosetta { await Rosetta.ensureInstalled() } }
+    }
+
+    /// The runtime can start: it does not run under Rosetta, or Rosetta is there, installed behind macOS's
+    /// administrator prompt when it was not. The download of every runtime comes here before it starts, and shares
+    /// the check, the consent and the Rosetta row's wording with setup's Install button.
+    func ensureRosetta(for variant: WineVariant) async -> Bool {
+        await ensureRosetta { await Rosetta.ensureInstalled(for: variant) }
+    }
+
+    private func ensureRosetta(_ ensure: () async -> Bool) async -> Bool {
         rosettaBusy = true
-        Task {
-            let installed = await Rosetta.install()
-            rosettaBusy = false
-            if !installed { add("Rosetta install failed or cancelled") }
-            var item = await makeSystemCheck().rosetta()
-            if !installed && item.status != .ok {
-                item.detail = L(
-                    "The install did not finish. Press Install again and enter your Mac password when asked."
-                )
-            }
-            update(item)
+        let ready = await ensure()
+        rosettaBusy = false
+        if !ready { add("Rosetta install failed or cancelled") }
+        var item = await makeSystemCheck().rosetta()
+        if !ready && item.status != .ok {
+            item.detail = L("The install did not finish. Press Install again and enter your Mac password when asked.")
         }
+        update(item)
+        return ready
     }
 
     /// Rosetta is needed for the runtimes that run under it, and the space needed follows the download of the runtime

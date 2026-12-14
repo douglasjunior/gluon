@@ -55,6 +55,10 @@ extension AppModel {
             add("[dry-run] would download \(release.url.absoluteString) into \(paths.runtimeDir(variant).path)")
             return false
         }
+        guard await ensureRosetta(for: variant) else {
+            runtimeDownloads[variant] = RuntimeDownload(error: Self.rosettaMissingMessage)
+            return false
+        }
         runtimeDownloads[variant] = RuntimeDownload(phase: .downloading(received: 0, total: release.size))
         var installer = RuntimeInstaller(paths: paths)
         installer.macOS = macOS
@@ -109,6 +113,10 @@ extension AppModel {
 
     static var noCatalogMessage: String {
         L("This copy of Gluon cannot download it. Download Gluon again and replace this copy.")
+    }
+
+    private static var rosettaMissingMessage: String {
+        L("Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked.")
     }
 
     private static var downloadFailedMessage: String {

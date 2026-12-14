@@ -14,7 +14,7 @@ final class D3D12DetectorTests: XCTestCase {
         let c = Context(root: FileSystem.join(tmp, "rt"), env: ["HOME": home], variant: .cx, variantSource: .fallback, login: "t")
         let ops = testOps(stderr: { _ in })
         let exe = FileSystem.join(root, "g.exe")
-        XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops),
+        XCTAssertEqual(D3D12Detector.detect(cacheDir: c.cacheDir, env: ["SteamAppId": "9"], exe: exe, ops: ops),
                        "Engine/Binaries/d3d12core.dll")
         let cache = FileSystem.join(home, "Library/Caches/gluon/d3d12/9.json")
         XCTAssertTrue(FileSystem.isFile(cache))
@@ -28,7 +28,7 @@ final class D3D12DetectorTests: XCTestCase {
         var poisoned = String(decoding: FileSystem.readBytes(cache)!, as: UTF8.self)
         poisoned = poisoned.replacingOccurrences(of: "Engine/Binaries/d3d12core.dll", with: "cached")
         write(cache, poisoned)
-        XCTAssertEqual(D3D12Detector.detect(ctx: c, env: ["SteamAppId": "9"], exe: exe, ops: ops), "cached")
+        XCTAssertEqual(D3D12Detector.detect(cacheDir: c.cacheDir, env: ["SteamAppId": "9"], exe: exe, ops: ops), "cached")
     }
 
     func testUnrealIniDetection() {

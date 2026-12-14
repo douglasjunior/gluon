@@ -90,7 +90,7 @@ final class AppModel: ObservableObject {
     /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
     @Published var gameStates: [String: GameState] = [:]
     /// Offers that wait for the open dialog to close, oldest first.
-    @Published var offerQueue: [RunSuggestionOffer] = []
+    @Published var offerQueue: [GameOffer] = []
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?

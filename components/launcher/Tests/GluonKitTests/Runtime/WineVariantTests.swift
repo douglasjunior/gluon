@@ -20,6 +20,16 @@ final class WineVariantTests: XCTestCase {
         XCTAssertTrue(WineVariant.fallback.isSupported(on: version(15)))
     }
 
+    func testOnlyTheVariantsWithADirect3D12BackendRunAGameThatNeedsIt() {
+        XCTAssertTrue(WineVariant.cx.supportsD3D12)
+        XCTAssertFalse(WineVariant.arm64.supportsD3D12)
+        XCTAssertTrue(WineVariant.cx.runs(needingD3D12: true, on: version(15)))
+        XCTAssertFalse(WineVariant.arm64.runs(needingD3D12: true, on: version(26)))
+        XCTAssertTrue(WineVariant.arm64.runs(needingD3D12: false, on: version(26)))
+        XCTAssertFalse(WineVariant.arm64.runs(needingD3D12: false, on: version(15)), "the macOS still decides")
+        XCTAssertFalse(WineVariant.cx.runs(needingD3D12: true, on: version(14)))
+    }
+
     func testAVersionIsWrittenWithoutTrailingZeros() {
         XCTAssertEqual(version(26).shortText, "26")
         XCTAssertEqual(version(15, 4).shortText, "15.4")

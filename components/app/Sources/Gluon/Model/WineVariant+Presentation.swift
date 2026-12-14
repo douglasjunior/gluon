@@ -34,9 +34,24 @@ extension WineVariant {
         isSupported(on: macOS) ? nil : L("Needs macOS %@", minimumMacOS.shortText)
     }
 
+    /// The chip side of the runtime, as a sentence names what it lacks: "No DirectX 12 on ARM yet".
+    private var architectureName: String {
+        switch self {
+        case .cx: return "x86"
+        case .arm64: return "ARM"
+        }
+    }
+
+    /// Why a game that needs DirectX 12 (or not) cannot be put on this runtime: "Needs macOS 26", else "No DirectX 12
+    /// on ARM yet". Nil when it can. The rule is `WineVariant.runs`.
+    func unavailableNote(on macOS: OperatingSystemVersion, needsD3D12: Bool) -> String? {
+        if let note = unsupportedNote(on: macOS) { return note }
+        return runs(needingD3D12: needsD3D12, on: macOS) ? nil : L("No DirectX 12 on %@ yet", architectureName)
+    }
+
     /// The name in a menu, which cannot show the note in a separate view.
-    func menuTitle(on macOS: OperatingSystemVersion) -> String {
-        unsupportedNote(on: macOS).map { "\(title) (\($0))" } ?? title
+    func menuTitle(on macOS: OperatingSystemVersion, needsD3D12: Bool) -> String {
+        unavailableNote(on: macOS, needsD3D12: needsD3D12).map { "\(title) (\($0))" } ?? title
     }
 
     /// The card's badge; nil when the runtime needs none.

@@ -7,16 +7,16 @@ public enum Launcher {
     /// Runs one verb and returns the process exit code. The runtime comes from `VariantResolver`, not from where the
     /// executable is: Steam runs the launcher from the tool folder, and the runtimes are installed beside it.
     public static func main(argv: [String], env: [String: String], ops: Ops) -> Int32 {
-        run(argv: argv, ops: ops) { context(env: env, ops: ops) }
+        run(argv: argv, ops: ops) { context(verb: $0, args: $1, env: env, ops: ops) }
     }
 
     /// `main` on a context made by the caller.
     static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {
-        run(argv: argv, ops: ops) { ctx }
+        run(argv: argv, ops: ops) { _, _ in ctx }
     }
 
     /// Verbs that only answer a query need no runtime, so `context` runs only for a launch.
-    private static func run(argv: [String], ops: Ops, context: () -> Context?) -> Int32 {
+    private static func run(argv: [String], ops: Ops, context: (Verb, [String]) -> Context?) -> Int32 {
         guard argv.count >= 2 else {
             ops.notice(launcherUsage + "\n")
             return 2
@@ -30,17 +30,24 @@ public enum Launcher {
             writeStdout((args.first ?? "") + "\n")
             return 0
         }
-        guard let ctx = context() else { return 1 }
+        guard let ctx = context(verb, args) else { return 1 }
         return launch(verb, args: args, ctx: ctx, ops: ops)
     }
 
     /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
-    private static func context(env: [String: String], ops: Ops) -> Context? {
+    /// Whether the game needs Direct3D 12 is decided first, since it takes part in the choice; for the game itself it
+    /// is also recorded, which is how Gluon.app knows it.
+    private static func context(verb: Verb, args: [String], env: [String: String], ops: Ops) -> Context? {
         let appSupport = Context.appSupportDir(env: env)
         let appId = Context.appId(env)
+        let routing = D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
+        if verb == .waitForExitAndRun {
+            GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.needsD3D12 = routing.needsD3D12 }
+        }
         let resolution: VariantResolver.Resolution
         do {
-            resolution = try VariantResolver.resolve(env: env, appSupport: appSupport, ops: ops)
+            resolution = try VariantResolver.resolve(env: env, appSupport: appSupport,
+                                                     needsD3D12: routing.needsD3D12, ops: ops)
         } catch {
             ops.fatal("gluon: \(error)\n")
             return nil
@@ -50,7 +57,7 @@ public enum Launcher {
             return nil
         }
         PendingRuntime.clear(appSupport: appSupport, appId: appId, ops: ops)
-        return Context(resolution: resolution, env: env)
+        return Context(resolution: resolution, env: env, routing: routing)
     }
 
     // MARK: Launch
@@ -67,7 +74,7 @@ public enum Launcher {
         var game: GameState?
         /// The launcher knows a reason besides DirectX why this run may fail (`RunSuggestionPolicy`).
         var otherCauses: [RunSuggestionPolicy.OtherCause]
-        /// `D3D12Routing` took the run for a Direct3D 12 one.
+        /// The game needs Direct3D 12 (`D3D12Routing`).
         var needsD3D12: Bool
     }
 
@@ -116,12 +123,10 @@ public enum Launcher {
         let args = replaced?.args ?? originalArgs
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
-        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
+        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, hiding: game?.hidden, ops: ops)
         var env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
         var otherCauses: [RunSuggestionPolicy.OtherCause] = []
-        var needsD3D12 = false
-        if case .routed = built.routing { needsD3D12 = true }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
                 PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
@@ -131,7 +136,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
-                        otherCauses: otherCauses, needsD3D12: needsD3D12)
+                        otherCauses: otherCauses, needsD3D12: ctx.routing.needsD3D12)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch

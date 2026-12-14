@@ -38,6 +38,22 @@ extension GameState {
         try ops.writeFile(GameState.path(appSupport: appSupport, appId: appId), text)
     }
 
+    /// Changes the launcher's fields only, saving the file when that changes it: the app may have saved its own fields
+    /// since the launcher last read them. A launch that is not a game's (`appId` is no Steam app id) changes nothing.
+    /// Never throws: the facts are advisory, and the launch goes on without them.
+    static func update(appSupport: String, appId: String, ops: Ops, _ change: (inout GameState) -> Void) {
+        guard isValid(appId: appId) else { return }
+        var state = load(appSupport: appSupport, appId: appId)
+        let before = state
+        change(&state)
+        guard state != before else { return }
+        do {
+            try state.save(appSupport: appSupport, appId: appId, ops: ops)
+        } catch {
+            ops.notice("gluon: cannot save the state of app \(appId): \(error)\n")
+        }
+    }
+
     // MARK: Detection
 
     /// Whether the Direct3D generations must be read from the executable again: it is another file than the one the

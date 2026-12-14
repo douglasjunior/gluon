@@ -23,9 +23,8 @@ software (`WINE*`, `DXMT_*`, `DYLD_*`) are never overridden once set, even when 
 
 A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
 D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
-a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr). D3DMetal has no 32-bit DLLs, so with
-`GLUON_D3D11=d3dmetal` a 32-bit process uses DXMT and a 64-bit one D3DMetal
-([ADR 0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
+a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr). What D3DMetal routing does to 32-bit
+processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
@@ -109,7 +108,8 @@ writes that file. Detection reads the executable again only when its path or mod
 | `exe`, `exeMtime` | The executable the list was read from, and its modification time. |
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
-| `pendingRuntime` | The variant whose runtime is missing and made the launcher stop; Gluon.app offers its download. |
+| `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen` or `needsD3D12`); Gluon.app offers its download. |
+| `needsD3D12` | Whether the game's last start was one that needs Direct3D 12, written by the launcher for Gluon.app. Default `false`. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -130,7 +130,7 @@ also supports DirectX 9.") when the game has one and is not on it; else the othe
 native (FEX)?", "It closed right after starting."), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
 `GLUON_VARIANT` or the user's choice for the game, this macOS cannot run it, or the executable names no Direct3D
 generation. A run that D3D12 detection took for Direct3D 12 skips the lower path and is offered only a variant with a
-D3D12 backend: `cx` after an early exit on `arm64`, nothing after one on `cx`. Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
+D3D12 backend (`cx` after an early exit on `arm64`, nothing after one on `cx`). Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
 game's card, whatever the answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Wine variant for a game
@@ -146,9 +146,19 @@ Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, wit
 5. `defaultVariant` in `settings.json`;
 6. `cx`.
 
+Rules 4 to 6 are suggestions. One that names a runtime without Direct3D 12 (`arm64`) is replaced by `cx` for a game that
+needs Direct3D 12, and the dry run and the launcher's notices name that ("the game's need for Direct3D 12, in place of
+<rule>"). A game needs it when `GLUON_D3D11` already names `d3dmetal` (a quirk, or you) or the detection below finds
+it: the game's launch arguments, else file names in its install. Rules 1 to 3 are your word and are never replaced,
+so a Direct3D 12 game you put on `arm64` runs there without D3DMetal. When no runtime that has Direct3D 12 runs on this
+macOS, the launch stops with a `gluon:` line saying so.
+
 The launcher then runs on `runtimes/<variant>` in `$GLUON_APP_SUPPORT`. When that runtime is not installed, the launch
 stops with a `gluon:` line on stderr, the launcher records `pendingRuntime` in the game's file and opens Gluon.app,
-which offers the download; the next launch that finds its runtime clears `pendingRuntime`.
+which offers the download; the next launch that finds its runtime clears `pendingRuntime`. The record names why:
+`variantChosen` (a rule above chose the runtime; Home shows a card) or `needsD3D12` (the game needs Direct3D 12;
+Gluon.app asks in a dialog, "<Game> uses DirectX 12", and **Not now** clears the record, so the next launch asks
+again).
 
 The `arm64` variant needs macOS 26 or later ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)); `cx` needs macOS 15.
 On an older macOS the launcher skips a quirk or `defaultVariant` that names `arm64`, and a launch that asks for it

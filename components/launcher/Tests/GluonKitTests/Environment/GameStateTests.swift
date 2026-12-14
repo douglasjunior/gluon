@@ -15,7 +15,8 @@ final class GameStateTests: XCTestCase {
         state.pendingSuggestion = .variant(.arm64)
         state.dismissedSuggestions = [.lowerDirectX(.d3d9), .variant(.cx)]
         state.variant = .arm64
-        state.pendingRuntime = .arm64
+        state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .needsD3D12)
+        state.needsD3D12 = true
         return state
     }
 
@@ -160,6 +161,30 @@ final class GameStateTests: XCTestCase {
         let cx = try XCTUnwrap(json.range(of: "variant:cx")), lower = try XCTUnwrap(json.range(of: "lowerDirectX:9"))
         XCTAssertLessThan(lower.lowerBound, cx.lowerBound)
         XCTAssertFalse(json.contains("suggestionPending"))
+    }
+
+    func testARuntimeRequestKeepsItsReasonAndTheNeedForD3D12() throws {
+        let json = String(decoding: try sample().encoded(), as: UTF8.self)
+        XCTAssertTrue(json.contains(#""reason" : "needsD3D12""#), json)
+        XCTAssertTrue(json.contains(#""needsD3D12" : true"#), json)
+        write(FileSystem.join(tmp, "games", "5.json"), #"{"pendingRuntime": {"variant": "cx", "reason": "needsD3D12"}}"#)
+        XCTAssertEqual(GameState.load(appSupport: tmp, appId: "5").pendingRuntime,
+                       RuntimeRequest(variant: .cx, reason: .needsD3D12))
+    }
+
+    func testARuntimeRequestWithoutAKnownReasonIsThePlainOneAndWithoutAKnownRuntimeIsDropped() {
+        func load(_ json: String) -> GameState {
+            write(FileSystem.join(tmp, "games", "5.json"), json)
+            return GameState.load(appSupport: tmp, appId: "5")
+        }
+        XCTAssertEqual(load(#"{"pendingRuntime": {"variant": "arm64"}}"#).pendingRuntime,
+                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertEqual(load(#"{"pendingRuntime": {"variant": "arm64", "reason": "later"}}"#).pendingRuntime,
+                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertNil(load(#"{"pendingRuntime": {"variant": "upstream", "reason": "needsD3D12"}}"#).pendingRuntime)
+        XCTAssertNil(load(#"{"pendingRuntime": "arm64"}"#).pendingRuntime, "the plain name an older Gluon wrote")
+        let state = load(#"{"needsD3D12": "yes"}"#)
+        XCTAssertFalse(state.needsD3D12)
     }
 
     func testAnUnknownSuggestionIsDroppedAndTheRestKept() {

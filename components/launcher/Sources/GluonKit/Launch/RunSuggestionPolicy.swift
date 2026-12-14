@@ -34,9 +34,7 @@ enum RunSuggestionPolicy {
         var game: GameState
         var otherCauses: [OtherCause]
         /// `D3D12Routing` took the run for a Direct3D 12 one, whichever runtime it ran on. A fact of its own rather
-        /// than an `OtherCause`: it explains no failure by itself, it narrows which runtime could fix one. On `arm64`
-        /// the run fell back to wined3d because D3DMetal is unavailable there, and that is what the other runtime
-        /// answers.
+        /// than an `OtherCause`: it explains no failure by itself, it narrows which runtime could fix one.
         var needsD3D12: Bool = false
         /// The runtime the run used and the rule that chose it.
         var variant: WineVariant
@@ -50,8 +48,8 @@ enum RunSuggestionPolicy {
     ///   a Direct3D 12 run, which has no lower path to try);
     /// - the other runtime, when the run's runtime was not the user's word (an environment variable or the choice for
     ///   the game: they already tried what they asked for), this macOS runs it and the user did not decline it. A
-    ///   Direct3D 12 run (`needsD3D12`) is offered only a runtime with a D3D12 backend, which `arm64` is not, so a
-    ///   routed game on `cx` gets nothing. Any other game needs its Direct3D generations known, since both runtimes
+    ///   Direct3D 12 run (`needsD3D12`) is offered only a runtime with a D3D12 backend (`supportsD3D12`), so a game
+    ///   that needs it gets nothing while `cx` is the only one. Any other game needs its Direct3D generations known, since both runtimes
     ///   route Direct3D 9 to 11.
     static func suggestion(for launch: Launch, after run: Run) -> RunSuggestion? {
         let game = launch.game
@@ -62,8 +60,7 @@ enum RunSuggestionPolicy {
         }
         guard !launch.source.isUsersWord, launch.needsD3D12 || !game.directX.isEmpty else { return nil }
         return WineVariant.allCases.lazy
-            .filter { $0 != launch.variant && $0.isSupported(on: launch.macOS) }
-            .filter { !launch.needsD3D12 || $0.supportsD3DMetal }
+            .filter { $0 != launch.variant && $0.runs(needingD3D12: launch.needsD3D12, on: launch.macOS) }
             .map(RunSuggestion.variant)
             .first { !game.dismissedSuggestions.contains($0) }
     }

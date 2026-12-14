@@ -54,25 +54,25 @@ enum D3D12Detector {
     /// Why this run is D3D12, or "" when it is not. The game's own arguments decide when they name a version (the same
     /// app id can run either per Steam launch option, so that answer is never cached, and the program need not exist
     /// on disk); otherwise the install's files decide, through the cache.
-    static func reason(ctx: Context, env: [String: String], program: String, arguments: ArraySlice<String>,
+    static func reason(cacheDir: String, env: [String: String], program: String, arguments: ArraySlice<String>,
                        ops: Ops) -> String {
         switch rendererRequest(in: arguments) {
         case .direct3D12(let argument): return "launch argument \(argument)"
         case .direct3D11: return ""
-        case nil: return FileSystem.isFile(program) ? detect(ctx: ctx, env: env, exe: program, ops: ops) : ""
+        case nil: return FileSystem.isFile(program) ? detect(cacheDir: cacheDir, env: env, exe: program, ops: ops) : ""
         }
     }
 
     // MARK: Cached detection
 
     /// Cached file scan: keyed on the exe path and the mtimes of the install root and the exe.
-    static func detect(ctx: Context, env: [String: String], exe: String, ops: Ops) -> String {
+    static func detect(cacheDir: String, env: [String: String], exe: String, ops: Ops) -> String {
         let appId = Context.appId(env)
         let root = gameRoot(exe)
         guard let rootMtime = FileSystem.mtime(root), let exeMtime = FileSystem.mtime(exe) else { return "" }
         let absoluteExe = FileSystem.absolutePath(exe)
         var entry = CacheEntry(exe: absoluteExe, rootMtime: rootMtime, exeMtime: exeMtime, reason: "")
-        let cache = FileSystem.join(ctx.cacheDir, "d3d12", (appId.isEmpty ? "default" : appId) + ".json")
+        let cache = FileSystem.join(cacheDir, "d3d12", (appId.isEmpty ? "default" : appId) + ".json")
         if let reason = readCache(cache, matching: entry) { return reason }
         entry.reason = scan(exe: exe)
         if ops.dryRun {

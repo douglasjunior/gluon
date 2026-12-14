@@ -11,15 +11,25 @@ extension AppModel {
                                  macOS: macOS)
     }
 
-    /// The runtime the game follows when it has no choice of its own: its quirk, else the default chosen at setup.
+    /// The runtime the game follows when it has no choice of its own: its quirk, else the default chosen at setup,
+    /// else one with DirectX 12 when the launcher found the game needs it.
     func defaultVariant(of appId: String) -> WineVariant {
-        VariantResolver.defaultFor(appId: appId, settings: settings, macOS: macOS)
+        VariantResolver.defaultFor(appId: appId, needsD3D12: needsD3D12(appId), settings: settings, macOS: macOS)
+    }
+
+    /// The launcher took the game for one that needs DirectX 12 the last time it started it.
+    func needsD3D12(_ appId: String) -> Bool { gameStates[appId]?.needsD3D12 ?? false }
+
+    /// The user may pick the runtime for the game: this Mac runs it and it has DirectX 12 when the game needs it.
+    func canChoose(_ variant: WineVariant, appId: String) -> Bool {
+        variant.runs(needingD3D12: needsD3D12(appId), on: macOS)
     }
 
     /// Asks first when the runtime would change, since each runtime keeps its own copy of the game's Windows files.
     /// The one way to change a game's runtime: the Home picker and the offer after a failed run both come here.
     func requestVariant(_ variant: WineVariant?, appId: String, gameName: String) {
-        guard variant != gameStates[appId]?.variant, variant.map(isSupported) ?? true else { return }
+        guard variant != gameStates[appId]?.variant,
+              variant.map({ canChoose($0, appId: appId) }) ?? true else { return }
         let change = VariantChange(appId: appId, gameName: gameName, variant: variant)
         if (variant ?? defaultVariant(of: appId)) == effectiveVariant(of: appId) {
             confirmVariantChange(change)
@@ -50,8 +60,9 @@ extension AppModel {
         let names = Dictionary(games.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         var byVariant: [WineVariant: [String]] = [:]
         for (appId, state) in gameStates.sorted(by: { $0.key < $1.key }) {
-            guard let variant = state.pendingRuntime else { continue }
-            byVariant[variant, default: []].append(names[appId] ?? L("Game %@", appId))
+            // A request for DirectX 12 is the offer's dialog, not a card.
+            guard let request = state.pendingRuntime, request.reason == .variantChosen else { continue }
+            byVariant[request.variant, default: []].append(names[appId] ?? L("Game %@", appId))
         }
         return WineVariant.allCases.compactMap { variant in
             byVariant[variant].map { PendingRuntime(variant: variant, gameNames: $0) }
@@ -71,9 +82,9 @@ extension AppModel {
 
     /// Every game that waited for this runtime stops waiting.
     func clearPendingRuntime(_ variant: WineVariant) {
-        guard gameStates.values.contains(where: { $0.pendingRuntime == variant }) else { return }
+        guard gameStates.values.contains(where: { $0.pendingRuntime?.variant == variant }) else { return }
         if dryRun {
-            for (appId, state) in gameStates where state.pendingRuntime == variant {
+            for (appId, state) in gameStates where state.pendingRuntime?.variant == variant {
                 gameStates[appId]?.pendingRuntime = nil
             }
             return

@@ -60,8 +60,21 @@ extension SnapshotScenes {
         ("09i-home-pending-runtime", {
             withGames($0)
             var state = GameState()
-            state.pendingRuntime = .arm64
+            state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .variantChosen)
             $0.gameStates = ["1": state]
+            $0.route = .home
+        }),
+        ("09j-home-variant-no-d3d12", {
+            withGames($0)
+            // Game 1 keeps the ARM runtime the user chose before the launcher found it needs DirectX 12; game 2 follows
+            // the default, which is ARM, and shows what the launcher would use instead.
+            var chosen = GameState()
+            chosen.variant = .arm64
+            chosen.needsD3D12 = true
+            var followsDefault = GameState()
+            followsDefault.needsD3D12 = true
+            $0.gameStates = ["1": chosen, "2": followsDefault]
+            $0.settings.defaultVariant = .arm64
             $0.route = .home
         }),
         ("11c-settings-runtimes", {
@@ -81,6 +94,11 @@ extension SnapshotScenes {
             $0.route = .home
             $0.presented = .runSuggestion(RunSuggestionOffer(
                 id: "1", gameName: "Sample Game One With A Long Title That Keeps Going", suggestion: .variant(.arm64)))
+        }),
+        ("15f-runtime-offer-d3d12", {
+            withGames($0)
+            $0.route = .home
+            $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "Sample Game One", variant: .cx))
         }),
         ("15d-variant-change-confirm", {
             withGames($0)

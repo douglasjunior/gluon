@@ -3,7 +3,7 @@ import GluonKit
 @testable import GluonCore
 
 @MainActor
-final class RunSuggestionPresenterTests: XCTestCase {
+final class GameOfferPresenterTests: XCTestCase {
     private var home = URL(fileURLWithPath: "/")
     private var store = GameStateStore()
     private var dialogs: [String] = []
@@ -20,9 +20,9 @@ final class RunSuggestionPresenterTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: home) }
 
-    private func presenter() -> RunSuggestionPresenter {
-        RunSuggestionPresenter(store: store, steamName: { $0 == "7670" ? "BioShock" : nil },
-                              show: { self.dialogs.append($0.gameName ?? $0.id) },
+    private func presenter() -> GameOfferPresenter {
+        GameOfferPresenter(store: store, steamName: { $0 == "7670" ? "BioShock" : nil },
+                              show: { self.dialogs.append($0.gameName ?? $0.appId) },
                               activate: { self.activations += 1 })
     }
 
@@ -86,7 +86,7 @@ final class RunSuggestionPresenterTests: XCTestCase {
         state.directX = [.d3d11]
         state.pendingSuggestion = .variant(.arm64)
         try state.save(appSupport: appSupport, appId: "7670")
-        XCTAssertEqual(store.pendingOffers { _ in "BioShock" }.map(\.suggestion), [.variant(.arm64)])
+        XCTAssertEqual(store.pendingOffers { _ in "BioShock" }.map(\.key), ["suggestion:7670"])
         try store.setVariant(.arm64, appId: "7670")
         XCTAssertEqual(store.pendingOffers { _ in nil }, [])
         XCTAssertEqual(GameState.load(appSupport: appSupport, appId: "7670").variant, .arm64)
@@ -104,5 +104,26 @@ final class RunSuggestionPresenterTests: XCTestCase {
         try savePending("12")
         presenter().presentPending()
         XCTAssertEqual(dialogs, ["12", "BioShock"])
+    }
+
+    func testARuntimeOfferIsShownWithTheGameName() throws {
+        var state = GameState()
+        state.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
+        try state.save(appSupport: appSupport, appId: "7670")
+        presenter().presentPending()
+        XCTAssertEqual(dialogs, ["BioShock"])
+        XCTAssertEqual(activations, 1)
+    }
+
+    func testAGameThatHoldsBothKindsOfOfferShowsBoth() throws {
+        var state = GameState()
+        state.directX = [.d3d9, .d3d10]
+        state.pendingSuggestion = .lowerDirectX(.d3d9)
+        state.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
+        try state.save(appSupport: appSupport, appId: "7670")
+        let presenter = presenter()
+        presenter.presentPending()
+        presenter.presentPending()
+        XCTAssertEqual(dialogs, ["BioShock", "BioShock"])
     }
 }

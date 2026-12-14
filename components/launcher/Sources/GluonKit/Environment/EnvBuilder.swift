@@ -8,18 +8,15 @@ enum EnvBuilder {
     struct Result {
         var env: [String: String]
         var backends: Backends
-        /// What automatic D3D12 routing did.
-        var routing: D3D12Routing.Outcome
     }
 
-    /// tune + quirks + D3D12 routing + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
+    /// tune + quirks + the D3D12 routing the context carries + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
     /// asked to hide for this game (`LowerDirectX`).
-    static func build(ctx: Context, env input: [String: String], args: [String], hiding: DirectXVersion? = nil,
-                      ops: Ops) -> Result {
+    static func build(ctx: Context, env input: [String: String], hiding: DirectXVersion? = nil, ops: Ops) -> Result {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.applyDefaults(env: &env)
-        let d3d12 = D3D12Routing.apply(ctx: ctx, env: &env, args: args, ops: ops)
+        D3D12Routing.apply(ctx.routing, env: &env, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)
@@ -39,7 +36,7 @@ enum EnvBuilder {
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
         }
-        return Result(env: env, backends: backends, routing: d3d12)
+        return Result(env: env, backends: backends)
     }
 
     // MARK: Tuning

@@ -29,6 +29,8 @@ enum Presented: Equatable {
     case appManagement
     /// A game closed with an error and a remedy is on offer: its lower DirectX path or the other runtime.
     case runSuggestion(RunSuggestionOffer)
+    /// A game stopped because it needs DirectX 12 and the runtime that has it is not installed.
+    case runtimeOffer(RuntimeOffer)
     /// "Switch how this game runs?", before a game's runtime changes.
     case variantChange(VariantChange)
 }

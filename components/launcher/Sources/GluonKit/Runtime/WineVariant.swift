@@ -51,6 +51,18 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
     /// Apple's D3DMetal is an x86_64 framework, so only a Wine that runs under Rosetta can load it.
     public var supportsD3DMetal: Bool { needsRosetta }
 
+    /// The runtime has a Direct3D 12 backend, so a game that needs Direct3D 12 can run on it. Today that is D3DMetal
+    /// alone, which is why this follows `supportsD3DMetal`; a Direct3D 12 backend that works on the native arm64
+    /// runtime makes this true for it, and every rule that asks (the choice of a runtime, the Home menu, the
+    /// suggestions after a failed run) follows without another change.
+    public var supportsD3D12: Bool { supportsD3DMetal }
+
+    /// A game can run on this runtime: this macOS runs it, and it has Direct3D 12 when the game needs it. The one
+    /// rule behind the runtime a launch picks for such a game and the runtimes Home lets the user choose.
+    public func runs(needingD3D12: Bool, on version: OperatingSystemVersion) -> Bool {
+        isSupported(on: version) && (!needingD3D12 || supportsD3D12)
+    }
+
     /// msync is part of CodeWeavers' Wine; WineHQ Wine has no such option.
     var hasMsync: Bool { self == .cx }
 

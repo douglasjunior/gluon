@@ -226,12 +226,59 @@ final class LauncherTests: XCTestCase {
         let rc = Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"],
                                env: launchEnv(["SteamAppId": "312660"]), ops: ops)
         XCTAssertEqual(rc, 1)
-        XCTAssertEqual(GameState.load(appSupport: support, appId: "312660").pendingRuntime, .arm64)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "312660").pendingRuntime,
+                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
         XCTAssertEqual(commands, [["/usr/bin/open", "-b", GluonApp.bundleIdentifier]])
         XCTAssertEqual(console, [PendingRuntime.message(.init(variant: .arm64, source: .quirk,
                                                               runtime: FileSystem.join(support, "runtimes/arm64"),
                                                               isInstalled: false))])
         XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "last-run.log")), "nothing was started")
+    }
+
+    /// A game whose install holds Direct3D 12 files, as `D3D12Detector` reads them.
+    private func installD3D12Game() -> String {
+        let exe = FileSystem.join(tmp, "steam/steamapps/common/G/g.exe")
+        write(exe)
+        write(FileSystem.join(tmp, "steam/steamapps/common/G/Engine/d3d12core.dll"))
+        return exe
+    }
+
+    func testAGameThatNeedsD3D12OnTheArmDefaultWaitsForCxAndSaysWhy() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        var console: [String] = []
+        let ops = testOps(stderr: { console.append($0) }, runner: { _, _, _ in 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], env: launchEnv(["SteamAppId": "7"]),
+                                     ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .cx, reason: .needsD3D12))
+        XCTAssertTrue(state.needsD3D12, "Gluon.app learns it from the game's file")
+        XCTAssertEqual(console.count, 1)
+        XCTAssertTrue(console[0].contains("the cx runtime (chosen by the game's need for Direct3D 12, in place of the "
+                                          + "default variant in settings.json) is not installed"), console[0])
+    }
+
+    func testAnExplicitArmChoiceKeepsAGameThatNeedsD3D12OnArm() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe],
+                                     env: launchEnv(["SteamAppId": "7", "GLUON_VARIANT": "arm64"]), ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertTrue(state.needsD3D12)
+    }
+
+    func testOnlyTheGameItselfRecordsWhetherItNeedsD3D12() {
+        let exe = installD3D12Game()
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
+        _ = Launcher.main(argv: ["gluon", "run", exe], env: launchEnv(["SteamAppId": "7"]), ops: ops)
+        XCTAssertFalse(GameState.load(appSupport: support, appId: "7").needsD3D12, "an installer or tool is no game")
+        _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe], env: launchEnv(["SteamAppId": "7"]), ops: ops)
+        XCTAssertTrue(GameState.load(appSupport: support, appId: "7").needsD3D12)
+        _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx11"], env: launchEnv(["SteamAppId": "7"]),
+                          ops: ops)
+        XCTAssertFalse(GameState.load(appSupport: support, appId: "7").needsD3D12, "the launch option decides")
     }
 
     func testAStartOnTheInstalledRuntimeEndsAnEarlierRequestAndRunsItsWineWithoutRosetta() {
@@ -241,7 +288,7 @@ final class LauncherTests: XCTestCase {
         write(wine, "#!/bin/sh\n[ \"$1\" = /tool.exe ]\n")
         chmod(wine, 0o755)
         var state = GameState()
-        state.pendingRuntime = .arm64
+        state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .variantChosen)
         try! state.save(appSupport: support, appId: "312660", ops: testOps(stderr: { _ in }))
         let rc = Launcher.main(argv: ["gluon", "run", "/tool.exe"], env: launchEnv(["SteamAppId": "312660"]),
                                ops: testOps(stderr: { _ in }))

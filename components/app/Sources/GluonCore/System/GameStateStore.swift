@@ -44,17 +44,29 @@ public struct GameStateStore {
     /// The runtime the launcher asked for is installed, or the user declined it: every game waiting for it stops
     /// waiting.
     public func clearPendingRuntime(_ variant: WineVariant) throws {
-        for (appId, state) in all() where state.pendingRuntime == variant {
+        for (appId, state) in all() where state.pendingRuntime?.variant == variant {
             var cleared = state
             cleared.pendingRuntime = nil
             try cleared.save(appSupport: appSupport, appId: appId)
         }
     }
 
+    /// "Not now" to a runtime the launcher asked for: this game stops waiting, and nothing else changes. The next
+    /// launch asks again if the game still needs it.
+    public func clearPendingRuntime(appId: String) throws {
+        var state = GameState.load(appSupport: appSupport, appId: appId)
+        guard state.pendingRuntime != nil else { return }
+        state.pendingRuntime = nil
+        try state.save(appSupport: appSupport, appId: appId)
+    }
+
     /// The offers waiting in the game files, by app id. `steamName` gives a game's name from Steam when it has one.
-    public func pendingOffers(steamName: (String) -> String?) -> [RunSuggestionOffer] {
-        all().sorted { $0.key < $1.key }.compactMap {
-            RunSuggestionOffer.make(appId: $0.key, state: $0.value, steamName: steamName($0.key))
+    public func pendingOffers(steamName: (String) -> String?) -> [GameOffer] {
+        all().sorted { $0.key < $1.key }.flatMap { appId, state -> [GameOffer] in
+            let name = steamName(appId)
+            return [RunSuggestionOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.suggestion),
+                    RuntimeOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.runtime)]
+                .compactMap { $0 }
         }
     }
 }

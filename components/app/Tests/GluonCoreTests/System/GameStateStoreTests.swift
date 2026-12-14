@@ -81,7 +81,7 @@ final class GameStateStoreTests: XCTestCase {
         try save(game(pending: true), appId: "100")
         try save(game(pending: false), appId: "5")
         let offers = store.pendingOffers { $0 == "7670" ? "BioShock" : nil }
-        XCTAssertEqual(offers.map(\.id), ["100", "7670"])
+        XCTAssertEqual(offers.map(\.appId), ["100", "7670"])
         XCTAssertEqual(offers.last?.gameName, "BioShock")
     }
 
@@ -100,16 +100,33 @@ final class GameStateStoreTests: XCTestCase {
 
     func testClearingAPendingRuntimeClearsOnlyThatRuntime() throws {
         var waitsForArm = game()
-        waitsForArm.pendingRuntime = .arm64
+        waitsForArm.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .variantChosen)
         var waitsForCx = game()
-        waitsForCx.pendingRuntime = .cx
+        waitsForCx.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
         try save(waitsForArm, appId: "1")
         try save(waitsForArm, appId: "2")
         try save(waitsForCx, appId: "3")
         try store.clearPendingRuntime(.arm64)
         XCTAssertNil(load("1").pendingRuntime)
         XCTAssertNil(load("2").pendingRuntime)
-        XCTAssertEqual(load("3").pendingRuntime, .cx)
+        XCTAssertEqual(load("3").pendingRuntime?.variant, .cx)
         XCTAssertEqual(load("1").directX, [.d3d9, .d3d10])
+    }
+
+    func testNotNowToARuntimeOfferClearsThatGameAndChangesNothingElse() throws {
+        var waiting = game(pending: true)
+        waiting.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
+        waiting.needsD3D12 = true
+        waiting.variant = .arm64
+        try save(waiting, appId: "1")
+        try save(waiting, appId: "2")
+        try store.clearPendingRuntime(appId: "1")
+        var expected = waiting
+        expected.pendingRuntime = nil
+        XCTAssertEqual(load("1"), expected, "the need persists, so the next launch asks again")
+        XCTAssertNotNil(load("2").pendingRuntime)
+        XCTAssertEqual(store.pendingOffers { _ in "G" }.map(\.key), ["suggestion:1", "suggestion:2", "runtime:2"])
+        try store.clearPendingRuntime(appId: "9")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gamesDir.appendingPathComponent("9.json").path))
     }
 }

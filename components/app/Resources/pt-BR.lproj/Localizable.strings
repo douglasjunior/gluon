@@ -252,6 +252,11 @@
 "Experimental: no DirectX 12 yet" = "Experimental: ainda sem DirectX 12";
 "Experimental" = "Experimental";
 "Needs macOS %@" = "Requer macOS %@";
+"No DirectX 12 on %@ yet" = "Ainda sem DirectX 12 no %@";
+"%@ uses DirectX 12" = "%@ usa DirectX 12";
+"DirectX 12 only runs with %@ for now. Download it?" = "Por enquanto, o DirectX 12 só roda com %@. Baixar?";
+"DirectX 12 only runs with %@ for now. Download it? (%@)" = "Por enquanto, o DirectX 12 só roda com %@. Baixar? (%@)";
+"Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked." = "O Rosetta não foi instalado e este runtime precisa dele. Tente de novo e digite a senha do Mac quando pedir.";
 "Downloading… %@ of %@" = "Baixando… %@ de %@";
 "Checking the download…" = "Verificando o download…";
 "Unpacking…" = "Descompactando…";

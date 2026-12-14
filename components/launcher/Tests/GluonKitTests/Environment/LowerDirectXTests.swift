@@ -18,7 +18,7 @@ final class LowerDirectXTests: XCTestCase {
 
     private func overrides(hiding version: DirectXVersion?, _ extra: [String: String] = [:]) -> String {
         let c = context(extra)
-        let env = EnvBuilder.build(ctx: c, env: c.env, args: [], hiding: version, ops: quietOps()).env
+        let env = EnvBuilder.build(ctx: c, env: c.env, hiding: version, ops: quietOps()).env
         return env["WINEDLLOVERRIDES"] ?? ""
     }
 
@@ -60,7 +60,7 @@ final class LowerDirectXTests: XCTestCase {
         var lines: [String] = []
         let c = context()
         let ops = testOps(dryRun: true, stderr: { lines.append($0) })
-        _ = EnvBuilder.build(ctx: c, env: c.env, args: [], hiding: .d3d10, ops: ops)
+        _ = EnvBuilder.build(ctx: c, env: c.env, hiding: .d3d10, ops: ops)
         XCTAssertEqual(lines, ["gluon: lower DirectX chosen for this game, hiding Direct3D 10 "
                                + "(d3d10, d3d10_1, d3d10core)\n"])
     }

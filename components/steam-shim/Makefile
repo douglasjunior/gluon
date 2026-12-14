@@ -1,6 +1,6 @@
 include ../native.mk
 
-OUT ?= $(ROOT)/dist/gluon/lib/wine/x86_64-windows
+OUT ?= $(ROOT)/dist/runtimes/cx/lib/wine/x86_64-windows
 BUILD_DIR ?= $(ROOT)/build/steam-shim
 MINGW_CC ?= x86_64-w64-mingw32-gcc
 

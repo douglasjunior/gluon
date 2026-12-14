@@ -2,8 +2,9 @@ import SwiftUI
 import GluonCore
 import GluonKit
 
-/// The per-game DirectX option on Home and the offers made after a game closed early (ADR 0048, ADR 0057). An offer
-/// has no flow of its own: accepting it makes the choice the matching Home option makes.
+/// The per-game DirectX option on Home and the offers made after a game closed early or stopped for a runtime
+/// (ADR 0048, ADR 0057). A remedy has no flow of its own: accepting it makes the choice the matching Home option makes.
+/// A runtime is downloaded the way Home and Settings download one.
 extension AppModel {
     var gameStore: GameStateStore { GameStateStore(paths: paths) }
 
@@ -25,9 +26,9 @@ extension AppModel {
 
     // MARK: Offers
 
-    func makeSuggestionPresenter() -> RunSuggestionPresenter {
+    func makeSuggestionPresenter() -> GameOfferPresenter {
         let steamSupport = paths.steamSupport
-        return RunSuggestionPresenter(
+        return GameOfferPresenter(
             store: gameStore,
             steamName: { id in SteamLibrary(steamSupport: steamSupport).games().first { $0.id == id }?.name },
             show: { [weak self] offer in self?.queueOffer(offer) },
@@ -68,20 +69,54 @@ extension AppModel {
         refreshGameStates()
     }
 
-    private func closeOffer(_ offer: RunSuggestionOffer) {
-        offerQueue.removeAll { $0.id == offer.id }
-        if case .runSuggestion(let shown)? = presented, shown.id == offer.id { presented = nil }
+    /// Downloads the runtime the game needs. The request stays until it is installed, so a download that fails is
+    /// offered again.
+    func acceptRuntimeOffer(_ offer: RuntimeOffer) {
+        closeOffer(.runtime(offer))
+        Task { await downloadRuntime(offer.variant) }
+    }
+
+    /// "Not now": the game stops waiting, nothing is remembered, and the next launch asks again while it needs it.
+    func declineRuntimeOffer(_ offer: RuntimeOffer) {
+        closeOffer(.runtime(offer))
+        guard !dryRun else {
+            gameStates[offer.id]?.pendingRuntime = nil
+            return
+        }
+        do {
+            try gameStore.clearPendingRuntime(appId: offer.id)
+        } catch {
+            add("Could not save the answer: \(error)")
+        }
+        refreshGameStates()
+    }
+
+    private func closeOffer(_ offer: RunSuggestionOffer) { closeOffer(.suggestion(offer)) }
+
+    private func closeOffer(_ offer: GameOffer) {
+        offerQueue.removeAll { $0.key == offer.key }
+        if presented == offer.presented { presented = nil }
         showNextOffer()
     }
 
-    private func queueOffer(_ offer: RunSuggestionOffer) {
-        if !offerQueue.contains(where: { $0.id == offer.id }) { offerQueue.append(offer) }
+    private func queueOffer(_ offer: GameOffer) {
+        if !offerQueue.contains(where: { $0.key == offer.key }) { offerQueue.append(offer) }
         showNextOffer()
     }
 
     /// Puts the oldest waiting offer in a dialog once no other dialog is open.
     func showNextOffer() {
         guard presented == nil, let next = offerQueue.first else { return }
-        presented = .runSuggestion(next)
+        presented = next.presented
+    }
+}
+
+extension GameOffer {
+    /// The dialog that shows the offer.
+    var presented: Presented {
+        switch self {
+        case .suggestion(let offer): return .runSuggestion(offer)
+        case .runtime(let offer): return .runtimeOffer(offer)
+        }
     }
 }

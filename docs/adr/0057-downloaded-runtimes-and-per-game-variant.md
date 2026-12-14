@@ -50,6 +50,13 @@ All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (
 5. The default chosen at setup: `defaultVariant` in `settings.json`.
 6. `cx`.
 
+A game the launcher identifies as Direct3D 12 needs a variant with a D3D12 backend (`WineVariant.supportsD3D12`;
+today only `cx`, through D3DMetal). When rules 4 to 6 chose one without it, the launcher takes one that has it; an
+explicit choice (rules 1 to 3) is never overridden, and Gluon.app does not offer a variant without D3D12 for such a
+game. If that runtime is not installed, the launcher stops and Gluon.app asks whether to download it, as for any
+missing runtime, saying that DirectX 12 needs it. The rule follows the property, so it ends by itself when `arm64` has a
+D3D12 backend.
+
 The launcher then works on `runtimes/<variant>/` exactly as it worked on its own directory before. Translation (Rosetta
 or FEX), D3DMetal support and the Windows architecture directories are properties of `WineVariant`; `GLUON_ARCH` is
 gone. When the resolved runtime is not installed, the launcher prints why and opens Gluon.app, which offers the

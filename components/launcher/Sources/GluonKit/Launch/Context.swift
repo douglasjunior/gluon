@@ -9,6 +9,8 @@ public struct Context {
     let variant: WineVariant
     /// Which rule chose `variant`.
     let variantSource: VariantResolver.Source
+    /// What `D3D12Routing` decided for this launch, before the runtime was chosen.
+    let routing: D3D12Routing.Outcome
     let gptk: String
     let login: String
     private let homeOverride: String?
@@ -29,23 +31,26 @@ public struct Context {
     /// Gluon's own files (settings, status file, an imported GPTK): $GLUON_APP_SUPPORT, else
     /// ~/Library/Application Support/gluon.
     var appSupportDir: String { Context.appSupportDir(env: env, home: home) }
-    var cacheDir: String { expand("Library/Caches/gluon") }
+    var cacheDir: String { Context.cacheDir(home: home) }
     var macSteamDir: String { expand("Library/Application Support/Steam") }
 
     // MARK: Creation
 
     /// The context of a real launch on the runtime `resolution` chose; the login and GPTK location come from `env`.
-    init(resolution: VariantResolver.Resolution, env: [String: String]) {
-        self.init(root: resolution.runtime, env: env, variant: resolution.variant, variantSource: resolution.source)
+    init(resolution: VariantResolver.Resolution, env: [String: String], routing: D3D12Routing.Outcome) {
+        self.init(root: resolution.runtime, env: env, variant: resolution.variant, variantSource: resolution.source,
+                  routing: routing)
     }
 
     init(root: String, env: [String: String], variant: WineVariant, variantSource: VariantResolver.Source,
-         gptk: String? = nil, login: String? = nil, homeOverride: String? = nil) {
+         routing: D3D12Routing.Outcome = .notRouted, gptk: String? = nil, login: String? = nil,
+         homeOverride: String? = nil) {
         self.root = root
         self.env = env
         self.homeOverride = homeOverride
         self.variant = variant
         self.variantSource = variantSource
+        self.routing = routing
         self.login = login ?? Context.loginName(env)
         let appSupport = Context.appSupportDir(env: env, home: Context.home(env: env, override: homeOverride))
         self.gptk = gptk ?? GptkLocation.path(env: env, appSupport: appSupport)
@@ -70,6 +75,12 @@ public struct Context {
         }
         return ""
     }
+
+    /// Gluon's caches: ~/Library/Caches/gluon.
+    static func cacheDir(home: String) -> String { home + "/Library/Caches/gluon" }
+
+    /// Gluon's caches for the process's home directory, before a context exists.
+    static func cacheDir(env: [String: String]) -> String { cacheDir(home: home(env: env, override: nil)) }
 
     /// Gluon's own files for the process's home directory, before a context exists.
     static func appSupportDir(env: [String: String]) -> String {

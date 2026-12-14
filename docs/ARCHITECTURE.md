@@ -87,7 +87,11 @@ Gluon is two layers on the user's Mac, both under `~/Library/Application Support
 
 The variant is a launcher input, not a build option of it: `VariantResolver` picks it per game (the game's own choice
 in `games/<appid>.json`, a quirk, the default chosen at setup, then `cx`) and the launcher works on that runtime
-([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). `GLUON_RUNTIME_ROOT` forces a runtime directory
+([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). A game that needs Direct3D 12 is decided before
+the pick (`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime), and a pick the user did
+not make that lacks a D3D12 backend (`WineVariant.supportsD3D12`) is replaced by the first runtime that has one and
+runs on this macOS, so the rule follows the property when `arm64` gains Direct3D 12. The launcher records the need in
+the game's file so that Gluon.app resolves the same runtime for its labels and menus. `GLUON_RUNTIME_ROOT` forces a runtime directory
 (`smoke.sh`, `bench.sh`). A game has one prefix per variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud
 keeps working, and the others are parked as `pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
 along. The GPTK imported by the user lives in `<app support>/gptk` for every runtime.

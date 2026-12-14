@@ -107,6 +107,31 @@ struct RunSuggestionDialog: View {
     }
 }
 
+/// Offers the runtime a game needs for DirectX 12, which the one it was going to run on does not have.
+struct RuntimeOfferDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: RuntimeOffer
+
+    var body: some View {
+        Modal(width: 460) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: offer.heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: offer.message(size: model.catalog?.release(for: offer.variant)?.size))
+                    .font(.system(size: 13)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button { model.declineRuntimeOffer(offer) } label: { Text(verbatim: offer.notNowTitle) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button { model.acceptRuntimeOffer(offer) } label: { Text(verbatim: offer.acceptTitle) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}
+
 /// Confirms a change of a game's runtime: each runtime keeps its own copy of the game's Windows files.
 struct VariantChangeDialog: View {
     @EnvironmentObject var model: AppModel

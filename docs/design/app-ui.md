@@ -340,14 +340,17 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     then reopen Gluon."
 - **Right column**
   - Section label **YOUR GAMES** with a **Refresh list** text action.
-  - **Runtime requests** (above the games): when the launcher stopped a game because its runtime is not installed
-    (`pendingRuntime` in the game's file), a card "<games> needs <runtime>", "Gluon has to download it before the game
+  - **Runtime requests** (above the games): when the launcher stopped a game because the runtime it was given is not
+    installed (`pendingRuntime` with the reason `variantChosen` in the game's file), a card "<games> needs <runtime>", "Gluon has to download it before the game
     can start.", **Download** and **Not now**; a running download shows its progress bar instead. The request is
-    cleared once that runtime is installed, or by Not now.
+    cleared once that runtime is installed, or by Not now. A game that stopped because it needs DirectX 12 is a dialog,
+    below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Source: Steam config and compatibility logs.
   - **Runs with** on every game card: a menu with "Default (<default runtime>)", "Rosetta (x86)" and "ARM native
-    (FEX)", hint "If a game has problems, try the other option." A change of the runtime the game actually uses first
+    (FEX)", hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the
+    runtime without it is disabled with the note "No DirectX 12 on ARM yet" in its name, like "Needs macOS 26" for one
+    this Mac cannot run, and "Default (<runtime>)" names the one the launcher uses for that game. A change of the runtime the game actually uses first
     asks "Run <game> with <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon copies your
     saves in Documents, Saved Games and AppData over to the other one.", the warning "Progress the game keeps anywhere
     else can be lost, unless the game uses Steam Cloud.", and, when that runtime is missing, "Gluon downloads it first.
@@ -363,6 +366,13 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     registers, only run on ARM native." (Rosetta: "Some games run better with Rosetta."), **Use ARM native (FEX)**. Both end with where to undo it on Home (the **Use DirectX 9 for this game**
     switch, or **Runs with**) and **Not now**, which is not offered again. **Use DirectX N** sets the switch;
     **Use <runtime>** is the **Runs with** choice, with its confirmation and download.
+  - **Offer for a runtime with DirectX 12** (`pendingRuntime` with the reason `needsD3D12`): the same dialog family and
+    queue. Title "<Game> uses DirectX 12", body "DirectX 12 only runs with Rosetta (x86) for now. Download it? (1.4
+    GB)" (the size from the catalog; without one, no size), **Not now** and **Download**. **Download** installs the
+    runtime like any other download, with the progress bar on the game's card; a runtime that runs under Rosetta first
+    uses setup's Rosetta check and administrator prompt, and says "Rosetta did not install, and this runtime needs it.
+    Try again and enter your Mac password when asked." when it does not. **Not now** clears the request and nothing
+    else, so the next start of the game asks again.
   - Empty state: controller icon, **No games yet**, "Open Steam, pick a Windows game and press Play. It shows up here
     after it runs with Gluon."
   - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link opens the
