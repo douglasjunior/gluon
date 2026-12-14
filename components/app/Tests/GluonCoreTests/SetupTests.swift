@@ -375,7 +375,7 @@ final class SetupTests: XCTestCase {
     private let releaseHash = String(repeating: "c", count: 64)
 
     private func release() -> RuntimeRelease {
-        RuntimeRelease(hash: releaseHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.zst")!,
+        RuntimeRelease(hash: releaseHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.xz")!,
                        sha256: Hashing.sha256Hex(Data("archive".utf8)), size: 7)
     }
 

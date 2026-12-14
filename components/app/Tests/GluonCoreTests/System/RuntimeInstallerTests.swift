@@ -2,7 +2,7 @@ import XCTest
 import GluonKit
 @testable import GluonCore
 
-/// RuntimeStore and RuntimeInstaller against a temp home, a fake download and a fake (or real, uncompressed) tar.
+/// RuntimeStore and RuntimeInstaller against a temp home, a fake download and a fake (or real, xz) tar.
 final class RuntimeInstallerTests: XCTestCase {
     private let fm = FileManager.default
     private var home = URL(fileURLWithPath: "/")
@@ -32,7 +32,7 @@ final class RuntimeInstallerTests: XCTestCase {
     }
 
     private func release(sha256: String? = nil, size: Int64? = nil) -> RuntimeRelease {
-        RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.zst")!,
+        RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.xz")!,
                        sha256: sha256 ?? Hashing.sha256Hex(archive), size: size ?? Int64(archive.count))
     }
 
@@ -189,16 +189,19 @@ final class RuntimeInstallerTests: XCTestCase {
         XCTAssertEqual(leftovers, [])
     }
 
-    func testTheRealUnpackReadsATarWithARuntimeFolder() async throws {
+    /// The published format, packed the way scripts/runtime-artifact.sh does, unpacked with the real system tar. The
+    /// process PATH is emptied of any Homebrew directory by the installer itself, so no external compressor is used.
+    func testTheRealUnpackReadsTheTarXzOfARuntimeFolder() async throws {
         let source = home.appendingPathComponent("source")
         try makeRuntime(at: source.appendingPathComponent("runtime"), variant: "arm64", hash: newHash)
-        let tar = home.appendingPathComponent("runtime.tar")
-        let packed = try await ProcessRunner.run("/usr/bin/tar", ["-cf", tar.path, "-C", source.path, "runtime"])
+        let tar = home.appendingPathComponent("runtime.\(RuntimeInstaller.archiveExtension)")
+        let packed = try await ProcessRunner.run("/usr/bin/tar", ["-cJf", tar.path, "-C", source.path, "runtime"],
+                                                 env: ["PATH": "/usr/bin:/bin"])
         XCTAssertTrue(packed.ok, packed.output)
         let data = try Data(contentsOf: tar)
         var real = testInstaller(paths: paths)
         real.download = { _, file, _ in try data.write(to: file) }
-        let release = RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/r.tar")!,
+        let release = RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/r.tar.xz")!,
                                      sha256: Hashing.sha256Hex(data), size: Int64(data.count))
         try await real.install(.arm64, release: release)
         XCTAssertEqual(RuntimeStore(paths: paths).installed(.arm64)?.hash, newHash)

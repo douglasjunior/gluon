@@ -81,8 +81,9 @@ variant of games already known to need one.
 
 - `scripts/build.sh --variant=<variant>` builds `dist/runtimes/<variant>`; `scripts/build-tool.sh` builds `dist/tool`.
 - Each variant has its own content hash (`runtime-hash.sh --variant`) over its own inputs, published as the GitHub
-  pre-release `runtime-<variant>-<hash12>` with `gluon-runtime-<variant>-<hash>.tar.zst`, its `.sha256` and its SBOM
-  ([0021](0021-content-addressed-prebuilt-runtime.md), now per variant).
+  pre-release `runtime-<variant>-<hash12>` with `gluon-runtime-<variant>-<hash>.tar.xz`, its `.sha256` and its SBOM
+  ([0021](0021-content-addressed-prebuilt-runtime.md), now per variant). The archive is xz because macOS's own `tar`
+  reads it: its libarchive has no zstd and would need a `zstd` program most Macs do not have.
 - CI signs every Mach-O of a runtime with Developer ID and `Runtime.entitlements`, signs the `arm64` `wine.app`
   (bundle id `io.github.douglasjunior.gluon.wine`) with its own entitlements and provisioning profile, and notarizes the
   runtime before packing it ([0023](0023-developer-id-signed-and-notarized.md), now covering runtimes).

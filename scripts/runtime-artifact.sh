@@ -1,6 +1,6 @@
 #!/bin/bash
 # Published runtimes: one per variant, content-addressed by scripts/runtime-hash.sh and stored as a GitHub pre-release
-# tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.zst (top-level
+# tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.xz (top-level
 # directory runtime/), its .sha256 and its CycloneDX SBOM (ADR 0021, ADR 0057). Gluon.app downloads them through the
 # runtimes.json this script writes.
 #
@@ -22,7 +22,7 @@ HASH="${RUNTIME_HASH:-}"
 usage() {
   comment_block <<'EOF'
 Published runtimes: one per variant, content-addressed by scripts/runtime-hash.sh and stored as a GitHub pre-release
-tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.zst (top-level
+tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.xz (top-level
 directory runtime/), its .sha256 and its CycloneDX SBOM (ADR 0021, ADR 0057). Gluon.app downloads them through the
 runtimes.json this script writes.
 
@@ -31,7 +31,7 @@ Usage (--variant defaults to cx):
   scripts/runtime-artifact.sh [--variant V] exists [<hash>]    exit 0 if its release exists, with its assets
   scripts/runtime-artifact.sh [--variant V] pack <out-dir> [--src DIR]
                                     pack a staged, signed runtime (default build/runtime-stage/V/runtime) into
-                                    <out-dir>: the .tar.zst, its .sha256 and the SBOM
+                                    <out-dir>: the .tar.xz, its .sha256 and the SBOM
   scripts/runtime-artifact.sh [--variant V] fetch <hash> [<dest>] [--from-dir DIR]
                                     download, verify and extract into <dest> (default dist/runtimes/V); --from-dir
                                     takes the files from a directory instead of the release (testing)
@@ -91,7 +91,7 @@ runtime_exists() {
   local h="$1" base assets
   base="$(base_of "$VARIANT" "$h")"
   assets="$(gh_ release view "$(tag_of "$VARIANT" "$h")" --json assets --jq '.assets[].name' 2>/dev/null)" || return 1
-  grep -qx "$base.tar.zst" <<<"$assets" && grep -qx "$base.tar.zst.sha256" <<<"$assets"
+  grep -qx "$base.tar.xz" <<<"$assets" && grep -qx "$base.tar.xz.sha256" <<<"$assets"
 }
 
 # write_runtime_sbom <out dir> <base name>: CycloneDX SBOM of the runtime: the components that went into it plus the
@@ -99,7 +99,7 @@ runtime_exists() {
 write_runtime_sbom() {
   local out="$1" base="$2"
   jq --arg h "$HASH" --arg v "$(printf '%s' "$HASH" | cut -c1-12)" --arg variant "$VARIANT" \
-    --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg sha "$(cut -d' ' -f1 <"$out/$base.tar.zst.sha256")" \
+    --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg sha "$(cut -d' ' -f1 <"$out/$base.tar.xz.sha256")" \
     --arg fmt "$(grep -m1 '^RUNTIME_FORMAT=' "$ROOT/scripts/runtime-hash.sh" | cut -d= -f2)" \
     --argjson names "$(runtime_components "$VARIANT" | jq -R . | jq -s .)" '
     { bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
@@ -117,7 +117,6 @@ write_runtime_sbom() {
 # pack_runtime <out dir> [src]: the archive's top-level directory is runtime/, whatever the source is called.
 pack_runtime() {
   local out="$1" src="${2:-$ROOT/build/runtime-stage/$VARIANT/runtime}" base tarball name
-  require_tool zstd
   require_tool jq
   src="$(absolute_path "$src" "$PWD")"
   [[ -x "$src/bin/wine" ]] || die "$src is not a runtime (no bin/wine); run scripts/stage-runtime.sh"
@@ -129,17 +128,20 @@ pack_runtime() {
   name="$(basename "$src")"
   mkdir -p "$out"
   out="$(cd "$out" && pwd)"
-  tarball="$out/$base.tar.zst"
+  tarball="$out/$base.tar.xz"
   log "Packing $src -> $tarball"
   # The D3DMetal patterns are those of proprietary_graphics_files in scripts/lib/common.sh.
-  COPYFILE_DISABLE=1 tar -C "$(dirname "$src")" -s ",^$name,runtime," --exclude='*/lib/gptk' \
+  # xz through the system tar's built-in liblzma, so neither CI nor the user's Mac needs an external compressor.
+  # Level 6, xz's default: bsdtar 3.5 compresses on one thread (it ignores xz:threads), level 9 makes the pack far slower
+  # for a little less download, and extraction on the user's Mac costs about the same at either level.
+  COPYFILE_DISABLE=1 /usr/bin/tar -C "$(dirname "$src")" -s ",^$name,runtime," --exclude='*/lib/gptk' \
     --exclude='*[dD]3[dD][mM]etal*' --exclude='*/libd3dshared*' --exclude='.DS_Store' \
-    -cf - "$name" | zstd -q -T0 -10 -f -o "$tarball"
-  if grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk' < <(tar -tf "$tarball"); then
+    --options xz:compression-level=6 -cJf "$tarball" "$name"
+  if grep -Eiq 'd3dmetal|libd3dshared|/lib/gptk' < <(/usr/bin/tar -tf "$tarball"); then
     rm -f "$tarball"
     die "proprietary graphics files found in the pack"
   fi
-  (cd "$out" && shasum -a 256 "$base.tar.zst" >"$base.tar.zst.sha256")
+  (cd "$out" && shasum -a 256 "$base.tar.xz" >"$base.tar.xz.sha256")
   write_runtime_sbom "$out" "$base"
   log "$(du -h "$tarball" | cut -f1) $tarball"
 }
@@ -147,7 +149,6 @@ pack_runtime() {
 # fetch_runtime <hash> <dest> [from-dir]: downloads (or copies from <from-dir>), verifies and extracts into <dest>.
 fetch_runtime() {
   local h="$1" dest="$2" from="${3:-}" base tmp dl
-  require_tool zstd
   is_hash "$h" || die "bad hash '$h'"
   base="$(base_of "$VARIANT" "$h")"
   mkdir -p "$ROOT/build"
@@ -155,17 +156,17 @@ fetch_runtime() {
   dl="$tmp/dl"
   mkdir -p "$dl"
   if [[ -n "$from" ]]; then
-    cp "$from/$base.tar.zst" "$from/$base.tar.zst.sha256" "$dl/"
+    cp "$from/$base.tar.xz" "$from/$base.tar.xz.sha256" "$dl/"
   else
     require_tool gh
     log "Downloading $(tag_of "$VARIANT" "$h")"
-    gh_ release download "$(tag_of "$VARIANT" "$h")" --dir "$dl" --pattern "$base.tar.zst" \
-      --pattern "$base.tar.zst.sha256" || die_cleaning "$tmp" "download failed (does release $(tag_of "$VARIANT" "$h") exist?)"
+    gh_ release download "$(tag_of "$VARIANT" "$h")" --dir "$dl" --pattern "$base.tar.xz" \
+      --pattern "$base.tar.xz.sha256" || die_cleaning "$tmp" "download failed (does release $(tag_of "$VARIANT" "$h") exist?)"
   fi
-  (cd "$dl" && shasum -a 256 -c "$base.tar.zst.sha256" >/dev/null) || die_cleaning "$tmp" "SHA-256 mismatch for $base.tar.zst"
+  (cd "$dl" && shasum -a 256 -c "$base.tar.xz.sha256" >/dev/null) || die_cleaning "$tmp" "SHA-256 mismatch for $base.tar.xz"
   log "Extracting into $dest"
   mkdir -p "$tmp/x"
-  zstd -q -d -c "$dl/$base.tar.zst" | tar -C "$tmp/x" -xf - || die_cleaning "$tmp" "extraction failed"
+  /usr/bin/tar -C "$tmp/x" -xf "$dl/$base.tar.xz" || die_cleaning "$tmp" "extraction failed"
   [[ -x "$tmp/x/runtime/bin/wine" ]] || die_cleaning "$tmp" "the archive does not contain runtime/bin/wine"
   case "$dest" in
     "" | / | "$HOME") die_cleaning "$tmp" "refusing to replace '$dest'" ;;
@@ -184,13 +185,13 @@ publish_runtime() {
   load_hash
   base="$(base_of "$VARIANT" "$HASH")"
   tag="$(tag_of "$VARIANT" "$HASH")"
-  for f in "$base.tar.zst" "$base.tar.zst.sha256" "$base.cdx.json"; do
+  for f in "$base.tar.xz" "$base.tar.xz.sha256" "$base.cdx.json"; do
     [[ -f "$d/$f" ]] || die "$d/$f missing (run pack first)"
   done
   sha="${RUNTIME_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
   log "Publishing pre-release $tag"
   # Draft first, publish after the assets are uploaded: a half-uploaded runtime is never visible to `runtime_exists`.
-  if ! gh_ release create "$tag" "$d/$base.tar.zst" "$d/$base.tar.zst.sha256" "$d/$base.cdx.json" \
+  if ! gh_ release create "$tag" "$d/$base.tar.xz" "$d/$base.tar.xz.sha256" "$d/$base.cdx.json" \
     --target "$sha" --draft --prerelease --latest=false \
     --title "Runtime $VARIANT $(printf '%s' "$HASH" | cut -c1-12) (internal build artifact)" \
     --notes "Gluon runtime, \`$VARIANT\` variant (\`scripts/build.sh --variant=$VARIANT\`, staged, signed and notarized), content-addressed by \`scripts/runtime-hash.sh --variant=$VARIANT\`.
@@ -198,7 +199,7 @@ publish_runtime() {
 Input hash: \`$HASH\`
 Built from commit: \`$sha\`
 
-Gluon.app downloads it through the \`runtimes.json\` of its release. It is not a Gluon release and not meant to be installed by hand: download the Gluon DMG from the latest regular release instead. Contents: \`$base.tar.zst\` (+ \`.sha256\`) and a CycloneDX SBOM (\`$base.cdx.json\`)."; then
+Gluon.app downloads it through the \`runtimes.json\` of its release. It is not a Gluon release and not meant to be installed by hand: download the Gluon DMG from the latest regular release instead. Contents: \`$base.tar.xz\` (+ \`.sha256\`) and a CycloneDX SBOM (\`$base.cdx.json\`)."; then
     # Another run may have published the same runtime meanwhile (same hash, same content): that is fine.
     if runtime_exists "$HASH"; then
       log "$tag was published concurrently; nothing to do"
@@ -228,17 +229,17 @@ runtime_entry() {
   base="$(base_of "$variant" "$h")"
   tag="$(tag_of "$variant" "$h")"
   if [[ -n "$from" ]]; then
-    sha="$(cut -d' ' -f1 <"$from/$base.tar.zst.sha256")"
-    size="$(stat -f %z "$from/$base.tar.zst")"
+    sha="$(cut -d' ' -f1 <"$from/$base.tar.xz.sha256")"
+    size="$(stat -f %z "$from/$base.tar.xz")"
   else
-    sha="$(gh_ release download "$tag" --pattern "$base.tar.zst.sha256" --output - | cut -d' ' -f1)" ||
-      die "release $tag has no $base.tar.zst.sha256"
-    size="$(gh_ release view "$tag" --json assets --jq ".assets[] | select(.name == \"$base.tar.zst\") | .size")"
+    sha="$(gh_ release download "$tag" --pattern "$base.tar.xz.sha256" --output - | cut -d' ' -f1)" ||
+      die "release $tag has no $base.tar.xz.sha256"
+    size="$(gh_ release view "$tag" --json assets --jq ".assets[] | select(.name == \"$base.tar.xz\") | .size")"
   fi
-  is_hash "$sha" || die "no SHA-256 for $base.tar.zst"
-  [[ "$size" =~ ^[0-9]+$ ]] || die "no size for $base.tar.zst"
+  is_hash "$sha" || die "no SHA-256 for $base.tar.xz"
+  [[ "$size" =~ ^[0-9]+$ ]] || die "no size for $base.tar.xz"
   jq -n --arg v "$variant" --arg h "$h" --arg sha "$sha" --argjson size "$size" \
-    --arg url "https://github.com/$repo/releases/download/$tag/$base.tar.zst" \
+    --arg url "https://github.com/$repo/releases/download/$tag/$base.tar.xz" \
     '{ ($v): { hash: $h, url: $url, sha256: $sha, size: $size } }'
 }
 

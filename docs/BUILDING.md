@@ -320,7 +320,7 @@ variant is `min_macos` in `scripts/lib/common.sh` ([ADR 0056](adr/0056-native-ar
 
 Each variant's runtime is a content-addressed GitHub pre-release `runtime-<variant>-<hash12>`, where the hash is
 `scripts/runtime-hash.sh --variant <variant>` ([ADR 0021](adr/0021-content-addressed-prebuilt-runtime.md), per variant
-since ADR 0057). The release holds `gluon-runtime-<variant>-<hash>.tar.zst`, whose top-level directory is `runtime/`,
+since ADR 0057). The release holds `gluon-runtime-<variant>-<hash>.tar.xz`, whose top-level directory is `runtime/`,
 its `.sha256` and a CycloneDX SBOM of the variant's components. The runtime in it is staged, signed and notarized, and
 its `share/gluon/runtime-hash` holds the hash.
 
@@ -357,7 +357,7 @@ none builds each one (`cx` on Rosetta 2 with Homebrew's MinGW, `arm64` with the 
   `runtimes-json <variant>=<hash> --from-dir <dir>`.
 - **runtimes.json:** `scripts/runtime-artifact.sh runtimes-json cx=<hash> arm64=<hash>` prints, for the released
   runtimes of those hashes, `{"format":1,"runtimes":{"<variant>":{"hash","url","sha256","size"}}}` with the download
-  URL, the SHA-256 and the size in bytes of each `.tar.zst`. `GITHUB_REPOSITORY` names the repository (default: the one
+  URL, the SHA-256 and the size in bytes of each `.tar.xz`. `GITHUB_REPOSITORY` names the repository (default: the one
   `gh` sees).
 - **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's
   `deps.sh check` says so).

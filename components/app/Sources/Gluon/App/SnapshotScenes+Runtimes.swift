@@ -8,7 +8,7 @@ extension SnapshotScenes {
     static func prepareRuntimes(_ model: AppModel) {
         func release(_ variant: WineVariant, _ size: Int64) -> RuntimeRelease {
             RuntimeRelease(hash: String(repeating: "a", count: 64),
-                           url: URL(string: "https://example.invalid/gluon-runtime-\(variant.rawValue).tar.zst")!,
+                           url: URL(string: "https://example.invalid/gluon-runtime-\(variant.rawValue).tar.xz")!,
                            sha256: String(repeating: "b", count: 64), size: size)
         }
         model.catalog = RuntimeCatalog(releases: [.cx: release(.cx, 1_400_000_000),

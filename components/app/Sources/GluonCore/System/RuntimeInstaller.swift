@@ -7,7 +7,12 @@ import GluonKit
 public struct RuntimeInstaller: Sendable {
     /// The archive's single top-level folder.
     private static let archiveRoot = "runtime"
-    private static let archiveName = "runtime.tar.zst"
+    /// The published archive format (`.tar.xz`, see scripts/runtime-artifact.sh).
+    public static let archiveExtension = "tar.xz"
+    private static let archiveName = "runtime." + archiveExtension
+    /// Unpacking sees only the system tools: macOS's bsdtar reads xz with its built-in liblzma, and a Homebrew tool on
+    /// the user's PATH must neither be needed nor change the result.
+    private static let untarEnvironment = ["PATH": "/usr/bin:/bin"]
     private static let untarTimeout: TimeInterval = 1800
 
     public var store: RuntimeStore
@@ -90,10 +95,10 @@ public struct RuntimeInstaller: Sendable {
         }
     }
 
-    /// macOS's bsdtar detects zstd by itself.
+    /// Unpacks with the system tar, which detects the compression by itself.
     public static func untar(_ archive: URL, into folder: URL) async throws {
         let result = try await ProcessRunner.run("/usr/bin/tar", ["-xf", archive.path, "-C", folder.path],
-                                                 timeout: untarTimeout)
+                                                 env: untarEnvironment, timeout: untarTimeout)
         guard result.ok else {
             throw SetupError("could not unpack \(archive.lastPathComponent): "
                 + result.output.trimmingCharacters(in: .whitespacesAndNewlines))

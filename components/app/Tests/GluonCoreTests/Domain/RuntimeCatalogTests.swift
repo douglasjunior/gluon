@@ -13,7 +13,7 @@ final class RuntimeCatalogTests: XCTestCase {
     private func entry(_ variant: String, hash: String? = nil, url: String? = nil, sha256: String? = nil,
                        size: Int = 1234) -> String {
         let hash = hash ?? hashA
-        let url = url ?? "https://example.invalid/gluon-runtime-\(variant)-\(hash).tar.zst"
+        let url = url ?? "https://example.invalid/gluon-runtime-\(variant)-\(hash).tar.xz"
         return #""\#(variant)":{"hash":"\#(hash)","url":"\#(url)","sha256":"\#(sha256 ?? hashB)","size":\#(size)}"#
     }
 
@@ -24,7 +24,7 @@ final class RuntimeCatalogTests: XCTestCase {
         XCTAssertEqual(cx.hash, hashA)
         XCTAssertEqual(cx.sha256, hashB)
         XCTAssertEqual(cx.size, 1234)
-        XCTAssertEqual(cx.url.absoluteString, "https://example.invalid/gluon-runtime-cx-\(hashA).tar.zst")
+        XCTAssertEqual(cx.url.absoluteString, "https://example.invalid/gluon-runtime-cx-\(hashA).tar.xz")
         XCTAssertEqual(catalog.release(for: .arm64)?.hash, hashB)
     }
 
@@ -41,7 +41,7 @@ final class RuntimeCatalogTests: XCTestCase {
 
     func testRefusesMalformedEntries() {
         let bad = [entry("cx", hash: "abc"), entry("cx", sha256: hashA.uppercased()), entry("cx", size: 0),
-                   entry("cx", url: "http://example.invalid/r.tar.zst"), entry("cx", url: "not a url")]
+                   entry("cx", url: "http://example.invalid/r.tar.xz"), entry("cx", url: "not a url")]
         for runtimes in bad {
             XCTAssertThrowsError(try RuntimeCatalog.decode(json(runtimes: runtimes)), runtimes)
         }

@@ -25,7 +25,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # scripts/runtime-artifact.sh reads this line with grep, so it must stay a plain `RUNTIME_FORMAT=<n>` assignment.
-RUNTIME_FORMAT=3
+RUNTIME_FORMAT=4
 readonly RUNTIME_FORMAT
 
 readonly COMMON_INPUT_PATHS="

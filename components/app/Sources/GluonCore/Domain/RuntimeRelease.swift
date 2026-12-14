@@ -3,7 +3,7 @@ import Foundation
 /// One published runtime of a variant, as `runtimes.json` lists it (ADR 0057): the content hash its release is named
 /// after and the archive that holds it.
 public struct RuntimeRelease: Equatable, Sendable {
-    /// A zstd runtime archive unpacks to about three times its size, and the archive stays on disk until it is
+    /// A runtime archive unpacks to about three times its size, and the archive stays on disk until it is
     /// unpacked, so an install needs about four times the download.
     private static let installSpaceFactor: Int64 = 4
 
