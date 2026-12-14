@@ -4,6 +4,7 @@
 #
 # Usage: scripts/bench.sh <captain-spirit|little-nightmares|guacamelee|witcher3|appid:relative/exe> [tag]
 # Env:   WARMUP=60 DURATION=40 (seconds), any GLUON_* / DXMT_* / WINE* variable is passed through.
+#        GLUON_RUNTIME_ROOT selects the runtime (default dist/runtimes/cx); the launcher is dist/tool/gluon.
 #        BENCH_SERIES=1 (wined3d +fps only) also writes mean fps per 10 s to build/bench/<stamp>.series.
 #        BENCH_STEAM_OVERLAY=1 injects Valve's overlay like Steam does (STEAM_DYLD_INSERT_LIBRARIES = steamloader +
 #        gameoverlayrenderer from Steam.AppBundle), so overlay A/B runs are reproducible without Steam.
@@ -25,7 +26,9 @@ readonly TAG="${2:-run}"
 readonly WARMUP="${WARMUP:-60}"
 readonly DURATION="${DURATION:-40}"
 readonly OUT="$ROOT/build/bench"
-readonly DIST="${GLUON_DIST:-$ROOT/dist/gluon}"
+GLUON_RUNTIME_ROOT="$(absolute_path "${GLUON_RUNTIME_ROOT:-$DIST}" "$PWD")"
+export GLUON_RUNTIME_ROOT
+readonly RUNTIME="$GLUON_RUNTIME_ROOT"
 readonly COMPAT_ROOT="${BENCH_COMPAT_ROOT:-$STEAM_DIR/steamapps/compatdata}"
 
 # Resolved per run.
@@ -87,7 +90,7 @@ prepare_run() {
 cleanup() {
   if [[ -n "${GAME_PID:-}" ]]; then kill "$GAME_PID" 2>/dev/null; fi
   kill "$LAUNCHER_PID" "$HUD_LOG_PID" "$CAFFEINATE_PID" 2>/dev/null
-  WINEPREFIX="$PFX" "$DIST/bin/wineserver" -k 2>/dev/null
+  WINEPREFIX="$PFX" "$RUNTIME/bin/wineserver" -k 2>/dev/null
   sleep 2
 }
 
@@ -106,7 +109,7 @@ start_processes() {
   fi
   env ${overlay[@]+"${overlay[@]}"} STEAM_COMPAT_DATA_PATH="$COMPAT_ROOT/$APPID" STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_DIR" \
     SteamAppId="$APPID" SteamGameId="$APPID" MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 \
-    GLUON_LOG_FILE="$OUT/$STAMP.out" "$DIST/gluon" waitforexitandrun "./$BASE" >"$OUT/$STAMP.out" 2>&1 &
+    GLUON_LOG_FILE="$OUT/$STAMP.out" "$TOOL_DIST/gluon" waitforexitandrun "./$BASE" >"$OUT/$STAMP.out" 2>&1 &
   LAUNCHER_PID=$!
 }
 

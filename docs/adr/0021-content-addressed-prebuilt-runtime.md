@@ -1,6 +1,6 @@
 # 0021 — Content-addressed prebuilt runtime published as GitHub pre-releases
 
-- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md)
+- Status: Amended by [0035](0035-steam-build-data-and-repository-checks.md), [0057](0057-downloaded-runtimes-and-per-game-variant.md)
 - Date: 2026-11-30
 
 ## Context and Problem Statement

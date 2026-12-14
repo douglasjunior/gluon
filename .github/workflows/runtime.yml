@@ -1,6 +1,14 @@
-# Builds and publishes the prebuilt runtime (dist/gluon from scripts/build.sh) as a GitHub pre-release tagged
-# runtime-<first 12 hex of scripts/runtime-hash.sh>, so that app releases (release.yml) do not recompile Wine.
-# Does nothing when a release for the current input hash already exists. See docs/adr/0021-content-addressed-prebuilt-runtime.md.
+# Builds the runtime of each variant (cx, arm64) whose input hash (scripts/runtime-hash.sh --variant) has no release
+# yet, signs and notarizes it, and publishes it as the GitHub pre-release runtime-<variant>-<first 12 hex>, which the
+# app's runtimes.json points to (release.yml). See docs/adr/0021-content-addressed-prebuilt-runtime.md and
+# docs/adr/0057-downloaded-runtimes-and-per-game-variant.md.
+#
+# Publishing needs the signing secrets: the signature is not an input of the hash, so a runtime published unsigned
+# would stay the runtime of its hash. Without them, or when publishing is not asked for, the packed runtime is a
+# workflow artifact.
+#   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID Application certificate (.p12, base64) and its password
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  notarization credentials; APPLE_TEAM_ID also finds the identity
+#   GLUON_PROVISIONING_PROFILE_BASE64                     the Developer ID provisioning profile of the arm64 wine.app
 
 name: Runtime
 
@@ -8,27 +16,39 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the runtimes that are built (needs the signing secrets). Otherwise they are workflow artifacts.
+        type: boolean
+        default: false
   # Called by release.yml, so the build-if-missing logic lives in one place.
   workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: true
     outputs:
-      hash:
-        description: Runtime input hash (sha256)
-        value: ${{ jobs.plan.outputs.hash }}
+      cx-hash:
+        description: Input hash (sha256) of the cx runtime
+        value: ${{ jobs.plan.outputs.cx-hash }}
+      arm64-hash:
+        description: Input hash (sha256) of the arm64 runtime
+        value: ${{ jobs.plan.outputs.arm64-hash }}
 
 permissions:
   contents: write
 
 jobs:
   plan:
-    name: Compute the runtime hash
+    name: Compute the runtime hashes
     runs-on: macos-15
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     outputs:
-      hash: ${{ steps.hash.outputs.hash }}
-      short: ${{ steps.hash.outputs.short }}
-      exists: ${{ steps.hash.outputs.exists }}
+      cx-hash: ${{ steps.hash.outputs.cx-hash }}
+      arm64-hash: ${{ steps.hash.outputs.arm64-hash }}
+      missing: ${{ steps.hash.outputs.missing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,54 +57,120 @@ jobs:
       - name: Check pinned dependencies
         run: ./scripts/deps.sh check
 
-      - name: Compute the runtime hash and look for its release
+      - name: Compute the hashes and look for their releases
         id: hash
         run: |
-          hash="$(./scripts/runtime-hash.sh)"
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
-          echo "short=${hash:0:12}" >> "$GITHUB_OUTPUT"
-          if ./scripts/runtime-artifact.sh exists "$hash"; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Runtime ${hash:0:12} already published; nothing to build." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Runtime ${hash:0:12} not found; building it." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          missing=()
+          for variant in cx arm64; do
+            hash="$(./scripts/runtime-hash.sh --variant="$variant")"
+            echo "$variant-hash=$hash" >> "$GITHUB_OUTPUT"
+            if ./scripts/runtime-artifact.sh --variant "$variant" exists "$hash"; then
+              echo "Runtime $variant ${hash:0:12} already published." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Runtime $variant ${hash:0:12} not found; building it." >> "$GITHUB_STEP_SUMMARY"
+              missing+=("$variant")
+            fi
+          done
+          echo "missing=$(printf '%s\n' "${missing[@]+"${missing[@]}"}" | jq -R . | jq -sc 'map(select(length > 0))')" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build and publish runtime-${{ needs.plan.outputs.short }}
+    name: Build runtime-${{ matrix.variant }}
     needs: plan
-    if: needs.plan.outputs.exists == 'false'
+    if: needs.plan.outputs.missing != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.missing) }}
     runs-on: macos-15
-    timeout-minutes: 90
-    # One build per hash, whichever workflow asks for it. A second run for the same hash waits, then finds the
-    # release (publish also tolerates losing the race).
+    # arm64 builds Wine for three architectures and FEX for two.
+    timeout-minutes: ${{ matrix.variant == 'arm64' && 300 || 150 }}
+    # One build per variant and hash, whichever workflow asks for it. A second run for the same hash waits, then finds
+    # the release (publish also tolerates losing the race).
     concurrency:
-      group: runtime-${{ needs.plan.outputs.short }}
+      group: runtime-${{ matrix.variant }}-${{ needs.plan.outputs[format('{0}-hash', matrix.variant)] }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VARIANT: ${{ matrix.variant }}
+      RUNTIME_HASH: ${{ needs.plan.outputs[format('{0}-hash', matrix.variant)] }}
+      SIGN: ${{ secrets.CSC_LINK != '' }}
+      PUBLISH: ${{ (github.event_name == 'push' || inputs.publish) && secrets.CSC_LINK != '' }}
+      STAGE: build/runtime-stage/${{ matrix.variant }}/runtime
+      PACK: build/runtime-pack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          submodules: recursive
 
       - name: Ensure Rosetta 2
+        if: matrix.variant == 'cx'
         run: |
           if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             sudo softwareupdate --install-rosetta --agree-to-license
           fi
 
+      # cx builds its Windows code with the pinned MinGW (check-build-tools.sh); arm64 with llvm-mingw, which build.sh
+      # fetches through scripts/deps.sh.
       - name: Install build dependencies
         run: |
-          brew install mingw-w64 bison flex pkgconf cmake zstd
-          ./scripts/check-build-tools.sh
+          brew install bison flex pkgconf cmake zstd meson ninja nasm
+          if [ "$VARIANT" = cx ]; then
+            brew install mingw-w64
+            ./scripts/check-build-tools.sh
+          fi
 
-      - name: Cache downloaded source tarballs
+      - name: Cache downloaded sources
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: build/dl
           key: dl-${{ hashFiles('sbom.cdx.json') }}
 
-      - name: Build, pack and publish the runtime
-        run: ./scripts/runtime-artifact.sh ensure --no-fetch
+      # The signing secrets reach only the steps that need them.
+      - name: Import the signing certificate
+        if: env.SIGN == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: ./scripts/ci-signing.sh import-certificate
+
+      - name: Import the provisioning profile of wine.app
+        if: env.SIGN == 'true' && matrix.variant == 'arm64'
+        env:
+          GLUON_PROVISIONING_PROFILE_BASE64: ${{ secrets.GLUON_PROVISIONING_PROFILE_BASE64 }}
+        run: ./scripts/ci-signing.sh import-profile
+
+      # Without the certificate the arm64 wine.app is signed ad hoc: the runtime builds, but is not published.
+      - name: Build the runtime
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          GLUON_ALLOW_ADHOC_SIGN: ${{ env.SIGN != 'true' && '1' || '' }}
+        run: ./scripts/build.sh --variant="$VARIANT"
+
+      - name: Stage the runtime
+        run: ./scripts/stage-runtime.sh --variant="$VARIANT"
+
+      - name: Sign and notarize the runtime
+        if: env.SIGN == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./scripts/sign-runtime.sh "$STAGE"
+
+      - name: Pack the runtime
+        run: ./scripts/runtime-artifact.sh --variant "$VARIANT" pack "$PACK" --src "$STAGE"
+
+      - name: Publish the runtime
+        if: env.PUBLISH == 'true'
+        env:
+          RUNTIME_SHA: ${{ github.sha }}
+        run: ./scripts/runtime-artifact.sh --variant "$VARIANT" publish "$PACK"
+
+      - name: Upload the runtime as a workflow artifact
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gluon-runtime-${{ matrix.variant }}-${{ env.RUNTIME_HASH }}
+          path: ${{ env.PACK }}
+
+      - name: Delete the signing material
+        if: always() && env.SIGN == 'true'
+        run: ./scripts/ci-signing.sh cleanup

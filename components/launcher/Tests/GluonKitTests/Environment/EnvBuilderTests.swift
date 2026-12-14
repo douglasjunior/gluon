@@ -8,12 +8,12 @@ final class EnvBuilderTests: XCTestCase {
 
     private func quietOps() -> Ops { Ops(dryRun: true, stderr: { _ in }) }
 
-    private func build(_ env: [String: String], variant: WineVariant = .codeWeavers) -> EnvBuilder.Result {
+    private func build(_ env: [String: String], variant: WineVariant = .cx) -> EnvBuilder.Result {
         let c = makeContext(tmp, env, variant: variant)
         return EnvBuilder.build(ctx: c, env: c.env, args: [], ops: quietOps())
     }
 
-    private func envFor(_ extra: [String: String], variant: WineVariant = .codeWeavers) -> [String: String] {
+    private func envFor(_ extra: [String: String], variant: WineVariant = .cx) -> [String: String] {
         build(["SteamAppId": "845070"].merging(extra) { a, _ in a }, variant: variant).env
     }
 
@@ -50,9 +50,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(env([:])["WINEDEBUG"], "-all")
     }
 
-    func testUpstreamVariantFallsBackAndHasNoMsync() {
+    func testTheArm64VariantFallsBackFromD3DMetalAndHasNoMsync() {
         var msgs: [String] = []
-        let c = makeContext(tmp, ["SteamAppId": "292030"], variant: .upstream)
+        let c = makeContext(tmp, ["SteamAppId": "292030"], variant: .arm64)
         let r = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { msgs.append($0) }))
         XCTAssertNil(r.env["WINEMSYNC"])
         XCTAssertEqual(r.backends.d3d11, .dxmt)
@@ -155,6 +155,13 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
     }
 
+    func testTheDxmtShaderCacheIsKeptPerVariantAndApp() {
+        let caches = FileSystem.join(tmp, "home/Library/Caches/gluon/dxmt")
+        XCTAssertEqual(envFor([:])["DXMT_SHADER_CACHE_PATH"], FileSystem.join(caches, "cx/845070"))
+        XCTAssertEqual(envFor([:], variant: .arm64)["DXMT_SHADER_CACHE_PATH"], FileSystem.join(caches, "arm64/845070"))
+        XCTAssertEqual(envFor(["DXMT_SHADER_CACHE_PATH": "/c"])["DXMT_SHADER_CACHE_PATH"], "/c")
+    }
+
     func testGStreamerLoadsOnlyTheShippedPluginsAndKeepsItsRegistryInTheCompatData() {
         let plugins = FileSystem.join(tmp, "rt/lib/gstreamer-1.0")
         mkdir(plugins)
@@ -163,13 +170,15 @@ final class EnvBuilderTests: XCTestCase {
         let host = "/opt/homebrew/lib/gstreamer-1.0"
         let e = envFor(["STEAM_COMPAT_DATA_PATH": compat, "GST_PLUGIN_SYSTEM_PATH_1_0": host])
         XCTAssertEqual(e["GST_PLUGIN_SYSTEM_PATH_1_0"], plugins)
-        XCTAssertEqual(e["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.bin"))
+        XCTAssertEqual(e["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.cx.bin"))
+        let arm64 = envFor(["STEAM_COMPAT_DATA_PATH": compat], variant: .arm64)
+        XCTAssertEqual(arm64["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.arm64.bin"))
     }
 
     func testGStreamerRegistryFallsBackToTheCacheOutsideSteam() {
         mkdir(FileSystem.join(tmp, "rt/lib/gstreamer-1.0"))
         XCTAssertEqual(envFor([:])["GST_REGISTRY_1_0"],
-                       FileSystem.join(tmp, "home/Library/Caches/gluon/gstreamer-1.0/registry.bin"))
+                       FileSystem.join(tmp, "home/Library/Caches/gluon/gstreamer-1.0/registry.cx.bin"))
     }
 
     func testGStreamerIsLeftAloneWhenTheRuntimeHasNoPlugins() {

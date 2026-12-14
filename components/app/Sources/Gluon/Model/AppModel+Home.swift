@@ -18,10 +18,11 @@ extension AppModel {
         let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
         games = currentGames
         refreshGameStates()
-        gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? gptkImported
+        refreshRuntimes()
+        gptkImported = GptkImporter(paths: paths).isImported()
         refreshConfigDefault()
         let statusURL = paths.steamStatusFile
-        let anchorsURL = paths.shippedAnchorsDir(runtime: runtime)
+        let anchorsURL = paths.shippedAnchorsDir()
         Task {
             let notice = await Task.detached(priority: .utility) {
                 let status = SteamStatusReader.load(from: statusURL)
@@ -54,7 +55,7 @@ extension AppModel {
 
     func openSteam() {
         guard let app = knownSteamApp else { return }
-        if state.steamMode == .compatibility, runtime != nil {
+        if state.steamMode == .compatibility {
             launchCompat(setDefault: state.defaultForWindowsGames) { [weak self] result in
                 Task { await self?.finishHomeLaunch(result, app: app) }
             }
@@ -117,7 +118,7 @@ extension AppModel {
     /// Writes the saved choice to config.vdf. Steam must be closed (else nothing happens and the choice stays pending).
     /// Returns false, with `homeNote` set, when the edit failed.
     private func applySavedDefault() -> Bool {
-        guard let runtime, let app = knownSteamApp else {
+        guard let app = knownSteamApp else {
             homeNote = Self.defaultChangeFailedMessage
             return false
         }
@@ -126,7 +127,7 @@ extension AppModel {
             return true
         }
         do {
-            _ = try makeSetup(runtime: runtime, app: app).setGlobalDefault(state.defaultForWindowsGames)
+            _ = try makeSetup(app: app).setGlobalDefault(state.defaultForWindowsGames)
             return true
         } catch {
             add("config.vdf: \(error)")
@@ -143,8 +144,8 @@ extension AppModel {
     /// open).
     private func reopenSteam(app: String) async {
         guard !dryRun else { return }
-        if state.steamMode == .compatibility, let runtime {
-            let result = await openSteamWithGluon(runtime: runtime, app: app, setDefault: state.defaultForWindowsGames)
+        if state.steamMode == .compatibility {
+            let result = await openSteamWithGluon(app: app, setDefault: state.defaultForWindowsGames)
             await finishHomeLaunch(result, app: app)
         } else {
             _ = await SteamControl.launch(appPath: app)

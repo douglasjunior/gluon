@@ -1,7 +1,11 @@
 #!/bin/bash
 # Gluon smoke test. Prints PASS/FAIL/SKIP per item. Exit code 1 only if a required item fails.
 #
-# Usage: ./scripts/smoke.sh   (GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh tests the upstream Wine 11 variant)
+# Usage: ./scripts/smoke.sh [--variant=cx|arm64]
+#
+# Runs the tool's launcher (dist/tool/gluon, scripts/build-tool.sh) on one runtime, dist/runtimes/<variant> (default
+# cx), which it names to the launcher in GLUON_RUNTIME_ROOT. Setting GLUON_RUNTIME_ROOT tests another runtime
+# directory, a staged or fetched one for example.
 #
 # No `set -e` on purpose: a failing check must be reported and the run must go on with the next one.
 #
@@ -12,16 +16,22 @@ set -uo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
-readonly DIST
+for arg in "$@"; do
+  case "$arg" in
+    --variant=*) use_variant "${arg#--variant=}" ;;
+    *) bad_usage "usage: ./scripts/smoke.sh [--variant=cx|arm64]" ;;
+  esac
+done
+GLUON_RUNTIME_ROOT="$(absolute_path "${GLUON_RUNTIME_ROOT:-$DIST}" "$PWD")"
+export GLUON_RUNTIME_ROOT
+# The runtime under test, and its variant as its marker names it.
+readonly RUNTIME="$GLUON_RUNTIME_ROOT"
+RUNTIME_VARIANT="$(cat "$RUNTIME/share/gluon/variant" 2>/dev/null || true)"
+readonly RUNTIME_VARIANT
+readonly LAUNCHER="$TOOL_DIST/gluon"
 readonly SAMPLES="$ROOT/tests/samples/bin"
 readonly SAMPLE_MEDIA="$ROOT/tests/samples/media"
-if [[ "$(basename "$DIST")" == gluon ]]; then
-  PFX="$ROOT/build/smoke-prefix"
-else
-  PFX="$ROOT/build/smoke-prefix-$(basename "$DIST")"
-fi
-readonly PFX
+readonly PFX="$ROOT/build/smoke-prefix-$RUNTIME_VARIANT"
 # A second prefix, created under DXMT's routing: wineboot copies the builtins it can find into a new prefix, so a
 # prefix created under another routing would mask a DLL that DXMT's routing cannot reach.
 readonly PFX_DXMT="$PFX-dxmt"
@@ -57,7 +67,7 @@ run_check() {
 # gluon <verb> <compat data path> <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of the verb...>
 gluon() {
   local verb="$1" compat_data="$2"
-  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$DIST/gluon" "$verb" "${@:6}"
+  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$LAUNCHER" "$verb" "${@:6}"
 }
 
 # gluon_wined3d <arguments of `gluon run`...>: runs in the shared prefix with wined3d for every Direct3D version, which
@@ -87,7 +97,7 @@ with_timeout() {
       sleep 1
     done
     touch "$timed_out"
-    WINEPREFIX="$compat_data/pfx" "$DIST/bin/wineserver" -k
+    WINEPREFIX="$compat_data/pfx" "$RUNTIME/bin/wineserver" -k
   ) &
   watchdog=$!
   wait "$pid" && status=0 || status=$?
@@ -98,77 +108,72 @@ with_timeout() {
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
-# D3DMetal needs the imported toolkit and the CodeWeavers variant; the launcher's own dry run says whether it
+# D3DMetal needs the imported toolkit and a variant that supports it; the launcher's own dry run says whether it
 # would use it, so this script does not repeat its rules.
 d3dmetal_skip() {
   local resolved
-  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$DIST/gluon" run /usr/bin/true 2>&1 |
+  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$LAUNCHER" run /usr/bin/true 2>&1 |
     sed -n 's/^GLUON_RESOLVED=//p')"
   if [[ -z "$resolved" ]]; then
-    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $DIST/gluon run /usr/bin/true)"
+    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $LAUNCHER run /usr/bin/true)"
   elif [[ "$resolved" != *,d3dmetal ]]; then
-    echo "the launcher would not use D3DMetal (GPTK not imported, or the Wine 11 variant)"
+    echo "the launcher would not use D3DMetal (GPTK not imported, or the $RUNTIME_VARIANT variant has no D3DMetal)"
   fi
 }
 
-# has <path under dist> <skip reason>
+# has <path under the runtime> <skip reason>
 has() {
-  if [[ -e "$DIST/$1" ]]; then echo ""; else echo "$2"; fi
+  if [[ -e "$RUNTIME/$1" ]]; then echo ""; else echo "$2"; fi
 }
 
 # Vulkan driver: KosmicKrisp ICD or MoltenVK (winevulkan loads lib/libMoltenVK.dylib directly).
 vk_skip() {
-  if [[ -e "$DIST/lib/vulkan/kosmickrisp_icd.json" || -e "$DIST/lib/libMoltenVK.dylib" ]]; then
+  if [[ -e "$RUNTIME/lib/vulkan/kosmickrisp_icd.json" || -e "$RUNTIME/lib/libMoltenVK.dylib" ]]; then
     echo ""
   else
     echo "no Vulkan driver staged (KosmicKrisp/MoltenVK)"
   fi
 }
 
-# dist_variant: prints the runtime variant recorded in share/gluon/variant (cx when absent).
-dist_variant() {
-  cat "$DIST/share/gluon/variant" 2>/dev/null || echo cx
-}
-
 # Rosetta translates x87 floating point far more slowly than SSE, so 32-bit Windows code built for x87 can fall
 # behind real time (FAudio's mixer did, and games crackled). xaudio2_7.dll stands for all of Wine's 32-bit PE code:
 # it is built with the same flags and is mostly float math, so an x87 build shows no scalar SSE at all.
 check_pe_sse_math() {
-  local dll="$DIST/lib/wine/i386-windows/xaudio2_7.dll" sse
+  local dll="$RUNTIME/lib/wine/i386-windows/xaudio2_7.dll" sse
   [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
   sse="$(i686-w64-mingw32-objdump -d "$dll" | grep -c -E '[[:space:]](mulss|addss|subss|movss)[[:space:]]' || true)"
   [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
 }
 
-# 32-bit ucrtbase must keep advapi32/user32 as delay-imports; GNU dlltool short-vs-long implib mismatches cause
-# lld to collapse them into static imports, creating a circular init dependency with ntdll/mpr before heap init.
+# 32-bit ucrtbase must keep advapi32/user32 as delay-imports: when an import library is in the format lld cannot
+# delay-load (GNU dlltool's long format), lld turns them into static imports, and they then initialise before the heap
+# does, in a circle with ntdll and mpr. Read from objdump's private headers, which GNU and LLVM objdump print alike:
+# the DLL names of the import table, and the size of the delay import directory in the data directory.
 check_pe_delay_imports() {
-  local dll="$DIST/lib/wine/i386-windows/ucrtbase.dll" info imports
+  local dll="$RUNTIME/lib/wine/i386-windows/ucrtbase.dll" info imports delay_size
   [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
   info="$(i686-w64-mingw32-objdump -p "$dll")" || return 1
-  imports="$(awk '/^The Import Tables/{in_imp=1; next} in_imp && /^The /{exit} in_imp && /DLL Name:/{print $NF}' <<<"$info")"
+  imports="$(awk '/^The Import Tables/ { in_imp = 1; next } in_imp && /^The / { exit } in_imp && /DLL Name:/ { print $NF }' <<<"$info")"
   if grep -Eqi '^(advapi32|user32)\.dll$' <<<"$imports"; then
-    echo "32-bit ucrtbase statically imports advapi32/user32: $imports"
+    echo "32-bit ucrtbase statically imports advapi32/user32: $(xargs <<<"$imports")"
     return 1
   fi
-  if [[ "$(dist_variant)" == arm64 ]] && grep -q 'Entry d 00000000 00000000' <<<"$info"; then
-    echo "32-bit ucrtbase has empty Delay Import Directory"
-    return 1
-  fi
+  delay_size="$(awk '$1 == "Entry" && /Delay Import Directory/ { print $4; exit }' <<<"$info")"
+  [[ "$delay_size" =~ ^[0-9a-fA-F]+$ ]] || { echo "objdump printed no delay import directory entry"; return 1; }
+  [[ $((16#$delay_size)) -gt 0 ]] || { echo "32-bit ucrtbase has an empty delay import directory"; return 1; }
 }
 
 # Wine Gecko archives (32-bit and 64-bit) are staged in share/wine/gecko/ so mshtml works without an installer prompt.
 check_wine_gecko() {
-  local x86 x86_64
-  x86="wine-gecko-$("$ROOT/scripts/deps.sh" get wine-gecko-x86 version)-x86"
-  x86_64="wine-gecko-$("$ROOT/scripts/deps.sh" get wine-gecko-x86_64 version)-x86_64"
-  [[ -d "$DIST/share/wine/gecko/$x86" ]] || { echo "$x86 not staged"; return 1; }
-  [[ -d "$DIST/share/wine/gecko/$x86_64" ]] || { echo "$x86_64 not staged"; return 1; }
+  local release
+  for release in "$(gecko_release x86)" "$(gecko_release x86_64)"; do
+    [[ -d "$RUNTIME/share/wine/gecko/$release" ]] || { echo "$release not staged"; return 1; }
+  done
 }
 
 # Hardware debug registers (Dr0-Dr7, EFLAGS.RF) require x86 breakpoint emulation (arm64+FEX runtime).
 debug_registers_skip() {
-  if [[ "$(dist_variant)" == arm64 ]]; then
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
     echo ""
   else
     echo "Rosetta 2 does not emulate x86 hardware debug registers"
@@ -286,7 +291,7 @@ check_overlay_loading() {
   local sample="$1" out="$ROOT/build/smoke-overlay" arch=x86_64 rc=0 pids loads event assignment
   local marker="$out/marker"
   shift
-  [[ "$(dist_variant)" != arm64 ]] || arch=arm64
+  [[ "$RUNTIME_VARIANT" != arm64 ]] || arch=arm64
   rm -rf "$out"
   mkdir -p "$out/support"
   make -s -C "$ROOT/components/overlay-loader" standins ARCH="$arch" BUILD_DIR="$out/bin" || return 1
@@ -315,9 +320,8 @@ check_overlay_loading() {
 # starts only if mscoree finds the shared Wine Mono (a missing one fails with "mscoree.dll not found" or, with
 # mscoree enabled, an installer prompt that never returns).
 check_managed_exe() {
-  local mono_component=wine-mono mono printed out="$ROOT/build/smoke-managed"
-  [[ "$(dist_variant)" != arm64 ]] || mono_component=wine-mono-arm64
-  mono="$DIST/share/wine/mono/wine-mono-$("$ROOT/scripts/deps.sh" get "$mono_component" version)"
+  local mono printed out="$ROOT/build/smoke-managed"
+  mono="$RUNTIME/share/wine/mono/$(mono_release "$RUNTIME_VARIANT")"
   [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
   rm -rf "$out"
   mkdir -p "$out"
@@ -366,8 +370,12 @@ cleanup_smoke_run() {
 main() {
   lock_smoke_run
   rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
-  if [[ ! -x "$DIST/bin/wine" ]]; then
-    echo "$DIST not built; run ./scripts/build.sh [--wine=upstream|arm64]"
+  if [[ ! -x "$RUNTIME/bin/wine" || -z "$RUNTIME_VARIANT" ]]; then
+    echo "$RUNTIME is not a built runtime; run ./scripts/build.sh --variant=${VARIANT}"
+    exit 1
+  fi
+  if [[ ! -x "$LAUNCHER" ]]; then
+    echo "$LAUNCHER is not built; run ./scripts/build-tool.sh"
     exit 1
   fi
   mkdir -p "$PFX" "$PFX_DXMT"

@@ -25,7 +25,7 @@ extension SteamSetup {
 
     /// Uninstall: clears Gluon's tool names from config.vdf (those games fall back to Steam's own choice).
     public func clearMapping() throws -> MapOutcome {
-        try editMapping(renames: [Self.toolID: "", Self.wine11ToolID: ""], setDefault: nil, unsetDefault: nil)
+        try editMapping(renames: [Self.toolID: ""], setDefault: nil, unsetDefault: nil)
     }
 
     private func editMapping(renames: [String: String], setDefault: String?,

@@ -28,34 +28,38 @@ a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr).
 | Variable | Values | Default | Effect |
 |---|---|---|---|
 | `GLUON_D3D9` | `wined3d`, `dxvk` | `wined3d` | Direct3D 9 backend. `dxvk` needs a Vulkan driver (KosmicKrisp or MoltenVK) in the runtime. |
-| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `dxvk` needs a Vulkan driver. Quirked games and games detected as DirectX 12 set it to `d3dmetal` automatically: a switch in the game's launch arguments decides first (`-dx12`, `-d3d12` or `-force-d3d12` for D3D12; `-dx11`, `-d3d11` or `-force-d3d11` opt out, and the last switch wins), else file names in the install. |
-| `GLUON_D3D12` | `d3dmetal`, `vkd3d`, `wined3d` | `d3dmetal` | Direct3D 12 backend. `d3dmetal` needs GPTK imported and the default "Gluon" variant; `vkd3d` (experimental) needs KosmicKrisp. |
-| `GLUON_ARCH` | `rosetta`, `fex` | `rosetta` | x86 translation. `rosetta` runs Wine under `arch -x86_64`; `fex` is planned and not production-ready ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)). |
-| `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the default "Gluon" variant has msync; an explicit `WINEMSYNC` wins. |
+| `GLUON_D3D11` | `dxmt`, `d3dmetal`, `dxvk`, `wined3d` | `dxmt` | Direct3D 10/11 backend. `d3dmetal` needs GPTK imported and the `cx` variant; `dxvk` needs a Vulkan driver. Quirked games and games detected as DirectX 12 set it to `d3dmetal` automatically: a switch in the game's launch arguments decides first (`-dx12`, `-d3d12` or `-force-d3d12` for D3D12; `-dx11`, `-d3d11` or `-force-d3d11` opt out, and the last switch wins), else file names in the install. |
+| `GLUON_D3D12` | `d3dmetal`, `vkd3d`, `wined3d` | `d3dmetal` | Direct3D 12 backend. `d3dmetal` needs GPTK imported and the `cx` variant; `vkd3d` (experimental) needs KosmicKrisp. |
+| `GLUON_VARIANT` | `cx`, `arm64` | per game | The Wine variant to run on, from `runtimes/<variant>` in `$GLUON_APP_SUPPORT` ([below](#wine-variant-for-a-game)). Case-insensitive; any other value gets a notice and is ignored. |
+| `GLUON_RUNTIME_ROOT` | path | unset | Runs on the runtime in this folder (a development build such as `dist/runtimes/arm64`) instead of an installed one; its `share/gluon/variant` names the variant and wins over `GLUON_VARIANT`. A folder without that file stops the launch. |
+| `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the `cx` variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
 | `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
 | `GLUON_OVERLAY_GLFIX` | `0` | on | `0` drops `libgluon_overlay_glfix.dylib`, the fix that keeps the Steam overlay fast on OpenGL (Direct3D 9) games. |
-| `GLUON_GPTK_DIR` | path | auto | Where to look for the imported Game Porting Toolkit (default search: `lib/gptk` in the runtime, then `gptk` in `$GLUON_APP_SUPPORT`, by default `~/Library/Application Support/gluon`). Also the destination of `scripts/import-gptk.sh`. |
+| `GLUON_GPTK_DIR` | path | `<app support>/gptk` | Where the imported Game Porting Toolkit lives, for every runtime: where Gluon.app and `scripts/import-gptk.sh` import it to and where the launcher looks for it. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
 | `GLUON_STEAM_SUPPORT` | path | `~/Library/Application Support/Steam` | Overrides the Steam Application Support folder used by `libgluon_enabler.dylib` and `Gluon.app` / `gluon-setup` (`Paths.steamSupport`) for `compatibilitytools.d` and manifest lookup. |
 | `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `libgluon_enabler.dylib` (per-feature state and Steam build id) and `lsteamclient` (missing Steamworks interfaces) append status records read by `Gluon.app`. |
 | `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder containing per-build `<build>.json` structural anchor files for `libgluon_enabler.dylib`. |
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`, `ceg_extract`, `ceg_servicecall`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
-| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, GPTK, and the legacycompat files fetched from Valve). Handy for tests and scratch runs. |
-| `GLUON_DRY_RUN` | `1` | off | Prints the final environment, command, cwd and prefix actions without running or changing anything (used by the tests and `smoke.sh`). |
+| `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `games/`, the installed runtimes (`runtimes/<variant>`), `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, GPTK, and the legacycompat files fetched from Valve). Handy for tests and scratch runs. |
+| `GLUON_DRY_RUN` | `1` | off | Prints the runtime and the rule that chose it, the final environment, command, cwd and prefix actions without running or changing anything (used by the tests and `smoke.sh`). |
 | `MTL_HUD_ENABLED` | `1` | off | Not a Gluon variable: Apple's Metal performance HUD, useful on Metal-rendered titles (DXMT, D3DMetal). |
 | `WINEDEBUG` | Wine syntax | from `GLUON_LOG` | An explicit `WINEDEBUG` always wins over `GLUON_LOG`. |
 
 Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
-(default `~/Library/Caches/gluon/dxmt/<appid>`) and `DXMT_LOG_LEVEL` (default `error`).
+(default `~/Library/Caches/gluon/dxmt/<variant>/<appid>`), `DXMT_LOG_LEVEL` (default `error`) and, on the `arm64`
+variant, `LMISXH_AKMOCL_EFLAGS` (default `0`). That last one is FEX-darwin's switch for carrying the extra emulated
+EFLAGS bits (PF, AF, DF) across context syncs: WineHQ's ARM64EC thread context holds only NZCV and TF, so with `0` FEX
+keeps its own values instead of reloading those bits from the context.
 
 Variables the launcher sets for GStreamer, the media backend of games' movies ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)),
 and overrides when set, so a GStreamer installed on the Mac is never used: `GST_PLUGIN_SYSTEM_PATH_1_0` (the runtime's
-`lib/gstreamer-1.0`) and `GST_REGISTRY_1_0` (`gstreamer-1.0/registry.bin` in the game's compatibility data, or in
-`~/Library/Caches/gluon` outside Steam). `GST_DEBUG` and `GST_PLUGIN_PATH_1_0` stay yours, for debugging.
+`lib/gstreamer-1.0`) and `GST_REGISTRY_1_0` (`gstreamer-1.0/registry.<variant>.bin` in the game's compatibility
+data, or in `~/Library/Caches/gluon` outside Steam). `GST_DEBUG` and `GST_PLUGIN_PATH_1_0` stay yours, for debugging.
 
 ## Examples
 
@@ -64,6 +68,7 @@ and overrides when set, so a GStreamer installed on the Mac is never used: `GST_
 /usr/bin/env GLUON_NO_QUIRKS=1 %command%                # check whether a per-game fix is causing a problem
 /usr/bin/env GLUON_D3D11=d3dmetal %command%             # force D3DMetal for a Direct3D 11 game (needs GPTK)
 /usr/bin/env GLUON_MSYNC=0 MTL_HUD_ENABLED=1 %command%  # compare without msync, with Apple's HUD
+/usr/bin/env GLUON_VARIANT=arm64 %command%              # try the game on the arm64 variant once
 ```
 
 ## Settings in Gluon.app
@@ -80,7 +85,11 @@ the file.
 | Save detailed logs for bug reports | `verboseLogging` (default `false`) | `true` = `GLUON_LOG=1` | `GLUON_LOG`, `WINEDEBUG` |
 | Show performance HUD | `performanceHud` (default `false`) | `true` = `MTL_HUD_ENABLED=1` (Apple's Metal Performance HUD) | `MTL_HUD_ENABLED` |
 
-Missing file, invalid JSON, unknown keys and values that are not `true`/`false` are ignored. Changes apply the next time
+The same file holds `defaultVariant` (`cx` or `arm64`), the variant chosen at setup for games without a choice of
+their own ([below](#wine-variant-for-a-game)); without it the default is `cx`.
+
+Missing file, invalid JSON, unknown keys, values that are not `true`/`false` and a `defaultVariant` that names no
+variant are ignored. Changes apply the next time
 a game starts; Steam does not need to restart. The launcher unit tests (`components/launcher/Tests`) cover them. The
 same window has **Show logs in Finder**, **Restore Steam** and **Uninstall Gluon**.
 
@@ -115,6 +124,35 @@ It makes no offer when the launcher itself knows another cause for the failure (
 placed, or D3D12 detection routed the game), because the lower path would not help. The dialog says how to switch back:
 on the Home screen, in the game's card, turn off **Use DirectX 9 for this game**, which stays there whatever the
 answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
+
+## Wine variant for a game
+
+Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, with msync and D3DMetal) or `arm64`
+(WineHQ Wine for ARM64EC with FEX, no D3DMetal). The launcher takes the first of these that is set
+([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)):
+
+1. `GLUON_RUNTIME_ROOT`, a runtime folder, whose `share/gluon/variant` names the variant;
+2. `GLUON_VARIANT`;
+3. `variant` in the game's `games/<appid>.json`, the choice made in Gluon.app;
+4. the game's quirk (Sniper Elite 4 runs on `arm64`), unless `GLUON_NO_QUIRKS=1`;
+5. `defaultVariant` in `settings.json`;
+6. `cx`.
+
+The launcher then runs on `runtimes/<variant>` in `$GLUON_APP_SUPPORT`. When that runtime is not installed, the launch
+stops with a `gluon:` line on stderr, the launcher records `pendingRuntime` in the game's file and opens Gluon.app,
+which offers the download; the next launch that finds its runtime clears `pendingRuntime`.
+
+| Key in `games/<appid>.json` | Meaning |
+|---|---|
+| `variant` | The user's choice of variant for the game; absent follows the quirk and `defaultVariant`. |
+| `pendingRuntime` | The variant whose runtime the last launch did not find; Gluon.app offers to download it. |
+
+The game's prefix, `compatdata/<appid>/pfx`, always belongs to the variant that runs, so Steam Cloud keeps finding
+saves there. Its `.gluon-variant` file names its variant (a prefix without it is `cx`). When the game starts on another
+variant, the launcher renames `pfx` to `pfx.<old variant>`, renames `pfx.<new variant>` back to `pfx` (or lets Wine
+create a new prefix), and moves `Documents`, `Saved Games`, `AppData/Local` and `AppData/Roaming` from the old prefix's
+profile into the new one, keeping the newer of two copies of a file and the other in `pfx/gluon-profile-backup`.
+Anything else the game keeps in the prefix (registry, `ProgramData`) stays with the old prefix.
 
 ## Valve's legacycompat files
 

@@ -1,0 +1,20 @@
+What: RtlIsEcCode returns FALSE for an address above the EC code bitmap, or before the bitmap exists.
+Why: the bitmap only covers the address space below Wine's address_space_limit; querying a higher address read past
+its end.
+
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -1500,8 +1500,13 @@
+  */
+ BOOLEAN WINAPI RtlIsEcCode( ULONG_PTR ptr )
+ {
++    /* The bitmap covers the address space up to the limit the Unix side reserves it for (address_space_limit in
++     * unix/virtual.c); an address above it, or a query before the bitmap exists, is not EC code. */
++    static const ULONG_PTR ec_code_map_limit = 0x7fffffff0000;
+     const UINT64 *map = (const UINT64 *)NtCurrentTeb()->Peb->EcCodeBitMap;
+     ULONG_PTR page = ptr / page_size;
++
++    if (!map || ptr >= ec_code_map_limit) return FALSE;
+     return (map[page / 64] >> (page & 63)) & 1;
+ }
+ 

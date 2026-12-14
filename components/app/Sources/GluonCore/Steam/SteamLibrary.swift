@@ -3,8 +3,6 @@ import GluonKit
 
 /// Reads the games mapped to Gluon from Steam's config.vdf and appmanifests.
 public struct SteamLibrary {
-    public static let toolIDs: Set<String> = [SteamSetup.toolID, SteamSetup.wine11ToolID]
-
     public var steamSupport: URL
 
     public init(steamSupport: URL) { self.steamSupport = steamSupport }
@@ -18,7 +16,7 @@ public struct SteamLibrary {
         guard let mapping = VDF.find(SteamCompatMap.mappingBlock, in: VDF.parse(text)),
               case .dict(let entry)? = mapping.first(where: { $0.0 == SteamCompatMap.globalDefaultAppID })?.1,
               let toolName = VDF.string("name", entry) else { return false }
-        return Self.toolIDs.contains(toolName)
+        return toolName == SteamSetup.toolID
     }
 
     /// The installed games that run with Gluon, most recently played first.
@@ -74,7 +72,7 @@ public struct SteamLibrary {
         for (appID, value) in mapping {
             guard case .dict(let entry) = value, let toolName = VDF.string("name", entry) else { continue }
             let isGlobalDefault = appID == SteamCompatMap.globalDefaultAppID
-            if Self.toolIDs.contains(toolName) {
+            if toolName == SteamSetup.toolID {
                 if isGlobalDefault { result.globalDefault = true } else { result.gluon.insert(appID) }
             } else if !isGlobalDefault {
                 result.otherTools.insert(appID)

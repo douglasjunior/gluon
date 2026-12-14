@@ -1,6 +1,6 @@
 include ../native.mk
 
-OUT ?= $(ROOT)/dist/gluon/lib
+OUT ?= $(ROOT)/dist/runtimes/cx/lib
 BUILD_DIR ?= $(ROOT)/build/overlay-loader
 
 SRCS := overlay_loader_entry.c overlay_loader.c $(GLUON_LOG_SRC)

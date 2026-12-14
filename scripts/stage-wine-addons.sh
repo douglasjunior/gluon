@@ -1,13 +1,13 @@
 #!/bin/bash
-# Stages Wine's add-ons from the pinned releases into dist/gluon/share/wine/<kind>/<release>/, the shared installs Wine
-# looks for in its data directory before it offers to download them, so a prefix never asks:
-#   - Wine Mono: the .NET Framework replacement for managed code and mixed-mode executables
-#     (dlls/mscoree/metahost.c, get_mono_path_datadir).
-#   - Wine Gecko, 32-bit and 64-bit: the Gecko engine behind mshtml and ieframe, for programs that embed an HTML view
-#     (dlls/mshtml/nsembed.c, find_wine_gecko_datadir).
+# Stages Wine's add-ons from the pinned releases into the variant's runtime, share/wine/<kind>/<release>/, the shared
+# installs Wine looks for in its data directory before it offers to download them, so a prefix never asks:
+#   - Wine Mono, the release the variant's Wine asks for: the .NET Framework replacement for managed code and
+#     mixed-mode executables (dlls/mscoree/metahost.c, get_mono_path_datadir).
+#   - Wine Gecko, 32-bit and 64-bit, in every variant (ADR 0057): the Gecko engine behind mshtml and ieframe, for
+#     programs that embed an HTML view (dlls/mshtml/nsembed.c, find_wine_gecko_datadir).
 # Releases are downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
 #
-# Usage: scripts/stage-wine-addons.sh        (environment: DIST selects the runtime tree, default dist/gluon; VARIANT selects the Mono pin)
+# Usage: scripts/stage-wine-addons.sh        (environment: VARIANT selects the runtime variant, default cx)
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -15,7 +15,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly DL="$ROOT/build/dl"
 readonly DEPS="$ROOT/scripts/deps.sh"
-readonly ADDONS="${DIST:-$ROOT/dist/gluon}/share/wine"
+readonly ADDONS="$DIST/share/wine"
 
 # stage_release <kind> <component> <release>: installs the component's archive as share/wine/<kind>/<release>/ (the
 # directory the archive holds). It is skipped when the installed copy was made from the pinned archive: its stamp is
@@ -53,25 +53,18 @@ prune_kind() {
   done
 }
 
-# Wine CX 26.3 expects Wine Mono 10.4.1 (wine-mono); Wine 12 arm64 expects 11.3.0 with arm64 PE binaries (wine-mono-arm64).
 stage_mono() {
-  local variant mono_component release
-  variant="${VARIANT:-$(cat "${DIST:-$ROOT/dist/gluon}/share/gluon/variant" 2>/dev/null || echo cx)}"
-  if [[ "$variant" == arm64 ]]; then
-    mono_component="wine-mono-arm64"
-  else
-    mono_component="wine-mono"
-  fi
-  release="wine-mono-$("$DEPS" get "$mono_component" version)"
+  local release
+  release="$(mono_release "$VARIANT")"
   prune_kind mono "$release"
-  stage_release mono "$mono_component" "$release"
+  stage_release mono "$(mono_component "$VARIANT")" "$release"
 }
 
 # One release per architecture: Wine loads the 32-bit Gecko for 32-bit processes and the 64-bit one for the others.
 stage_gecko() {
   local x86 x86_64
-  x86="wine-gecko-$("$DEPS" get wine-gecko-x86 version)-x86"
-  x86_64="wine-gecko-$("$DEPS" get wine-gecko-x86_64 version)-x86_64"
+  x86="$(gecko_release x86)"
+  x86_64="$(gecko_release x86_64)"
   prune_kind gecko "$x86" "$x86_64"
   stage_release gecko wine-gecko-x86 "$x86"
   stage_release gecko wine-gecko-x86_64 "$x86_64"

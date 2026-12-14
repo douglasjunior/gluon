@@ -50,4 +50,10 @@ final class QuirksTests: XCTestCase {
         Quirks.applyDefaults(env: &off)
         XCTAssertNil(off["GLUON_D3D11"])
     }
+
+    func testSniperElite4RunsOnArm64UnlessQuirksAreOff() {
+        XCTAssertEqual(Quirks.variant(for: "312660", env: [:]), .arm64)
+        XCTAssertNil(Quirks.variant(for: "312660", env: ["GLUON_NO_QUIRKS": "1"]))
+        XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
+    }
 }

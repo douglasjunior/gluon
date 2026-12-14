@@ -1,3 +1,8 @@
+What: when Wine starts a Unix process for a Windows one, every PE environment variable named __CX_UNIX_<NAME> becomes
+<NAME> in the new process's Unix environment, collected before fork() so the child allocates nothing.
+Why: the overlay is loaded into the game's process through DYLD_INSERT_LIBRARIES set this way (ADR 0051). The
+CodeWeavers base has this promotion; WineHQ's does not.
+
 --- a/dlls/ntdll/unix/process.c
 +++ b/dlls/ntdll/unix/process.c
 @@ -396,13 +396,53 @@

@@ -8,10 +8,11 @@ enum PrefixSetup {
     }
 
     /// Source layouts inside a DLL directory: (64-bit subdir, 32-bit subdir), copied to the prefix's 64-bit and 32-bit
-    /// system folders.
-    private static let architectureLayouts = [
-        ("x64", "x32"), ("x64", "x86"), ("x86_64-windows", "i386-windows"), ("aarch64-windows", "i386-windows"),
-    ]
+    /// system folders. The backends' release archives use `x64` with `x32` or `x86`; Wine-built DLLs and archives that
+    /// ship several architectures use Wine's folder names, of which only the variant's 64-bit one fits its prefix.
+    static func architectureLayouts(for variant: WineVariant) -> [(String, String)] {
+        [("x64", "x32"), ("x64", "x86"), (variant.windows64Folder, "i386-windows")]
+    }
 
     /// Where a prefix keeps the DLLs of each bitness (in `C:\windows`).
     static let system64Folder = "system32"
@@ -67,12 +68,14 @@ enum PrefixSetup {
         var activeProcessDlls = ActiveProcessDlls.lsteamclient
     }
 
-    /// Everything done to the prefix before Wine starts the game: first boot, profile layout, Steam keys, DLLs and
+    /// Everything done to the prefix before Wine starts the game: the variant's prefix made active, first boot,
+    /// profile layout and the user's data carried over from the previous variant's prefix, Steam keys, DLLs and
     /// Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed is
     /// reported and the launch goes on (ADR 0039).
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
-        try ops.createDirectories(req.prefix)
+        let slots = PrefixSlots(prefix: req.prefix, ops: ops)
+        let switched = try slots.activate(req.ctx.variant)
         if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         }
@@ -81,24 +84,30 @@ enum PrefixSetup {
         layout.ensureSteamuser(req.prefix)
         layout.ensureRealShellDirs(req.prefix)
         layout.ensureLegacyUserPaths(req.prefix)
+        if let switched { slots.carryProfile(from: switched, layout: layout) }
 
-        try install(steamClientDlls, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
+        let variant = req.ctx.variant
+
+        try install(steamClientDlls, variant: variant, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
         let library = LegacyCompat.place(appSupport: req.ctx.appSupportDir,
                                          installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
         let clients = placeSteamClients(appSupport: req.ctx.appSupportDir, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
-        for set in backendDlls(for: req.backends) { try install(set, lib: req.ctx.lib, prefix: req.prefix, ops: ops) }
+        for set in backendDlls(for: req.backends) {
+            try install(set, variant: variant, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
+        }
         return Outcome(legacyCompatFailed: library == .failed || clients.failed,
                        activeProcessDlls: ActiveProcessDlls.choose(valveFilesInPrefix: clients.placed))
     }
 
-    private static func install(_ set: DllSet, lib: String, prefix: String, ops: Ops) throws {
-        try installDlls(prefix: prefix, srcdir: FileSystem.join(lib, set.libSubdir), names: set.names, ops: ops)
+    private static func install(_ set: DllSet, variant: WineVariant, lib: String, prefix: String, ops: Ops) throws {
+        try installDlls(variant: variant, prefix: prefix, srcdir: FileSystem.join(lib, set.libSubdir),
+                        names: set.names, ops: ops)
     }
 
     /// Copies native DLLs (DXVK, vkd3d-proton, DXMT, lsteamclient) into the prefix, 64-bit and 32-bit.
-    static func installDlls(prefix: String, srcdir: String, names: [String], ops: Ops) throws {
-        for (subdir64, subdir32) in architectureLayouts {
+    static func installDlls(variant: WineVariant, prefix: String, srcdir: String, names: [String], ops: Ops) throws {
+        for (subdir64, subdir32) in architectureLayouts(for: variant) {
             for (subdir, target) in [(subdir64, system64Folder), (subdir32, system32Folder)] {
                 let source = FileSystem.join(srcdir, subdir)
                 let destination = FileSystem.join(prefix, "drive_c", "windows", target)

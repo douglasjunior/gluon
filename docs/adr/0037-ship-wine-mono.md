@@ -1,6 +1,6 @@
 # 0037 — Ship Wine Mono in the runtime
 
-- Status: Accepted
+- Status: Amended by [0057](0057-downloaded-runtimes-and-per-game-variant.md)
 - Date: 2026-12-11
 
 ## Context and Problem Statement

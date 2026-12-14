@@ -1,7 +1,7 @@
 import Foundation
 import GluonKit
 
-/// The per-game files (`GameState`) as the app uses them: all of them, the offers waiting in them, and the user's two
+/// The per-game files (`GameState`) as the app uses them: all of them, the offers waiting in them, and the user's
 /// answers. Reading and writing a file is `GameState`'s (the launcher writes them too), so every answer loads the
 /// file first and changes only the fields it owns.
 public struct GameStateStore {
@@ -32,6 +32,23 @@ public struct GameStateStore {
         var state = GameState.load(appSupport: appSupport, appId: appId)
         state.dismissOffer()
         try state.save(appSupport: appSupport, appId: appId)
+    }
+
+    /// The user's runtime for the game; nil follows the default (ADR 0057).
+    public func setVariant(_ variant: WineVariant?, appId: String) throws {
+        var state = GameState.load(appSupport: appSupport, appId: appId)
+        state.variant = variant
+        try state.save(appSupport: appSupport, appId: appId)
+    }
+
+    /// The runtime the launcher asked for is installed, or the user declined it: every game waiting for it stops
+    /// waiting.
+    public func clearPendingRuntime(_ variant: WineVariant) throws {
+        for (appId, state) in all() where state.pendingRuntime == variant {
+            var cleared = state
+            cleared.pendingRuntime = nil
+            try cleared.save(appSupport: appSupport, appId: appId)
+        }
     }
 
     /// The offers waiting in the game files, by app id. `steamName` gives a game's name from Steam when it has one.

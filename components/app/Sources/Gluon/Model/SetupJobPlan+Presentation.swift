@@ -1,4 +1,5 @@
 import GluonCore
+import GluonKit
 
 /// One row of the progress screen, before it has started.
 struct JobStep: Equatable {
@@ -16,10 +17,11 @@ extension SetupJobPlan {
         }
     }
 
-    static func steps(for kind: JobKind, setDefault: Bool) -> [JobStep] {
+    static func steps(for kind: JobKind, setDefault: Bool, variant: WineVariant) -> [JobStep] {
         let waiting = L("Waiting")
         return stepIDs(for: kind, setDefault: setDefault).map { id in
             switch id {
+            case JobStepID.runtime: return JobStep(id: id, title: L("Get %@", variant.title), detail: waiting)
             case JobStepID.quit: return JobStep(id: id, title: L("Quit Steam"), detail: waiting)
             case JobStepID.legacyCompat:
                 return JobStep(id: id, title: L("Get Steam's compatibility files"), detail: waiting)

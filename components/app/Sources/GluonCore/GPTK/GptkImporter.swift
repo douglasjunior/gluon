@@ -9,11 +9,10 @@ public enum GptkError: Error, Equatable {
     case failed(String)
 }
 
-/// Imports the user's own Game Porting Toolkit runtime into `GptkLocation.importDestination` (ADR 0022).
+/// Imports the user's own Game Porting Toolkit runtime into Gluon's data folder, where `GptkLocation` finds it (ADR 0022).
 public struct GptkImporter {
     public static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game")!
 
-    public var runtime: URL
     public var paths: Paths
     /// Checks that native code really comes from Apple: `codesign --verify --strict -R="anchor apple"`. Apple signs
     /// D3DMetal.framework and libd3dshared.dylib with its own platform certificate, so a look-alike toolkit (renamed
@@ -24,26 +23,19 @@ public struct GptkImporter {
         return result?.ok ?? false
     }
 
-    public init(runtime: URL, paths: Paths = Paths()) {
-        self.runtime = runtime
-        self.paths = paths
-    }
+    public init(paths: Paths = Paths()) { self.paths = paths }
 
     // MARK: Queries
 
-    /// The launcher finds an imported toolkit for this runtime.
+    /// The launcher finds an imported toolkit.
     public func isImported(env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        GptkLocation.find(runtime: runtime.path, env: env, appSupport: paths.appSupport.path) != nil
+        GptkLocation.find(env: env, appSupport: paths.appSupport.path) != nil
     }
 
-    /// Where the toolkit goes.
+    /// Where the toolkit goes, which is where the launcher looks for it.
     public func destination(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        URL(fileURLWithPath: GptkLocation.importDestination(runtime: runtime.path, env: env,
-                                                            appSupport: paths.appSupport.path))
+        URL(fileURLWithPath: GptkLocation.path(env: env, appSupport: paths.appSupport.path))
     }
-
-    /// True for the upstream Wine 11 variant, where D3DMetal does not work.
-    public var isUpstreamVariant: Bool { Context.wineVariant(runtime.path) == .upstream }
 
     /// Looks for a Game Porting Toolkit disk image in a folder (default ~/Downloads); newest name wins.
     public static func findDownloaded(in dir: URL) -> URL? {
@@ -68,10 +60,6 @@ public struct GptkImporter {
     public func importToolkit(from source: URL, onLine: (@Sendable (String) -> Void)? = nil) async throws {
         let log: (String) -> Void = { onLine?($0) }
         guard source.entryExists else { throw GptkError.notFound(source.path) }
-        if isUpstreamVariant {
-            log("WARNING: \(runtime.path) is the upstream Wine 11 variant; D3DMetal is not supported there "
-                + "(see docs/STATUS.md).")
-        }
         let dest = destination()
         let mounts = DiskImageMounts()
         defer { mounts.detachAll() }

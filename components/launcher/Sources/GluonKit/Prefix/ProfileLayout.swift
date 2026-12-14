@@ -13,10 +13,10 @@ struct ProfileLayout {
 
     // MARK: Pure: names
 
-    /// Profile directory names Wine may use: the CodeWeavers base hardcodes "crossover", upstream Wine names the
-    /// profile after $USER. The one the current variant really uses comes first.
+    /// Profile directory names any variant's Wine may have used in this prefix (`WineVariant.profileName`); the one
+    /// the current variant really uses comes first.
     var profileNames: [String] {
-        let preferred = variant == .codeWeavers ? ["crossover", login] : [login, "crossover"]
+        let preferred = ([variant] + WineVariant.allCases.filter { $0 != variant }).map { $0.profileName(login: login) }
         var names: [String] = []
         for name in preferred where !name.isEmpty && name != Self.steamuserName && name != "Public"
             && !names.contains(name) {
@@ -104,8 +104,9 @@ struct ProfileLayout {
 
     // MARK: Shell folders
 
-    /// Real directories every profile gets, so games find them even before they create them.
-    private static let shellDirs = ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"]
+    /// Real directories every profile gets, so games find them even before they create them. They hold the user's
+    /// data that follows a game from one variant's prefix to another (`PrefixSlots`).
+    static let shellDirs = ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"]
 
     /// Replaces Wine's shell-folder symlinks that leave the prefix (Documents, Downloads, ... -> Mac home) by real,
     /// empty directories (Steam Cloud only syncs real directories). Only the link is removed, never its target.

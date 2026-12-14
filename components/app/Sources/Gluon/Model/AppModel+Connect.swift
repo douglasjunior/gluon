@@ -10,11 +10,11 @@ extension AppModel {
     /// Asks `SteamSetup.canTryOut` about the Steam.app Gluon would use. Without it the wizard offers only "Install into
     /// Steam", and a try-out Home (Steam has since updated itself) asks to install again.
     func refreshTryOut() async {
-        guard let runtime, let app = knownSteamApp else {
+        guard let app = knownSteamApp else {
             tryOutAvailable = nil
             return
         }
-        let available = await makeSetup(runtime: runtime, app: app).canTryOut()
+        let available = await makeSetup(app: app).canTryOut()
         tryOutAvailable = available
         if !available && choice == .compat { choice = .install }
     }
@@ -97,7 +97,7 @@ extension AppModel {
 
     /// Registers Gluon (and, if asked, makes it the default), then opens Steam without modifying Steam.app.
     func launchCompat(setDefault: Bool, done: @escaping @MainActor (CompatLaunchResult) -> Void) {
-        guard let runtime, let app = knownSteamApp else { return }
+        guard let app = knownSteamApp else { return }
         confirmSteamClosed(.openSteam) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
@@ -105,15 +105,15 @@ extension AppModel {
                     self.compatNote = Self.steamStillOpenMessage
                     return
                 }
-                done(await self.openSteamWithGluon(runtime: runtime, app: app, setDefault: setDefault))
+                done(await self.openSteamWithGluon(app: app, setDefault: setDefault))
             }
         }
     }
 
     /// Try-out mode's launch, with what went wrong in the log.
-    func openSteamWithGluon(runtime: URL, app: String, setDefault: Bool) async -> CompatLaunchResult {
+    func openSteamWithGluon(app: String, setDefault: Bool) async -> CompatLaunchResult {
         if dryRun { add("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam with it") }
-        let result = await makeSetup(runtime: runtime, app: app).launchCompat(setDefault: setDefault)
+        let result = await makeSetup(app: app).launchCompat(setDefault: setDefault)
         if let failure = result.failure { add("Steam setup: \(failure)") }
         if case .failed(let why) = result.mapping { add("config.vdf: \(why)") }
         return result

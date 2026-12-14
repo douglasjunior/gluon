@@ -1,11 +1,14 @@
 import Foundation
 
-/// Everything the launcher reads from the process: the runtime root, the environment, the login name, the
-/// Wine variant and the GPTK location.
+/// Everything the launcher reads from the process: the runtime it runs on and its variant, the environment, the login
+/// name and the GPTK location.
 public struct Context {
+    /// The runtime directory (`VariantResolver`).
     let root: String
     let env: [String: String]
     let variant: WineVariant
+    /// Which rule chose `variant`.
+    let variantSource: VariantResolver.Source
     let gptk: String
     let login: String
     private let homeOverride: String?
@@ -31,31 +34,24 @@ public struct Context {
 
     // MARK: Creation
 
-    /// The context of a real launch: the variant, login and GPTK location are detected from `root` and `env`.
-    public init(root: String, env: [String: String]) {
-        self.init(root: root, env: env, variant: nil, gptk: nil, login: nil, homeOverride: nil)
+    /// The context of a real launch on the runtime `resolution` chose; the login and GPTK location come from `env`.
+    init(resolution: VariantResolver.Resolution, env: [String: String]) {
+        self.init(root: resolution.runtime, env: env, variant: resolution.variant, variantSource: resolution.source)
     }
 
-    init(root: String, env: [String: String], variant: WineVariant?, gptk: String? = nil, login: String? = nil,
-         homeOverride: String? = nil) {
+    init(root: String, env: [String: String], variant: WineVariant, variantSource: VariantResolver.Source,
+         gptk: String? = nil, login: String? = nil, homeOverride: String? = nil) {
         self.root = root
         self.env = env
         self.homeOverride = homeOverride
-        self.variant = variant ?? Context.wineVariant(root)
+        self.variant = variant
+        self.variantSource = variantSource
         self.login = login ?? Context.loginName(env)
         let appSupport = Context.appSupportDir(env: env, home: Context.home(env: env, override: homeOverride))
-        self.gptk = gptk ?? GptkLocation.path(runtime: root, env: env, appSupport: appSupport)
+        self.gptk = gptk ?? GptkLocation.path(env: env, appSupport: appSupport)
     }
 
     // MARK: Detection
-
-    /// share/gluon/variant, written by the build: "cx" or "upstream". A missing or unreadable file means the
-    /// CodeWeavers base, the only variant Gluon.app ships.
-    public static func wineVariant(_ root: String) -> WineVariant {
-        guard let bytes = FileSystem.readBytes(FileSystem.join(root, "share", "gluon", "variant")),
-              let text = String(bytes: bytes, encoding: .utf8) else { return .codeWeavers }
-        return WineVariant(rawValue: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? .codeWeavers
-    }
 
     /// The login name: LOGNAME, USER, LNAME, USERNAME, then the passwd entry.
     static func loginName(_ env: [String: String]) -> String {
@@ -73,6 +69,11 @@ public struct Context {
             return String(cString: dir).removingTrailing("/")
         }
         return ""
+    }
+
+    /// Gluon's own files for the process's home directory, before a context exists.
+    static func appSupportDir(env: [String: String]) -> String {
+        appSupportDir(env: env, home: home(env: env, override: nil))
     }
 
     /// Gluon's own files: $GLUON_APP_SUPPORT, else ~/Library/Application Support/gluon.

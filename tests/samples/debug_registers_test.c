@@ -1,7 +1,8 @@
 /*
  * Hardware debug register sample. Exercises CONTEXT_DEBUG_REGISTERS (Dr0-Dr3, Dr6, Dr7) through
  * GetThreadContext/SetThreadContext and a hardware execute breakpoint trapping with EXCEPTION_SINGLE_STEP and resuming
- * via EFLAGS.RF without clearing Dr0/Dr7. Requires x86 hardware debug register emulation (arm64+FEX runtime; skipped
+ * via EFLAGS.RF without clearing Dr0/Dr7, then arms Dr0 with a CONTEXT_CONTROL set on the current thread, which resumes
+ * at the new instruction pointer instead of returning. Requires x86 hardware debug register emulation (arm64+FEX runtime; skipped
  * under Rosetta 2). Prints "debug_registers: OK" and exits 0 on success.
  */
 #include <windows.h>
@@ -20,6 +21,8 @@ static int (*volatile call_target)(int) = bp_target;
 static volatile LONG hits = 0;
 static volatile LONG veh_bad_rip = 0;
 static volatile LONG veh_bad_dr6 = 0;
+static volatile LONG resumed = 0;
+static CONTEXT self_ctx;
 
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
@@ -79,6 +82,22 @@ int main(void) {
 
     int r3 = call_target(3);
     if (r3 != 44 || hits != 2) return fail("breakpoint still fired after clearing Dr7", handler);
+
+    /* Execution comes back here a second time, from the SetThreadContext below. */
+    RtlCaptureContext(&self_ctx);
+    if (!resumed) {
+        resumed = 1;
+        self_ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_DEBUG_REGISTERS;
+        self_ctx.Dr0 = (DWORD64)(uintptr_t)&bp_target;
+        self_ctx.Dr7 = 0x1ULL;
+        SetThreadContext(GetCurrentThread(), &self_ctx);
+        return fail("SetThreadContext with CONTEXT_CONTROL on the current thread returned", handler);
+    }
+
+    int r4 = call_target(4);
+    if (r4 != 45 || hits != 3) return fail("breakpoint armed together with CONTEXT_CONTROL did not fire", handler);
+
+    if (!SetThreadContext(GetCurrentThread(), &clear)) return fail("SetThreadContext clear L0 failed", handler);
 
     RemoveVectoredExceptionHandler(handler);
     printf("debug_registers: OK\n");

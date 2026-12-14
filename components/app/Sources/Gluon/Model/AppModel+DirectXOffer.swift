@@ -5,7 +5,7 @@ import GluonKit
 /// The lower DirectX path of games that ship more than one: the per-game option on Home and the offer after a game
 /// closed with an error (ADR 0048).
 extension AppModel {
-    private var gameStore: GameStateStore { GameStateStore(paths: paths) }
+    var gameStore: GameStateStore { GameStateStore(paths: paths) }
 
     func refreshGameStates() { gameStates = gameStore.all() }
 

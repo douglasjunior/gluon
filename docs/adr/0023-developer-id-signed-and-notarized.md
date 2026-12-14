@@ -1,6 +1,6 @@
 # 0023 — Developer ID signed and notarized
 
-- Status: Accepted
+- Status: Amended by [0057](0057-downloaded-runtimes-and-per-game-variant.md)
 - Date: 2026-12-05
 
 ## Context and Problem Statement

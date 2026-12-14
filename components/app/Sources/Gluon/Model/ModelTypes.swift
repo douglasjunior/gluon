@@ -1,9 +1,10 @@
 import Foundation
 import GluonCore
+import GluonKit
 
 /// The screens of the wizard and the Home screen.
 enum Route {
-    case welcome, check, directx, connect, preview, progress, home
+    case welcome, variant, check, directx, connect, preview, progress, home
 }
 
 /// How the user wants Gluon connected to Steam.
@@ -28,6 +29,28 @@ enum Presented: Equatable {
     case appManagement
     /// A game closed with an error and has a lower DirectX path to offer.
     case directXOffer(DirectXOffer)
+    /// "Switch how this game runs?", before a game's runtime changes.
+    case variantChange(VariantChange)
+}
+
+/// A game's runtime choice waiting for the user's confirmation; `variant` nil goes back to the default.
+struct VariantChange: Equatable {
+    var appId: String
+    var gameName: String
+    var variant: WineVariant?
+}
+
+/// A runtime download started from Home or Settings: its progress, or why it failed.
+struct RuntimeDownload: Equatable {
+    var phase: RuntimeInstallPhase?
+    var error: String?
+}
+
+/// Games the launcher could not start because their runtime is missing, by runtime.
+struct PendingRuntime: Identifiable, Equatable {
+    var variant: WineVariant
+    var gameNames: [String]
+    var id: WineVariant { variant }
 }
 
 enum TaskStatus {
@@ -50,6 +73,12 @@ extension Array where Element == TaskRow {
         self[index].status = .running
         self[index].detail = detail
         self[index].started = now
+    }
+
+    /// New detail for a running row (download progress).
+    mutating func update(_ id: String, _ detail: String) {
+        guard let index = firstIndex(where: { $0.id == id }), self[index].status == .running else { return }
+        self[index].detail = detail
     }
 
     mutating func finish(_ id: String, _ detail: String, now: Date = Date()) {

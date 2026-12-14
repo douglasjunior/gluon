@@ -1,6 +1,6 @@
 include ../native.mk
 
-OUT ?= $(ROOT)/dist/gluon/lib
+OUT ?= $(ROOT)/dist/runtimes/cx/lib
 BUILD_DIR ?= $(ROOT)/build/overlay-shim
 
 C_SRCS := $(wildcard *.c) $(MACHO_REBIND_SRC) $(GLUON_LOG_SRC)

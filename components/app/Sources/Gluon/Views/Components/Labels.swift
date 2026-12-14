@@ -1,14 +1,29 @@
 import SwiftUI
 
 struct Badge: View {
-    var text: LocalizedStringKey
+    var label: Text
     var icon: String?
     var color: Color = Theme.bgRaised
+
+    init(text: LocalizedStringKey, icon: String? = nil, color: Color = Theme.bgRaised) {
+        self.init(label: Text(text), icon: icon, color: color)
+    }
+
+    /// For text already localized with `L()`.
+    init(verbatim: String, icon: String? = nil, color: Color = Theme.bgRaised) {
+        self.init(label: Text(verbatim: verbatim), icon: icon, color: color)
+    }
+
+    private init(label: Text, icon: String?, color: Color) {
+        self.label = label
+        self.icon = icon
+        self.color = color
+    }
 
     var body: some View {
         HStack(spacing: 4) {
             if let icon { Image(systemName: icon) }
-            Text(text)
+            label
         }
         .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.text1)
         .padding(.vertical, 2).padding(.horizontal, 8)

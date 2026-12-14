@@ -1,0 +1,52 @@
+import Foundation
+import GluonKit
+import GluonCore
+
+/// How the app names and describes each runtime.
+extension WineVariant {
+    var title: String {
+        switch self {
+        case .cx: return L("Rosetta (x86)")
+        case .arm64: return L("ARM native (FEX)")
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .cx: return L("Runs games the way most Windows games expect, through Apple's Rosetta.")
+        case .arm64: return L("Runs games on the Apple chip directly, without Rosetta.")
+        }
+    }
+
+    /// Short facts for the choice cards, the good ones first.
+    var traits: [String] {
+        switch self {
+        case .cx:
+            return [L("Works with the most games"), L("DirectX 12 through Apple's toolkit"), L("Needs Rosetta")]
+        case .arm64:
+            return [L("No Rosetta needed"), L("Needed by some copy protection"), L("Experimental: no DirectX 12 yet")]
+        }
+    }
+
+    var badge: String {
+        switch self {
+        case .cx: return L("Recommended")
+        case .arm64: return L("Experimental")
+        }
+    }
+}
+
+extension RuntimeInstallPhase {
+    var detail: String {
+        switch self {
+        case .downloading(let received, let total):
+            return L("Downloading… %@ of %@", RuntimeSize.text(received), RuntimeSize.text(total))
+        case .verifying: return L("Checking the download…")
+        case .unpacking: return L("Unpacking…")
+        }
+    }
+}
+
+enum RuntimeSize {
+    static func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+}

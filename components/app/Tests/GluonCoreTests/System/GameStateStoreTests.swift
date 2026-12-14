@@ -84,4 +84,32 @@ final class GameStateStoreTests: XCTestCase {
         XCTAssertEqual(offers.map(\.id), ["100", "7670"])
         XCTAssertEqual(offers.last?.gameName, "BioShock")
     }
+
+    func testTheRuntimeChoiceKeepsTheOtherFields() throws {
+        try save(game(pending: true), appId: "7670")
+        try store.setVariant(.arm64, appId: "7670")
+        XCTAssertEqual(load("7670").variant, .arm64)
+        XCTAssertEqual(load("7670").directX, [.d3d9, .d3d10])
+        XCTAssertTrue(load("7670").suggestionPending)
+        try store.setVariant(nil, appId: "7670")
+        XCTAssertNil(load("7670").variant)
+        // A game that never ran gets its file from the choice.
+        try store.setVariant(.cx, appId: "42")
+        XCTAssertEqual(load("42").variant, .cx)
+    }
+
+    func testClearingAPendingRuntimeClearsOnlyThatRuntime() throws {
+        var waitsForArm = game()
+        waitsForArm.pendingRuntime = .arm64
+        var waitsForCx = game()
+        waitsForCx.pendingRuntime = .cx
+        try save(waitsForArm, appId: "1")
+        try save(waitsForArm, appId: "2")
+        try save(waitsForCx, appId: "3")
+        try store.clearPendingRuntime(.arm64)
+        XCTAssertNil(load("1").pendingRuntime)
+        XCTAssertNil(load("2").pendingRuntime)
+        XCTAssertEqual(load("3").pendingRuntime, .cx)
+        XCTAssertEqual(load("1").directX, [.d3d9, .d3d10])
+    }
 }

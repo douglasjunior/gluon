@@ -1,22 +1,26 @@
 import Foundation
 
 /// Per-app fixes keyed by SteamAppId (Proton-style). Plain env entries are defaults (an exported variable wins);
-/// exeReplace swaps the program Steam asks for with the first existing candidate next to it, keeping extra args.
+/// exeReplace swaps the program Steam asks for with the first existing candidate next to it, keeping extra args;
+/// variant is the runtime the game runs on unless the user chose one (`VariantResolver`).
 struct AppQuirk {
     var env: [String: String] = [:]
     /// Lowercased file name Steam asks for -> candidate paths relative to that file's directory, best first.
     var exeReplace: [String: [String]] = [:]
+    var variant: WineVariant?
 }
 
 enum Quirks {
     // 990080 Hogwarts Legacy (UE4, D3D12 only): DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3.
     // 292030 The Witcher 3: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults.
+    // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
         "292030": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue], exeReplace: [
             "redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
+        "312660": AppQuirk(variant: .arm64),
     ]
 
     // MARK: Pure decisions
@@ -28,6 +32,11 @@ enum Quirks {
     /// The quirk's environment entries that should be set: only those the user has not exported.
     static func envDefaults(for appId: String, env: [String: String]) -> [String: String] {
         (table[appId]?.env ?? [:]).filter { env.nonEmpty($0.key) == nil }
+    }
+
+    /// The runtime the app's quirk asks for, or nil when it names none or quirks are off.
+    static func variant(for appId: String, env: [String: String]) -> WineVariant? {
+        isDisabled(env: env) ? nil : table[appId]?.variant
     }
 
     /// Candidate programs (full paths, best first) that replace `program`, per the app's exe_replace rules.

@@ -2,7 +2,7 @@ import XCTest
 @testable import GluonKit
 
 final class BackendSelectionTests: XCTestCase {
-    private func caps(variant: WineVariant = .codeWeavers, icd: Bool = true, vulkan: Bool = true, gptk: Bool = true)
+    private func caps(variant: WineVariant = .cx, icd: Bool = true, vulkan: Bool = true, gptk: Bool = true)
         -> BackendSelection.Capabilities {
         .init(variant: variant, hasKosmicKrispICD: icd, hasVulkanDriver: vulkan, hasGPTK: gptk)
     }
@@ -59,14 +59,16 @@ final class BackendSelectionTests: XCTestCase {
         XCTAssertEqual(resolve([:], caps(icd: false, gptk: false)).backends.d3d12, .wined3d)
     }
 
-    func testUpstreamVariantNeverUsesD3DMetal() {
-        let withIcd = resolve(["GLUON_D3D11": "d3dmetal"], caps(variant: .upstream))
+    func testTheArm64VariantNeverUsesD3DMetalEvenWithGptkImported() {
+        XCTAssertTrue(WineVariant.cx.supportsD3DMetal)
+        XCTAssertFalse(WineVariant.arm64.supportsD3DMetal)
+        let withIcd = resolve(["GLUON_D3D11": "d3dmetal"], caps(variant: .arm64, gptk: true))
         XCTAssertEqual(withIcd.backends, Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: .vkd3d))
         XCTAssertEqual(withIcd.notices, [
-            "gluon: D3DMetal is not supported on the Wine 11 variant, using dxmt for D3D11\n",
-            "gluon: D3DMetal is not supported on the Wine 11 variant, using vkd3d for D3D12\n",
+            "gluon: D3DMetal is not supported on the arm64 variant, using dxmt for D3D11\n",
+            "gluon: D3DMetal is not supported on the arm64 variant, using vkd3d for D3D12\n",
         ])
-        XCTAssertEqual(resolve([:], caps(variant: .upstream, icd: false)).backends.d3d12, .wined3d)
+        XCTAssertEqual(resolve([:], caps(variant: .arm64, icd: false)).backends.d3d12, .wined3d)
     }
 
     func testAnExplicitVkd3dRequestNeedsKosmicKrisp() {

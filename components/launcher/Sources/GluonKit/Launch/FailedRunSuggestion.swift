@@ -12,8 +12,6 @@ enum FailedRunSuggestion {
     /// How much of the end of `last-run.log` is searched for a crash line.
     static let logTailBytes = 64 << 10
 
-    private static let appSuffix = "/Contents/Resources/runtime"
-
     struct Run {
         var elapsed: TimeInterval
         var status: Int32
@@ -37,14 +35,6 @@ enum FailedRunSuggestion {
     static func shouldSuggest(_ game: GameState, otherCauses: [OtherCause], after run: Run) -> Bool {
         game.hasLowerPath && !game.useLowerDirectX && !game.suggestionDismissed && !game.suggestionPending
             && otherCauses.isEmpty && run.elapsed < earlyExitSeconds && run.failed
-    }
-
-    /// The Gluon.app that holds the runtime at `root` (the tool folder Steam runs is a link to
-    /// `Gluon.app/Contents/Resources/runtime`), or nil for a runtime outside an app, such as a development build.
-    static func gluonApp(runtimeRoot root: String) -> String? {
-        guard root.hasSuffix(appSuffix) else { return nil }
-        let app = String(root.dropLast(appSuffix.count))
-        return app.hasSuffix(".app") ? app : nil
     }
 
     /// What the launcher knew when it started a game, and where the run's output goes.
@@ -78,10 +68,6 @@ enum FailedRunSuggestion {
             return
         }
         ops.notice("gluon: the game closed early; offering DirectX \(lower.rawValue) in Gluon.app\n")
-        guard let app = gluonApp(runtimeRoot: ctx.root) else {
-            ops.notice("gluon: this runtime is not inside Gluon.app, the offer waits until the app is opened\n")
-            return
-        }
-        ops.openInBackground(app)
+        ops.openGluonApp(background: true)
     }
 }

@@ -77,12 +77,6 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(GluonSettings.load(p).msync)
     }
 
-    func testAppLocation() {
-        XCTAssertTrue(AppLocation.isUnstable(path: "/Volumes/Gluon/Gluon.app"))
-        XCTAssertTrue(AppLocation.isUnstable(path: "/private/var/folders/x/AppTranslocation/ABC/d/Gluon.app"))
-        XCTAssertFalse(AppLocation.isUnstable(path: "/Applications/Gluon.app"))
-    }
-
     func testSteamLocatorFakePaths() async throws {
         let dir = tmp(); try FileManager.default.createDirectory(at: dir.appendingPathComponent("Steam.app"), withIntermediateDirectories: true)
         let r = await SteamLocator.locate(home: tmp(), applicationDirs: [dir.path], useSpotlight: false)
@@ -94,7 +88,7 @@ final class CoreTests: XCTestCase {
         let d = tmp()
         for n in ["Game_Porting_Toolkit_3.0.dmg", "Game_Porting_Toolkit_4.0.dmg", "other.dmg", "notes.txt"] { FileManager.default.createFile(atPath: d.appendingPathComponent(n).path, contents: Data()) }
         XCTAssertEqual(GptkImporter.findDownloaded(in: d)?.lastPathComponent, "Game_Porting_Toolkit_4.0.dmg")
-        XCTAssertFalse(GptkImporter(runtime: d, paths: Paths(home: d)).isImported(env: [:]))
+        XCTAssertFalse(GptkImporter(paths: Paths(home: d)).isImported(env: [:]))
     }
 
     func testProcessRunnerStreamingAndTimeout() async throws {
@@ -118,6 +112,15 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(macOS.detail, "macOS 15.5")
         var big = sc; big.requiredBytes = Int64.max
         XCTAssertEqual(big.space().status, .failed)
+    }
+
+    func testRosettaIsRequiredOnlyWhenTheCxRuntimeIsUsed() async {
+        var sc = SystemCheck(paths: Paths(home: tmp()), useSpotlight: false)
+        let required = await sc.rosetta()
+        XCTAssertTrue(required.required)
+        sc.rosettaRequired = false
+        let optional = await sc.rosetta()
+        XCTAssertFalse(optional.required)
     }
 
     func testQuitReturnsImmediatelyWhenNotRunning() async {

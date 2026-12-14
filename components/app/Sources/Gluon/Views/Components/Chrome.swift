@@ -43,11 +43,11 @@ struct TopBar: View {
     }
 }
 
-/// The four wizard steps shown above the check, DirectX and connect screens.
+/// The wizard steps shown above the runtime, check, DirectX and connect screens.
 struct Stepper: View {
-    private static let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]
+    private static let names: [LocalizedStringKey] = ["Mode", "Your Mac", "DirectX 12", "Steam", "Done"]
 
-    var current: Int   // 0...3
+    var current: Int   // index into `names`
 
     var body: some View {
         HStack(spacing: 8) {
@@ -80,7 +80,8 @@ struct Stepper: View {
     }
 
     private func accessibilityLabel(forStep index: Int) -> Text {
-        Text(verbatim: L("Step %lld of 4", index + 1)) + Text(verbatim: ", ") + Text(Self.names[index])
+        Text(verbatim: L("Step %lld of %lld", index + 1, Self.names.count)) + Text(verbatim: ", ")
+            + Text(Self.names[index])
             + Text(verbatim: index == current ? ", " + L("current") : "")
     }
 }

@@ -12,7 +12,8 @@ final class AppModel: ObservableObject {
 
     let paths = Paths()
     let log = AppLog()
-    let runtime: URL? = Paths.runtimeDir()
+    /// The tool setup installs; without one in the bundle, the installed tool is reinstalled as it is.
+    let toolSource: URL? = Paths.bundledTool()
     let dryRun: Bool = CommandLine.arguments.contains("--dry-run") || AppEnvKey.isDryRun()
 
     // MARK: Navigation and persisted state
@@ -20,6 +21,16 @@ final class AppModel: ObservableObject {
     @Published var route: Route = .welcome
     @Published var state = SetupState()
     @Published var settings = GluonSettings()
+
+    // MARK: Runtimes
+
+    /// The runtimes this copy of Gluon can download (`runtimes.json`); nil when it has none or it is unreadable.
+    @Published var catalog: RuntimeCatalog?
+    /// The runtime chosen in the setup wizard; it becomes `settings.defaultVariant` when the install finishes.
+    @Published var setupVariant = WineVariant.fallback
+    @Published var runtimeStatus: [WineVariant: RuntimeStatus] = [:]
+    @Published var runtimeSizes: [WineVariant: Int64] = [:]
+    @Published var runtimeDownloads: [WineVariant: RuntimeDownload] = [:]
 
     // MARK: Check your Mac
 
@@ -59,11 +70,6 @@ final class AppModel: ObservableObject {
     @Published var showDirectXDetails = false
     @Published var showPreviewDetails = false
 
-    // MARK: Move to Applications
-
-    @Published var moveNeeded = AppLocation.isUnstable()
-    @Published var moveFailed = false
-
     // MARK: Home
 
     /// True while the "Use Gluon for all Windows games" change is being applied (the toggle is disabled meanwhile).
@@ -85,6 +91,7 @@ final class AppModel: ObservableObject {
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
+    var runtimeTasks: [WineVariant: Task<Bool, Never>] = [:]
     lazy var offerPresenter = makeOfferPresenter()
     var afterQuitConfirm: (() -> Void)?
 
@@ -118,7 +125,10 @@ final class AppModel: ObservableObject {
         state = SetupState.load(paths)
         settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
-        gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
+        setupVariant = settings.defaultVariant ?? WineVariant.fallback
+        loadCatalog()
+        refreshRuntimes()
+        gptkImported = GptkImporter(paths: paths).isImported()
         route = state.setupComplete ? .home : .welcome
         if route == .home { syncHome() }
         startOffers()
@@ -150,9 +160,9 @@ final class AppModel: ObservableObject {
         { [weak self] line in Task { @MainActor in self?.add(line) } }
     }
 
-    /// The setup steps for this runtime and Steam.app, in a dry run when the app is in one.
-    func makeSetup(runtime: URL, app: String) -> SteamSetup {
-        SteamSetup(runtime: runtime, paths: paths, steamApp: app, dryRun: dryRun)
+    /// The setup steps for this Steam.app, in a dry run when the app is in one.
+    func makeSetup(app: String) -> SteamSetup {
+        SteamSetup(toolSource: toolSource ?? paths.toolDir, paths: paths, steamApp: app, dryRun: dryRun)
     }
 
     // MARK: Settings and app lifecycle
@@ -166,11 +176,5 @@ final class AppModel: ObservableObject {
     func saveState() {
         guard !dryRun else { return }
         do { try state.save(paths) } catch { add("Could not save the setup state: \(error)") }
-    }
-
-    func moveToApplications() {
-        Task {
-            if await AppLocation.moveToApplications() { NSApp.terminate(nil) } else { moveFailed = true }
-        }
     }
 }

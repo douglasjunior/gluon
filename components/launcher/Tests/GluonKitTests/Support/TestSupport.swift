@@ -19,12 +19,15 @@ func link(_ target: String, _ path: String) {
     try! FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: target)
 }
 
-/// A context rooted in `tmp` with a GPTK folder, so D3DMetal is available unless a test removes it.
-func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: WineVariant = .codeWeavers) -> Context {
+/// A context rooted in `tmp` with a GPTK folder, so D3DMetal is available unless a test removes it. The variant is
+/// given as GLUON_VARIANT would give it.
+func makeContext(_ tmp: String, _ env: [String: String] = [:], variant: WineVariant = .cx) -> Context {
     let root = FileSystem.join(tmp, "rt")
-    mkdir(FileSystem.join(root, "lib", "gptk", "wine"))
-    return Context(root: root, env: env.merging(["HOME": FileSystem.join(tmp, "home")]) { a, _ in a },
-                   variant: variant, login: "tester")
+    let gptk = FileSystem.join(tmp, "gptk")
+    mkdir(FileSystem.join(gptk, "wine"))
+    return Context(root: root,
+                   env: env.merging(["HOME": FileSystem.join(tmp, "home"), EnvKey.gptkDir: gptk]) { a, _ in a },
+                   variant: variant, variantSource: .variable, login: "tester")
 }
 
 /// Deterministic listing of a tree: relative path, kind, link target or content. Backup timestamps are normalised.

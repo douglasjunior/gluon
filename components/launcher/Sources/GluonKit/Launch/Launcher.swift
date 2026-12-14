@@ -4,12 +4,19 @@ import Foundation
 public enum Launcher {
     private static let lastRunLogName = "last-run.log"
 
-    /// Resolves the runtime root from the executable's own path (symlinks resolved), like realpath of the executable
-    /// path.
-    public static func runtimeRoot(executable: String) -> String { FileSystem.dirname(FileSystem.realpath(executable)) }
+    /// Runs one verb and returns the process exit code. The runtime comes from `VariantResolver`, not from where the
+    /// executable is: Steam runs the launcher from the tool folder, and the runtimes are installed beside it.
+    public static func main(argv: [String], env: [String: String], ops: Ops) -> Int32 {
+        run(argv: argv, ops: ops) { context(env: env, ops: ops) }
+    }
 
-    /// Runs one verb and returns the process exit code.
-    public static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {
+    /// `main` on a context made by the caller.
+    static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {
+        run(argv: argv, ops: ops) { ctx }
+    }
+
+    /// Verbs that only answer a query need no runtime, so `context` runs only for a launch.
+    private static func run(argv: [String], ops: Ops, context: () -> Context?) -> Int32 {
         guard argv.count >= 2 else {
             ops.notice(launcherUsage + "\n")
             return 2
@@ -23,7 +30,27 @@ public enum Launcher {
             writeStdout((args.first ?? "") + "\n")
             return 0
         }
+        guard let ctx = context() else { return 1 }
         return launch(verb, args: args, ctx: ctx, ops: ops)
+    }
+
+    /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
+    private static func context(env: [String: String], ops: Ops) -> Context? {
+        let appSupport = Context.appSupportDir(env: env)
+        let appId = Context.appId(env)
+        let resolution: VariantResolver.Resolution
+        do {
+            resolution = try VariantResolver.resolve(env: env, appSupport: appSupport, ops: ops)
+        } catch {
+            ops.fatal("gluon: \(error)\n")
+            return nil
+        }
+        guard resolution.isInstalled else {
+            PendingRuntime.stop(resolution, appSupport: appSupport, appId: appId, ops: ops)
+            return nil
+        }
+        PendingRuntime.clear(appSupport: appSupport, appId: appId, ops: ops)
+        return Context(resolution: resolution, env: env)
     }
 
     // MARK: Launch
@@ -47,11 +74,14 @@ public enum Launcher {
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
             guard verb == .waitForExitAndRun else {
-                return runDirect(prepared.wine + prepared.args, env: prepared.env, ops: ops)
+                return runDirect(prepared.wine + prepared.args, env: prepared.env, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
-            return report(env: prepared.env, cmd: gameCommand(prepared, ctx: ctx), cwd: prepared.replacedExeFolder,
-                          log: logPath(ctx: ctx), ops: ops)
+            var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: gameCommand(prepared, ctx: ctx),
+                                      actions: ops.actions)
+            dryRun.cwd = prepared.replacedExeFolder
+            dryRun.log = logPath(ctx: ctx)
+            return report(dryRun)
         } catch {
             ops.fatal("gluon: \(error)\n")
             return 1
@@ -86,8 +116,7 @@ public enum Launcher {
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         var env = built.env
-        let wine = WineCommand.wine(root: ctx.root, env: env,
-                                    arch: ctx.env.nonEmpty(EnvKey.arch) ?? (ctx.variant == .arm64 ? "fex" : nil))
+        let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
         var otherCauses: [FailedRunSuggestion.OtherCause] = []
         if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
@@ -111,8 +140,8 @@ public enum Launcher {
     }
 
     /// `run` / `runinprefix`: Wine inherits the launcher's output.
-    private static func runDirect(_ cmd: [String], env: [String: String], ops: Ops) -> Int32 {
-        if ops.dryRun { return report(env: env, cmd: cmd, cwd: nil, log: nil, ops: ops) }
+    private static func runDirect(_ cmd: [String], env: [String: String], ctx: Context, ops: Ops) -> Int32 {
+        if ops.dryRun { return report(DryRunReport(ctx: ctx, env: env, cmd: cmd, actions: ops.actions)) }
         return Spawn.run(cmd, env: env)
     }
 
@@ -130,10 +159,13 @@ public enum Launcher {
 
     /// The game goes through the bridge when the runtime ships it.
     private static func gameCommand(_ prepared: Prepared, ctx: Context) -> [String] {
-        let bridge = ["aarch64-windows", "x86_64-windows"]
-            .map { FileSystem.join(ctx.lib, "wine", $0, "gluon_bridge.exe") }
-            .first { FileSystem.exists($0) }
-        return WineCommand.bridged(wine: prepared.wine, bridge: bridge, args: prepared.args)
+        WineCommand.bridged(wine: prepared.wine, bridge: bridge(ctx: ctx), args: prepared.args)
+    }
+
+    /// `gluon_bridge.exe` among the runtime's 64-bit PE files, or nil when the runtime has none.
+    static func bridge(ctx: Context) -> String? {
+        let bridge = FileSystem.join(ctx.lib, "wine", ctx.variant.windows64Folder, "gluon_bridge.exe")
+        return FileSystem.exists(bridge) ? bridge : nil
     }
 
     /// `waitforexitandrun`: the game's output follows the launcher's notices in `log`.
@@ -150,8 +182,8 @@ public enum Launcher {
         return status
     }
 
-    private static func report(env: [String: String], cmd: [String], cwd: String?, log: String?, ops: Ops) -> Int32 {
-        writeStdout(DryRunReport.render(env: env, cmd: cmd, cwd: cwd, log: log, actions: ops.actions))
+    private static func report(_ dryRun: DryRunReport) -> Int32 {
+        writeStdout(dryRun.text)
         return 0
     }
 }

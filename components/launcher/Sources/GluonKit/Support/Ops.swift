@@ -109,9 +109,10 @@ public final class Ops {
 
     private static let open = "/usr/bin/open"
 
-    /// Starts Gluon.app (or tells it to look again when it runs) without taking the focus from the game's window.
-    func openInBackground(_ app: String) {
-        let cmd = [Ops.open, "-g", app]
+    /// Starts Gluon.app, found by its bundle id wherever it is installed, or tells it to look again when it runs.
+    /// `background` leaves the focus on the game's window.
+    func openGluonApp(background: Bool) {
+        let cmd = [Ops.open] + (background ? ["-g"] : []) + ["-b", GluonApp.bundleIdentifier]
         if dryRun {
             actions.append("exec " + cmd.joined(separator: " "))
         } else {

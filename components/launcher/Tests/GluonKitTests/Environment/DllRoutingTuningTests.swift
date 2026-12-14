@@ -33,18 +33,29 @@ final class DllRoutingTuningTests: XCTestCase {
         XCTAssertEqual(debug(["GLUON_LOG": "2", "WINEDEBUG": "+loaddll"]), "+loaddll")
     }
 
+    func testTheArm64VariantKeepsFexsOwnEflagsUnlessExported() {
+        func tuned(_ variant: WineVariant, _ env: [String: String] = [:]) -> String? {
+            var e = env
+            Tuning.applyDefaults(variant: variant, to: &e)
+            return e["LMISXH_AKMOCL_EFLAGS"]
+        }
+        XCTAssertEqual(tuned(.arm64), "0")
+        XCTAssertEqual(tuned(.arm64, ["LMISXH_AKMOCL_EFLAGS": "1"]), "1")
+        XCTAssertNil(tuned(.cx))
+    }
+
     func testMsyncOnlyOnTheCodeWeaversBase() {
         func tuned(_ variant: WineVariant, _ env: [String: String] = [:]) -> [String: String] {
             var e = env
             Tuning.applyDefaults(variant: variant, to: &e)
             return e
         }
-        XCTAssertEqual(tuned(.codeWeavers)["WINEMSYNC"], "1")
-        XCTAssertEqual(tuned(.codeWeavers)["DXMT_LOG_LEVEL"], "error")
-        XCTAssertNil(tuned(.upstream)["WINEMSYNC"])
-        XCTAssertNil(tuned(.codeWeavers, ["GLUON_MSYNC": "0"])["WINEMSYNC"])
-        XCTAssertEqual(tuned(.codeWeavers, ["WINEMSYNC": "0"])["WINEMSYNC"], "0")
-        XCTAssertEqual(tuned(.codeWeavers, ["DXMT_LOG_LEVEL": "info"])["DXMT_LOG_LEVEL"], "info")
+        XCTAssertEqual(tuned(.cx)["WINEMSYNC"], "1")
+        XCTAssertEqual(tuned(.cx)["DXMT_LOG_LEVEL"], "error")
+        XCTAssertNil(tuned(.arm64)["WINEMSYNC"])
+        XCTAssertNil(tuned(.cx, ["GLUON_MSYNC": "0"])["WINEMSYNC"])
+        XCTAssertEqual(tuned(.cx, ["WINEMSYNC": "0"])["WINEMSYNC"], "0")
+        XCTAssertEqual(tuned(.cx, ["DXMT_LOG_LEVEL": "info"])["DXMT_LOG_LEVEL"], "info")
     }
 
     func testSettingsAreOnlyDefaults() {
@@ -57,5 +68,17 @@ final class DllRoutingTuningTests: XCTestCase {
         var untouched: [String: String] = [:]
         GluonSettings().applyDefaults(to: &untouched)
         XCTAssertTrue(untouched.isEmpty)
+    }
+
+    func testTheDefaultVariantIsReadAndAnUnknownOneIgnored() {
+        let support = makeTemp()
+        defer { try? FileManager.default.removeItem(atPath: support) }
+        XCTAssertNil(GluonSettings.load(appSupport: support).defaultVariant)
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64", "msync": false}"#)
+        XCTAssertEqual(GluonSettings.load(appSupport: support).defaultVariant, .arm64)
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "upstream", "msync": false}"#)
+        let settings = GluonSettings.load(appSupport: support)
+        XCTAssertNil(settings.defaultVariant)
+        XCTAssertFalse(settings.msync, "an unknown variant leaves the other settings alone")
     }
 }

@@ -8,9 +8,10 @@ struct ContentView: View {
     /// Position in the stepper, `nil` on the screens that do not show it.
     private var stepIndex: Int? {
         switch model.route {
-        case .check: return 0
-        case .directx: return 1
-        case .connect, .preview, .progress: return model.previewMode == .install ? 2 : nil
+        case .variant: return 0
+        case .check: return 1
+        case .directx: return 2
+        case .connect, .preview, .progress: return model.previewMode == .install ? 3 : nil
         default: return nil
         }
     }
@@ -24,10 +25,8 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 TopBar()
                 if let step = stepIndex { Stepper(current: step).padding(.bottom, 12) }
-                Group {
-                    if model.moveNeeded { MoveView() } else { screen }
-                }.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
-                if showsCredit && !model.moveNeeded { CreditFooter() }
+                screen.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if showsCredit { CreditFooter() }
             }
             .disabled(model.modalOpen)   // keeps Return / Esc from reaching the screen behind an open dialog
             overlays
@@ -48,6 +47,7 @@ struct ContentView: View {
     @ViewBuilder private var screen: some View {
         switch model.route {
         case .welcome: WelcomeView()
+        case .variant: VariantView()
         case .check: CheckView()
         case .directx: DirectXView()
         case .connect: ConnectView()
@@ -81,6 +81,7 @@ struct ContentView: View {
         if model.presented == .settings { SettingsView() }
         if model.presented == .appManagement { AppManagementDialog() }
         if case .directXOffer(let offer) = model.presented { DirectXOfferDialog(offer: offer) }
+        if case .variantChange(let change) = model.presented { VariantChangeDialog(change: change) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {
@@ -119,7 +120,8 @@ struct ContentView: View {
                 """
                 : """
                 Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the \
-                DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.
+                downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and \
+                saves are not deleted.
                 """,
             confirm: restoring ? "Restore Steam" : "Uninstall Gluon", destructive: true,
             onConfirm: { model.presented = nil; model.startJob() },

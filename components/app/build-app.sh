@@ -1,17 +1,16 @@
 #!/bin/bash
-# Builds Gluon.app into build/app/Gluon.app (arm64; Gluon requires Apple silicon anyway).
-# Usage: components/app/build-app.sh [--version X.Y.Z] [--no-runtime] [--sign-outer-only]
-#   --sign-outer-only  inner Mach-O files that already carry a valid signature (scripts/stage-runtime.sh signs them)
-#                      are left alone; only unsigned/invalid ones and the bundle itself are (re)signed.
+# Builds Gluon.app into build/app/Gluon.app (arm64; Gluon requires Apple silicon anyway). The app embeds the Steam tool
+# (dist/tool, from scripts/build-tool.sh) as Contents/Resources/tool and the published runtimes' runtimes.json as
+# Contents/Resources/runtimes.json; it embeds no runtime (ADR 0057). Does not create the DMG (scripts/package-app.sh).
+#
+# Usage: components/app/build-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>]
+#   --runtimes  the runtimes.json to embed (scripts/runtime-artifact.sh runtimes-json); without it the app has none,
+#               which is enough for UI work and for runtimes installed with gluon-setup
 #   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application
-#                      identity (name or SHA-1) every Mach-O under Contents/Resources/runtime, then
-#                      Contents/MacOS/Gluon and the bundle, are signed with --timestamp --options runtime and the
-#                      entitlements in components/app/*.entitlements; any signing error fails the build, and
-#                      --sign-outer-only is ignored (all Mach-O files are re-signed).
+#               identity (name or SHA-1) every Mach-O of the tool, then Contents/MacOS/Gluon and the bundle, are signed
+#               with --timestamp --options runtime: the launcher with components/app/Runtime.entitlements, the enabler
+#               (a library Steam loads) with none, the app with Gluon.entitlements. Any signing error fails the build.
 #   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
-#   Embeds build/runtime-stage/runtime (from scripts/stage-runtime.sh) as Contents/Resources/runtime and
-#   signs inner code first (ad hoc unless GLUON_SIGN_IDENTITY is set), then the bundle. Does not create the DMG
-#   (see scripts/package-app.sh).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,31 +19,29 @@ readonly HERE
 source "$HERE/../../scripts/lib/common.sh"
 
 readonly ID="${GLUON_SIGN_IDENTITY:--}"
-readonly RUNTIME="${GLUON_RUNTIME_STAGE:-$ROOT/build/runtime-stage/runtime}"
 readonly OUT="$ROOT/build/app"
 readonly APP="$OUT/Gluon.app"
 
 VERSION="$(default_version)"
-WITH_RUNTIME=1
-OUTER_ONLY=0
+RUNTIMES_JSON=""
 
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --version) VERSION="$2"; shift ;;
-      --no-runtime) WITH_RUNTIME=0 ;;
-      --sign-outer-only) OUTER_ONLY=1 ;;
+      --runtimes) RUNTIMES_JSON="$(absolute_path "$2" "$PWD")"; shift ;;
       *) bad_usage "unknown option $1" ;;
     esac
     shift
   done
 }
 
-check_runtime() {
-  if [[ "$WITH_RUNTIME" == 1 && ! -x "$RUNTIME/bin/wine" ]]; then
-    echo "ERROR: staged runtime not found at $RUNTIME." >&2
-    echo "       Run ./scripts/stage-runtime.sh first (or pass --no-runtime for a UI-only dev build)." >&2
-    exit 1
+check_inputs() {
+  [[ -x "$TOOL_DIST/gluon" && -f "$TOOL_DIST/lib/libgluon_enabler.dylib" ]] ||
+    die "the tool is not built at $TOOL_DIST; run ./scripts/build-tool.sh first"
+  if [[ -n "$RUNTIMES_JSON" ]]; then
+    jq -e '.format == 1 and (.runtimes | type == "object" and length > 0)' "$RUNTIMES_JSON" >/dev/null ||
+      die "$RUNTIMES_JSON is not a runtimes.json of format 1"
   fi
 }
 
@@ -93,40 +90,34 @@ build_icon() {
 # is_macho_file <file>: true for Mach-O files, whatever their mode or extension.
 is_macho_file() { grep -q 'Mach-O' < <(file -b "$1"); }
 
-# Ad hoc: sign inner Mach-O files first, then the bundle. The runtime keeps its own layout.
-sign_runtime_ad_hoc() {
-  local f
-  find "$APP/Contents/Resources/runtime" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
-    | while IFS= read -r -d '' f; do
-      if is_macho_file "$f"; then
-        if [[ "$OUTER_ONLY" == 1 ]] && codesign --verify --strict "$f" >/dev/null 2>&1; then continue; fi
-        codesign --force --sign - "$f" >/dev/null 2>&1 || echo "warn: could not sign $f" >&2
-      fi
-    done
-}
-
-# Developer ID: hardened runtime + timestamp on every Mach-O (any regular file, whatever its mode or extension);
-# notarization rejects anything unsigned or without them, so a failure here fails the build.
-sign_runtime_developer_id() {
-  local f
-  echo "==> Signing the runtime with the Developer ID identity"
-  while IFS= read -r -d '' f; do
-    if is_macho_file "$f"; then
-      codesign --force --timestamp --options runtime --entitlements "$HERE/Runtime.entitlements" --sign "$ID" "$f" \
-        || die "could not sign $f"
-    fi
-  done < <(find "$APP/Contents/Resources/runtime" -type f -print0)
-}
-
-embed_runtime() {
-  [[ "$WITH_RUNTIME" == 1 ]] || return 0
-  echo "==> Embedding runtime from $RUNTIME"
-  ditto "$RUNTIME" "$APP/Contents/Resources/runtime"
+# sign_tool_file <file>: the launcher passes DYLD_* variables to Wine and Steam starts it with its overlay libraries,
+# so it gets the runtime's entitlements; the enabler is a library loaded into Steam, where its own entitlements would
+# be ignored.
+sign_tool_file() {
+  local f="$1"
+  local -a entitlements=()
+  [[ "$f" == *.dylib ]] || entitlements=(--entitlements "$HERE/Runtime.entitlements")
   if [[ "$ID" == - ]]; then
-    sign_runtime_ad_hoc
+    codesign --force --sign - "$f" >/dev/null || die "could not sign $f"
   else
-    sign_runtime_developer_id
+    codesign --force --timestamp --options runtime ${entitlements[@]+"${entitlements[@]}"} --sign "$ID" "$f" \
+      >/dev/null || die "could not sign $f"
   fi
+}
+
+# Contents/Resources/tool: the tool setup copies into Gluon's data folder and links into Steam.
+embed_tool() {
+  local f
+  echo "==> Embedding the tool from $TOOL_DIST"
+  ditto "$TOOL_DIST" "$APP/Contents/Resources/tool"
+  while IFS= read -r -d '' f; do
+    if is_macho_file "$f"; then sign_tool_file "$f"; fi
+  done < <(find "$APP/Contents/Resources/tool" -type f -print0)
+}
+
+embed_runtimes_json() {
+  [[ -n "$RUNTIMES_JSON" ]] || return 0
+  install -m 644 "$RUNTIMES_JSON" "$APP/Contents/Resources/runtimes.json"
 }
 
 embed_legal_files() {
@@ -150,12 +141,13 @@ sign_bundle() {
 
 main() {
   parse_args "$@"
-  check_runtime
+  check_inputs
   cd "$HERE"
   build_binary
   install_localizations
   build_icon
-  embed_runtime
+  embed_tool
+  embed_runtimes_json
   embed_legal_files
   sign_bundle
   echo "Built $APP (version $VERSION)"

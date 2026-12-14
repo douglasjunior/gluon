@@ -3,7 +3,7 @@
 Games checked with Gluon so far, on one machine (Apple M5, macOS 27.2) through the native Steam client. Details and
 diagnoses are in [STATUS.md](STATUS.md); benchmark method and caveats are in [PERFORMANCE.md](PERFORMANCE.md). Rows that
 say "title screen", "menu" or "first screen" were checked without input: the frame rate is that screen's, and gameplay,
-the Steam overlay and Steam Cloud were not exercised for them.
+the Steam overlay and Steam Cloud were not exercised for them. A row names the Wine variant when it is not `cx`.
 
 | Game | Steam app id | API | Backend | Status | Notes |
 |---|---|---|---|---|---|
@@ -13,6 +13,7 @@ the Steam overlay and Steam Cloud were not exercised for them.
 | The Witcher 3 (next-gen) | 292030 | D3D12 | D3DMetal (needs GPTK imported) | Runs from Steam | See below |
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
 | Brothers - A Tale of Two Sons | 225080 | D3D9 (32-bit, UE3; mixed-mode .NET executable) | wined3d | Plays through Steam: title, menu, new game, both brothers' keyboard controls, the Steam overlay in gameplay, clean audio | Needs Wine Mono ([ADR 0037](adr/0037-ship-wine-mono.md)) and SSE-built Wine PE code for crackle-free audio ([ADR 0044](adr/0044-build-wine-pe-code-with-sse-math.md)); about 54 fps on the title screen (wined3d `+fps`) and about 49 fps in the first level (Metal HUD on screen), Apple M5 |
+| Sniper Elite 4 | 312660 | D3D11 (32-bit launcher, 64-bit game, Denuvo) | DXMT on `arm64` (quirk) | Played through Steam on `arm64`: launcher, PLAY, gameplay, Steam overlay | Exits before its window under Rosetta 2: its DRM uses the x86 debug registers ([STATUS.md](STATUS.md#sniper-elite-4-exits-before-its-window-x86-debug-registers)); fps not yet measured with the [PERFORMANCE.md](PERFORMANCE.md) method |
 | DmC Devil May Cry | 220440 | D3D9 (32-bit, UE3) | wined3d | Reaches the title screen through Steam | About 210 fps on the title screen in 1080p fullscreen (wined3d `+fps`, Apple M5); gameplay not yet checked |
 | Ori and the Blind Forest: Definitive Edition | 387290 | D3D11 (32-bit, Unity) | DXMT | Reaches the title screen through Steam | 120 fps on the title screen (vsync cap, Metal HUD); gameplay not yet checked |
 | RiME | 493200 | D3D11 (UE4) | DXMT | Reaches the main menu through Steam | About 22 fps in the menu scene at 1080p with default settings, GPU-bound (about 48 ms GPU per frame, Metal HUD); gameplay not yet checked |

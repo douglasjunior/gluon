@@ -24,17 +24,17 @@ readonly DL="$ROOT/build/dl"
 readonly LOGS="$LOGS_DIR"
 readonly DEPS="$ROOT/scripts/deps.sh" # URLs and sha256 pins live in sbom.cdx.json
 # The runtime tree the libraries are staged in.
-readonly OUT="${DIST:-$ROOT/dist/gluon}"
+readonly OUT="$DIST"
 JOBS="$(cpu_count)"
 # shellcheck disable=SC2034 # read by the build_<name> functions of the scripts that source this file
 readonly JOBS
 
-# export_toolchain [linker flags]: builds code for GLUON_ARCH and Gluon's minimum macOS, with the
+# export_toolchain [linker flags]: builds code for the variant's MAC_ARCH and Gluon's minimum macOS, with the
 # linker flags (one string) added to LDFLAGS.
 export_toolchain() {
   local min extra_ldflags="${1:-}"
   min="$(min_macos)"
-  export CC="clang -arch $GLUON_ARCH" CXX="clang++ -arch $GLUON_ARCH" MACOSX_DEPLOYMENT_TARGET="$min"
+  export CC="clang -arch $MAC_ARCH" CXX="clang++ -arch $MAC_ARCH" MACOSX_DEPLOYMENT_TARGET="$min"
   export CFLAGS="-O2 -mmacosx-version-min=$min" LDFLAGS="-mmacosx-version-min=$min${extra_ldflags:+ $extra_ldflags}"
 }
 
@@ -44,8 +44,8 @@ prefix_inputs_stamp() {
   local script="$1" build_flags arch_suffix=""
   shift
   build_flags="$(cat "$script" "${BASH_SOURCE[0]}" | shasum -a 256 | cut -d' ' -f1)"
-  if [[ "$GLUON_ARCH" != x86_64 ]]; then
-    arch_suffix="+$GLUON_ARCH"
+  if [[ "$MAC_ARCH" != x86_64 ]]; then
+    arch_suffix="+$MAC_ARCH"
   fi
   printf '%s+%s+macos%s%s\n' "$("$DEPS" hash "$@")" "$build_flags" "$(min_macos)" "$arch_suffix"
 }

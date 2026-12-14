@@ -1,3 +1,10 @@
+What: emulates the x86 debug registers in FEX's ARM64EC frontend: Dr0-Dr3 execute breakpoints raise
+EXCEPTION_SINGLE_STEP with the matching Dr6 status bit, EFLAGS.RF skips the breakpoint for one instruction, and a
+private exception code through ResetToConsistentState lets Wine's ntdll read and set Dr0-Dr7 and RF.
+Why: an x64 process on ARM64EC keeps those registers only in the emulator, and DRM such as Denuvo in Sniper Elite 4
+sets hardware breakpoints and checks them as Windows allows. The Wine side is
+patches/wine-arm64/ntdll-arm64ec-debug-registers.patch.
+
 diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
 index b16f7e2..f1d168d 100644
 --- a/FEXCore/Source/Interface/Core/Core.cpp

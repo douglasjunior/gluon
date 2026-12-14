@@ -1,7 +1,8 @@
 # Releasing Gluon
 
 A release is a GitHub Release with a semver tag (`v0.2.0`). Publishing one runs `.github/workflows/release.yml`, which
-builds `Gluon-<version>.dmg`, signs it, notarizes it and attaches the DMG and its `.sha256` to the release. Build
+makes sure the runtime of each variant is published, builds `Gluon-<version>.dmg` with the Steam tool and a
+`runtimes.json` naming those runtimes, signs it, notarizes it and attaches the DMG and its `.sha256` to the release. Build
 details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed and notarized is in
 [ADR 0023](adr/0023-developer-id-signed-and-notarized.md).
 
@@ -19,40 +20,53 @@ details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed
 The workflow can also be started by hand from the Actions tab (`workflow_dispatch`, with a version input); the DMG is
 then a workflow artifact and nothing is published.
 
-**Runtime pre-release.** The slow part (Wine and friends) is a content-addressed pre-release `runtime-<hash12>` that
-`release.yml` reuses or builds first, so an app-only release takes minutes and a runtime change about 45 minutes. See
-[Prebuilt runtime](BUILDING.md#prebuilt-runtime).
+**Runtimes.** Each variant's runtime (Wine and friends) is a content-addressed pre-release
+`runtime-<variant>-<hash12>` that `release.yml` reuses or builds, signs and publishes first (`runtime.yml`), so a release
+without runtime changes takes minutes. The app downloads the runtimes from those releases. See
+[Published runtimes](BUILDING.md#published-runtimes).
 
 ## Signing
 
-Signing is optional. Without the secrets below the DMG is ad-hoc signed, the release notes get a notice saying so, and
-macOS makes the user choose **Open Anyway** on first launch. With them the DMG is signed with a Developer ID and
+Signing the app is optional. Without the secrets below the DMG is ad-hoc signed, the release notes get a notice saying
+so, and macOS makes the user choose **Open Anyway** on first launch. With them the DMG is signed with a Developer ID and
 notarized by Apple, and macOS only asks to confirm opening an app downloaded from the internet.
+
+Publishing a runtime is not optional about signing: `runtime.yml` publishes only signed runtimes, because the signature
+is not an input of the runtime hash, and a runtime published unsigned would stay the runtime of its hash. Without the
+secrets a runtime is built and uploaded as a workflow artifact, and a release that needs it fails when it writes
+`runtimes.json`.
 
 | Secret | Purpose |
 |---|---|
 | `CSC_LINK`, `CSC_KEY_PASSWORD` | Developer ID Application certificate: the base64 of the `.p12` and its password |
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarization: the Apple ID of the developer account, an app-specific password of it and the Team ID |
+| `GLUON_PROVISIONING_PROFILE_BASE64` | The base64 of the Developer ID provisioning profile of the `arm64` `wine.app` ([below](#the-arm64-wineapp-app-id-and-profile)) |
 
-With `CSC_LINK` set, the workflow imports the `.p12` into a temporary keychain and passes `GLUON_REQUIRE_SIGNING=1`, so
-a published release fails instead of shipping an unsigned DMG (a missing identity or missing notarization credentials is
-fatal). The secrets reach only the import step and the build step, and the temporary keychain is deleted at the end of
-the job.
+With `CSC_LINK` set, `scripts/ci-signing.sh` imports the `.p12` into a temporary keychain (and, for the `arm64` runtime,
+decodes the profile into `$RUNNER_TEMP` as `GLUON_PROVISIONING_PROFILE`), and `release.yml` passes
+`GLUON_REQUIRE_SIGNING=1`, so a published release fails instead of shipping an unsigned DMG (a missing identity or
+missing notarization credentials is fatal). The secrets reach only the steps that use them, and the keychain and the
+profile are deleted at the end of the job.
 
-**What is signed.** `components/app/build-app.sh` signs every Mach-O file with the identity, a secure timestamp and the
-hardened runtime (`--options runtime`), each with its entitlements:
+**What is signed.** Every Mach-O file is signed with the identity, a secure timestamp and the hardened runtime
+(`--options runtime`), each with its entitlements:
 
-| Files | Entitlements file | Why |
-|---|---|---|
-| Every Mach-O of the bundled runtime (Wine, the launcher, DXMT and the rest) | `components/app/Runtime.entitlements`: `allow-jit`, `allow-unsigned-executable-memory`, `disable-executable-page-protection`, `disable-library-validation`, `allow-dyld-environment-variables` | Wine maps Windows code as writable and executable memory; the launcher passes `DYLD_FALLBACK_*` to Wine; Wine loads libraries of other teams (Valve's overlay, the D3DMetal the user imported) |
-| The app executable | `components/app/Gluon.entitlements`: `automation.apple-events` | The app asks Steam to quit and reopen |
+| Files | Signed by | Entitlements | Why |
+|---|---|---|---|
+| Every Mach-O of a runtime outside `wine.app` (Wine, wineserver, DXMT, lsteamclient, the overlay libraries) | `scripts/sign-runtime.sh` | `components/app/Runtime.entitlements`: `allow-jit`, `allow-unsigned-executable-memory`, `disable-executable-page-protection`, `disable-library-validation`, `allow-dyld-environment-variables` | Wine maps Windows code as writable and executable memory; Wine loads libraries of other teams (Valve's overlay, the D3DMetal the user imported) |
+| The `arm64` runtime's `wine.app` (bundle id `io.github.douglasjunior.gluon.wine`), signed last, as a bundle, with the profile embedded | `scripts/sign-runtime.sh` (`sign_wine_app`; `build.sh` uses the same function) | `loader/wine_arm64_entitlements.plist` of the patched Wine source (`patches/wine-arm64`) | FEX needs 4 KB pages, an entitlement only the provisioning profile grants; nothing may sign a file inside the bundle afterwards |
+| The tool's launcher, `Contents/Resources/tool/gluon` | `components/app/build-app.sh` | `components/app/Runtime.entitlements` | It passes `DYLD_FALLBACK_*` to Wine, and Steam starts it with its overlay libraries |
+| The tool's enabler, `Contents/Resources/tool/lib/libgluon_enabler.dylib` | `components/app/build-app.sh` | none | A library loaded into Steam, where its own entitlements would not apply |
+| The app executable | `components/app/build-app.sh` | `components/app/Gluon.entitlements`: `automation.apple-events` | The app asks Steam to quit and reopen |
 
 A runtime copy signed this way (Developer ID, hardened runtime, these entitlements) passes `scripts/smoke.sh`:
 `wine cmd /c ver`, D3D11 via DXMT and D3D12 via D3DMetal.
 
-**What is notarized.** Only the DMG: `package-app.sh` signs it, submits it with `notarytool --wait` (the `notarytool`
-log is printed when Apple rejects it), staples the ticket to it and only then writes the `.sha256`. That is one upload
-of about 150 MB. The app inside is not stapled; after the user drags it out, Gatekeeper looks up its ticket online.
+**What is notarized.** The DMG and each runtime. `package-app.sh` signs the DMG, submits it with `notarytool --wait`
+(the `notarytool` log is printed when Apple rejects it), staples the ticket to it and only then writes the `.sha256`.
+The app inside is not stapled; after the user drags it out, Gatekeeper looks up its ticket online.
+`scripts/sign-runtime.sh` submits each signed runtime as a zip; a runtime is not a bundle, so there is no ticket to
+staple.
 
 ## Getting the credentials
 
@@ -101,6 +115,27 @@ Done once, on the Mac that keeps the private key, with an Apple Developer Progra
 The certificate lasts five years. Renew it by repeating steps 1 to 4 and replacing `CSC_LINK` and `CSC_KEY_PASSWORD`;
 never revoke the old one, since revoking stops the installed apps it signed from opening.
 
+## The arm64 wine.app App ID and profile
+
+The `arm64` runtime's `wine.app` needs a Developer ID provisioning profile for its own App ID. Done once, by the Account
+Holder or an Admin of the membership, at developer.apple.com/account/resources:
+
+1. **App ID.** Identifiers > **+** > **App IDs** > type **App**. Description `Gluon Wine`, Bundle ID **Explicit**:
+   `io.github.douglasjunior.gluon.wine`. Under Capabilities (or Additional Capabilities), enable **Cross-Architecture
+   Support** (`com.apple.developer.cross-architecture-support`), then Continue and Register.
+2. **Profile.** Profiles > **+** > under Distribution, **Developer ID** > App ID `io.github.douglasjunior.gluon.wine` >
+   the Developer ID Application certificate that signs the releases (the one in `CSC_LINK`) > name it
+   `Gluon Wine Developer ID` > Generate > Download. A profile is tied to that certificate: renewing the certificate means
+   generating the profile again.
+3. **Secret.**
+
+   ```bash
+   base64 -i Gluon_Wine_Developer_ID.provisionprofile | gh secret set GLUON_PROVISIONING_PROFILE_BASE64
+   ```
+
+To build the `arm64` runtime on your Mac, point `GLUON_PROVISIONING_PROFILE` at the downloaded profile, with the
+certificate's identity in the login keychain ([BUILDING.md](BUILDING.md#signing-the-arm64-wineapp)).
+
 ## Checking a build
 
 Download the DMG of the release the way a user does (in a browser, so it is quarantined), then:
@@ -127,5 +162,10 @@ export APPLE_TEAM_ID=ABCDE12345
 ./scripts/package-app.sh --version X.Y.Z
 ```
 
-Add `--no-notarize` for a quick signed build without the upload. With nothing set, the build is ad hoc, as before; set
+The DMG's `runtimes.json` names the released runtimes of the current hashes, so those must be published; pass
+`--runtimes <file>` to use another one. To sign and notarize a runtime by hand: `scripts/stage-runtime.sh
+--variant=<variant>`, then `scripts/sign-runtime.sh build/runtime-stage/<variant>/runtime` (with
+`GLUON_PROVISIONING_PROFILE` for `arm64`).
+
+Add `--no-notarize` for a quick signed build without the upload. With nothing set, the build is ad hoc; set
 `GLUON_REQUIRE_SIGNING=1` to make that an error.

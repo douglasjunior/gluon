@@ -14,6 +14,8 @@ final class GameStateTests: XCTestCase {
         state.useLowerDirectX = true
         state.suggestionPending = true
         state.suggestionDismissed = true
+        state.variant = .arm64
+        state.pendingRuntime = .arm64
         return state
     }
 
@@ -50,6 +52,8 @@ final class GameStateTests: XCTestCase {
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
         write(FileSystem.join(tmp, "games", "7670.json"),
               #"{"directX": "9", "useLowerDirectX": "yes", "suggestionPending": 1, "exe": 5, "extra": true}"#)
+        XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
+        write(FileSystem.join(tmp, "games", "7670.json"), #"{"variant": "upstream", "pendingRuntime": 1}"#)
         XCTAssertEqual(GameState.load(appSupport: tmp, appId: "7670"), GameState())
     }
 

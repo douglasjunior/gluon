@@ -64,19 +64,11 @@ final class FailedRunSuggestionTests: XCTestCase {
         XCTAssertTrue(FailedRunSuggestion.shouldSuggest(game(), otherCauses: [], after: run()))
     }
 
-    // MARK: Gluon.app
-
-    func testTheAppIsFoundFromTheRuntimeInsideIt() {
-        XCTAssertEqual(FailedRunSuggestion.gluonApp(runtimeRoot: "/Applications/Gluon.app/Contents/Resources/runtime"),
-                       "/Applications/Gluon.app")
-        XCTAssertNil(FailedRunSuggestion.gluonApp(runtimeRoot: "/Users/me/gluon/dist/gluon"))
-        XCTAssertNil(FailedRunSuggestion.gluonApp(runtimeRoot: "/Contents/Resources/runtime"))
-    }
-
     // MARK: Offer
 
-    private func context(root: String) -> Context {
-        Context(root: root, env: ["GLUON_APP_SUPPORT": support, "HOME": tmp, "SteamAppId": "7670"], variant: .codeWeavers, login: "tester")
+    private func context() -> Context {
+        Context(root: FileSystem.join(tmp, "runtime"), env: ["GLUON_APP_SUPPORT": support, "HOME": tmp, "SteamAppId": "7670"], variant: .cx,
+                variantSource: .fallback, login: "tester")
     }
 
     private struct Effects {
@@ -91,7 +83,7 @@ final class FailedRunSuggestionTests: XCTestCase {
     }
 
     private func afterRun(_ launched: GameState, otherCauses: [FailedRunSuggestion.OtherCause] = [], elapsed: TimeInterval = 5, status: Int32 = 1,
-                          log: String = "", root: String, effects: inout Effects) {
+                          log: String = "", effects: inout Effects) {
         var commands: [[String]] = []
         var messages: [String] = []
         let ops = Ops(stderr: { messages.append($0) }, runner: { cmd, _, _ in
@@ -99,11 +91,9 @@ final class FailedRunSuggestionTests: XCTestCase {
             return 0
         })
         let start = FailedRunSuggestion.Start(game: launched, otherCauses: otherCauses, logPath: logFile(log))
-        FailedRunSuggestion.afterRun(start, elapsed: elapsed, status: status, ctx: context(root: root), ops: ops)
+        FailedRunSuggestion.afterRun(start, elapsed: elapsed, status: status, ctx: context(), ops: ops)
         effects = Effects(commands: commands, messages: messages)
     }
-
-    private let appRoot = "/Applications/Gluon.app/Contents/Resources/runtime"
 
     private func save(_ state: GameState) {
         try! state.save(appSupport: support, appId: "7670", ops: Ops(stderr: { _ in }))
@@ -112,9 +102,9 @@ final class FailedRunSuggestionTests: XCTestCase {
     func testAfterRunRecordsTheSuggestionAndOpensTheAppInTheBackground() {
         save(game())
         var effects = Effects()
-        afterRun(game(), root: appRoot, effects: &effects)
+        afterRun(game(), effects: &effects)
         XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
-        XCTAssertEqual(effects.commands, [["/usr/bin/open", "-g", "/Applications/Gluon.app"]])
+        XCTAssertEqual(effects.commands, [["/usr/bin/open", "-g", "-b", GluonApp.bundleIdentifier]])
         XCTAssertEqual(effects.messages.count, 1)
         XCTAssertTrue(effects.messages[0].hasPrefix("gluon: "))
         XCTAssertFalse(effects.messages[0].contains("Direct3D 10"), "the offer must not blame a generation")
@@ -123,24 +113,15 @@ final class FailedRunSuggestionTests: XCTestCase {
     func testAfterRunReadsACrashLineFromTheLogEvenWithExitStatusZero() {
         save(game())
         var effects = Effects()
-        afterRun(game(), status: 0, log: "fixme\nUnhandled page fault on read access", root: appRoot, effects: &effects)
+        afterRun(game(), status: 0, log: "fixme\nUnhandled page fault on read access", effects: &effects)
         XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
-    }
-
-    func testAfterRunOutsideAnAppOnlyRecordsAndSaysSo() {
-        save(game())
-        var effects = Effects()
-        afterRun(game(), root: FileSystem.join(tmp, "dist/gluon"), effects: &effects)
-        XCTAssertTrue(GameState.load(appSupport: support, appId: "7670").suggestionPending)
-        XCTAssertEqual(effects.commands, [])
-        XCTAssertEqual(effects.messages.count, 2)
     }
 
     func testAfterRunChangesNothingWhenTheRunDoesNotQualify() {
         save(game())
         var effects = Effects()
-        afterRun(game(), elapsed: 600, root: appRoot, effects: &effects)
-        afterRun(game(), otherCauses: [.d3d12Routed(reason: "x")], root: appRoot, effects: &effects)
+        afterRun(game(), elapsed: 600, effects: &effects)
+        afterRun(game(), otherCauses: [.d3d12Routed(reason: "x")], effects: &effects)
         XCTAssertFalse(GameState.load(appSupport: support, appId: "7670").suggestionPending)
         XCTAssertEqual(effects.commands, [])
         XCTAssertEqual(effects.messages, [])
@@ -151,7 +132,7 @@ final class FailedRunSuggestionTests: XCTestCase {
         onDisk.exe = "/games/other.exe"
         save(onDisk)
         var effects = Effects()
-        afterRun(game(), root: appRoot, effects: &effects)
+        afterRun(game(), effects: &effects)
         let state = GameState.load(appSupport: support, appId: "7670")
         XCTAssertTrue(state.suggestionPending)
         XCTAssertEqual(state.exe, "/games/other.exe")
@@ -160,14 +141,16 @@ final class FailedRunSuggestionTests: XCTestCase {
     func testAfterRunDoesNotRepeatAPendingSuggestion() {
         save(game { $0.suggestionPending = true })
         var effects = Effects()
-        afterRun(game { $0.suggestionPending = true }, root: appRoot, effects: &effects)
+        afterRun(game { $0.suggestionPending = true }, effects: &effects)
         XCTAssertEqual(effects.commands, [])
     }
 
     func testDryRunOpensNothing() {
         let ops = Ops(dryRun: true, stderr: { _ in })
-        ops.openInBackground("/Applications/Gluon.app")
-        XCTAssertEqual(ops.actions, ["exec /usr/bin/open -g /Applications/Gluon.app"])
+        ops.openGluonApp(background: true)
+        ops.openGluonApp(background: false)
+        XCTAssertEqual(ops.actions, ["exec /usr/bin/open -g -b io.github.douglasjunior.gluon",
+                                     "exec /usr/bin/open -b io.github.douglasjunior.gluon"])
     }
 
     // MARK: Log tail

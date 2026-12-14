@@ -1,48 +1,52 @@
 #!/bin/bash
-# Stages a self-contained, relocatable Gluon runtime from a built dist/gluon, for Gluon.app/Contents/Resources/runtime/.
+# Stages a self-contained, relocatable runtime from a built dist/runtimes/<variant>: the tree that is signed, packed
+# and published (scripts/sign-runtime.sh, scripts/runtime-artifact.sh) and that Gluon installs as
+# runtimes/<variant> in its data folder.
 #
-# Usage: ./scripts/stage-runtime.sh [--src <dist dir>] [--out <runtime dir>] [--no-strip] [--keep-dev-tools] [--help]
+# Usage: ./scripts/stage-runtime.sh [--variant=cx|arm64] [--src <dir>] [--out <dir>] [--no-strip] [--keep-dev-tools]
+#                                   [--help]
 #
-# Needs only macOS base tools (+ optional Homebrew mingw strip, a build-time tool, for PE debug stripping).
+# Needs only macOS base tools, plus the PE strip of the variant's MinGW toolchain (a build-time tool).
 # See --help for what it does, step by step.
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-readonly DL="$ROOT/build/dl"
 readonly LOGS="$LOGS_DIR"
 readonly MACHO_LIST="$LOGS/stage-runtime-macho.txt"
+readonly BUNDLE_LIST="$LOGS/stage-runtime-bundled.txt"
 readonly PE_LIST="$LOGS/stage-runtime-pe.txt"
 readonly BAD_MARKER="$LOGS/stage-runtime.bad"
 
-SRC="$ROOT/dist/gluon"
-OUT="$ROOT/build/runtime-stage/runtime"
+SRC=""
+OUT=""
 DO_STRIP=1
 KEEP_DEV=0
 
 usage() {
   comment_block <<'EOF'
-Stages a self-contained, relocatable Gluon runtime from a built dist/gluon, for Gluon.app/Contents/Resources/runtime/.
+Stages a self-contained, relocatable runtime from a built dist/runtimes/<variant>: the tree that is signed, packed
+and published (scripts/sign-runtime.sh, scripts/runtime-artifact.sh) and that Gluon installs as
+runtimes/<variant> in its data folder.
 
-Usage: ./scripts/stage-runtime.sh [--src <dist dir>] [--out <runtime dir>] [--no-strip] [--keep-dev-tools] [--help]
-  --src   built tree to stage (default dist/gluon; never modified)
-  --out   output runtime directory (default build/runtime-stage/runtime; removed first)
-  --no-strip         keep debug info / local symbols (default: strip Mach-O and PE debug info)
-  --keep-dev-tools   keep winegcc/widl/wrc/... in bin/ (default: only wine + wineserver)
+Usage: ./scripts/stage-runtime.sh [--variant=cx|arm64] [--src <dir>] [--out <dir>] [--no-strip] [--keep-dev-tools]
+                                  [--help]
+  --variant          the variant (default cx)
+  --src              built tree to stage (default dist/runtimes/<variant>; never modified)
+  --out              output runtime directory (default build/runtime-stage/<variant>/runtime; removed first)
+  --no-strip         keep debug info and local symbols (default: strip Mach-O and PE debug info)
+  --keep-dev-tools   keep winegcc/widl/wrc/... in bin/ (default: only the programs a runtime runs)
 
 What it does (all reproducible, nothing is installed on the host):
-  1. copies the tree, leaving out the user's GPTK (never redistributed), headers, static/import libs, man pages,
-     Wine's developer tools and __pycache__;
-  2. makes every Mach-O relocatable: no absolute install names / dependencies outside /usr/lib and /System
-     (rewritten to @rpath / @loader_path), duplicate dylib copies become symlinks; fails if anything is left;
-  3. always builds the native Swift launcher from source (scripts/install-launcher.sh) and installs `gluon` and
-     scripts/gluon-setup, overwriting any launcher in the source tree (the launcher is not part of the prebuilt
-     runtime), plus the Steam/GPTK helper scripts under scripts/ (they take the runtime location from their own path);
-  4. strips Mach-O (strip -S/-x) and PE debug info (mingw strip --strip-debug, if available), ad-hoc re-signs;
-  5. writes share/gluon/staged (marker: GPTK is then imported to ~/Library/Application Support/gluon/gptk) and the
-     license files.
-Needs only macOS base tools (+ optional Homebrew mingw strip, a build-time tool, for PE debug stripping).
+  1. copies the tree, leaving out the user's GPTK (never redistributed), headers, static and import libraries, man
+     pages, Wine's developer tools and build stamps;
+  2. makes every Mach-O outside an app bundle relocatable: no absolute install names or dependencies outside /usr/lib
+     and /System (rewritten to @rpath / @loader_path); fails if anything is left;
+  3. strips Mach-O (strip -S/-x) and PE debug info and signs the changed Mach-O files ad hoc. The arm64 wine.app is
+     left as build.sh signed it: signing a file inside it would drop the bundle's entitlements;
+  4. writes share/gluon/runtime-hash (scripts/runtime-hash.sh) and the license files.
+Needs only macOS base tools, plus the PE strip of the variant's MinGW toolchain (a build-time tool).
 EOF
 }
 
@@ -50,6 +54,7 @@ parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --help | -h) usage; exit 0 ;;
+      --variant=*) use_variant "${1#--variant=}" ;;
       --src) SRC="$2"; shift ;;
       --out) OUT="$2"; shift ;;
       --no-strip) DO_STRIP=0 ;;
@@ -58,24 +63,24 @@ parse_args() {
     esac
     shift
   done
-  SRC="$(absolute_path "$SRC" "$PWD")"
-  OUT="$(absolute_path "$OUT" "$PWD")"
+  SRC="$(absolute_path "${SRC:-$DIST}" "$PWD")"
+  OUT="$(absolute_path "${OUT:-$ROOT/build/runtime-stage/$VARIANT/runtime}" "$PWD")"
 }
 
 check_paths() {
-  [[ -x "$SRC/bin/wine" ]] || die "$SRC is not a built Gluon tree (no bin/wine); run ./scripts/build.sh"
-  [[ -f "$ROOT/components/launcher/Package.swift" ]] || die "components/launcher missing"
+  [[ -x "$SRC/bin/wine" ]] || die "$SRC is not a built runtime (no bin/wine); run ./scripts/build.sh --variant=$VARIANT"
+  [[ "$(cat "$SRC/share/gluon/variant" 2>/dev/null)" == "$VARIANT" ]] || die "$SRC is not a $VARIANT runtime"
   case "$OUT" in
     "$SRC" | "$SRC"/* | / | "$HOME") die "refusing to use $OUT as output directory" ;;
   esac
-  mkdir -p "$DL" "$LOGS"
+  mkdir -p "$LOGS"
 }
 
-# 1. Copy the tree, then add the launcher and the setup helper scripts.
+# 1. Copy the tree.
 copy_tree() {
   local excludes=(
-    --exclude=__pycache__ --exclude=.DS_Store --exclude=/include --exclude=/share/man --exclude=/lib/gptk
-    --exclude=/lib/pkgconfig '--exclude=*.a' '--exclude=/lib/wine/*/*.a'
+    --exclude=__pycache__ --exclude=.DS_Store '--exclude=/.gluon-*' --exclude=/include --exclude=/share/man
+    --exclude=/lib/gptk --exclude=/lib/pkgconfig '--exclude=*.a' '--exclude=/lib/wine/*/*.a'
   )
   local tool
   if [[ "$KEEP_DEV" == 0 ]]; then
@@ -91,13 +96,6 @@ copy_tree() {
   [[ -z "$(proprietary_graphics_files "$OUT")" ]] || die "D3DMetal files found in the staged runtime"
   # The vkd3d-proton installer script is not needed at runtime.
   rm -f "$OUT/lib/vkd3d-proton/setup_vkd3d_proton.sh"
-  # The launcher is never taken from $SRC: always rebuilt from components/launcher (replaces a fetched runtime's copy).
-  "$ROOT/scripts/install-launcher.sh" "$OUT"
-  mkdir -p "$OUT/scripts"
-  local script
-  for script in install-steam.sh import-gptk.sh fetch-legacycompat.sh gluon-setup.sh; do
-    install -m 755 "$ROOT/scripts/$script" "$OUT/scripts/$script"
-  done
 }
 
 # is_macho <file>: Mach-O thin/fat magic.
@@ -113,13 +111,18 @@ otool_deps() {
   otool -L "$1" 2>/dev/null | sed -n 's/^[[:space:]]\([^ ]*\) (.*/\1/p'
 }
 
+# Two lists: the Mach-O files the steps below change, and those inside an app bundle, which are only audited.
 list_macho_files() {
   local f
-  find "$OUT" -type f -perm -u+x -print | while read -r f; do
-    if is_macho "$f"; then
-      echo "$f"
-    fi
-  done | sort >"$MACHO_LIST"
+  : >"$MACHO_LIST"
+  : >"$BUNDLE_LIST"
+  while IFS= read -r f; do
+    is_macho "$f" || continue
+    case "$f" in
+      *.app/*) echo "$f" >>"$BUNDLE_LIST" ;;
+      *) echo "$f" >>"$MACHO_LIST" ;;
+    esac
+  done < <(find "$OUT" -type f -perm -u+x -print | sort)
   log "$(wc -l <"$MACHO_LIST" | tr -d ' ') Mach-O files to normalise"
 }
 
@@ -137,13 +140,12 @@ link_duplicate_dylibs() {
   done
 }
 
-# Rewrites the absolute install name and dependencies of every Mach-O file; anything that cannot be resolved to a
+# 2. Rewrites the absolute install name and dependencies of every Mach-O file; anything that cannot be resolved to a
 # sibling file is recorded and fails the run.
 relocate_macho_files() {
   local f d id dep
   while read -r f; do
     d="$(dirname "$f")"
-    # install name: absolute -> @rpath/<basename>
     id="$(otool -D "$f" 2>/dev/null | sed -n 2p || true)"
     case "$id" in
       /*)
@@ -151,7 +153,6 @@ relocate_macho_files() {
         install_name_tool -id "@rpath/$(basename "$f")" "$f"
         ;;
     esac
-    # dependencies: absolute and not system -> @loader_path/<basename> when that sibling exists
     otool_deps "$f" | sort -u | while read -r dep; do
       case "$dep" in /usr/lib/* | /System/* | @*) continue ;; esac
       if [[ -e "$d/$(basename "$dep")" ]]; then
@@ -170,18 +171,6 @@ relocate_macho_files() {
   rm -f "$BAD_MARKER"
 }
 
-# 3. Metadata.
-write_metadata() {
-  mkdir -p "$OUT/share/gluon" "$OUT/share/licenses"
-  {
-    echo "staged $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "source $(basename "$SRC")"
-    echo "launcher swift"
-  } >"$OUT/share/gluon/staged"
-  cp -f "$ROOT/LICENSE" "$OUT/share/licenses/gluon-LICENSE" 2>/dev/null || true
-  cp -f "$ROOT/docs/LICENSES.md" "$OUT/share/licenses/LICENSES.md" 2>/dev/null || true
-}
-
 strip_macho_files() {
   local f
   log "Stripping Mach-O (debug info; local symbols too, except in Gluon's own dylibs)"
@@ -193,23 +182,31 @@ strip_macho_files() {
   done <"$MACHO_LIST"
 }
 
+# The PE files of lib/wine and lib/wined3d. cx: the GNU MinGW strip of each architecture. arm64: llvm-mingw's
+# llvm-strip, which handles ARM64EC, AArch64 and i386 alike.
 strip_pe_files() {
-  local f
-  if ! command -v x86_64-w64-mingw32-strip >/dev/null || ! command -v i686-w64-mingw32-strip >/dev/null; then
-    warn "mingw strip not found; PE DLLs keep their debug info (install mingw-w64 on the build machine)"
-    return 0
-  fi
-  log "Stripping PE debug info (mingw strip --strip-debug) in lib/wine and lib/wined3d"
+  local f strip
   find "$OUT/lib/wine" "$OUT/lib/wined3d" -type f ! -perm -u+x | while read -r f; do
     if [[ "$(head -c2 "$f" 2>/dev/null)" == MZ ]]; then echo "$f"; fi
   done >"$PE_LIST"
-  # arch from the path: i386-windows -> i686 strip, otherwise x86_64
+  if [[ "$VARIANT" == arm64 ]]; then
+    strip="$LLVM_MINGW/bin/llvm-strip"
+    [[ -x "$strip" ]] || { warn "$strip not found; PE files keep their debug info"; return 0; }
+    log "Stripping PE debug info (llvm-strip --strip-debug)"
+    xargs -n 50 -P 4 "$strip" --strip-debug <"$PE_LIST" 2>/dev/null || true
+    return 0
+  fi
+  if ! command -v x86_64-w64-mingw32-strip >/dev/null || ! command -v i686-w64-mingw32-strip >/dev/null; then
+    warn "mingw strip not found; PE files keep their debug info (install mingw-w64 on the build machine)"
+    return 0
+  fi
+  log "Stripping PE debug info (mingw strip --strip-debug)"
   grep '/i386-windows/' "$PE_LIST" | xargs -n 50 -P 4 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true
   grep -v '/i386-windows/' "$PE_LIST" | xargs -n 50 -P 4 x86_64-w64-mingw32-strip --strip-debug 2>/dev/null || true
 }
 
-# 4. Strip, then sign again. Anything that was modified lost its signature: ad-hoc sign again (Gluon.app packaging
-# re-signs the whole bundle).
+# 3. Strip, then sign again what was changed: a changed Mach-O lost its signature (scripts/sign-runtime.sh replaces
+# these ad hoc signatures with the Developer ID one).
 strip_and_resign() {
   local f
   if [[ "$DO_STRIP" == 1 ]]; then
@@ -221,26 +218,27 @@ strip_and_resign() {
   done <"$MACHO_LIST"
 }
 
-# 5. Audit: no absolute dependency or install name may be left, and the shipped scripts must not embed repo paths.
+# 4. Metadata.
+write_metadata() {
+  mkdir -p "$OUT/share/gluon" "$OUT/share/licenses"
+  "$ROOT/scripts/runtime-hash.sh" --variant="$VARIANT" >"$OUT/share/gluon/runtime-hash"
+  cp -f "$ROOT/LICENSE" "$OUT/share/licenses/gluon-LICENSE"
+  cp -f "$ROOT/docs/LICENSES.md" "$OUT/share/licenses/LICENSES.md"
+}
+
+# Audit: no absolute dependency or install name may be left, and app bundles must still verify.
 audit_runtime() {
-  local f absdeps id fail=0
+  local f absdeps id app fail=0
   log "Auditing the staged runtime"
   while read -r f; do
     absdeps="$(otool_deps "$f" | grep -v -e '^/usr/lib/' -e '^/System/' -e '^@' || true)"
     [[ -z "$absdeps" ]] || { echo "ERROR: absolute dependency in $f: $absdeps"; fail=1; }
     id="$(otool -D "$f" 2>/dev/null | sed -n 2p)"
     case "$id" in /*) echo "ERROR: absolute install name in $f: $id"; fail=1 ;; esac
-  done <"$MACHO_LIST"
-  for f in "$OUT/gluon" "$OUT/scripts/gluon-setup"; do
-    if grep -q -e '/Users/' -e '/opt/homebrew' < <(strings -a "$f"); then echo "NOTE: $f embeds a host path (check)"; fi
-  done
-  for f in "$OUT/scripts/install-steam.sh" "$OUT/scripts/import-gptk.sh" "$OUT/scripts/fetch-legacycompat.sh" \
-    "$OUT/scripts/gluon-setup.sh"; do
-    if grep -n -e '/Users/' -e '/opt/homebrew' -e 'dist/gluon/' "$f" | grep -v -e '^[0-9]*:#' >/dev/null; then
-      echo "NOTE: $f mentions a repo path outside comments (check)"
-      grep -n -e '/Users/' -e '/opt/homebrew' "$f" | head -3
-    fi
-  done
+  done < <(cat "$MACHO_LIST" "$BUNDLE_LIST")
+  while IFS= read -r app; do
+    codesign --verify --strict "$app" || { echo "ERROR: $app does not verify"; fail=1; }
+  done < <(find "$OUT" -type d -name '*.app' -prune)
   [[ "$fail" == 0 ]] || die "audit failed"
 }
 
@@ -251,10 +249,10 @@ main() {
   list_macho_files
   link_duplicate_dylibs
   relocate_macho_files
-  write_metadata
   strip_and_resign
+  write_metadata
   audit_runtime
-  log "Runtime size: $(du -sh "$OUT" | cut -f1) (source $(du -sh "$SRC" | cut -f1); launcher: native swift)"
+  log "Runtime size: $(du -sh "$OUT" | cut -f1) (source $(du -sh "$SRC" | cut -f1))"
   log "Done: $OUT"
 }
 

@@ -1,3 +1,10 @@
+What: gives wine.app its own bundle id, the hardened-runtime entitlements FEX and Wine need, and an rpath to the
+runtime's lib/ folder.
+Why: Developer ID signing with the provisioning profile for io.github.douglasjunior.gluon.wine is what grants
+com.apple.developer.cross-architecture-support, which FEX needs for 4 KB pages; FEX's JIT and Wine's PE loader need
+JIT, unsigned executable memory and no library validation; the launcher passes DYLD variables. wine.app sits in
+lib/wine/aarch64-unix/wine.app/Contents/MacOS, five levels below lib/, where the runtime's own dylibs are.
+
 --- a/loader/wine_info.plist.in
 +++ b/loader/wine_info.plist.in
 @@ -9,7 +9,7 @@
@@ -5,7 +12,7 @@
      <string>wine</string>
      <key>CFBundleIdentifier</key>
 -    <string>org.winehq.wine</string>
-+    <string>io.github.douglasjunior.gluon</string>
++    <string>io.github.douglasjunior.gluon.wine</string>
      <key>CFBundleInfoDictionaryVersion</key>
      <string>6.0</string>
      <key>CFBundleName</key>

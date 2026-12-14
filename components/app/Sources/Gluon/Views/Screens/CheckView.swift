@@ -24,7 +24,7 @@ struct CheckView: View {
                 }
             } trailing: {
                 HStack {
-                    Button("Back") { model.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Back") { model.go(.variant) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") { model.go(.directx) }.buttonStyle(FilledButton())
                         .disabled(!model.requiredOK).keyboardShortcut(.defaultAction)
                 }

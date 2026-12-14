@@ -1,6 +1,6 @@
 include ../native.mk
 
-OUT ?= $(ROOT)/dist/gluon/lib
+OUT ?= $(ROOT)/dist/runtimes/cx/lib
 BUILD_DIR ?= $(ROOT)/build/overlay-glfix
 
 CFLAGS := -mmacosx-version-min=$(MIN_MACOS) -O2 $(WARNINGS) -I$(SHARED_DIR)

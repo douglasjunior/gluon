@@ -2,11 +2,11 @@ import XCTest
 @testable import GluonCore
 
 final class SetupJobPlanTests: XCTestCase {
-    func testInstallStepsOptionallyIncludeTheDefaultRow() {
+    func testInstallGetsTheRuntimeBeforeQuittingSteamAndOptionallySetsTheDefault() {
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: false),
-                       ["quit", "legacycompat", "register", "enabler", "reopen"])
+                       ["runtime", "quit", "legacycompat", "register", "enabler", "reopen"])
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: true),
-                       ["quit", "legacycompat", "register", "enabler", "default", "reopen"])
+                       ["runtime", "quit", "legacycompat", "register", "enabler", "default", "reopen"])
     }
 
     func testRemovalStepsDependOnTheKind() {

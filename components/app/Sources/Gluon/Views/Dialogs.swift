@@ -1,5 +1,6 @@
 import SwiftUI
 import GluonCore
+import GluonKit
 
 /// Asks which Steam.app to use when more than one copy was found.
 struct SteamChoiceDialog: View {
@@ -97,6 +98,42 @@ struct DirectXOfferDialog: View {
                     Button { model.declineOffer(appId: offer.id) } label: { Text(verbatim: offer.notNowTitle) }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button { model.acceptOffer(appId: offer.id) } label: { Text(verbatim: offer.useTitle) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}
+
+/// Confirms a change of a game's runtime: each runtime keeps its own copy of the game's Windows files.
+struct VariantChangeDialog: View {
+    @EnvironmentObject var model: AppModel
+    let change: VariantChange
+
+    private var target: WineVariant { change.variant ?? model.defaultVariant(of: change.appId) }
+
+    var body: some View {
+        Modal(width: 500) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("Run %@ with %@?", change.gameName, target.title))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("""
+                Each option keeps its own copy of the game's Windows files. Gluon moves your saves in Documents, \
+                Saved Games and AppData over to the one in use.
+                """).font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                WarningLabel(text: Text("""
+                Progress the game keeps anywhere else can be lost, unless the game uses Steam Cloud.
+                """)).fixedSize(horizontal: false, vertical: true)
+                if !model.isInstalled(target) {
+                    Text("Gluon downloads it first. The game can start once the download is done.")
+                        .font(.system(size: 12)).foregroundColor(Theme.text3)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Switch") { model.confirmVariantChange(change) }
                         .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                 }
             }

@@ -60,43 +60,10 @@
     },
     {
       "type": "framework",
-      "bom-ref": "wine-upstream",
-      "name": "wine-upstream",
-      "version": "11.0",
-      "description": "Upstream WineHQ wine-11.0 (tag commit db11d0fe6a169c457e23d007e20404643d067aa8); optional variant, build.sh --wine=upstream",
-      "purl": "pkg:generic/wine-upstream@11.0?download_url=https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "LGPL-2.1-or-later"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz"
-        }
-      ],
-      "properties": [
-        {
-          "name": "gluon:kind",
-          "value": "archive"
-        }
-      ]
-    },
-    {
-      "type": "framework",
       "bom-ref": "wine-arm64",
       "name": "wine-arm64",
       "version": "12.0-rc2",
-      "description": "Upstream WineHQ wine-12.0-rc2 with native ARM64 macOS support; optional variant, build.sh --wine=arm64",
+      "description": "WineHQ wine-12.0-rc2, built as ARM64EC for the arm64 variant (build.sh --variant=arm64)",
       "purl": "pkg:generic/wine-arm64@12.0-rc2?download_url=https://dl.winehq.org/wine/source/12.0/wine-12.0-rc2.tar.xz",
       "hashes": [
         {
@@ -181,6 +148,235 @@
         {
           "type": "distribution",
           "url": "https://codeload.github.com/dbc-hbin/FEX-darwin/tar.gz/08348006f2362249d5d4957c955bfc3a9e76e0fd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "fex",
+      "name": "fex",
+      "version": "e3b30dda25342362588ed1096494bea019cde4cd",
+      "description": "FEX-Emu x86 and x86-64 emulator, tag FEX-2611: the upstream commit the FEX-darwin patch queue applies to (Darwin/provenance.json)",
+      "purl": "pkg:github/FEX-Emu/FEX@e3b30dda25342362588ed1096494bea019cde4cd",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "80316828df9b56604d0bc8c17bd2fa9b8e32af8e77bb25b1cd247d3d7593dcc2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/FEX-Emu/FEX/tar.gz/e3b30dda25342362588ed1096494bea019cde4cd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-fmt",
+      "name": "fex-fmt",
+      "version": "c07e2aa4b130b4fd359a1c6455a5201b17af01fa",
+      "description": "{fmt} 12.2.1, FEX's External/fmt submodule, linked statically into FEX",
+      "purl": "pkg:github/fmtlib/fmt@c07e2aa4b130b4fd359a1c6455a5201b17af01fa",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e0099a9035521b29523915fae2e5f1b38229df896191e4a046f7b0d55a45c7d2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/c07e2aa4b130b4fd359a1c6455a5201b17af01fa"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-range-v3",
+      "name": "fex-range-v3",
+      "version": "ca1388fb9da8e69314dda222dc7b139ca84e092f",
+      "description": "range-v3 0.12.0, FEX's External/range-v3 submodule (header-only, compiled into FEX)",
+      "purl": "pkg:github/ericniebler/range-v3@ca1388fb9da8e69314dda222dc7b139ca84e092f",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "57a6fca5d60a85b84e8efecc62f0ca064e6b1f89b97b513284fe7f5bd43d49eb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSL-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/ericniebler/range-v3/tar.gz/ca1388fb9da8e69314dda222dc7b139ca84e092f"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-rpmalloc",
+      "name": "fex-rpmalloc",
+      "version": "ed227446afce6ff505b312bae1e10a3daaeeea39",
+      "description": "FEX's fork of rpmalloc, its External/rpmalloc submodule, linked statically into FEX",
+      "purl": "pkg:github/FEX-Emu/rpmalloc@ed227446afce6ff505b312bae1e10a3daaeeea39",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f14761cc0c8976aed669475087021661f269699ef8297885b665eed4b764b087"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Unlicense OR 0BSD"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/FEX-Emu/rpmalloc/tar.gz/ed227446afce6ff505b312bae1e10a3daaeeea39"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-unordered-dense",
+      "name": "fex-unordered-dense",
+      "version": "3234af2c03549bc85656bfd3a86993bf1cd8aef1",
+      "description": "unordered_dense 4.8.1, FEX's External/unordered_dense submodule (header-only, compiled into FEX)",
+      "purl": "pkg:github/martinus/unordered_dense@3234af2c03549bc85656bfd3a86993bf1cd8aef1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aa68d77ef88475db710bf647017f5ccb13ceec6f55f3defa37e995b043eb990b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/martinus/unordered_dense/tar.gz/3234af2c03549bc85656bfd3a86993bf1cd8aef1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-xxhash",
+      "name": "fex-xxhash",
+      "version": "e626a72bc2321cd320e953a0ccf1584cad60f363",
+      "description": "xxHash 0.8.3 library, FEX's External/xxhash submodule, linked statically into FEX",
+      "purl": "pkg:github/Cyan4973/xxHash@e626a72bc2321cd320e953a0ccf1584cad60f363",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "34e71c085636fbc1726482996d92719d0a16e6a6097970ecf2990a27b3821162"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/Cyan4973/xxHash/tar.gz/e626a72bc2321cd320e953a0ccf1584cad60f363"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-cpp-optparse",
+      "name": "fex-cpp-optparse",
+      "version": "9f94388a339fcbb0bc95c17768eb786c85988f6e",
+      "description": "cpp-optparse, FEX's Source/Common/cpp-optparse submodule, linked statically into FEX",
+      "purl": "pkg:github/Sonicadvance1/cpp-optparse@9f94388a339fcbb0bc95c17768eb786c85988f6e",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "68e6b500890270517d226abbc3610135de1600ddde29f44c9b68cca5e2a17f60"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/Sonicadvance1/cpp-optparse/tar.gz/9f94388a339fcbb0bc95c17768eb786c85988f6e"
         }
       ],
       "properties": [

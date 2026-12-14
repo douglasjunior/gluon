@@ -39,34 +39,29 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(Verb.run.isPathQuery)
     }
 
-    func testWineCommandWrapsRosettaAndReappliesDyld() {
-        let env = ["DYLD_FALLBACK_LIBRARY_PATH": "/l:", "OTHER": "x"]
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: nil),
-                       ["/usr/bin/arch", "-x86_64", "/usr/bin/env", "DYLD_FALLBACK_LIBRARY_PATH=/l:", "/rt/bin/wine"])
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: "rosetta").count, 5)
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: "fex"), ["/rt/bin/wine"])
+    func testTheBridgeIsLookedUpAmongTheVariantsOwn64BitFiles() {
+        for variant in WineVariant.allCases {
+            let c = makeContext(tmp, variant: variant)
+            XCTAssertNil(Launcher.bridge(ctx: c), "no bridge shipped")
+            for folder in ["x86_64-windows", "aarch64-windows"] {
+                write(FileSystem.join(c.lib, "wine", folder, "gluon_bridge.exe"))
+            }
+            XCTAssertEqual(Launcher.bridge(ctx: c),
+                           FileSystem.join(c.lib, "wine", variant.windows64Folder, "gluon_bridge.exe"))
+            try? FileManager.default.removeItem(atPath: FileSystem.join(c.lib, "wine"))
+        }
+        XCTAssertEqual(WineVariant.cx.windows64Folder, "x86_64-windows")
+        XCTAssertEqual(WineVariant.arm64.windows64Folder, "aarch64-windows")
     }
 
-    func testArm64VariantDisablesD3DMetalAndUsesNativeWine() {
-        let caps = BackendSelection.Capabilities(variant: .arm64, hasKosmicKrispICD: false,
-                                                 hasVulkanDriver: false, hasGPTK: true)
-        XCTAssertNotNil(BackendSelection.unavailability(of: .d3dmetal, caps))
-        XCTAssertNil(BackendSelection.unavailability(of: .dxmt, caps))
-        var env: [String: String] = [:]
-        Tuning.applyDefaults(variant: .arm64, to: &env)
-        XCTAssertEqual(env[EnvKey.fexCarryExtraEflags], "0")
-    }
-
-    func testBridgedCommandOnlyWhenTheBridgeExists() {
-        XCTAssertEqual(WineCommand.bridged(wine: ["w"], bridge: "b.exe", args: ["g.exe", "-x"]),
-                       ["w", "b.exe", "g.exe", "-x"])
-        XCTAssertEqual(WineCommand.bridged(wine: ["w"], bridge: nil, args: ["g.exe"]), ["w", "g.exe"])
-    }
-
-    func testDryRunReportShowsOnlyRelevantKeysInByteOrder() {
-        let text = DryRunReport.render(env: ["WINEPREFIX": "/p", "HOME": "/h", "GLUON_LOG": "1", "VK_X": "v"],
-                                       cmd: ["wine", "a b"], cwd: nil, log: nil, actions: ["mkdir -p /p"])
+    func testDryRunReportShowsTheRuntimeAndOnlyRelevantKeysInByteOrder() {
+        let ctx = Context(root: "/rt", env: [:], variant: .arm64, variantSource: .quirk, gptk: "/g", login: "t")
+        let text = DryRunReport(ctx: ctx, env: ["WINEPREFIX": "/p", "HOME": "/h", "GLUON_LOG": "1", "VK_X": "v"],
+                                cmd: ["wine", "a b"], actions: ["mkdir -p /p"]).text
         XCTAssertEqual(text, """
+            == runtime ==
+            arm64 (the game's quirk)
+            /rt
             == env ==
             GLUON_LOG=1
             VK_X=v
@@ -82,8 +77,10 @@ final class LauncherTests: XCTestCase {
             mkdir -p /p
 
             """)
-        let withCwd = DryRunReport.render(env: [:], cmd: [], cwd: "/w", log: "/l", actions: [])
-        XCTAssertTrue(withCwd.contains("== cwd ==\n/w\n"))
+        var withCwd = DryRunReport(ctx: ctx, env: [:], cmd: [], actions: [])
+        withCwd.cwd = "/w"
+        withCwd.log = "/l"
+        XCTAssertTrue(withCwd.text.contains("== cwd ==\n/w\n== log ==\n/l\n"))
     }
 
     func testLastRunLogHonorsGluonAppSupport() {
@@ -213,5 +210,57 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
                                      ops: Ops(stderr: { console.append($0) })), 1)
         XCTAssertEqual(console.count, 1)
+    }
+
+    // MARK: The runtime
+
+    private var support: String { FileSystem.join(tmp, "support") }
+    private func launchEnv(_ extra: [String: String]) -> [String: String] {
+        ["HOME": FileSystem.join(tmp, "home"), "GLUON_APP_SUPPORT": support].merging(extra) { _, new in new }
+    }
+
+    func testALaunchOnAMissingRuntimeRecordsItForTheGameAndOpensGluonApp() {
+        var commands: [[String]] = []
+        var console: [String] = []
+        let ops = Ops(stderr: { console.append($0) }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        let rc = Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"],
+                               env: launchEnv(["SteamAppId": "312660"]), ops: ops)
+        XCTAssertEqual(rc, 1)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "312660").pendingRuntime, .arm64)
+        XCTAssertEqual(commands, [["/usr/bin/open", "-b", GluonApp.bundleIdentifier]])
+        XCTAssertEqual(console, [PendingRuntime.message(.init(variant: .arm64, source: .quirk,
+                                                              runtime: FileSystem.join(support, "runtimes/arm64"),
+                                                              isInstalled: false))])
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "last-run.log")), "nothing was started")
+    }
+
+    func testAStartOnTheInstalledRuntimeEndsAnEarlierRequestAndRunsItsWineWithoutRosetta() {
+        let runtime = FileSystem.join(support, "runtimes/arm64")
+        write(FileSystem.join(runtime, "share/gluon/variant"), "arm64\n")
+        let wine = FileSystem.join(runtime, "bin/wine")
+        write(wine, "#!/bin/sh\n[ \"$1\" = /tool.exe ]\n")
+        chmod(wine, 0o755)
+        var state = GameState()
+        state.pendingRuntime = .arm64
+        try! state.save(appSupport: support, appId: "312660", ops: Ops(stderr: { _ in }))
+        let rc = Launcher.main(argv: ["gluon", "run", "/tool.exe"], env: launchEnv(["SteamAppId": "312660"]),
+                               ops: Ops(stderr: { _ in }))
+        XCTAssertEqual(rc, 0, "bin/wine ran directly with the program as its first argument")
+        XCTAssertNil(GameState.load(appSupport: support, appId: "312660").pendingRuntime)
+    }
+
+    func testARuntimeRootThatIsNoRuntimeStopsTheLaunch() {
+        var console: [String] = []
+        let rc = Launcher.main(argv: ["gluon", "run", "/x.exe"], env: launchEnv(["GLUON_RUNTIME_ROOT": tmp]),
+                               ops: Ops(stderr: { console.append($0) }))
+        XCTAssertEqual(rc, 1)
+        XCTAssertEqual(console, ["gluon: \(VariantResolver.Failure.notARuntime(tmp))\n"])
+    }
+
+    func testPathQueriesNeedNoRuntime() {
+        var commands: [[String]] = []
+        let ops = Ops(stderr: { _ in }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "getcompatpath", "/x"], env: launchEnv([:]), ops: ops), 0)
+        XCTAssertEqual(commands, [])
     }
 }

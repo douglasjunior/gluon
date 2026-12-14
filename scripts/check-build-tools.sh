@@ -1,6 +1,6 @@
 #!/bin/bash
-# Checks that the MinGW toolchain CI installed is the pinned version. MinGW compiles the Wine DLLs CI builds and strips
-# the DLLs the release ships, so its version changes shipped bytes; Homebrew cannot install an older one, so a new
+# Checks that the MinGW toolchain CI installed is the pinned version. MinGW compiles the cx runtime's Wine DLLs and strips
+# them, so its version changes shipped bytes; Homebrew cannot install an older one, so a new
 # release must be a deliberate edit here. The script is a runtime-hash input, so that edit also rebuilds the runtime.
 set -euo pipefail
 

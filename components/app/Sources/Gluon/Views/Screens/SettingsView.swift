@@ -5,35 +5,13 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Modal(width: 620) {
+        Modal(width: 880) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Settings").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text1)
-                SectionLabel(text: "In games")
-                toggle("Steam overlay in games", "Shows Steam's overlay (friends, chat, screenshots) while you play.",
-                       $model.settings.overlayShim)
-                toggle("Faster multithreading (recommended)",
-                       "Helps many games run smoother. Turn it off only if a game misbehaves.",
-                       $model.settings.msync)
-                toggle("Save detailed logs for bug reports",
-                       "Makes games a little slower. Turn it on only when asked, to help fix a problem.",
-                       $model.settings.verboseLogging)
-                toggle("Show performance HUD",
-                       "Shows frame rate, GPU time and memory in a corner of the game, using Apple's Metal HUD.",
-                       $model.settings.performanceHud)
-                Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(Theme.text3)
-                SectionLabel(text: "Help")
-                row(ActionRow(title: "Show logs in Finder",
-                              hint: "Folder with the logs to attach to a bug report.",
-                              button: "Open", icon: "folder", tint: Theme.text1)) {
-                    NSWorkspace.shared.open(model.paths.logsDir)
+                HStack(alignment: .top, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 10) { inGames }.frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 10) { maintenance }.frame(maxWidth: .infinity)
                 }
-                SectionLabel(text: "Remove")
-                row(ActionRow(title: "Restore Steam",
-                              hint: "Take Gluon out of Steam and put Steam back the way it was.",
-                              button: "Restore Steam", icon: nil, tint: Theme.danger)) { openPreview(.restore) }
-                row(ActionRow(title: "Uninstall Gluon",
-                              hint: "Removes Gluon's files and its Steam changes. Your games are not deleted.",
-                              button: "Uninstall Gluon", icon: nil, tint: Theme.danger)) { openPreview(.uninstall) }
                 SectionLabel(text: "About")
                 HStack(alignment: .bottom) {
                     about
@@ -44,6 +22,40 @@ struct SettingsView: View {
             }
         }
         .onChange(of: model.settings) { _ in model.saveSettings() }
+    }
+
+    @ViewBuilder private var inGames: some View {
+        SectionLabel(text: "In games")
+        toggle("Steam overlay in games", "Shows Steam's overlay (friends, chat, screenshots) while you play.",
+               $model.settings.overlayShim)
+        toggle("Faster multithreading (recommended)",
+               "Helps many games run smoother. Turn it off only if a game misbehaves. Applies to Rosetta (x86) only.",
+               $model.settings.msync)
+        toggle("Save detailed logs for bug reports",
+               "Makes games a little slower. Turn it on only when asked, to help fix a problem.",
+               $model.settings.verboseLogging)
+        toggle("Show performance HUD",
+               "Shows frame rate, GPU time and memory in a corner of the game, using Apple's Metal HUD.",
+               $model.settings.performanceHud)
+        Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(Theme.text3)
+    }
+
+    @ViewBuilder private var maintenance: some View {
+        SectionLabel(text: "How games run")
+        RuntimeSettings()
+        SectionLabel(text: "Help")
+        row(ActionRow(title: "Show logs in Finder",
+                      hint: "Folder with the logs to attach to a bug report.",
+                      button: "Open", icon: "folder", tint: Theme.text1)) {
+            NSWorkspace.shared.open(model.paths.logsDir)
+        }
+        SectionLabel(text: "Remove")
+        row(ActionRow(title: "Restore Steam",
+                      hint: "Take Gluon out of Steam and put Steam back the way it was.",
+                      button: "Restore Steam", icon: nil, tint: Theme.danger)) { openPreview(.restore) }
+        row(ActionRow(title: "Uninstall Gluon",
+                      hint: "Removes Gluon's files and its Steam changes. Your games are not deleted.",
+                      button: "Uninstall Gluon", icon: nil, tint: Theme.danger)) { openPreview(.uninstall) }
     }
 
     /// Compact, secondary block: version and license, author, project links.

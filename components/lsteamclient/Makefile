@@ -5,7 +5,7 @@ include ../native.mk
 # The PE side is built by Wine's own makefiles. build-steam.sh passes the paths of the Wine variant it builds.
 WINE_SRC ?= $(ROOT)/third_party/wine-cx
 WINE_BUILD ?= $(ROOT)/build/wine-cx
-OUT ?= $(ROOT)/dist/gluon/lib/wine/x86_64-unix
+OUT ?= $(ROOT)/dist/runtimes/cx/lib/wine/x86_64-unix
 BUILD_DIR ?= $(ROOT)/build/lsteamclient-unix-$(notdir $(WINE_BUILD))
 
 LSC_SRC := $(WINE_SRC)/dlls/lsteamclient
@@ -14,8 +14,9 @@ CPP_SRCS := $(shell cat $(CPP_LIST) 2>/dev/null)
 CPP_OBJS := $(addprefix $(BUILD_DIR)/,$(CPP_SRCS:=.o))
 GLUON_OBJS := $(BUILD_DIR)/gluon_compat.o $(BUILD_DIR)/gluon_status_report.o
 
-TARGET_ARCH ?= x86_64
-TARGET_FLAGS := -arch $(TARGET_ARCH) -mmacosx-version-min=$(MIN_MACOS)
+# The Mach-O architecture of the variant's Unix side (x86_64 for cx, arm64 for arm64).
+MAC_ARCH ?= x86_64
+TARGET_FLAGS := -arch $(MAC_ARCH) -mmacosx-version-min=$(MIN_MACOS)
 ARCH_FLAGS := $(TARGET_FLAGS) -fPIC -O2
 WINE_FLAGS := -I$(WINE_BUILD)/include -I$(WINE_SRC)/include -D__WINESRC__ -DWINE_UNIX_LIB
 # Proton's flags for its generated wrappers, which reach into private members of the Steamworks classes.

@@ -1,0 +1,190 @@
+import XCTest
+import GluonKit
+@testable import GluonCore
+
+/// RuntimeStore and RuntimeInstaller against a temp home, a fake download and a fake (or real, uncompressed) tar.
+final class RuntimeInstallerTests: XCTestCase {
+    private let fm = FileManager.default
+    private var home = URL(fileURLWithPath: "/")
+    private var paths: Paths { Paths(home: home) }
+    private let archive = Data("pretend this is a runtime archive".utf8)
+    private let newHash = String(repeating: "1", count: 64)
+    private let oldHash = String(repeating: "0", count: 64)
+
+    override func setUpWithError() throws {
+        home = fm.temporaryDirectory.appendingPathComponent("gluon-runtimes-" + UUID().uuidString)
+            .resolvingSymlinksInPath()
+        try fm.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? fm.removeItem(at: home) }
+
+    private func write(_ text: String, _ url: URL) throws {
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    /// A runtime folder as a release unpacks it, marked with its variant and hash.
+    private func makeRuntime(at dir: URL, variant: String, hash: String?, file: String = "bin/wine") throws {
+        try write(variant + "\n", dir.appendingPathComponent("share/gluon/variant"))
+        if let hash { try write(hash + "\n", dir.appendingPathComponent("share/gluon/runtime-hash")) }
+        try write("binary", dir.appendingPathComponent(file))
+    }
+
+    private func release(sha256: String? = nil, size: Int64? = nil) -> RuntimeRelease {
+        RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.zst")!,
+                       sha256: sha256 ?? Hashing.sha256Hex(archive), size: size ?? Int64(archive.count))
+    }
+
+    /// An installer whose download writes `archive` and whose unpack builds `runtime/` with the given marker.
+    private func installer(variant: String = "arm64", hash: String? = nil) -> RuntimeInstaller {
+        var installer = RuntimeInstaller(paths: paths)
+        let data = archive
+        installer.download = { _, file, progress in
+            progress(Int64(data.count) / 2)
+            try data.write(to: file)
+            progress(Int64(data.count))
+        }
+        let hash = hash ?? newHash
+        installer.unpack = { [self] _, folder in
+            try makeRuntime(at: folder.appendingPathComponent("runtime"), variant: variant, hash: hash,
+                            file: "bin/new")
+        }
+        return installer
+    }
+
+    private var leftovers: [String] {
+        ((try? fm.contentsOfDirectory(atPath: paths.runtimesDir.path)) ?? []).filter { $0.hasPrefix(".") }
+    }
+
+    // MARK: Store
+
+    func testTheStoreReadsTheMarkers() throws {
+        let store = RuntimeStore(paths: paths)
+        XCTAssertNil(store.installed(.cx))
+        try makeRuntime(at: paths.runtimeDir(.cx), variant: "cx", hash: oldHash)
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "cx", hash: nil)   // the wrong runtime in the folder
+        XCTAssertEqual(store.installed(.cx), InstalledRuntime(variant: .cx, hash: oldHash, isLinked: false))
+        XCTAssertNil(store.installed(.arm64))
+        XCTAssertEqual(store.installedRuntimes().map(\.variant), [.cx])
+        XCTAssertGreaterThan(store.diskUsage(of: .cx) ?? 0, 0)
+        try store.remove(.cx)
+        XCTAssertFalse(paths.runtimeDir(.cx).entryExists)
+    }
+
+    func testLinkingADevelopmentRuntime() throws {
+        let store = RuntimeStore(paths: paths)
+        let built = home.appendingPathComponent("dist/runtimes/arm64")
+        try makeRuntime(at: built, variant: "arm64", hash: nil)
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash)
+        try store.link(.arm64, to: built)
+        XCTAssertEqual(paths.runtimeDir(.arm64).symlinkDestination, built.path)
+        XCTAssertEqual(store.installed(.arm64)?.isLinked, true)
+        XCTAssertNil(store.diskUsage(of: .arm64), "a linked runtime's files belong to the checkout")
+        XCTAssertThrowsError(try store.link(.cx, to: built), "the marker names arm64")
+        try store.remove(.arm64)
+        XCTAssertTrue(built.isExistingDirectory, "removing a link keeps the checkout's runtime")
+    }
+
+    // MARK: Installer
+
+    func testInstallsAVerifiedRuntimeAndReportsProgress() async throws {
+        final class Phases: @unchecked Sendable { var all: [RuntimeInstallPhase] = [] }
+        let phases = Phases()
+        try await installer().install(.arm64, release: release()) { phases.all.append($0) }
+        let installed = try XCTUnwrap(RuntimeStore(paths: paths).installed(.arm64))
+        XCTAssertEqual(installed.hash, newHash)
+        XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/new").isRegularFile)
+        let total = Int64(archive.count)
+        XCTAssertEqual(phases.all, [.downloading(received: 0, total: total),
+                                    .downloading(received: total / 2, total: total),
+                                    .downloading(received: total, total: total), .verifying, .unpacking])
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testAnUpdateReplacesTheOldRuntimeWhole() async throws {
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash, file: "bin/old")
+        try await installer().install(.arm64, release: release())
+        XCTAssertFalse(paths.runtimeDir(.arm64).appendingPathComponent("bin/old").entryExists)
+        XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/new").isRegularFile)
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testADownloadReplacesADevelopmentLinkButNotWhatItPointsTo() async throws {
+        let built = home.appendingPathComponent("dist/runtimes/arm64")
+        try makeRuntime(at: built, variant: "arm64", hash: nil, file: "bin/dev")
+        try RuntimeStore(paths: paths).link(.arm64, to: built)
+        try await installer().install(.arm64, release: release())
+        XCTAssertFalse(paths.runtimeDir(.arm64).isSymlink)
+        XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/new").isRegularFile)
+        XCTAssertTrue(built.appendingPathComponent("bin/dev").isRegularFile)
+    }
+
+    func testRefusesAnArchiveThatDoesNotMatchTheCatalog() async throws {
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash, file: "bin/old")
+        let wrong: [(RuntimeInstaller, RuntimeRelease)] = [
+            (installer(), release(sha256: oldHash)),
+            (installer(), release(size: 1)),
+            (installer(variant: "cx"), release()),
+            (installer(hash: oldHash), release()),
+        ]
+        for (installer, release) in wrong {
+            do {
+                try await installer.install(.arm64, release: release)
+                XCTFail("installed a runtime that does not match")
+            } catch {
+                XCTAssertTrue(error is SetupError, "\(error)")
+            }
+            XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/old").isRegularFile,
+                          "the installed runtime stays")
+            XCTAssertEqual(leftovers, [])
+        }
+    }
+
+    func testAFailedDownloadIsReportedAndLeavesNothing() async throws {
+        var failing = installer()
+        failing.download = { _, _, _ in throw URLError(.notConnectedToInternet) }
+        do {
+            try await failing.install(.arm64, release: release())
+            XCTFail("a failed download installed something")
+        } catch {
+            XCTAssertTrue("\(error)".contains("could not download the arm64 runtime"), "\(error)")
+        }
+        XCTAssertNil(RuntimeStore(paths: paths).installed(.arm64))
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testCancellingLeavesTheInstalledRuntime() async throws {
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash, file: "bin/old")
+        var slow = installer()
+        slow.download = { _, _, _ in
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+        }
+        let task = Task { [slow, release = release()] in try await slow.install(.arm64, release: release) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        task.cancel()
+        do {
+            try await task.value
+            XCTFail("a cancelled install finished")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/old").isRegularFile)
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testTheRealUnpackReadsATarWithARuntimeFolder() async throws {
+        let source = home.appendingPathComponent("source")
+        try makeRuntime(at: source.appendingPathComponent("runtime"), variant: "arm64", hash: newHash)
+        let tar = home.appendingPathComponent("runtime.tar")
+        let packed = try await ProcessRunner.run("/usr/bin/tar", ["-cf", tar.path, "-C", source.path, "runtime"])
+        XCTAssertTrue(packed.ok, packed.output)
+        let data = try Data(contentsOf: tar)
+        var real = RuntimeInstaller(paths: paths)
+        real.download = { _, file, _ in try data.write(to: file) }
+        let release = RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/r.tar")!,
+                                     sha256: Hashing.sha256Hex(data), size: Int64(data.count))
+        try await real.install(.arm64, release: release)
+        XCTAssertEqual(RuntimeStore(paths: paths).installed(.arm64)?.hash, newHash)
+    }
+}

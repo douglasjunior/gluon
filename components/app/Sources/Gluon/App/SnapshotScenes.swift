@@ -11,12 +11,12 @@ enum SnapshotScenes {
     private static let steam = [SteamInstall(path: "/Applications/Steam.app", exists: true),
                                 SteamInstall(path: "/Users/player/Applications/Steam.app", exists: false)]
 
-    /// The baseline every scene starts from: Steam found, not running from a disk image.
+    /// The baseline every scene starts from: Steam found, a runtime catalog, `cx` installed.
     static func prepare(_ model: AppModel) {
-        model.moveNeeded = false
         model.steamChecked = true
         model.steamInstalls = steam
         model.selectedSteam = steam[0].path
+        prepareRuntimes(model)
     }
 
     // MARK: Fixtures
@@ -58,6 +58,8 @@ enum SnapshotScenes {
         model.previewMode = .install
         model.progress.failed = failedAt != nil
         model.progress.rows = [
+            TaskRow(id: "runtime", title: L("Get %@", WineVariant.cx.title), detail: L("Done"), status: .done,
+                    seconds: 95),
             TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Done"), status: .done, seconds: 4),
             TaskRow(id: "legacycompat", title: L("Get Steam's compatibility files"), detail: L("Done"), status: .done,
                     seconds: 2),
@@ -89,12 +91,12 @@ enum SnapshotScenes {
             failedAt: "quit",
             detail: L("Steam is still open. Quit Steam yourself (Steam menu, then Quit), then press Try again.")
         )
-        model.progress.rows[0].seconds = nil
-        model.progress.rows[3].status = .waiting
-        model.progress.rows[3].detail = L("Waiting")
+        model.progress.rows[1].seconds = nil
+        model.progress.rows[4].status = .waiting
+        model.progress.rows[4].detail = L("Waiting")
     }
 
-    private static func withGames(_ model: AppModel) {
+    static func withGames(_ model: AppModel) {
         let now = Date()
         model.state.steamMode = .installed
         model.state.defaultForWindowsGames = true
@@ -111,7 +113,7 @@ enum SnapshotScenes {
 
     // MARK: Scenes
 
-    static let all: [SnapshotScene] = wizardScenes + progressScenes + homeScenes + dialogScenes
+    static let all: [SnapshotScene] = wizardScenes + progressScenes + homeScenes + dialogScenes + runtimeScenes
 
     private static let wizardScenes: [SnapshotScene] = [
         ("01-welcome", { $0.route = .welcome }),
@@ -267,14 +269,12 @@ enum SnapshotScenes {
             $0.presented = .directXOffer(
                 DirectXOffer(id: "2", gameName: "Sample Game Two With A Long Title That Keeps Going", lower: .d3d9))
         }),
-        ("16-move-to-applications", { $0.moveNeeded = true }),
-        ("16b-move-failed", { $0.moveNeeded = true; $0.moveFailed = true }),
     ]
 }
 
 extension SnapshotScenes {
     /// Sample Game One ships DirectX 9 and 10 and runs on the lower path; Game Two ships 9 and 11.
-    fileprivate static func withLowerDirectXGames(_ model: AppModel) {
+    static func withLowerDirectXGames(_ model: AppModel) {
         withGames(model)
         var first = GameState()
         first.directX = [.d3d9, .d3d10]

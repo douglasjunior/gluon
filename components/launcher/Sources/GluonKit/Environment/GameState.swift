@@ -16,11 +16,15 @@ public struct GameState: Codable, Equatable {
     public var suggestionPending = false
     /// The user declined the offer; it is not made again.
     public var suggestionDismissed = false
+    /// The runtime the user chose for this game in Gluon.app; nil follows the quirk and the default (ADR 0057).
+    public var variant: WineVariant?
+    /// The launcher stopped because this variant's runtime is not installed: Gluon.app should offer its download.
+    public var pendingRuntime: WineVariant?
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case directX, exe, exeMtime, useLowerDirectX, suggestionPending, suggestionDismissed
+        case directX, exe, exeMtime, useLowerDirectX, suggestionPending, suggestionDismissed, variant, pendingRuntime
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -37,6 +41,8 @@ public struct GameState: Codable, Equatable {
         useLowerDirectX = value(.useLowerDirectX, defaults.useLowerDirectX)
         suggestionPending = value(.suggestionPending, defaults.suggestionPending)
         suggestionDismissed = value(.suggestionDismissed, defaults.suggestionDismissed)
+        variant = value(.variant, defaults.variant)
+        pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
     }
 
     // MARK: Derived

@@ -1,11 +1,10 @@
 #!/bin/bash
 # Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 #
-# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo]
+# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [--compression ulmo|ulfo|udzo]
 #                                 [--no-verify] [--sign <identity>] [--no-notarize]
-#                                 [-- <extra scripts/stage-runtime.sh flags>]
 #
-# Steps: build.sh -> stage-runtime.sh -> legal files -> components/app/build-app.sh -> D3DMetal/GPTK audit -> DMG ->
+# Steps: build-tool.sh -> runtimes.json -> legal files -> components/app/build-app.sh -> D3DMetal/GPTK audit -> DMG ->
 # (Developer ID) sign, notarize and staple -> sha256 -> verification. See --help for the options, the signing
 # environment and docs/RELEASING.md for the release flow.
 set -euo pipefail
@@ -14,17 +13,14 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly REPO_URL="https://github.com/douglasjunior/gluon"
-readonly STAGED_RUNTIME="build/runtime-stage/runtime"
+readonly VARIANTS=(cx arm64)
 
 VERSION="$(default_version)"
-SKIP_BUILD=0
-REUSE_STAGE=0
+RUNTIMES_JSON=""
 VERIFY=1
 COMPRESSION=ulmo
 SIGN_ID="${GLUON_SIGN_IDENTITY:-}"
 NOTARIZE=1
-STAGE_FLAGS=()
-read -r -a STAGE_FLAGS <<<"${PACKAGE_STAGE_FLAGS:-}"
 
 # Derived by resolve_signing_mode and later steps.
 DEVID=0 NOTARY=0
@@ -36,29 +32,29 @@ usage() {
   comment_block <<'EOF'
 Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 
-Usage: ./scripts/package-app.sh [--version X.Y.Z] [--skip-build|--reuse-stage] [--compression ulmo|ulfo|udzo] [--no-verify]
-                                [--sign <identity>] [--no-notarize] [-- <extra scripts/stage-runtime.sh flags, e.g. --no-strip>]
+Usage: ./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [--compression ulmo|ulfo|udzo]
+                                [--no-verify] [--sign <identity>] [--no-notarize]
   --version      version for Info.plist, volume name and file name (default: default_version in scripts/lib/common.sh)
-  --skip-build   do not run build.sh: use dist/gluon as it is (for example a prebuilt runtime fetched with
-                 scripts/runtime-artifact.sh) and still run stage-runtime.sh with the stage flags
-  --reuse-stage  skip build.sh AND stage-runtime.sh: reuse build/runtime-stage/runtime as it is (stage flags ignored)
+  --runtimes     the runtimes.json the app downloads its runtimes from. Default: written by
+                 `scripts/runtime-artifact.sh runtimes-json` for the current hash of every variant, whose releases must
+                 exist
   --compression  DMG image format: ulmo = LZMA (default; macOS 10.15+, smallest), ulfo = LZFSE (10.11+, fastest to
                  mount), udzo = zlib (any macOS). Gluon requires macOS 15, so all three are readable.
   --no-verify    skip the post-build checks (hdiutil verify, mount, structure, codesign)
-  --sign         codesign identity (Developer ID Application name or SHA-1). Default: env GLUON_SIGN_IDENTITY; if that is
-                 empty too and APPLE_TEAM_ID is set, the "Developer ID Application: ... (<team>)" identity found in the
-                 keychains is used. With none of them the build is signed ad hoc (the default, no Apple account needed).
+  --sign         codesign identity (Developer ID Application name or SHA-1, or - for ad hoc). Default: env
+                 GLUON_SIGN_IDENTITY; if that is empty too and APPLE_TEAM_ID is set, the "Developer ID Application: ...
+                 (<team>)" identity found in the keychains is used. With none of them the build is signed ad hoc (the
+                 default, no Apple account needed).
   --no-notarize  sign with Developer ID but skip notarization
-  Extra stage flags can also come from the PACKAGE_STAGE_FLAGS environment variable.
   Signing environment: GLUON_SIGN_IDENTITY, APPLE_TEAM_ID, GLUON_REQUIRE_SIGNING=1 (fail instead of falling back to ad hoc
   or skipping notarization). Notarization runs when a Developer ID is used and APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and
   APPLE_TEAM_ID are all set (xcrun notarytool; credentials are never printed).
 
-Steps: build.sh (incremental; skipped with --skip-build) -> stage-runtime.sh -> legal files (build/legal) -> components/app/build-app.sh
-(embeds the runtime and legal files, signs ad hoc or with Developer ID + hardened runtime) -> D3DMetal/GPTK audit -> hdiutil DMG ->
-(Developer ID) sign the DMG, notarize it, staple it -> sha256 -> verification.
-Needs only macOS base tools plus what build.sh/swift already need. Never installs anything, never touches Steam
-or dist/gluon (only reads it).
+Steps: build-tool.sh -> runtimes.json -> legal files (build/legal) -> components/app/build-app.sh (embeds the tool,
+runtimes.json and the legal files, signs ad hoc or with Developer ID + hardened runtime) -> D3DMetal/GPTK audit ->
+hdiutil DMG -> (Developer ID) sign the DMG, notarize it, staple it -> sha256 -> verification.
+Needs only macOS base tools plus what build-tool.sh and swift already need. Never installs anything and never touches
+Steam.
 EOF
 }
 
@@ -67,13 +63,11 @@ parse_args() {
     case "$1" in
       --help | -h) usage; exit 0 ;;
       --version) VERSION="$2"; shift ;;
-      --skip-build) SKIP_BUILD=1 ;;
-      --reuse-stage) SKIP_BUILD=1; REUSE_STAGE=1 ;;
+      --runtimes) RUNTIMES_JSON="$(absolute_path "$2" "$PWD")"; shift ;;
       --compression) COMPRESSION="$2"; shift ;;
       --no-verify) VERIFY=0 ;;
       --sign) SIGN_ID="$2"; shift ;;
       --no-notarize) NOTARIZE=0 ;;
-      --) shift; STAGE_FLAGS+=("$@"); break ;;
       *) unknown_argument "$1" ;;
     esac
     shift
@@ -89,10 +83,12 @@ parse_args() {
 }
 
 # Signing mode: ad hoc by default; Developer ID when an identity is given or found (never prints credentials).
-# Sets SIGN_ID (exported as GLUON_SIGN_IDENTITY for build-app.sh), DEVID and NOTARY.
+# Sets SIGN_ID (the SHA-1, or - for ad hoc), DEVID and NOTARY.
 resolve_signing_mode() {
-  if [[ -z "$SIGN_ID" && -n "${APPLE_TEAM_ID:-}" ]]; then
-    SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application: .*($APPLE_TEAM_ID)" | head -1 | grep -Eo '[0-9A-F]{40}' | head -1 || true)"
+  local given="$SIGN_ID"
+  if [[ "$given" != - ]]; then
+    SIGN_ID="$(GLUON_SIGN_IDENTITY="$given" codesign_identity)"
+    [[ -n "$SIGN_ID" || -z "$given" ]] || die "codesign identity '$given' not found in the keychains"
   fi
   if [[ -z "$SIGN_ID" || "$SIGN_ID" == - ]]; then
     [[ "${GLUON_REQUIRE_SIGNING:-}" != 1 ]] || die "GLUON_REQUIRE_SIGNING=1 but no Developer ID identity was given (--sign, GLUON_SIGN_IDENTITY) or found for APPLE_TEAM_ID"
@@ -100,22 +96,21 @@ resolve_signing_mode() {
     DEVID=0
     NOTARY=0
     log "Signing mode: ad hoc (no Developer ID identity; the DMG will not be notarized)"
-  else
-    DEVID=1
-    NOTARY=0
-    if [[ "$NOTARIZE" == 1 && -n "${APPLE_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" && -n "${APPLE_TEAM_ID:-}" ]]; then
-      NOTARY=1
-    fi
-    if [[ "$NOTARY" == 0 && "$NOTARIZE" == 1 && "${GLUON_REQUIRE_SIGNING:-}" == 1 ]]; then
-      die "GLUON_REQUIRE_SIGNING=1 but APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID are not all set (needed to notarize)"
-    fi
-    if [[ "$NOTARY" == 1 ]]; then
-      log "Signing mode: Developer ID + notarization (team $APPLE_TEAM_ID)"
-    else
-      log "Signing mode: Developer ID, not notarized"
-    fi
+    return 0
   fi
-  export GLUON_SIGN_IDENTITY="$SIGN_ID"
+  DEVID=1
+  NOTARY=0
+  if [[ "$NOTARIZE" == 1 ]] && notarization_configured; then
+    NOTARY=1
+  fi
+  if [[ "$NOTARY" == 0 && "$NOTARIZE" == 1 && "${GLUON_REQUIRE_SIGNING:-}" == 1 ]]; then
+    die "GLUON_REQUIRE_SIGNING=1 but APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID are not all set (needed to notarize)"
+  fi
+  if [[ "$NOTARY" == 1 ]]; then
+    log "Signing mode: Developer ID + notarization (team $APPLE_TEAM_ID)"
+  else
+    log "Signing mode: Developer ID, not notarized"
+  fi
 }
 
 collect_source_state() {
@@ -139,22 +134,26 @@ run_teed() {
   if ! "$@" 2>&1 | tee "$logfile" | tail -5; then die "$failure"; fi
 }
 
-# 1. Build + stage.
-build_and_stage() {
-  if [[ "$SKIP_BUILD" == 0 ]]; then
-    log "build.sh (incremental)"
-    run_teed build/logs/package-build.log "build.sh failed (see build/logs/package-build.log)" ./scripts/build.sh
+# 1. The tool and the runtimes.json the app embeds.
+build_tool() {
+  log "build-tool.sh"
+  run_teed build/logs/package-tool.log "build-tool.sh failed (see build/logs/package-tool.log)" ./scripts/build-tool.sh
+}
+
+write_runtimes_json() {
+  local variant
+  local -a pairs=()
+  if [[ -n "$RUNTIMES_JSON" ]]; then
+    [[ -f "$RUNTIMES_JSON" ]] || die "$RUNTIMES_JSON not found"
+    return 0
   fi
-  if [[ "$REUSE_STAGE" == 0 ]]; then
-    log "stage-runtime.sh ${STAGE_FLAGS[*]:-}"
-    run_teed build/logs/package-stage.log "stage-runtime.sh failed (see build/logs/package-stage.log)" \
-      ./scripts/stage-runtime.sh ${STAGE_FLAGS[@]+"${STAGE_FLAGS[@]}"}
-  else
-    [[ -x "$STAGED_RUNTIME/bin/wine" ]] || die "--reuse-stage but build/runtime-stage/runtime is missing"
-    if [[ ${#STAGE_FLAGS[@]} -ne 0 ]]; then
-      echo "note: --reuse-stage ignores stage flags (${STAGE_FLAGS[*]})"
-    fi
-  fi
+  for variant in "${VARIANTS[@]}"; do
+    pairs+=("$variant=$(./scripts/runtime-hash.sh --variant="$variant")")
+  done
+  RUNTIMES_JSON="$ROOT/build/runtimes.json"
+  log "Writing runtimes.json for ${pairs[*]}"
+  ./scripts/runtime-artifact.sh runtimes-json "${pairs[@]}" >"$RUNTIMES_JSON" ||
+    die "could not write runtimes.json (are the runtimes of the current hashes released?)"
 }
 
 # Prints one entry of the source code offer for an SBOM component other than Wine.
@@ -186,27 +185,31 @@ write_source_offer() {
   echo "  If you cannot download from these locations, write to the project via $REPO_URL/issues and the source"
   echo "  will be provided on request."
   echo
-  echo "Wine (LGPL-2.1-or-later), with Gluon's patches from patches/wine-cx/"
-  echo "  Built from the CodeWeavers LGPL Wine source of CrossOver 26.3.0 (sources/wine). No CrossOver binaries are"
-  echo "  included in Gluon."
+  echo "Wine (LGPL-2.1-or-later) of the cx runtime, with Gluon's patches from patches/wine-cx/"
+  echo "  Built from the CodeWeavers LGPL Wine source of CrossOver $(scripts/deps.sh get wine-cx version) (sources/wine)."
+  echo "  No CrossOver binaries are included in Gluon."
   echo "  Tarball    : $(scripts/deps.sh get wine-cx url)"
   echo "  SHA-256    : $(scripts/deps.sh get wine-cx sha256)"
+  echo "The arm64 runtime's Wine (wine-arm64 below) carries Gluon's patches from patches/wine-arm64/, and its FEX"
+  echo "(fex below) FEX-darwin's patch queue and Gluon's patches from patches/fex/."
   echo
-  echo "Other bundled third-party components (from sbom.cdx.json and the git submodules)"
-  # Components that are not shipped in the app are left out: wine-upstream (optional variant).
+  echo "Other third-party components of Gluon.app and of the runtimes it downloads (from sbom.cdx.json and the git"
+  echo "submodules)"
+  # llvm-mingw only builds the arm64 runtime and is not shipped.
   for dep in $(jq -r '.components[].name' sbom.cdx.json); do
-    case "$dep" in wine-cx | wine-upstream) continue ;; esac
+    case "$dep" in wine-cx | llvm-mingw) continue ;; esac
     print_component_offer "$dep"
   done
   echo
-  echo "lsteamclient (compiled binaries in Gluon.app/Contents/Resources/runtime/lib/wine/):"
+  echo "lsteamclient (compiled binaries in each runtime's lib/wine/):"
   echo "  Built from ValveSoftware/Proton lsteamclient (proton-lsteamclient above) with Gluon's patches in"
   echo "  patches/lsteamclient/ and helpers in components/lsteamclient/. Distributed under the Steamworks SDK"
   echo "  License shipped with that source plus LGPL-2.1-or-later for Wine-derived files (see LICENSES.md and"
   echo "  docs/adr/0033-lsteamclient-redistribution-and-licensing.md)."
   echo
   echo "Components with their own source offers: Wine's LGPL libraries (including DXMT and vkd3d-proton) may be"
-  echo "relinked/replaced: they are separate dynamic libraries / DLLs inside Gluon.app/Contents/Resources/runtime/."
+  echo "relinked/replaced: they are separate dynamic libraries / DLLs inside each runtime"
+  echo "(~/Library/Application Support/gluon/runtimes/<variant>/)."
   echo
   echo "Not included, never redistributed: Apple's Game Porting Toolkit / D3DMetal (users import their own copy),"
   echo "Steam, Rosetta 2."
@@ -227,7 +230,8 @@ generate_legal_files() {
 build_app() {
   log "Building Gluon.app $VERSION"
   run_teed build/logs/package-app.log "build-app.sh failed (see build/logs/package-app.log)" \
-    env GLUON_SIGN_IDENTITY="$SIGN_ID" GLUON_LEGAL_DIR="$LEGAL" ./components/app/build-app.sh --version "$VERSION" --sign-outer-only
+    env GLUON_SIGN_IDENTITY="$SIGN_ID" GLUON_LEGAL_DIR="$LEGAL" ./components/app/build-app.sh --version "$VERSION" \
+    --runtimes "$RUNTIMES_JSON"
   APP="$ROOT/build/app/Gluon.app"
   [[ -d "$APP/Contents/Resources/legal" ]] || die "legal files missing in the app"
 }
@@ -238,7 +242,6 @@ audit_app() {
   log "Auditing for D3DMetal / GPTK files"
   bad="$(proprietary_graphics_files "$APP")"
   [[ -z "$bad" ]] || { echo "$bad" >&2; die "D3DMetal/GPTK files found inside Gluon.app"; }
-  [[ ! -e "$APP/Contents/Resources/runtime/lib/gptk" ]] || die "lib/gptk found inside Gluon.app"
 }
 
 # Sets README_EN2 and README_PT2, step 2 of the disk image's "Read me first" in English and Portuguese: notarized
@@ -318,21 +321,6 @@ create_dmg() {
   hdiutil create -quiet -srcfolder "$stage_dir" -volname "$vol" -fs HFS+ -format "$FMT" -ov "$DMG"
 }
 
-# 5b. Notarizes the DMG and prints the notary log on failure. The credentials are passed to notarytool, never echoed.
-notarize_dmg() {
-  local notary_json="$ROOT/build/logs/notarytool-submit.json" status id
-  xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" \
-    --wait --output-format json >"$notary_json" || true
-  status="$(jq -r '.status // empty' "$notary_json" 2>/dev/null || true)"
-  if [[ "$status" != Accepted ]]; then
-    id="$(jq -r '.id // empty' "$notary_json" 2>/dev/null || true)"
-    if [[ -n "$id" ]]; then
-      xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" >&2 || true
-    fi
-    die "notarization failed (status: ${status:-unknown}; see $notary_json)"
-  fi
-}
-
 # 5c. Signs, notarizes and staples the DMG (Developer ID only) and writes its checksum.
 sign_and_notarize_dmg() {
   if [[ "$DEVID" == 1 ]]; then
@@ -343,7 +331,7 @@ sign_and_notarize_dmg() {
     # The DMG is notarized once: the ticket covers the Gluon.app inside it (Gatekeeper fetches the app's ticket online),
     # so only the DMG is stapled.
     log "Notarizing the disk image (this can take several minutes)"
-    notarize_dmg
+    notarize_file "$DMG" "$ROOT/build/logs/notarytool-submit.json"
     log "Stapling the notarization ticket to the disk image"
     xcrun stapler staple "$DMG" || die "stapler staple failed"
   fi
@@ -353,17 +341,20 @@ sign_and_notarize_dmg() {
 
 detach_dmg() { hdiutil detach -quiet -force "$MNT" >/dev/null 2>&1 || true; }
 
-# Checks of the Developer ID signature of the app inside the mounted DMG.
+# Checks of the Developer ID signature of the app, and of the tool's code inside it, in the mounted DMG.
 verify_developer_id() {
-  local csinfo
+  local csinfo target
   log "Developer ID checks on the mounted app"
-  csinfo="$(codesign -dv "$MNT/Gluon.app" 2>&1)"
-  if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
-    grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" <<< "$csinfo" || die "app TeamIdentifier is not $APPLE_TEAM_ID"
-  else
-    grep -Eq '^TeamIdentifier=[A-Z0-9]+$' <<< "$csinfo" || die "app has no TeamIdentifier"
-  fi
-  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<< "$csinfo" || die "app lacks the hardened runtime flag"
+  for target in "$MNT/Gluon.app" "$MNT/Gluon.app/Contents/Resources/tool/gluon" \
+    "$MNT/Gluon.app/Contents/Resources/tool/lib/libgluon_enabler.dylib"; do
+    csinfo="$(codesign -dv "$target" 2>&1)"
+    if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
+      grep -q "^TeamIdentifier=$APPLE_TEAM_ID\$" <<< "$csinfo" || die "$target: TeamIdentifier is not $APPLE_TEAM_ID"
+    else
+      grep -Eq '^TeamIdentifier=[A-Z0-9]+$' <<< "$csinfo" || die "$target has no TeamIdentifier"
+    fi
+    grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<< "$csinfo" || die "$target lacks the hardened runtime flag"
+  done
 }
 
 # 6. Verification: the image is sound, mounts, has the expected structure and its app is correctly signed.
@@ -376,10 +367,16 @@ verify_dmg() {
   log "Mounting read-only at $MNT"
   hdiutil attach -readonly -nobrowse -noautoopen -noverify -mountpoint "$MNT" "$DMG" >/dev/null
   trap detach_dmg EXIT
-  for p in "Gluon.app/Contents/MacOS/Gluon" "Gluon.app/Contents/Resources/runtime/bin/wine" \
+  for p in "Gluon.app/Contents/MacOS/Gluon" "Gluon.app/Contents/Resources/tool/gluon" \
+    "Gluon.app/Contents/Resources/tool/compatibilitytool.vdf" "Gluon.app/Contents/Resources/tool/toolmanifest.vdf" \
+    "Gluon.app/Contents/Resources/tool/lib/libgluon_enabler.dylib" "Gluon.app/Contents/Resources/runtimes.json" \
     "Gluon.app/Contents/Resources/legal/SOURCE.txt" "Licenses/LICENSE" "Licenses/LICENSES.md" \
     "Licenses/SOURCE.txt" "Read me first.txt"; do
     [[ -e "$MNT/$p" ]] || die "missing in the DMG: $p"
+  done
+  for p in "${VARIANTS[@]}"; do
+    jq -e --arg v "$p" '.format == 1 and (.runtimes[$v].url | startswith("https://"))' \
+      "$MNT/Gluon.app/Contents/Resources/runtimes.json" >/dev/null || die "runtimes.json in the DMG has no $p runtime"
   done
   [[ "$(readlink "$MNT/Applications")" == /Applications ]] || die "Applications symlink missing in the DMG"
   [[ -z "$(proprietary_graphics_files "$MNT")" ]] || die "D3DMetal files in the DMG"
@@ -410,7 +407,8 @@ main() {
   mkdir -p build/logs dist
   resolve_signing_mode
   collect_source_state
-  build_and_stage
+  build_tool
+  write_runtimes_json
   generate_legal_files
   build_app
   audit_app

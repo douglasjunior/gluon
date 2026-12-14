@@ -1,16 +1,17 @@
 #!/bin/bash
-# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) from pinned releases into dist/gluon/lib/.
+# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) from pinned releases into the variant's runtime,
+# dist/runtimes/<variant>/lib/.
 # Releases are downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
 # KosmicKrisp is staged only if lib/vulkan/ is already populated; see docs/STATUS.md.
 #
-# Usage: scripts/stage-graphics.sh        (environment: DIST selects the runtime tree, default dist/gluon)
+# Usage: scripts/stage-graphics.sh        (environment: VARIANT selects the runtime variant, default cx)
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly DL="$ROOT/build/dl"
-readonly LIB="${DIST:-$ROOT/dist/gluon}/lib"
+readonly LIB="$DIST/lib"
 readonly DEPS="$ROOT/scripts/deps.sh"
 
 # fetch_component <component>: prints the downloaded, sha256-verified file (pins live in sbom.cdx.json).

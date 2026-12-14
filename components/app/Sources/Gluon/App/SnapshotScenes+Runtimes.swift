@@ -1,0 +1,77 @@
+import Foundation
+import GluonCore
+import GluonKit
+
+#if DEBUG
+/// Scenes of the runtime choice: the setup step, the per-game option, downloads and Settings.
+extension SnapshotScenes {
+    static func prepareRuntimes(_ model: AppModel) {
+        func release(_ variant: WineVariant, _ size: Int64) -> RuntimeRelease {
+            RuntimeRelease(hash: String(repeating: "a", count: 64),
+                           url: URL(string: "https://example.invalid/gluon-runtime-\(variant.rawValue).tar.zst")!,
+                           sha256: String(repeating: "b", count: 64), size: size)
+        }
+        model.catalog = RuntimeCatalog(releases: [.cx: release(.cx, 1_400_000_000),
+                                                  .arm64: release(.arm64, 1_100_000_000)])
+        model.runtimeStatus = [.cx: .current, .arm64: .notInstalled]
+        model.runtimeSizes = [.cx: 4_200_000_000]
+        model.settings.defaultVariant = .cx
+    }
+
+    private static func downloading(_ model: AppModel, _ variant: WineVariant) {
+        model.runtimeDownloads[variant] = RuntimeDownload(
+            phase: .downloading(received: 450_000_000, total: 1_100_000_000))
+    }
+
+    static let runtimeScenes: [SnapshotScene] = [
+        ("00-variant", { $0.runtimeStatus = [:]; $0.setupVariant = .cx; $0.route = .variant }),
+        ("00b-variant-arm64", { $0.runtimeStatus = [:]; $0.setupVariant = .arm64; $0.route = .variant }),
+        ("02e-check-arm64-no-rosetta", {
+            $0.setupVariant = .arm64
+            $0.checks = [CheckItem(id: .chip, status: .ok, detail: L("This Mac has an Apple chip.")),
+                         CheckItem(id: .macos, status: .ok, detail: L("macOS %@", "27.2")),
+                         CheckItem(id: .rosetta, status: .needsAction,
+                                   detail: L("Not installed. Only Rosetta (x86) needs it."), required: false),
+                         CheckItem(id: .steam, status: .ok, detail: L("Found at %@", "/Applications/Steam.app")),
+                         CheckItem(id: .space, status: .ok, detail: L("%lld GB free (about %lld GB needed).", 182, 5))]
+            $0.route = .check
+        }),
+        ("08f-progress-downloading", {
+            $0.progress.title = L("Setting up Gluon")
+            $0.previewMode = .install
+            $0.progress.rows = SetupJobPlan.steps(for: .install, setDefault: false, variant: .arm64)
+                .map { TaskRow(id: $0.id, title: $0.title, detail: $0.detail) }
+            $0.progress.rows.begin(JobStepID.runtime,
+                                   RuntimeInstallPhase.downloading(received: 450_000_000, total: 1_100_000_000).detail)
+            $0.route = .progress
+        }),
+        ("09h-home-variant-downloading", {
+            withGames($0)
+            var state = GameState()
+            state.variant = .arm64
+            $0.gameStates = ["2": state]
+            downloading($0, .arm64)
+            $0.route = .home
+        }),
+        ("09i-home-pending-runtime", {
+            withGames($0)
+            var state = GameState()
+            state.pendingRuntime = .arm64
+            $0.gameStates = ["1": state]
+            $0.route = .home
+        }),
+        ("11c-settings-runtimes", {
+            withGames($0)
+            $0.runtimeStatus = [.cx: .outdated, .arm64: .notInstalled]
+            downloading($0, .arm64)
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("15d-variant-change-confirm", {
+            withGames($0)
+            $0.route = .home
+            $0.presented = .variantChange(VariantChange(appId: "1", gameName: "Sample Game One", variant: .arm64))
+        }),
+    ]
+}
+#endif
