@@ -103,6 +103,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
   step's wineserver still runs with msync and the game process fails with `msync_init ... Server is running with
   WINEMSYNC but this process is not`. The Gluon.app setting (`msync` in `settings.json`) applies to both and works.
+- **One `arm64` `smoke.sh` run hung once:** a 32-bit `rundll32 setupapi,InstallHinfSection Wow64Install` in a new
+  prefix stayed alive for over an hour during the steamclient item, so the bridge kept waiting; the next two runs passed
+  every item. Cause not found; a hang there would also stall a game's first start.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog
