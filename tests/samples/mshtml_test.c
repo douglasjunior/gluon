@@ -38,7 +38,7 @@ int main(void) {
     }
 
     /* The new document loads about:blank through Wine Gecko asynchronously: pump messages until it is complete. A
-     * document that never completes is reported, and the body is read anyway, which is what a program would do. */
+     * document that never completes means Gecko did not load it, which fails the sample. */
     int complete = 0;
     for (int waited = 0; !complete && waited < READY_TIMEOUT_MS; waited += POLL_MS) {
         MSG msg;
@@ -53,7 +53,10 @@ int main(void) {
         }
         if (!complete) Sleep(POLL_MS);
     }
-    if (!complete) fprintf(stderr, "the document was not complete after %d ms\n", READY_TIMEOUT_MS);
+    if (!complete) {
+        fprintf(stderr, "the document was not complete after %d ms\n", READY_TIMEOUT_MS);
+        return 1;
+    }
 
     IHTMLElement *body = NULL;
     hr = IHTMLDocument2_get_body(doc, &body);

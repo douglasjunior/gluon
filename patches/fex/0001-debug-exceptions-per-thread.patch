@@ -1,0 +1,647 @@
+What: raises the x86 debug exceptions of Dr0-Dr7 per thread. FEX keeps a process-wide set of the addresses any thread
+has an enabled instruction breakpoint at, maintained by both Windows frontends when a context sets the debug registers
+and when a thread exits; code at those addresses is invalidated whenever the set changes. A block compiled over an
+armed address gets a check there that tests the Dr0-Dr3 and Dr7 of the thread running it and raises EXCEPTION_SINGLE_STEP
+with Dr6 B0-B3 set only for that thread. Code with such checks never enters the disk cache, and cached code from a page
+with an armed address is not loaded. Single steps set Dr6.BS. The decoder no longer reads the compiling thread's Dr7.
+Why: compiled code is shared by every thread through the lookup caches, so a breakpoint decided from the compiling
+thread's Dr7 fired in every thread that ran the block, and DRM such as Denuvo in Sniper Elite 4 sets breakpoints on one
+thread and runs the same code on others.
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index ff19570..256f0a8 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -14,6 +14,7 @@
+ #include <FEXCore/IR/IR.h>
+ #include <FEXCore/Utils/CompilerDefs.h>
+ #include <FEXCore/Utils/SignalScopeGuards.h>
++#include <FEXCore/fextl/map.h>
+ #include <FEXCore/fextl/memory.h>
+ #include <FEXCore/fextl/set.h>
+ #include <FEXCore/fextl/string.h>
+@@ -249,6 +250,21 @@ public:
+   }
+ 
+   void MarkMonoBackpatcherBlock(uint64_t BlockEntry) override;
++
++  void UpdateInstructionBreakpoints(std::span<const uint64_t> Removed, std::span<const uint64_t> Added,
++                                    fextl::vector<uint64_t>& Changed) override;
++  // Whether an instruction breakpoint is armed at Address, or in [Start, Start + Length), in any thread.
++  // NOTE: CodeInvalidationMutex must be locked, shared or unique.
++  bool IsInstructionBreakpointArmed(uint64_t Address) const {
++    return !InstructionBreakpoints.empty() && InstructionBreakpoints.contains(Address);
++  }
++  bool HasInstructionBreakpointIn(uint64_t Start, uint64_t Length) const {
++    if (InstructionBreakpoints.empty()) {
++      return false;
++    }
++    const auto It = InstructionBreakpoints.lower_bound(Start);
++    return It != InstructionBreakpoints.end() && It->first - Start < Length;
++  }
+   std::atomic<uint64_t>& GetMonoBackPatcherBlock() {
+     return MonoBackpatcherBlock;
+   }
+@@ -517,6 +533,9 @@ private:
+   fextl::unordered_map<uint64_t, CustomIRHandlerEntry> CustomIRHandlers;
+   IntervalList<uint64_t> ForceTSOValidRanges; // The ranges for which ForceTSOInstructions has populated data
+   fextl::set<uint64_t> ForceTSOInstructions;
++  // Instruction breakpoint address -> number of threads that arm it. Modified with CodeInvalidationMutex unique_locked
++  // and read while compiling, with it shared_locked.
++  fextl::map<uint64_t, uint32_t> InstructionBreakpoints;
+ 
+   bool MonoDetected = false;
+   std::atomic<uint64_t> MonoBackpatcherBlock;
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index b16f7e2..b2ac11c 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -633,6 +633,11 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+           Thread->OpDispatcher->_GuestOpcode(InstAddress - GuestRIP);
+         }
+ 
++        // An instruction breakpoint faults before the instruction runs, ahead of any fault the instruction raises.
++        if (IsInstructionBreakpointArmed(InstAddress)) [[unlikely]] {
++          Thread->OpDispatcher->InstructionBreakpointCheck(DecodedInfo);
++        }
++
+         if (Config.SMCChecks == FEXCore::Config::CONFIG_SMC_FULL || Block.ForceFullSMCDetection) {
+           auto InstAddressReg = Thread->OpDispatcher->_EntrypointOffset(GPRSize, InstAddress - GuestRIP);
+           auto CRC = Thread->OpDispatcher->Constant(DecodedInfo->CapturedCRC);
+@@ -706,13 +711,7 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+               LogMan::Msg::EFmt("Invalid or Unknown instruction: {} 0x{:x}", TableInfo->Name ?: "UND", Block.Entry - GuestRIP);
+             }
+ 
+-            if (Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::BREAKPOINT_0 ||
+-                Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::BREAKPOINT_1 ||
+-                Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::BREAKPOINT_2 ||
+-                Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::BREAKPOINT_3) {
+-              Thread->OpDispatcher->BreakpointOp(DecodedInfo, FEXCore::ToUnderlying(Block.BlockStatus) -
+-                                                                FEXCore::ToUnderlying(Frontend::Decoder::DecodedBlockStatus::BREAKPOINT_0));
+-            } else if (Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::INVALID_INST ||
++            if (Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::INVALID_INST ||
+                        Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::BAD_RELOCATION) {
+               Thread->OpDispatcher->InvalidOp(DecodedInfo);
+             } else if (Block.BlockStatus == Frontend::Decoder::DecodedBlockStatus::UNIMPLEMENTED_INST) {
+@@ -880,6 +879,12 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+   {
+     FEXCORE_PROFILE_ACCUMULATION(Thread, AccumulatedDiskCacheLookupTime);
+     Hit = DiskCache.Lookup(Thread, Region, GuestRIP, DiskCacheGuestCodeKey);
++    // Cached code has no instruction breakpoint checks, so code from a page with an armed breakpoint is compiled again.
++    if (Hit && std::ranges::any_of(Hit->GuestPages, [this](uint64_t Page) {
++          return HasInstructionBreakpointIn(Page, FEXCore::Utils::FEX_PAGE_SIZE);
++        })) {
++      Hit.reset();
++    }
+     if (Hit && !DiskCache.IsValidating()) {
+       auto LoadedCode = Thread->CPUBackend->LoadCachedCode(Hit->HostCode);
+       if (LoadedCode.BlockBegin) {
+@@ -988,7 +993,8 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+ 
+   // Disk Cache
+   if (!CodeCache.IsGeneratingCache) {
+-    if (DiskCacheGuestCodeKey) {
++    // Breakpoint checks depend on the debug registers of this run, so code that has them is never cached.
++    if (DiskCacheGuestCodeKey && !HasInstructionBreakpointIn(StartAddr, Length)) {
+       std::span<const FEXCore::CPU::Relocation> Relocations;
+       if (DebugData && DebugData->Relocations) {
+         Relocations = *DebugData->Relocations;
+@@ -1159,6 +1165,29 @@ void ContextImpl::RemoveForceTSOInformation(uint64_t Address, uint64_t Size) {
+   ForceTSOInstructions.erase(ForceTSOInstructions.lower_bound(Address), ForceTSOInstructions.lower_bound(Address + Size));
+ }
+ 
++void ContextImpl::UpdateInstructionBreakpoints(std::span<const uint64_t> Removed, std::span<const uint64_t> Added,
++                                               fextl::vector<uint64_t>& Changed) {
++  LogMan::Throw::AFmt(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
++
++  // Adding first keeps an address the thread both removes and adds in the set without reporting it.
++  for (const auto Address : Added) {
++    if (InstructionBreakpoints[Address]++ == 0) {
++      Changed.push_back(Address);
++    }
++  }
++  for (const auto Address : Removed) {
++    const auto It = InstructionBreakpoints.find(Address);
++    if (It == InstructionBreakpoints.end()) {
++      LOGMAN_MSG_A_FMT("Removing an instruction breakpoint that is not armed: {:x}", Address);
++      continue;
++    }
++    if (--It->second == 0) {
++      InstructionBreakpoints.erase(It);
++      Changed.push_back(Address);
++    }
++  }
++}
++
+ void ContextImpl::MarkMonoBackpatcherBlock(uint64_t BlockEntry) {
+   MonoBackpatcherBlock.store(BlockEntry, std::memory_order_relaxed);
+ }
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index d913821..432f7fd 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -97,19 +97,6 @@ int32_t Decoder::CheckRangeExecutable(uint64_t Address, uint64_t Size) {
+     return -(Address + Size);
+   }
+ 
+-  if (Thread->CurrentFrame->State.Dr7) [[unlikely]] {
+-    // If Dr7 has anything enabled then check it.
+-    for (size_t i = 0; i < Core::CPUState::NUM_DEBUG_ADDRESSES; ++i) {
+-      if (Core::CPUState::IsInstructionBPEnabled(i, Thread->CurrentFrame->State.Dr7)) {
+-        size_t DrSize = Core::CPUState::BreakpointSize(i, Thread->CurrentFrame->State.Dr7);
+-        if (Address >= Thread->CurrentFrame->State.Dr[i] && (Address + Size - 1) < (Thread->CurrentFrame->State.Dr[i] + DrSize)) {
+-          HitBreakpoint = i;
+-          return false;
+-        }
+-      }
+-    }
+-  }
+-
+   uint64_t RemainingSize = Size;
+   while (Address < ExecutableRangeBase || Address + RemainingSize > ExecutableRangeEnd) {
+     auto RangeInfo = CTX->SyscallHandler->QueryGuestExecutableRange(Thread, Address);
+@@ -1115,7 +1102,6 @@ Decoder::DecodedBlockStatus Decoder::DecodeInstruction(uint64_t PC) {
+   // Will be set if DecodeInstructionImpl tries to read non-executable memory
+   HitNonExecutableRange = false;
+   HitBadRelocation = false;
+-  HitBreakpoint = ~0U;
+   auto ErrorDuringDecoding = DecodeInstructionImpl(PC);
+   DecodeInst->CapturedCRC = FEXCore::Utils::crc32(Instruction.data(), DecodeInst->InstSize);
+ 
+@@ -1124,10 +1110,6 @@ Decoder::DecodedBlockStatus Decoder::DecodeInstruction(uint64_t PC) {
+     // Error while decoding instruction. We don't know the table or instruction size
+     DecodeInst->TableInfo = nullptr;
+ 
+-    if (HitBreakpoint != ~0U) {
+-      return static_cast<Decoder::DecodedBlockStatus>(FEXCore::ToUnderlying(DecodedBlockStatus::BREAKPOINT_0) + HitBreakpoint);
+-    }
+-
+     // A decode error can be caused by substituting zero for an inaccessible
+     // instruction byte, so the instruction fetch fault takes priority.
+     if (HitNonExecutableRange) {
+@@ -1704,10 +1686,6 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+           EraseBlock = true;
+         } else {
+           LogMan::Msg::EFmt("{} instruction in entry block: {:X}",
+-                            BlockIt->BlockStatus == DecodedBlockStatus::BREAKPOINT_0       ? "Breakpoint" :
+-                            BlockIt->BlockStatus == DecodedBlockStatus::BREAKPOINT_1       ? "Breakpoint" :
+-                            BlockIt->BlockStatus == DecodedBlockStatus::BREAKPOINT_2       ? "Breakpoint" :
+-                            BlockIt->BlockStatus == DecodedBlockStatus::BREAKPOINT_3       ? "Breakpoint" :
+                             BlockIt->BlockStatus == DecodedBlockStatus::INVALID_INST       ? "Invalid" :
+                             BlockIt->BlockStatus == DecodedBlockStatus::NOEXEC_INST        ? "NoExec" :
+                             BlockIt->BlockStatus == DecodedBlockStatus::BAD_RELOCATION     ? "BadRelocation" :
+diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
+index 650e0e1..f9ac4b8 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.h
++++ b/FEXCore/Source/Interface/Core/Frontend.h
+@@ -30,10 +30,6 @@ public:
+     PARTIAL_DECODE_INST,
+     BAD_RELOCATION,
+     UNIMPLEMENTED_INST,
+-    BREAKPOINT_0,
+-    BREAKPOINT_1,
+-    BREAKPOINT_2,
+-    BREAKPOINT_3,
+   };
+ 
+   enum class DataMaskType : uint8_t { NONE, MOV, BRANCH, DISP, NOP };
+@@ -161,7 +157,6 @@ private:
+   bool InstructionHasWritableBytes {};
+   bool HitNonExecutableRange {};
+   bool HitBadRelocation {};
+-  uint32_t HitBreakpoint {~0U};
+ 
+   struct DecodeStream {
+     // Original instruction stream RIP location.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index e3ddb5f..3270f5a 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -765,6 +765,9 @@ void Arm64JITCore::EmitTFCheck() {
+   uint64_t Constant {};
+   memcpy(&Constant, &State, sizeof(uint64_t));
+ 
++  LoadConstant(ARMEmitter::Size::i64Bit, TMP1, Core::CPUState::DR6_EXCEPTION_BASE | Core::CPUState::DR6_BS);
++  str(TMP1, STATE_PTR(CpuStateFrame, State.Dr6));
++
+   LoadConstant(ARMEmitter::Size::i64Bit, TMP1, static_cast<uint64_t>(Constant));
+   // Can't use stp, offset is too large.
+   str(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, SynchronousFaultData));
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index cfc2828..b805ff6 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -5270,23 +5270,51 @@ void OpDispatchBuilder::BreakOp(OpcodeArgs, FEXCore::IR::BreakDefinition BreakDe
+   }
+ }
+ 
+-void OpDispatchBuilder::BreakpointOp(OpcodeArgs, uint32_t BP) {
++void OpDispatchBuilder::InstructionBreakpointCheck(OpcodeArgs) {
++  // The compiled block is shared by every thread, so whether the instruction raises #DB depends on the Dr0-Dr3 and Dr7
++  // of the thread that runs it: breakpoint i hits when Dr[i] is the instruction's address and Dr7 enables it (L or G
++  // set) as an execute breakpoint (R/W 00). Execute breakpoints must have a length of 1, so only the address is compared.
++  // IR values are local to a block, so the hit block computes the matches again for Dr6.
+   const auto GPRSize = GetGPROpSize();
+-  auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
+-  _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+-
+-  uint32_t DR6Value {1U << BP};
+-  _StoreContextGPR(GPRSize, _Constant(DR6Value), offsetof(FEXCore::Core::CPUState, Dr6));
+-
+-  IR::BreakDefinition Reason;
+-  Reason.ErrorRegister = 0;
+-  Reason.Signal = Core::FAULT_SIGTRAP;
+-  Reason.TrapNumber = X86State::X86_TRAPNO_DB;
+-  Reason.si_code = 0x80;
++  auto MatchingBreakpoints = [&](Ref PC) {
++    auto Dr7 = _LoadContextGPR(OpSize::i64Bit, offsetof(FEXCore::Core::CPUState, Dr7));
++    auto Zero = Constant(0);
++    Ref Hits = Zero;
++    for (unsigned i = 0; i < FEXCore::Core::CPUState::NUM_DEBUG_ADDRESSES; ++i) {
++      auto Dr = _LoadContextGPR(OpSize::i64Bit, offsetof(FEXCore::Core::CPUState, Dr) + i * sizeof(uint64_t));
++      auto Enabled = _And(OpSize::i64Bit, Dr7, Constant(0b11ULL << (2 * i)));
++      auto Type = _And(OpSize::i64Bit, Dr7, Constant(0b11ULL << (16 + 4 * i)));
++      Ref Hit = _Select(OpSize::i64Bit, OpSize::i64Bit, CondClass::EQ, Dr, PC, Constant(1ULL << i), Zero);
++      Hit = _Select(OpSize::i64Bit, OpSize::i64Bit, CondClass::EQ, Type, Zero, Hit, Zero);
++      Hit = _Select(OpSize::i64Bit, OpSize::i64Bit, CondClass::NEQ, Enabled, Zero, Hit, Zero);
++      Hits = _Or(OpSize::i64Bit, Hits, Hit);
++    }
++    return Hits;
++  };
+ 
+-  Break(Reason);
++  auto HitCond = CondJump(MatchingBreakpoints(GetRelocatedPC(Op, -Op->InstSize)));
++  auto CurrentBlock = GetCurrentBlock();
++  auto HitBlock = CreateNewCodeBlockAtEnd();
++  SetTrueJumpTarget(HitCond, HitBlock);
++  SetCurrentCodeBlock(HitBlock);
++  StartNewBlock();
++
++  // A fault: RIP stays on the instruction, and Dr6 reports every breakpoint that matched.
++  auto PC = GetRelocatedPC(Op, -Op->InstSize);
++  auto Dr6 = _Or(OpSize::i64Bit, MatchingBreakpoints(PC), Constant(FEXCore::Core::CPUState::DR6_EXCEPTION_BASE));
++  _StoreContextGPR(GPRSize, PC, offsetof(FEXCore::Core::CPUState, rip));
++  _StoreContextGPR(OpSize::i64Bit, Dr6, offsetof(FEXCore::Core::CPUState, Dr6));
++  Break(IR::BreakDefinition {
++    .ErrorRegister = 0,
++    .Signal = Core::FAULT_SIGTRAP,
++    .TrapNumber = X86State::X86_TRAPNO_DB,
++    .si_code = 0x80,
++  });
+ 
+-  BlockSetRIP = true;
++  auto NextBlock = CreateNewCodeBlockAfter(CurrentBlock);
++  SetFalseJumpTarget(HitCond, NextBlock);
++  SetCurrentCodeBlock(NextBlock);
++  StartNewBlock();
+ }
+ 
+ void OpDispatchBuilder::UnimplementedOp(OpcodeArgs) {
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+index 8023ee5..419920f 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+@@ -903,7 +903,7 @@ public:
+   void Insertq(OpcodeArgs);
+ 
+   void BreakOp(OpcodeArgs, FEXCore::IR::BreakDefinition BreakDefinition, Ref RelocatedPC = nullptr);
+-  void BreakpointOp(OpcodeArgs, uint32_t BP);
++  void InstructionBreakpointCheck(OpcodeArgs);
+   void UnimplementedOp(OpcodeArgs);
+   void PermissionRestrictedOp(OpcodeArgs);
+ 
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index 8aa448e..9c2fe77 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ #include <functional>
++#include <span>
+ #include <stdint.h>
+ 
+ #include <FEXCore/Core/SignalDelegator.h>
+@@ -195,6 +196,24 @@ public:
+   FEX_DEFAULT_VISIBILITY virtual void MarkMonoDetected() = 0;
+ 
+   FEX_DEFAULT_VISIBILITY virtual void MarkMonoBackpatcherBlock(uint64_t BlockEntry) = 0;
++
++  /**
++   * @brief Moves one thread's instruction breakpoints in the process-wide set the JIT emits breakpoint checks for.
++   *
++   * Compiled code is shared by every thread, so code is compiled with a check at every address that any thread has an
++   * instruction breakpoint at, and the check tests the debug registers of the thread that runs it. Addresses are
++   * counted per thread: one stays in the set while a thread still arms it.
++   *
++   * NOTE: CodeInvalidationMutex must be unique_locked. Once it is released, the caller must invalidate the code at
++   * every address appended to Changed: code compiled before the change has no check there, or a check that is no
++   * longer needed.
++   *
++   * @param Removed The addresses the thread no longer arms.
++   * @param Added The addresses the thread now arms.
++   * @param Changed Receives the addresses that entered or left the set.
++   */
++  FEX_DEFAULT_VISIBILITY virtual void
++  UpdateInstructionBreakpoints(std::span<const uint64_t> Removed, std::span<const uint64_t> Added, fextl::vector<uint64_t>& Changed) = 0;
+ private:
+ };
+ } // namespace FEXCore::Context
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index 2112073..6156982 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -231,6 +231,12 @@ struct alignas(64) CPUState {
+   // Debug register 7 is the control register.
+   uint64_t Dr7 {};
+ 
++  // Dr6 as a debug exception leaves it before setting its cause: bits 4-11 and 16-31 read as 1 (bit 16 is the
++  // active-low RTM bit), and the condition bits B0-B3, BD, BS and BT are clear.
++  static constexpr uint64_t DR6_EXCEPTION_BASE = 0xFFFF0FF0;
++  // Dr6.BS: the debug exception is a single step (EFLAGS.TF).
++  static constexpr uint64_t DR6_BS = 1ULL << 14;
++
+   // PF/AF are statically mapped as-if they were r16/r17 (which do not exist in
+   // x86 otherwise). This allows a straightforward mapping for SRA.
+   static constexpr uint8_t PF_AS_GREG = 16;
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 246d512..ef42baf 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -37,6 +37,7 @@ $end_info$
+ #include "Common/Config.h"
+ #include "Common/Exception.h"
+ #include "Common/ImageTracker.h"
++#include "Common/DebugRegisters.h"
+ #include "Common/InvalidationTracker.h"
+ #include "Common/Threads.h"
+ #include "Common/OvercommitTracker.h"
+@@ -417,6 +418,19 @@ static bool HandleUnalignedAccess(const ThreadCPUArea CPUArea, ARM64_NT_CONTEXT&
+   return Result.has_value();
+ }
+ 
++// Sets the debug registers of Thread, the current thread or a suspended one. The lock is only taken when the
++// instruction breakpoints it arms change, so resuming from an exception with unchanged registers stays lock-free.
++static void SetDebugRegisters(FEXCore::Core::InternalThreadState* Thread, const FEX::Windows::DebugRegisters::Registers& New) {
++  auto& State = Thread->CurrentFrame->State;
++  if (!FEX::Windows::DebugRegisters::ChangesArmedBreakpoints(State, New)) {
++    FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, State, New);
++    return;
++  }
++  ScopedCallbackDisable guard;
++  std::scoped_lock Lock(ThreadCreationMutex);
++  FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, State, New);
++}
++
+ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, CONTEXT& Context) {
+   auto& State = Thread->CurrentFrame->State;
+ 
+@@ -504,65 +518,8 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+     State.AbridgedFTW = Context.FltSave.TagWord;
+   }
+ 
+-  // TODO: These are super incorrect for debug registers.
+-  if constexpr (false) {
+-    if ((Context.ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
+-      // If any of the debug register state changed then we need to invalidate.
+-      const bool Dr0Changed = (Context.Dr0 != State.Dr[0]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 16) | (0b11 << 0)));
+-      const bool Dr1Changed = (Context.Dr1 != State.Dr[1]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 20) | (0b11 << 2)));
+-      const bool Dr2Changed = (Context.Dr2 != State.Dr[2]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 24) | (0b11 << 4)));
+-      const bool Dr3Changed = (Context.Dr3 != State.Dr[3]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 28) | (0b11 << 6)));
+-
+-      if (Dr0Changed || Dr1Changed || Dr2Changed || Dr3Changed) {
+-        std::scoped_lock Lock(ThreadCreationMutex);
+-        // Need to clear both context and state addresses if changed.
+-        // Only if the BP type was instruction class.
+-        if (Dr0Changed) {
+-          if (Context.Dr0 && ((Context.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr0, 8, false);
+-          }
+-
+-          if (State.Dr[0] && ((State.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[0], 8, false);
+-          }
+-        }
+-        if (Dr1Changed) {
+-          if (Context.Dr1 && ((Context.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr1, 8, false);
+-          }
+-
+-          if (State.Dr[1] && ((State.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[1], 8, false);
+-          }
+-        }
+-        if (Dr2Changed) {
+-          if (Context.Dr2 && ((Context.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr2, 8, false);
+-          }
+-
+-          if (State.Dr[2] && ((State.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[2], 8, false);
+-          }
+-        }
+-        if (Dr3Changed) {
+-          if (Context.Dr3 && ((Context.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr3, 8, false);
+-          }
+-
+-          if (State.Dr[3] && ((State.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[3], 8, false);
+-          }
+-        }
+-      }
+-
+-      // Update context now that we have invalidated.
+-      State.Dr[0] = Context.Dr0;
+-      State.Dr[1] = Context.Dr1;
+-      State.Dr[2] = Context.Dr2;
+-      State.Dr[3] = Context.Dr3;
+-      State.Dr6 = Context.Dr6;
+-      State.Dr7 = Context.Dr7;
+-    }
++  if ((Context.ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
++    SetDebugRegisters(Thread, {.Dr = {Context.Dr0, Context.Dr1, Context.Dr2, Context.Dr3}, .Dr6 = Context.Dr6, .Dr7 = Context.Dr7});
+   }
+ }
+ 
+@@ -1432,6 +1389,9 @@ NTSTATUS ThreadTerm(HANDLE Thread, LONG ExitCode) {
+     if (StatAllocHandler) {
+       StatAllocHandler->DeallocateSlot(CPUArea.ThreadState()->ThreadStats);
+     }
++    // Drop the thread's instruction breakpoints from the process-wide set.
++    ScopedCallbackDisable guard;
++    FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, CPUArea.ThreadState()->CurrentFrame->State, {});
+   }
+   auto ThreadState = CPUArea.ThreadState();
+ 
+diff --git a/Source/Windows/Common/DebugRegisters.h b/Source/Windows/Common/DebugRegisters.h
+new file mode 100644
+index 0000000..8ee0fa3
+--- /dev/null
++++ b/Source/Windows/Common/DebugRegisters.h
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include "Common/InvalidationTracker.h"
++
++#include <FEXCore/Core/Context.h>
++#include <FEXCore/Core/CoreState.h>
++#include <FEXCore/fextl/vector.h>
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <mutex>
++#include <span>
++
++namespace FEX::Windows::DebugRegisters {
++// Dr0-Dr3, Dr6 and Dr7 of one thread, as a Windows context carries them.
++struct Registers {
++  uint64_t Dr[FEXCore::Core::CPUState::NUM_DEBUG_ADDRESSES];
++  uint64_t Dr6;
++  uint64_t Dr7;
++};
++
++// The addresses of the instruction breakpoints Dr7 enables (L/G bit set, execute type), sorted, with a zero for each
++// breakpoint that is disabled or watches data.
++inline std::array<uint64_t, FEXCore::Core::CPUState::NUM_DEBUG_ADDRESSES>
++ArmedInstructionBreakpoints(const uint64_t (&Dr)[FEXCore::Core::CPUState::NUM_DEBUG_ADDRESSES], uint64_t Dr7) {
++  std::array<uint64_t, FEXCore::Core::CPUState::NUM_DEBUG_ADDRESSES> Armed {};
++  for (unsigned i = 0; i < Armed.size(); ++i) {
++    if (FEXCore::Core::CPUState::IsInstructionBPEnabled(i, Dr7)) {
++      Armed[i] = Dr[i];
++    }
++  }
++  std::ranges::sort(Armed);
++  return Armed;
++}
++
++// Whether setting New changes the instruction breakpoints the thread arms, which is what compiled code depends on.
++// Without such a change, the registers are only the thread's own state and Set needs no lock.
++inline bool ChangesArmedBreakpoints(const FEXCore::Core::CPUState& State, const Registers& New) {
++  return ArmedInstructionBreakpoints(State.Dr, State.Dr7) != ArmedInstructionBreakpoints(New.Dr, New.Dr7);
++}
++
++// Sets the debug registers of the thread that owns State. When that changes the instruction breakpoints it arms, the
++// process-wide breakpoint set of the JIT is updated and the code at every address that entered or left it is
++// invalidated in every thread, so the next run of that code is compiled with the checks the set asks for.
++// NOTE: when ChangesArmedBreakpoints is true, the caller must hold the frontend lock that guards the thread list the
++// InvalidationTracker walks, and the thread that owns State must be the caller or be suspended.
++inline void Set(FEXCore::Context::Context& CTX, InvalidationTracker& Tracker, FEXCore::Core::CPUState& State, const Registers& New) {
++  const auto OldArmed = ArmedInstructionBreakpoints(State.Dr, State.Dr7);
++  std::copy(std::begin(New.Dr), std::end(New.Dr), std::begin(State.Dr));
++  State.Dr6 = New.Dr6;
++  State.Dr7 = New.Dr7;
++  const auto NewArmed = ArmedInstructionBreakpoints(State.Dr, State.Dr7);
++  if (OldArmed == NewArmed) {
++    return;
++  }
++
++  // The zeros sort first. They are not breakpoints: no code runs at address 0, and invalidating it would mean the whole
++  // address space.
++  auto NonZero = [](const auto& Armed) {
++    return std::span<const uint64_t> {std::ranges::find_if(Armed, [](uint64_t Address) { return Address != 0; }), Armed.end()};
++  };
++  fextl::vector<uint64_t> Changed;
++  {
++    std::scoped_lock Lock(CTX.GetCodeInvalidationMutex());
++    CTX.UpdateInstructionBreakpoints(NonZero(OldArmed), NonZero(NewArmed), Changed);
++  }
++  // Code compiled between the update and these invalidations already sees the new set; code compiled before it is
++  // removed from every thread's caches here, and blocks linked to it are unlinked.
++  for (const auto Address : Changed) {
++    Tracker.InvalidateAlignedInterval(Address, 1, false);
++  }
++}
++} // namespace FEX::Windows::DebugRegisters
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index b1afa4f..cf29f9b 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -38,6 +38,7 @@ $end_info$
+ #include "Common/Exception.h"
+ #include "Common/TSOHandlerConfig.h"
+ #include "Common/ImageTracker.h"
++#include "Common/DebugRegisters.h"
+ #include "Common/InvalidationTracker.h"
+ #include "Common/Threads.h"
+ #include "Common/OvercommitTracker.h"
+@@ -267,61 +268,14 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] = (XSave->StatusWord >> 11) & 0b111;
+   State.AbridgedFTW = XSave->TagWord;
+ 
+-  // If any of the debug register state changed then we need to invalidate.
+-  const bool Dr0Changed = (Context->Dr0 != State.Dr[0]) || ((Context->Dr7 ^ State.Dr7) & ((0b1111 << 16) | (0b11 << 0)));
+-  const bool Dr1Changed = (Context->Dr1 != State.Dr[1]) || ((Context->Dr7 ^ State.Dr7) & ((0b1111 << 20) | (0b11 << 2)));
+-  const bool Dr2Changed = (Context->Dr2 != State.Dr[2]) || ((Context->Dr7 ^ State.Dr7) & ((0b1111 << 24) | (0b11 << 4)));
+-  const bool Dr3Changed = (Context->Dr3 != State.Dr[3]) || ((Context->Dr7 ^ State.Dr7) & ((0b1111 << 28) | (0b11 << 6)));
+-
+-  if (Dr0Changed || Dr1Changed || Dr2Changed || Dr3Changed) {
+-    std::scoped_lock Lock(ThreadCreationMutex);
+-    // Need to clear both context and state addresses if changed.
+-    // Only if the BP type was instruction class.
+-    if (Dr0Changed) {
+-      if (Context->Dr0 && ((Context->Dr7 >> 16) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(Context->Dr0, 8, false);
+-      }
+-
+-      if (State.Dr[0] && ((State.Dr7 >> 16) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(State.Dr[0], 8, false);
+-      }
+-    }
+-    if (Dr1Changed) {
+-      if (Context->Dr1 && ((Context->Dr7 >> 20) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(Context->Dr1, 8, false);
+-      }
+-
+-      if (State.Dr[1] && ((State.Dr7 >> 20) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(State.Dr[1], 8, false);
+-      }
+-    }
+-    if (Dr2Changed) {
+-      if (Context->Dr2 && ((Context->Dr7 >> 24) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(Context->Dr2, 8, false);
+-      }
+-
+-      if (State.Dr[2] && ((State.Dr7 >> 24) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(State.Dr[2], 8, false);
+-      }
+-    }
+-    if (Dr3Changed) {
+-      if (Context->Dr3 && ((Context->Dr7 >> 28) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(Context->Dr3, 8, false);
+-      }
+-
+-      if (State.Dr[3] && ((State.Dr7 >> 28) & 0b11) == 0) {
+-        InvalidationTracker->InvalidateAlignedInterval(State.Dr[3], 8, false);
+-      }
+-    }
++  const FEX::Windows::DebugRegisters::Registers NewDebugRegisters {
++    .Dr = {Context->Dr0, Context->Dr1, Context->Dr2, Context->Dr3}, .Dr6 = Context->Dr6, .Dr7 = Context->Dr7};
++  // The lock is only taken when the instruction breakpoints the thread arms change.
++  std::unique_lock Lock(ThreadCreationMutex, std::defer_lock);
++  if (FEX::Windows::DebugRegisters::ChangesArmedBreakpoints(State, NewDebugRegisters)) {
++    Lock.lock();
+   }
+-
+-  // Update context now that we have invalidated.
+-  State.Dr[0] = Context->Dr0;
+-  State.Dr[1] = Context->Dr1;
+-  State.Dr[2] = Context->Dr2;
+-  State.Dr[3] = Context->Dr3;
+-  State.Dr6 = Context->Dr6;
+-  State.Dr7 = Context->Dr7;
++  FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, State, NewDebugRegisters);
+ }
+ 
+ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+@@ -753,6 +707,8 @@ void BTCpuThreadTerm(HANDLE Thread, LONG ExitCode) {
+     if (StatAllocHandler) {
+       StatAllocHandler->DeallocateSlot(TLS.ThreadState()->ThreadStats);
+     }
++    // Drop the thread's instruction breakpoints from the process-wide set.
++    FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, TLS.ThreadState()->CurrentFrame->State, {});
+   }
+   auto ThreadState = TLS.ThreadState();
+ 

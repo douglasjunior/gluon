@@ -1,36 +1,42 @@
 What: carries the x86 debug registers (Dr0-Dr7) and EFLAGS.RF between Wine's ARM64EC context functions and the FEX
 emulator: NtGetContextThread reads them from FEX, NtSetContextThread, NtContinue and NtContinueEx hand them to FEX.
+Setting the current thread's context hands them over before the call, which does not return once it resumes the
+thread, and gives FEX back its previous registers if the call fails; another thread gets them once the call succeeded,
+with a warning when FEX cannot take them.
 Why: an x64 process on ARM64EC keeps those registers only in the emulator, so CONTEXT_DEBUG_REGISTERS was lost and
 hardware breakpoints never fired; DRM such as Denuvo in Sniper Elite 4 sets and checks them as Windows allows. The
-FEX side is patches/fex/arm64ec-debug-registers.patch.
+FEX side is patches/fex/0003-arm64ec-debug-context.patch.
 
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -77,6 +77,37 @@
+@@ -77,6 +77,40 @@ static inline CHPE_V2_CPU_AREA_INFO *get_arm64ec_cpu_area(void)
      return NtCurrentTeb()->ChpeV2CpuAreaInfo;
  }
  
 +/* The x86 debug registers (Dr0-Dr7) and EFLAGS.RF live in the emulator's per-thread state, which the ARM64 context
 + * cannot carry. They are exchanged with the emulator through ResetToConsistentState and a private exception code that
-+ * patches/fex/arm64ec-debug-registers.patch handles: without op flags the emulator fills the context, with
-+ * FEX_DEBUG_CTX_SET it takes them from the context. */
++ * Gluon's patches/fex/0003-arm64ec-debug-context.patch handles: the op flags say which registers, and whether the
++ * emulator reads them into the context or sets them from it. */
 +#define STATUS_FEX_DEBUG_CONTEXT ((NTSTATUS)0xe0424659)
-+#define FEX_DEBUG_CTX_SET        1
-+#define FEX_DEBUG_CTX_SYNC_RF    2
++#define FEX_DEBUG_CTX_SET        1  /* set the thread's registers from the context, instead of reading them */
++#define FEX_DEBUG_CTX_DR         2  /* Dr0-Dr3, Dr6 and Dr7 */
++#define FEX_DEBUG_CTX_RF         4  /* EFlags.RF */
 +
-+/* The op flags that hand a context's debug registers and resume flag to the emulator, or 0 when it has neither. */
-+static ULONG_PTR fex_debug_ctx_set_flags( const CONTEXT *context )
++/* The op flags for the emulator-held registers that a context with these flags carries: the debug registers, and RF
++ * with the control registers. */
++static ULONG_PTR fex_debug_ctx_flags( DWORD context_flags )
 +{
-+    BOOL has_dr = (context->ContextFlags & CONTEXT_AMD64_DEBUG_REGISTERS) == CONTEXT_AMD64_DEBUG_REGISTERS;
-+    BOOL has_ctrl = (context->ContextFlags & CONTEXT_AMD64_CONTROL) == CONTEXT_AMD64_CONTROL;
++    ULONG_PTR flags = 0;
 +
-+    if (!has_dr && !has_ctrl) return 0;
-+    return FEX_DEBUG_CTX_SET | (has_ctrl ? FEX_DEBUG_CTX_SYNC_RF : 0);
++    if ((context_flags & CONTEXT_AMD64_DEBUG_REGISTERS) == CONTEXT_AMD64_DEBUG_REGISTERS) flags |= FEX_DEBUG_CTX_DR;
++    if ((context_flags & CONTEXT_AMD64_CONTROL) == CONTEXT_AMD64_CONTROL) flags |= FEX_DEBUG_CTX_RF;
++    return flags;
 +}
 +
 +static NTSTATUS fex_transfer_debug_context( HANDLE handle, CONTEXT *context, ULONG_PTR op_flags )
 +{
 +    EXCEPTION_RECORD rec = { 0 };
++
 +    if (!pResetToConsistentState) return STATUS_NOT_SUPPORTED;
 +    rec.ExceptionCode = STATUS_FEX_DEBUG_CONTEXT;
 +    rec.NumberParameters = 3;
@@ -44,39 +50,32 @@ FEX side is patches/fex/arm64ec-debug-registers.patch.
  static inline BOOL is_valid_arm64ec_frame( ULONG_PTR frame )
  {
      if (frame & (sizeof(void*) - 1)) return FALSE;
-@@ -680,8 +711,11 @@
+@@ -680,8 +714,12 @@ NTSTATUS SYSCALL_API NtContinue( CONTEXT *context, BOOLEAN alertable )
  {
      ARM64_NT_CONTEXT arm_ctx;
      NTSTATUS status;
-+    ULONG_PTR fex_flags = fex_debug_ctx_set_flags( context );
++    ULONG_PTR fex_flags = fex_debug_ctx_flags( context->ContextFlags );
  
      if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
-+    /* NtContinue does not return, so the emulator gets the registers first. */
-+    if (fex_flags) fex_transfer_debug_context( GetCurrentThread(), context, fex_flags );
++    /* NtContinue does not return once the context is valid, so the emulator gets the registers first. The emulator
++     * only takes a lock when the breakpoints change, so resuming from an exception stays cheap. */
++    if (fex_flags) fex_transfer_debug_context( NtCurrentThread(), context, FEX_DEBUG_CTX_SET | fex_flags );
      return syscall_NtContinue( &arm_ctx, alertable );
  }
  
-@@ -689,8 +723,11 @@
+@@ -689,8 +727,11 @@ NTSTATUS SYSCALL_API NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
  {
      ARM64_NT_CONTEXT arm_ctx;
      NTSTATUS status;
-+    ULONG_PTR fex_flags = fex_debug_ctx_set_flags( context );
++    ULONG_PTR fex_flags = fex_debug_ctx_flags( context->ContextFlags );
  
      if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
-+    /* NtContinue does not return, so the emulator gets the registers first. */
-+    if (fex_flags) fex_transfer_debug_context( GetCurrentThread(), context, fex_flags );
++    /* As in NtContinue. */
++    if (fex_flags) fex_transfer_debug_context( NtCurrentThread(), context, FEX_DEBUG_CTX_SET | fex_flags );
      return syscall_NtContinueEx( &arm_ctx, args );
  }
  
-@@ -733,6 +770,7 @@
- 
- NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
- {
-+    DWORD orig_flags = context->ContextFlags;
-     ARM64_NT_CONTEXT arm_ctx = { .ContextFlags = ctx_flags_x64_to_arm( context->ContextFlags ) };
-     NTSTATUS status;
- 
-@@ -751,8 +789,14 @@
+@@ -751,8 +792,17 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
      }
  
      status = syscall_NtGetContextThread( handle, &arm_ctx );
@@ -84,33 +83,48 @@ FEX side is patches/fex/arm64ec-debug-registers.patch.
 -                                     ctx_flags_arm_to_x64( arm_ctx.ContextFlags ) | (context->ContextFlags & CONTEXT_AMD64_XSTATE));
 +    if (!status)
 +    {
++        ULONG_PTR fex_flags = fex_debug_ctx_flags( context->ContextFlags );
++        NTSTATUS fex_status;
++
 +        context_arm_to_x64( (ARM64EC_NT_CONTEXT *)context, &arm_ctx,
-+                            ctx_flags_arm_to_x64( arm_ctx.ContextFlags ) | (context->ContextFlags & CONTEXT_AMD64_XSTATE) );
-+        if ((orig_flags & CONTEXT_AMD64_DEBUG_REGISTERS) == CONTEXT_AMD64_DEBUG_REGISTERS &&
-+            !fex_transfer_debug_context( handle, context, 0 ))
-+            context->ContextFlags |= CONTEXT_AMD64_DEBUG_REGISTERS;
++                            ctx_flags_arm_to_x64( arm_ctx.ContextFlags ) | (context->ContextFlags & CONTEXT_AMD64_XSTATE));
++        /* The emulator adds CONTEXT_DEBUG_REGISTERS to the flags when it fills them. */
++        if (fex_flags && (fex_status = fex_transfer_debug_context( handle, context, fex_flags )))
++            WARN( "debug registers of thread %p not read: %08lx\n", handle, fex_status );
 +    }
      return status;
  }
  
-@@ -866,9 +910,20 @@
+@@ -865,10 +915,31 @@ NTSTATUS SYSCALL_API NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
+ NTSTATUS SYSCALL_API NtSetContextThread( HANDLE handle, const CONTEXT *context )
  {
      ARM64_NT_CONTEXT arm_ctx;
-     NTSTATUS status;
-+    ULONG_PTR fex_flags = fex_debug_ctx_set_flags( context );
+-    NTSTATUS status;
++    CONTEXT saved;
++    NTSTATUS status, fex_status;
++    ULONG_PTR fex_flags = fex_debug_ctx_flags( context->ContextFlags );
  
      if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
 -    return syscall_NtSetContextThread( handle, &arm_ctx );
-+    /* Setting the control registers of the current thread resumes it at the new PC without returning here, so the
-+     * emulator must get the registers before the call; another thread gets them once the call succeeded. */
 +    if (!fex_flags) return syscall_NtSetContextThread( handle, &arm_ctx );
-+    if (RtlIsCurrentThread( handle ))
++
++    if (!RtlIsCurrentThread( handle ))
 +    {
-+        fex_transfer_debug_context( handle, (CONTEXT *)context, fex_flags );
-+        return syscall_NtSetContextThread( handle, &arm_ctx );
++        /* Another thread gets the registers once the call succeeded. */
++        if ((status = syscall_NtSetContextThread( handle, &arm_ctx ))) return status;
++        if ((fex_status = fex_transfer_debug_context( handle, (CONTEXT *)context, FEX_DEBUG_CTX_SET | fex_flags )))
++            WARN( "debug registers of thread %p not set: %08lx\n", handle, fex_status );
++        return status;
 +    }
-+    if (!(status = syscall_NtSetContextThread( handle, &arm_ctx )))
-+        fex_transfer_debug_context( handle, (CONTEXT *)context, fex_flags );
++
++    /* Setting the control registers of the current thread resumes it at the new PC without returning here, so the
++     * emulator gets the registers before the call, and gets its previous ones back if the call fails. */
++    saved.ContextFlags = context->ContextFlags;
++    saved.EFlags = 0;
++    fex_status = fex_transfer_debug_context( handle, &saved, fex_flags );
++    fex_transfer_debug_context( handle, (CONTEXT *)context, FEX_DEBUG_CTX_SET | fex_flags );
++    if ((status = syscall_NtSetContextThread( handle, &arm_ctx )) && !fex_status)
++        fex_transfer_debug_context( handle, &saved, FEX_DEBUG_CTX_SET | fex_flags );
 +    return status;
  }
  

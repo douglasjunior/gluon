@@ -24,6 +24,9 @@ readonly FEX_COMPONENTS=(fex-darwin fex fex-fmt fex-range-v3 fex-rpmalloc fex-un
 JOBS="$(cpu_count)"
 export JOBS
 readonly JOBS
+# The section alignment of FEX's DLLs: the 16 KB pages of macOS on Apple Silicon, which Wine maps PE sections with. It
+# is the target's page size, fixed so the DLLs do not depend on the page size of the host that builds them.
+readonly PE_SECTION_ALIGNMENT=16384
 
 usage() {
   comment_block <<'EOF'
@@ -51,17 +54,17 @@ ensure_fex_darwin() {
   mv "$part" "$FEX_DARWIN"
 }
 
-# Everything that decides the FEX build: the pinned archives and toolchain, the page size the DLLs are aligned to,
-# the deployment target, Gluon's patches and the scripts that assemble and build it.
+# Everything that decides the FEX build: the pinned archives and toolchain, the deployment target, Gluon's patches and
+# the scripts that assemble and build it (this one holds the section alignment).
 fex_stamp() {
   local patches_sha=""
   local -a patches=("$ROOT/patches/fex"/*.patch)
   if [[ -f "${patches[0]}" ]]; then
     patches_sha="$(cd "$ROOT/patches/fex" && LC_ALL=C shasum -a 256 ./*.patch | shasum -a 256 | cut -d' ' -f1)"
   fi
-  printf '%s+%s+pg%s+macos%s+%s\n' "$("$DEPS" hash "${FEX_COMPONENTS[@]}")" \
+  printf '%s+%s+macos%s+%s\n' "$("$DEPS" hash "${FEX_COMPONENTS[@]}")" \
     "$(cat "${BASH_SOURCE[0]}" "$ROOT/scripts/prepare-fex.sh" | shasum -a 256 | cut -d' ' -f1)" \
-    "$(getconf PAGESIZE)" "$(min_macos)" "$patches_sha"
+    "$(min_macos)" "$patches_sha"
 }
 
 prepare_fex_source() {
@@ -86,7 +89,7 @@ cmake_fex_dll() {
     -DTUNE_ARCH=generic -DTUNE_CPU=none -DRANGES_NATIVE=OFF \
     -DOVERRIDE_VERSION="$(jq -r '.upstream.tag' "$FEX_DARWIN/Darwin/provenance.json")" \
     -DOVERRIDE_HASH="$("$DEPS" get fex version)" \
-    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--section-alignment,$(getconf PAGESIZE)" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--section-alignment,$PE_SECTION_ALIGNMENT" \
     -DPython_EXECUTABLE="$(command -v python3)" \
     -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS="$LLVM_MINGW/bin/clang-scan-deps"
   cmake --build "$FEX_BUILD/build-$target" --target "${target}fex" --parallel "$JOBS"

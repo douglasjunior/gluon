@@ -1,17 +1,19 @@
 What: when Wine starts a Unix process for a Windows one, every PE environment variable named __CX_UNIX_<NAME> becomes
-<NAME> in the new process's Unix environment, collected before fork() so the child allocates nothing.
+<NAME> in the new process's Unix environment. The variables are converted before fork(), so the forked process only
+hands them to putenv(), as Wine already does with WINEDEBUG.
 Why: the overlay is loaded into the game's process through DYLD_INSERT_LIBRARIES set this way (ADR 0051). The
 CodeWeavers base has this promotion; WineHQ's does not.
 
 --- a/dlls/ntdll/unix/process.c
 +++ b/dlls/ntdll/unix/process.c
-@@ -396,13 +396,53 @@
+@@ -396,12 +396,53 @@ static BOOL is_unix_console_handle( HANDLE handle )
  }
  
  
 +/* Gather __CX_UNIX_<NAME>=<VALUE> PE environment variables into a double-NUL-terminated
-+ * UTF-8 buffer of <NAME>=<VALUE> entries before fork(), so the grandchild can promote
-+ * them with putenv() without allocating after fork(). */
++ * UTF-8 buffer of <NAME>=<VALUE> entries before fork(), so the grandchild only hands them to
++ * putenv(), as it does with WINEDEBUG. putenv() may still allocate to grow environ, which the
++ * grandchild accepts for WINEDEBUG too: it is single-threaded and execs right away. */
 +static char *get_promoted_unix_env( const WCHAR *pe_env )
 +{
 +    static const WCHAR prefix[] = {'_','_','C','X','_','U','N','I','X','_',0};
@@ -58,9 +60,7 @@ CodeWeavers base has this promotion; WineHQ's does not.
      NTSTATUS status = STATUS_SUCCESS;
      int stdin_fd = -1, stdout_fd = -1;
      pid_t pid;
-     char **argv;
-@@ -433,32 +473,38 @@
-             if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
+@@ -434,6 +475,11 @@ static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int so
              if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
  
              if (winedebug) putenv( winedebug );
@@ -72,29 +72,11 @@ CodeWeavers base has this promotion; WineHQ's does not.
              if (unixdir != -1)
              {
                  fchdir( unixdir );
-                 close( unixdir );
-             }
-             argv = build_argv( &params->CommandLine, 2 );
- 
-             exec_wineloader( argv, socketfd, pe_info );
-             _exit(1);
-         }
- 
-         _exit(pid == -1);
-     }
- 
-     if (pid != -1)
-     {
-         /* reap child */
-         pid_t wret;
-         do {
-             wret = waitpid(pid, NULL, 0);
-         } while (wret < 0 && errno == EINTR);
-     }
-     else status = STATUS_NO_MEMORY;
+@@ -460,6 +506,7 @@ static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int so
  
      if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
      if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
 +    free( promoted_env );
      return status;
  }
+ 

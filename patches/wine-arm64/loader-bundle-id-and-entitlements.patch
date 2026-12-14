@@ -1,8 +1,10 @@
 What: gives wine.app its own bundle id, the hardened-runtime entitlements FEX and Wine need, and an rpath to the
 runtime's lib/ folder.
 Why: Developer ID signing with the provisioning profile for io.github.douglasjunior.gluon.wine is what grants
-com.apple.developer.cross-architecture-support, which FEX needs for 4 KB pages; FEX's JIT and Wine's PE loader need
-JIT, unsigned executable memory and no library validation; the launcher passes DYLD variables. wine.app sits in
+com.apple.developer.cross-architecture-support, which FEX needs for 4 KB pages; FEX's JIT and Wine's PE loader map
+writable and executable memory, which disable-executable-page-protection allows (it covers allow-jit and
+allow-unsigned-executable-memory, which are left out); Wine loads libraries of other teams, so no library
+validation; the launcher passes DYLD variables. wine.app sits in
 lib/wine/aarch64-unix/wine.app/Contents/MacOS, five levels below lib/, where the runtime's own dylibs are.
 
 --- a/loader/wine_info.plist.in
@@ -18,16 +20,12 @@ lib/wine/aarch64-unix/wine.app/Contents/MacOS, five levels below lib/, where the
      <key>CFBundleName</key>
 --- a/loader/wine_arm64_entitlements.plist
 +++ b/loader/wine_arm64_entitlements.plist
-@@ -2,7 +2,17 @@
+@@ -2,7 +2,13 @@
  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
  <plist version="1.0">
  <dict>
  	<key>com.apple.developer.cross-architecture-support</key>
  	<true/>
-+	<key>com.apple.security.cs.allow-jit</key>
-+	<true/>
-+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-+	<true/>
 +	<key>com.apple.security.cs.disable-executable-page-protection</key>
 +	<true/>
 +	<key>com.apple.security.cs.disable-library-validation</key>
