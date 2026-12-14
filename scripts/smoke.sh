@@ -180,6 +180,15 @@ check_wine_gecko() {
   done
 }
 
+# D3DMetal is x86_64 only, so the arm64 variant never routes to it (ADR 0056) and has no D3DMetal routing to check.
+d3dmetal_routing_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo "the arm64 variant has no D3DMetal"
+  else
+    has lib/dxmt 'DXMT not staged'
+  fi
+}
+
 # Hardware debug registers (Dr0-Dr7, EFLAGS.RF) require x86 breakpoint emulation (arm64+FEX runtime).
 debug_registers_skip() {
   if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
@@ -228,6 +237,40 @@ check_steamclient() {
     rc=1
   fi
   return "$rc"
+}
+
+# A launcher that starts the game and exits, run the way Steam runs a game: the pid ActiveProcess names, which
+# steam_api checks, must still be a running process when the game checks it after the launcher has exited, because the
+# bridge stays until every game process has exited (ADR 0054). The game reports in a file, as the run's exit code is
+# the launcher's (the bridge returns the code of the process it started): the sample's launcher exits with 42.
+check_launcher_chain() {
+  local out="$ROOT/build/smoke-launcher-chain" result reported code=0
+  result="$out/result"
+  rm -rf "$out"
+  mkdir -p "$out"
+  gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/steam_launcher_chain_test.exe" \
+    "$(windows_path "$result")" || code=$?
+  [[ "$code" == 42 ]] || { echo "the run's exit code is $code, expected the launcher's 42"; return 1; }
+  [[ -f "$result" ]] || { echo "the run ended before the game reported"; return 1; }
+  reported="$(tr -d '\r' <"$result")"
+  [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
+}
+
+# D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory
+# and DXMT follows it on the DLL path (ADR 0042). A stand-in GPTK folder (the x86_64-windows directory, no D3DMetal
+# files) makes the launcher route to D3DMetal without the imported toolkit. winemetal.dll exists only in DXMT, so the
+# sample loading it, and drawing, shows that the 32-bit process was routed to DXMT. The sample runs in the DXMT prefix.
+check_d3dmetal_routing_32bit() {
+  local gptk="$ROOT/build/smoke-gptk-standin" log="$ROOT/build/smoke-gptk-routing.log" resolved
+  rm -rf "$gptk"
+  mkdir -p "$gptk/wine/x86_64-windows"
+  resolved="$(GLUON_GPTK_DIR="$gptk" GLUON_DRY_RUN=1 GLUON_D3D11=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX_DXMT" \
+    "$LAUNCHER" run /usr/bin/true 2>&1 | sed -n 's/^GLUON_RESOLVED=//p')"
+  [[ "$resolved" == *,d3dmetal,* ]] || { echo "the launcher would not route D3D11 to D3DMetal ($resolved)"; rm -rf "$gptk"; return 1; }
+  GLUON_GPTK_DIR="$gptk" WINEDEBUG=+loaddll gluon run "$PFX_DXMT" dxvk d3dmetal vkd3d "$SAMPLES/d3d10_test32.exe" >"$log" 2>&1 ||
+    { tail -n 3 "$log"; rm -rf "$gptk"; return 1; }
+  rm -rf "$gptk"
+  grep -q 'Loaded L"[^"]*winemetal.dll"' "$log" || { echo "the 32-bit process did not load DXMT's winemetal.dll"; return 1; }
 }
 
 # A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
@@ -403,6 +446,8 @@ main() {
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
+  run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(d3dmetal_routing_skip)" \
+    check_d3dmetal_routing_32bit
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
@@ -422,10 +467,15 @@ main() {
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
   run_check "Wine Gecko is staged (32-bit and 64-bit)" 1 "" check_wine_gecko
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
+  run_check "Wine Gecko hosts an HTML document (64-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test.exe"
+  run_check "Wine Gecko hosts an HTML document (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test32.exe"
   run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
   run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
   run_check "without Valve's files ActiveProcess names lsteamclient (64-bit)" 1 "" check_steamclient 64 fallback
   run_check "without Valve's files ActiveProcess names lsteamclient (32-bit)" 1 "" check_steamclient 32 fallback
+  run_check "ActiveProcess's pid lives until the game started by a launcher exits" 1 "" check_launcher_chain
   run_check "Steam overlay loads in a game without Steamworks" 1 "" \
     check_overlay_loading "$SAMPLES/text_metrics_test.exe"
   run_check "Steam overlay loads once in a game with Steamworks" 1 "" \

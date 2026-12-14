@@ -23,7 +23,9 @@ software (`WINE*`, `DXMT_*`, `DYLD_*`) are never overridden once set, even when 
 
 A backend that cannot run on this installation is replaced by the next one that can (D3D9: `wined3d`; D3D10/11: `dxmt`;
 D3D12: `vkd3d`, then `wined3d`), and a value that is not a backend of that Direct3D version gets the default; both print
-a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr).
+a `gluon:` notice (in `last-run.log` for a game run, otherwise on stderr). D3DMetal has no 32-bit DLLs, so with
+`GLUON_D3D11=d3dmetal` a 32-bit process uses DXMT and a 64-bit one D3DMetal
+([ADR 0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|

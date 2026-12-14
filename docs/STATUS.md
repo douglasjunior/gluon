@@ -20,9 +20,10 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   with FEX, no Rosetta, no D3D12 backend yet, macOS 26 or later, [0056](adr/0056-native-arm64-variant-with-fex.md)). The variant is
   chosen per game in Gluon.app; Steam always runs the one "Gluon" tool
   ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)).
-- **.NET and HTML views:** every runtime ships the Wine Mono and Wine Gecko releases its Wine expects (versions in
-  `sbom.cdx.json`), so managed games and launchers that embed web views start without an installer prompt
-  ([0037](adr/0037-ship-wine-mono.md), [0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)).
+- **Wine add-ons:** every runtime ships the Wine Mono release its Wine expects and Wine Gecko (32-bit and 64-bit) as
+  shared installs in `share/wine/mono/` and `share/wine/gecko/` (versions in `sbom.cdx.json`), so managed and
+  mixed-mode games and programs with an embedded HTML view start without a download ([0037](adr/0037-ship-wine-mono.md),
+  [0043](adr/0043-ship-wine-gecko.md)). Neither `mscoree` nor `mshtml` is disabled.
 - **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
@@ -68,7 +69,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Heavy D3D12 titles are slow.** The Witcher 3 reaches about 45 fps on Low at 1080p with FSR Quality; Hogwarts Legacy
   about 30 to 45 fps on Low with FSR 3, and its first launch compiles Metal pipelines for minutes on a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
-  ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
+  ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)). The 32-bit launcher of such a title (Sniper
+  Elite 4) gets DXMT and its 64-bit processes D3DMetal
+  ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
+  stand-in toolkit folder and no real GPTK.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
@@ -195,15 +199,18 @@ launcher places `Steam.dll` at the root of the game's Steam library, an ancestor
 prefix, as Proton has it, did not help, and the same file in a folder above the game (or next to the exe) lets the
 game start.
 
-### Sniper Elite 4 exits before its window (x86 debug registers)
+### Sniper Elite 4 exits under Rosetta 2 (x86 debug registers)
 
-Under Rosetta 2 `SniperElite4_DX11.exe` exits about 8 s after its launcher with `ExitProcess(0x8850000A)`, before any
-window, D3D device or network connection. Its DRM sets hardware breakpoints in `Dr0`-`Dr7` and resumes with
-`EFLAGS.RF`, which Rosetta 2 does not emulate. The `arm64` variant implements them in FEX and Wine's ARM64EC context
-functions (`patches/fex`, `patches/wine-arm64/ntdll-arm64ec-debug-registers.patch`, checked by
-`debug_registers_test.c` in `smoke.sh`). Two more causes surfaced on the way: Apple Clang's ARM64EC varargs exit thunks
-break `secur32`'s TLS handshake (Wine for `arm64` is built with llvm-mingw), and Steam saw the game as closed while its
-32-bit launcher handed over to the 64-bit game (`gluon_bridge` became a system process, as Proton's `steam_helper` is).
+On `cx`, through Steam, the launcher renders (DXMT, with Wine Gecko for its news page) and PLAY starts
+`SniperElite4_DX11.exe`; Steam's API starts (no `S_API FAIL`, `ActiveProcess\pid` alive), then the game exits about
+8 s after its launcher with `ExitProcess(0x8850000A)`, before any window, D3D device or network connection, with
+`GLUON_D3D11=dxmt` too. Its DRM sets hardware breakpoints in `Dr0`-`Dr7` and resumes with `EFLAGS.RF`, which Rosetta 2
+does not emulate. The `arm64` variant implements them in FEX and Wine's ARM64EC context functions (`patches/fex`,
+`patches/wine-arm64/ntdll-arm64ec-debug-registers.patch`, checked by `debug_registers_test.c` in `smoke.sh`), and the
+game plays there through Steam; its quirk selects `arm64`. Two more causes surfaced on the way: Apple Clang's ARM64EC
+varargs exit thunks break `secur32`'s TLS handshake (Wine for `arm64` is built with llvm-mingw), and Steam saw the game
+as closed while its 32-bit launcher handed over to the 64-bit game, which the bridge's wait for every game process
+fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
 ## User actions
 

@@ -3,7 +3,7 @@
 # installs Wine looks for in its data directory before it offers to download them, so a prefix never asks:
 #   - Wine Mono, the release the variant's Wine asks for: the .NET Framework replacement for managed code and
 #     mixed-mode executables (dlls/mscoree/metahost.c, get_mono_path_datadir).
-#   - Wine Gecko, 32-bit and 64-bit, in every variant (ADR 0057): the Gecko engine behind mshtml and ieframe, for
+#   - Wine Gecko, 32-bit and 64-bit, in every variant (ADR 0043): the Gecko engine behind mshtml and ieframe, for
 #     programs that embed an HTML view (dlls/mshtml/nsembed.c, find_wine_gecko_datadir).
 # Releases are downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
 #

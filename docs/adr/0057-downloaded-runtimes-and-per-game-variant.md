@@ -91,8 +91,7 @@ variant of games already known to need one.
   default variant and downloads it; the app downloads another variant when the user chooses it for a game or in
   Settings, and verifies size and SHA-256 before installing.
 
-Wine Gecko ships in every runtime and `mshtml` stays enabled: game launchers embed web views, and downloaded runtimes
-remove the size concern that kept Gecko out ([0037](0037-ship-wine-mono.md)). The upstream Wine 11 variant and its
+Wine Gecko ships in every runtime, per [0043](0043-ship-wine-gecko.md). The upstream Wine 11 variant and its
 `gluon_proton_wine11` tool are removed; `arm64` is the WineHQ-based variant.
 
 ### Consequences
@@ -109,6 +108,6 @@ remove the size concern that kept Gecko out ([0037](0037-ship-wine-mono.md)). Th
 
 - Amends [0048](0048-directx-fallback-for-multi-api-games.md): the failed-run offer also suggests the other variant.
 - Supersedes the embedded runtime of [0017](0017-swiftui-setup-app-distributed-as-dmg.md) and its move-to-Applications
-  requirement; amends [0021](0021-content-addressed-prebuilt-runtime.md), [0023](0023-developer-id-signed-and-notarized.md)
-  and [0037](0037-ship-wine-mono.md).
+  requirement; amends [0021](0021-content-addressed-prebuilt-runtime.md) and
+  [0023](0023-developer-id-signed-and-notarized.md).
 - Steam Cloud path mapping: [0013](0013-internal-tool-id-gluon-proton.md). Profile layout: [0014](0014-prefix-profile-layout-and-steam-registry-keys.md).

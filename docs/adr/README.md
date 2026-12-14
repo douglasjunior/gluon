@@ -50,11 +50,13 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
 | [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Accepted | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
-| [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0057 | 2026-12-11 |
+| [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0043 | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
 | [0039](0039-valve-legacycompat-files-fetched-from-valve.md) | Valve's legacycompat files are fetched from Valve onto the user's Mac | Amended by 0040, 0055 | 2026-12-11 |
 | [0040](0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md) | Valve's steamclient DLLs are the loaded modules and lsteamclient runs behind them | Accepted | 2026-12-11 |
 | [0041](0041-d3d12-from-the-game-command-line.md) | D3D12 detection reads the game's command line | Accepted | 2026-12-11 |
+| [0042](0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md) | D3DMetal routing falls back to DXMT for 32-bit processes | Accepted | 2026-12-12 |
+| [0043](0043-ship-wine-gecko.md) | Ship Wine Gecko in the runtime | Accepted | 2026-12-12 |
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |
@@ -63,6 +65,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |
 | [0051](0051-load-the-overlay-in-the-game-process.md) | Load the Steam overlay in the game's process, with or without Steamworks | Accepted | 2026-12-12 |
 | [0052](0052-reuse-builds-across-worktrees.md) | Reuse builds across git worktrees, and ccache when installed | Accepted | 2026-12-12 |
+| [0054](0054-bridge-stays-until-every-game-process-exits.md) | The bridge stays until every game process has exited | Accepted | 2026-12-13 |
 | [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |
 | [0056](0056-native-arm64-variant-with-fex.md) | Native arm64 Wine variant with ARM64EC and FEX | Proposed | 2026-12-14 |
 | [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Proposed | 2026-12-14 |

@@ -13,9 +13,12 @@ struct AppQuirk {
 enum Quirks {
     // 990080 Hogwarts Legacy (UE4, D3D12 only): DXMT-dxgi vs GPTK-d3d12 clash as The Witcher 3.
     // 292030 The Witcher 3: DXMT's dxgi.dll breaks D3D12CreateDevice (needs D3DMetal's); REDlauncher (CEF) segfaults.
+    // 1496790 Gotham Knights (UE4, D3D12 only) behind a 32-bit EOS bootstrapper: no D3D12 file name in its install and a
+    // packed engine config, so automatic detection cannot see it.
     // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
+        "1496790": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
         "292030": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue], exeReplace: [
             "redprelauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],

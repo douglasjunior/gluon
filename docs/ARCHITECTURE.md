@@ -52,10 +52,11 @@ Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime
 | DXMT | D3D10/11 → Metal (default D3D10/D3D11) | Reused (release binaries, pinned) |
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (opt-in; KosmicKrisp is not staged) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
-| Wine Mono and Gecko | Wine Mono (`.NET` replacement in `share/wine/mono/`, 10.4.1 for `cx` and 11.3.0 for `arm64`; [ADR 0037](adr/0037-ship-wine-mono.md)) and Wine Gecko (`mshtml` browser engine in `share/wine/gecko/`, 2.47.4 `x86` and `x86_64`), so prefixes never ask to download either add-on | Reused (release archives pinned in `sbom.cdx.json`), staged by `scripts/stage-wine-addons.sh` |
+| Wine Mono | .NET Framework replacement for managed code and mixed-mode executables; a shared install in `share/wine/mono/` that Wine finds in its data directory, so prefixes never ask to download it: 10.4.1 for `cx` and 11.3.0 for `arm64` ([ADR 0037](adr/0037-ship-wine-mono.md)) | Reused (release archives, pinned as `wine-mono` and `wine-mono-arm64` in `sbom.cdx.json`), staged by `scripts/stage-wine-addons.sh` |
+| Wine Gecko | The browser engine behind `mshtml` and `ieframe`, for programs that embed an HTML view; one shared install per architecture in `share/wine/gecko/` of every runtime (32-bit programs use the x86 one), found the same way ([ADR 0043](adr/0043-ship-wine-gecko.md)) | Reused (release archives, pinned as `wine-gecko-x86` and `wine-gecko-x86_64`), staged by `scripts/stage-wine-addons.sh` |
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
-| gluon_bridge.exe | Writes the `ActiveProcess` key at every start: a live pid and the Steam client DLLs the launcher chose (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
+| gluon_bridge.exe | Writes the `ActiveProcess` key at every start: a live pid and the Steam client DLLs the launcher chose (the steam_helper idea; `steam.exe` itself is not built), and stays until every process of the game has exited, so a launcher that exits does not end it ([ADR 0054](adr/0054-bridge-stays-until-every-game-process-exits.md)) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
 | Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by the overlay loader via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
 | Overlay loader | Brings Steam's overlay libraries, Gluon's GL fix and the shim into the game's process, with or without Steamworks | Gluon `components/overlay-loader` ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)), built into `lib/libgluon_overlay_loader.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
@@ -182,6 +183,10 @@ Why each API has its own backend: [ADR 0006](adr/0006-graphics-backend-per-direc
 | Direct3D 10/11 | DXMT | D3DMetal, DXVK + KosmicKrisp | Nothing, included in the build |
 | Direct3D 9 | wined3d | DXVK + KosmicKrisp (opt-in) | Nothing, included in the build |
 | Vulkan | not enabled yet | KosmicKrisp | Mesa KosmicKrisp and Wine built with the Vulkan loader (see [STATUS.md](STATUS.md)) |
+
+D3DMetal ships 64-bit DLLs only. When D3D10/11 uses it, the DLL path lists the GPTK before DXMT, so each process gets
+what exists for its architecture: 64-bit ones D3DMetal, 32-bit ones DXMT
+([ADR 0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)).
 
 Variables that select backends and tune the launcher are listed in [CONFIGURATION.md](CONFIGURATION.md).
 

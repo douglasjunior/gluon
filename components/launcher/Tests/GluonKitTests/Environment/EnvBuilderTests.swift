@@ -60,6 +60,21 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(msgs.count, 2)
     }
 
+    func testD3D11OnD3DMetalGivesThirtyTwoBitProcessesDxmtOnCx() {
+        let gptkWine = FileSystem.join(tmp, "gptk", "wine")
+        let dxmt = FileSystem.join(tmp, "rt", "lib", "dxmt")
+        let e = envFor(["GLUON_D3D11": "d3dmetal", "GLUON_D3D12": "d3dmetal"])
+        XCTAssertEqual(e["GLUON_RESOLVED"], "wined3d,d3dmetal,d3dmetal")
+        // the GPTK has no i386 directory: 64-bit processes find D3DMetal first, 32-bit ones fall through to DXMT
+        XCTAssertEqual(e["WINEDLLPATH"], [gptkWine, dxmt].joined(separator: ":"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;dxgi=b;d3d10core=b;winemetal=b"))
+    }
+
+    func testTheArm64VariantNeverPutsTheGPTKOnTheDllPath() {
+        let e = envFor(["GLUON_D3D11": "d3dmetal", "GLUON_D3D12": "d3dmetal"], variant: .arm64)
+        XCTAssertEqual(e["WINEDLLPATH"], FileSystem.join(tmp, "rt", "lib", "dxmt"))
+    }
+
     func testBackendSelectionBuildsDllOverridesAndPaths() {
         let rt = FileSystem.join(tmp, "rt")
         var e = envFor([:])

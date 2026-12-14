@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <windows.h>
+#include <winternl.h>
 
 /* Wine turns a variable named "__CX_UNIX_<NAME>" in the environment of a process it starts into <NAME> in that
  * process's Unix environment, and only there (dlls/ntdll/unix/process.c, "Promote specially prefixed PE variables"):
@@ -123,23 +124,43 @@ static void insert_libraries_into_game(void) {
     free(libraries);
 }
 
-/* Wine's internal process info class (dlls/ntdll/unix/process.c, server/process.c): marks this process as a system
- * process and returns wineserver's shutdown event, which signals once every non-system user process in the prefix
- * has exited (same strategy as Proton's steam_helper/steam.c). Keeps ActiveProcess\pid valid across launcher-to-game
- * handoffs where the direct child exits after spawning the real game. */
-#define PROCESS_WINE_MAKE_PROCESS_SYSTEM 1000
+/* ProcessWineMakeProcessSystem, Wine's value of the information class (include/winternl.h of Wine; mingw does not name
+ * it). It is part of Wine's ABI, not Windows', so 1000 is not a number to look up elsewhere. */
+#define PROCESS_WINE_MAKE_PROCESS_SYSTEM ((PROCESSINFOCLASS)1000)
 
-static HANDLE make_bridge_system_process(HANDLE fallback) {
-    typedef LONG(WINAPI * nt_set_info_process_fn)(HANDLE, ULONG, PVOID, ULONG);
-    nt_set_info_process_fn set_info =
-        (nt_set_info_process_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetInformationProcess");
-    HANDLE shutdown_event = NULL;
-    if (set_info != NULL &&
-        set_info(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM, &shutdown_event, sizeof(shutdown_event)) == 0 &&
-        shutdown_event != NULL) {
-        return shutdown_event;
+/* Makes this process a system process, which Wine leaves out of "the processes that keep the session alive", and
+ * returns the event wineserver signals when the session ends, or NULL when Wine refuses.
+ *
+ * steam_api checks that the process ActiveProcess\pid names is alive (SteamAPI_IsSteamRunning), and many games start
+ * through a launcher that starts the game and exits. Waiting only for the launcher would end this process, and with
+ * it the pid, before the game starts. Proton's steam.exe does the same (steam_helper/steam.c). Proton's restart event
+ * (PROTON_STEAM_EXE_RESTART_APP) is not part of this: nothing in Gluon signals it. What the event means, when it is
+ * signalled and what it needs from wineserver: ADR 0054. */
+static HANDLE make_process_system(void) {
+    HANDLE session_over = NULL;
+    NTSTATUS status = NtSetInformationProcess(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM, &session_over,
+                                              sizeof(session_over));
+    if (!NT_SUCCESS(status)) {
+        fprintf(stderr, "gluon_bridge: cannot wait for the game's other processes (%08lx)\n", (unsigned long)status);
+        return NULL;
     }
-    return fallback;
+    return session_over;
+}
+
+/* Waits until the game is over: every other process of the prefix has exited, or only `child` has when Wine cannot
+ * say (it is reported on stderr). */
+static void wait_for_game(HANDLE child) {
+    HANDLE session_over = make_process_system();
+    if (session_over != NULL) {
+        if (WaitForSingleObject(session_over, INFINITE) != WAIT_FAILED) {
+            CloseHandle(session_over);
+            return;
+        }
+        fprintf(stderr, "gluon_bridge: waiting for the game's other processes failed (%lu)\n", GetLastError());
+        CloseHandle(session_over);
+    }
+    fprintf(stderr, "gluon_bridge: waiting for the process it started only\n");
+    WaitForSingleObject(child, INFINITE);
 }
 
 int wmain(int argc, wchar_t **argv) {
@@ -159,9 +180,7 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }
-    HANDLE wait_handle = make_bridge_system_process(pi.hProcess);
-    WaitForSingleObject(wait_handle, INFINITE);
-    if (wait_handle != pi.hProcess) CloseHandle(wait_handle);
+    wait_for_game(pi.hProcess);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);

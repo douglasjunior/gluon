@@ -1,6 +1,6 @@
 # 0037 — Ship Wine Mono in the runtime
 
-- Status: Amended by [0057](0057-downloaded-runtimes-and-per-game-variant.md)
+- Status: Amended by [0043](0043-ship-wine-gecko.md) (Gecko is shipped too)
 - Date: 2026-12-11
 
 ## Context and Problem Statement

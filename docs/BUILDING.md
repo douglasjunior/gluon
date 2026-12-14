@@ -178,7 +178,10 @@ GLUON_RUNTIME_ROOT=build/runtime-stage/cx/runtime ./scripts/smoke.sh   # any oth
 It runs `dist/tool/gluon` (build it first with `scripts/build-tool.sh`) with `GLUON_RUNTIME_ROOT` set to the runtime
 under test, `dist/runtimes/<variant>` unless the variable is already set. Exit code 1 only when a required item fails.
 `PASS D3D12 via D3DMetal` appears only when GPTK is imported and the variant supports D3DMetal, otherwise `SKIP`. The
-samples it runs are built from `tests/samples/` by `scripts/build-samples.sh`.
+items that run a program (the offscreen D3D9/D3D11/D3D12 samples, the text metrics sample, the media sample that
+decodes MPEG-1 and WMV clips through GStreamer, an HTML document through Wine Gecko in 32-bit and 64-bit form) use
+samples built from `tests/samples/` by `scripts/build-samples.sh`; the Wine Mono item compiles its own C# sample with
+Wine Mono's compiler.
 
 ## Import Apple's Game Porting Toolkit: `scripts/import-gptk.sh`
 

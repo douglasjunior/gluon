@@ -9,8 +9,27 @@ final class DllRoutingTuningTests: XCTestCase {
         XCTAssertEqual(dxmt.overrides, ["d3d11=b", "d3d10core=b", "dxgi=b", "winemetal=b", "d3d9=b"])
         let metal = DllRouting.make(backends: Backends(d3d9: .dxvk, d3d11: .d3dmetal, d3d12: .d3dmetal),
                                     lib: "/L", gptk: "/G")
-        XCTAssertEqual(metal.dllPath, ["/G/wine", "/G/wine"])
-        XCTAssertEqual(metal.overrides, ["d3d11=b", "dxgi=b", "d3d9=n,b", "d3d12=b", "d3d12core=b"])
+        XCTAssertEqual(metal.dllPath, ["/G/wine", "/L/dxmt"])
+        XCTAssertEqual(metal.overrides,
+                       ["d3d11=b", "dxgi=b", "d3d10core=b", "winemetal=b", "d3d9=n,b", "d3d12=b", "d3d12core=b"])
+    }
+
+    func testD3DMetalD3D11RoutingFallsBackToDxmtForTheArchitectureTheGPTKLacks() {
+        let routing = DllRouting.make(backends: Backends(d3d9: .wined3d, d3d11: .d3dmetal, d3d12: .vkd3d),
+                                      lib: "/L", gptk: "/G")
+        // the GPTK is searched first: 64-bit processes find their DLLs there, 32-bit ones fall through to DXMT
+        XCTAssertEqual(routing.dllPath, ["/G/wine", "/L/dxmt"])
+        XCTAssertEqual(routing.overrides,
+                       ["d3d11=b", "dxgi=b", "d3d10core=b", "winemetal=b", "d3d9=b", "d3d12=n,b", "d3d12core=n,b"])
+    }
+
+    func testDllPathHasNoDuplicateEntries() {
+        let routing = DllRouting.make(backends: Backends(d3d9: .wined3d, d3d11: .d3dmetal, d3d12: .d3dmetal),
+                                      lib: "/L", gptk: "/G")
+        XCTAssertEqual(routing.dllPath, ["/G/wine", "/L/dxmt"])
+        let d3d12Only = DllRouting.make(backends: Backends(d3d9: .wined3d, d3d11: .dxmt, d3d12: .d3dmetal),
+                                        lib: "/L", gptk: "/G")
+        XCTAssertEqual(d3d12Only.dllPath, ["/L/dxmt", "/G/wine"])
     }
 
     func testDxvkAndVkd3dRouting() {
