@@ -88,7 +88,7 @@ struct RunSuggestionDialog: View {
     var body: some View {
         Modal(width: 460) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: offer.title).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                Text(verbatim: offer.heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                 Text(verbatim: offer.message).font(.system(size: 13)).foregroundColor(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: offer.reason).font(.system(size: 13)).foregroundColor(Theme.text2)

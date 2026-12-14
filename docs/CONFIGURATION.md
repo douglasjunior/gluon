@@ -122,12 +122,13 @@ A game that closes early looks like a failed start. "Early" is within 30 seconds
 "failed" is a non-zero exit status or an `Unhandled page fault` / `Unhandled exception` line in the last 64 KiB of
 `last-run.log`. The launcher then records one `pendingSuggestion` and opens Gluon.app in the background, which comes to
 the front and offers it in a dialog, never a notification. It suggests nothing when the launcher itself knows another
-cause for the failure (Valve's `Steam.dll` could not be placed, or D3D12 detection routed the game), when a suggestion
-already waits, or when the user declined the candidate. The candidates, in order: the lower path ("<Game> closed early.
-It also supports DirectX 9.") when the game has one and is not on it; else the other Wine variant ("<Game> closed
-right after starting. Try it with ARM native (FEX)?"), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
+cause for the failure (Valve's `Steam.dll` could not be placed), when a suggestion already waits, or when the user
+declined the candidate. The candidates, in order: the lower path ("Try <Game> with DirectX 9?", "It closed early. It
+also supports DirectX 9.") when the game has one and is not on it; else the other Wine variant ("Try <Game> with ARM
+native (FEX)?", "It closed right after starting."), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
 `GLUON_VARIANT` or the user's choice for the game, this macOS cannot run it, or the executable names no Direct3D
-generation. Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
+generation. A run that D3D12 detection took for Direct3D 12 skips the lower path and is offered only a variant with a
+D3D12 backend: `cx` after an early exit on `arm64`, nothing after one on `cx`. Accepting the variant is the **Runs with** choice on Home. The dialog says how to switch back, in the
 game's card, whatever the answer. [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md) has the reasoning.
 
 ## Wine variant for a game

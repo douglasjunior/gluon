@@ -127,8 +127,7 @@ environment defaults (an exported variable wins) and optionally `exe_replace` (t
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
 swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing` (a separate
 launch step) runs automatic D3D12 detection (`D3D12Detector.reason`) when `GLUON_D3D11` is still unset and sets it to
-`d3dmetal` for D3D12 titles; its outcome (`notRouted` or `routed(reason:)`) is what the failed-run offer reads as an
-other cause. The game's own arguments decide first and the install's file names otherwise
+`d3dmetal` for D3D12 titles; its outcome (`notRouted` or `routed(reason:)`) tells the failed-run offer that the run needed D3D12. The game's own arguments decide first and the install's file names otherwise
 ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
 lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`

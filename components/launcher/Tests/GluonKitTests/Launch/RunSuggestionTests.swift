@@ -26,10 +26,11 @@ final class RunSuggestionTests: XCTestCase {
 
     /// A game with D3D9 and D3D10 that ran on `cx`, chosen by the default, on macOS 26.
     private func suggestion(_ edit: (inout GameState) -> Void = { _ in },
-                            otherCauses: [RunSuggestionPolicy.OtherCause] = [], variant: WineVariant = .cx,
-                            source: VariantResolver.Source = .settings, macOS: OperatingSystemVersion? = nil,
+                            otherCauses: [RunSuggestionPolicy.OtherCause] = [], needsD3D12: Bool = false,
+                            variant: WineVariant = .cx, source: VariantResolver.Source = .settings, macOS: OperatingSystemVersion? = nil,
                             after run: RunSuggestionPolicy.Run? = nil) -> RunSuggestion? {
-        let launch = RunSuggestionPolicy.Launch(game: game(edit), otherCauses: otherCauses, variant: variant,
+        let launch = RunSuggestionPolicy.Launch(game: game(edit), otherCauses: otherCauses,
+                                                needsD3D12: needsD3D12, variant: variant,
                                                 source: source, macOS: macOS ?? macOS26)
         return RunSuggestionPolicy.suggestion(for: launch, after: run ?? self.run())
     }
@@ -86,10 +87,30 @@ final class RunSuggestionTests: XCTestCase {
     }
 
     func testAKnownOtherCauseSuppressesEverySuggestion() {
-        for cause in [RunSuggestionPolicy.OtherCause.legacyCompatNotPlaced, .d3d12Routed(reason: "Engine/d3d12core.dll")] {
+        for cause in [RunSuggestionPolicy.OtherCause.legacyCompatNotPlaced] {
             XCTAssertNil(suggestion(otherCauses: [cause]))
             XCTAssertNil(suggestion({ $0.directX = [.d3d11] }, otherCauses: [cause]))
         }
+    }
+
+    func testARoutedD3D12RunOnCxIsOfferedNothingBecauseArm64CannotRunD3D12() {
+        XCTAssertNil(suggestion({ $0.directX = [] }, needsD3D12: true))
+        XCTAssertNil(suggestion({ $0.directX = [.d3d11] }, needsD3D12: true))
+        XCTAssertNil(suggestion(needsD3D12: true), "a D3D12 run has no lower path to try")
+    }
+
+    func testAD3D12RunOnArm64IsOfferedCx() {
+        XCTAssertEqual(suggestion({ $0.directX = [] }, needsD3D12: true, variant: .arm64), .variant(.cx))
+        XCTAssertEqual(suggestion(needsD3D12: true, variant: .arm64), .variant(.cx))
+    }
+
+    func testTheD3D12OfferFollowsTheVariantRules() {
+        let empty: (inout GameState) -> Void = { $0.directX = [] }
+        XCTAssertNil(suggestion(empty, needsD3D12: true, variant: .arm64, source: .game))
+        XCTAssertNil(suggestion({ $0.directX = []; $0.dismissedSuggestions = [.variant(.cx)] },
+                                needsD3D12: true, variant: .arm64))
+        XCTAssertNil(suggestion(empty, otherCauses: [.legacyCompatNotPlaced], needsD3D12: true, variant: .arm64))
+        XCTAssertNil(suggestion(empty, needsD3D12: true, variant: .arm64, after: run(elapsed: 600)))
     }
 
     func testAnEarlyNonZeroExitCounts() {
@@ -191,7 +212,7 @@ final class RunSuggestionTests: XCTestCase {
         save(game())
         var effects = Effects()
         afterRun(game(), elapsed: 600, effects: &effects)
-        afterRun(game(), otherCauses: [.d3d12Routed(reason: "x")], effects: &effects)
+        afterRun(game(), otherCauses: [.legacyCompatNotPlaced], effects: &effects)
         XCTAssertNil(GameState.load(appSupport: support, appId: "7670").pendingSuggestion)
         XCTAssertEqual(effects.commands, [])
         XCTAssertEqual(effects.messages, [])

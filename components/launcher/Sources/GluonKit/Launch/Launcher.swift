@@ -67,6 +67,8 @@ public enum Launcher {
         var game: GameState?
         /// The launcher knows a reason besides DirectX why this run may fail (`RunSuggestionPolicy`).
         var otherCauses: [RunSuggestionPolicy.OtherCause]
+        /// `D3D12Routing` took the run for a Direct3D 12 one.
+        var needsD3D12: Bool
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
@@ -118,7 +120,8 @@ public enum Launcher {
         var env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
         var otherCauses: [RunSuggestionPolicy.OtherCause] = []
-        if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
+        var needsD3D12 = false
+        if case .routed = built.routing { needsD3D12 = true }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
                 PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
@@ -128,7 +131,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
-                        otherCauses: otherCauses)
+                        otherCauses: otherCauses, needsD3D12: needsD3D12)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch
@@ -175,7 +178,8 @@ public enum Launcher {
         let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
                                cwd: prepared.replacedExeFolder)
         if let game = prepared.game {
-            let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses, logPath: logPath)
+            let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses,
+                                                   needsD3D12: prepared.needsD3D12, logPath: logPath)
             RunSuggestionRecorder.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
                                          status: status, ctx: ctx, ops: ops)
         }

@@ -6,11 +6,19 @@ extension RunSuggestionOffer {
     /// The game's name, or its Steam app id when nothing names it.
     var title: String { gameName ?? L("App %@", id) }
 
+    /// The dialog's title: the question, so the body need not repeat the game's name.
+    var heading: String {
+        switch suggestion {
+        case .lowerDirectX(let lower): return L("Try %@ with DirectX %lld?", title, lower.rawValue)
+        case .variant(let variant): return L("Try %@ with %@?", title, variant.title)
+        }
+    }
+
+    /// What happened to the game.
     var message: String {
         switch suggestion {
-        case .lowerDirectX(let lower):
-            return L("%@ closed early. It also supports DirectX %lld.", title, lower.rawValue)
-        case .variant(let variant): return L("%@ closed right after starting. Try it with %@?", title, variant.title)
+        case .lowerDirectX(let lower): return L("It closed early. It also supports DirectX %lld.", lower.rawValue)
+        case .variant: return L("It closed right after starting.")
         }
     }
 

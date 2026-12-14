@@ -26,9 +26,6 @@ enum RunSuggestionPolicy {
         /// A file of Valve's legacycompat set could not be placed (`Steam.dll` in the game's Steam library, or a
         /// steamclient DLL in the prefix), so a game with Steam DRM may stop at it.
         case legacyCompatNotPlaced
-        /// Automatic D3D12 detection routed the game to D3DMetal. The `arm64` runtime has no D3D12 backend, so this
-        /// also keeps the policy from suggesting it for such a game.
-        case d3d12Routed(reason: String)
     }
 
     /// What the launcher knew when it started the game.
@@ -36,6 +33,11 @@ enum RunSuggestionPolicy {
         /// The game's state as the run starts it, with the Direct3D generations it ran on.
         var game: GameState
         var otherCauses: [OtherCause]
+        /// `D3D12Routing` took the run for a Direct3D 12 one, whichever runtime it ran on. A fact of its own rather
+        /// than an `OtherCause`: it explains no failure by itself, it narrows which runtime could fix one. On `arm64`
+        /// the run fell back to wined3d because D3DMetal is unavailable there, and that is what the other runtime
+        /// answers.
+        var needsD3D12: Bool = false
         /// The runtime the run used and the rule that chose it.
         var variant: WineVariant
         var source: VariantResolver.Source
@@ -44,22 +46,24 @@ enum RunSuggestionPolicy {
 
     /// The suggestion to record, or nil. Nothing is suggested when the run did not fail early, when `otherCauses`
     /// explains the failure, or while a suggestion waits for an answer. Then, in order:
-    /// - the game's lower Direct3D path, when it has one, does not run on it and the user did not decline it;
+    /// - the game's lower Direct3D path, when it has one, does not run on it and the user did not decline it (not for
+    ///   a Direct3D 12 run, which has no lower path to try);
     /// - the other runtime, when the run's runtime was not the user's word (an environment variable or the choice for
-    ///   the game: they already tried what they asked for), this macOS runs it, the user did not decline it, and
-    ///   the game's Direct3D generations are known. Both runtimes route Direct3D 9 to 11; Direct3D 12, which `arm64`
-    ///   lacks, is either a routed game (an other cause) or names none of the generations, so the last rule keeps it
-    ///   out.
+    ///   the game: they already tried what they asked for), this macOS runs it and the user did not decline it. A
+    ///   Direct3D 12 run (`needsD3D12`) is offered only a runtime with a D3D12 backend, which `arm64` is not, so a
+    ///   routed game on `cx` gets nothing. Any other game needs its Direct3D generations known, since both runtimes
+    ///   route Direct3D 9 to 11.
     static func suggestion(for launch: Launch, after run: Run) -> RunSuggestion? {
         let game = launch.game
         guard run.failedEarly, launch.otherCauses.isEmpty, game.pendingSuggestion == nil else { return nil }
-        if game.hasLowerPath, !game.useLowerDirectX, let lower = game.lower,
+        if !launch.needsD3D12, game.hasLowerPath, !game.useLowerDirectX, let lower = game.lower,
            !game.dismissedSuggestions.contains(.lowerDirectX(lower)) {
             return .lowerDirectX(lower)
         }
-        guard !launch.source.isUsersWord, !game.directX.isEmpty else { return nil }
+        guard !launch.source.isUsersWord, launch.needsD3D12 || !game.directX.isEmpty else { return nil }
         return WineVariant.allCases.lazy
             .filter { $0 != launch.variant && $0.isSupported(on: launch.macOS) }
+            .filter { !launch.needsD3D12 || $0.supportsD3DMetal }
             .map(RunSuggestion.variant)
             .first { !game.dismissedSuggestions.contains($0) }
     }

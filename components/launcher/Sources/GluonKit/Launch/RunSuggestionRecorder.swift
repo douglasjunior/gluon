@@ -11,6 +11,7 @@ enum RunSuggestionRecorder {
         /// The game's state as the run starts it, with the Direct3D generations it ran on.
         var game: GameState
         var otherCauses: [RunSuggestionPolicy.OtherCause]
+        var needsD3D12 = false
         var logPath: String
     }
 
@@ -21,7 +22,8 @@ enum RunSuggestionRecorder {
         let tail = FileSystem.readTail(start.logPath, limit: logTailBytes).flatMap {
             String(bytes: $0, encoding: .isoLatin1)
         }
-        let launch = RunSuggestionPolicy.Launch(game: start.game, otherCauses: start.otherCauses, variant: ctx.variant,
+        let launch = RunSuggestionPolicy.Launch(game: start.game, otherCauses: start.otherCauses,
+                                                needsD3D12: start.needsD3D12, variant: ctx.variant,
                                                 source: ctx.variantSource, macOS: ops.macOS)
         let run = RunSuggestionPolicy.Run(elapsed: elapsed, status: status, logTail: tail ?? "")
         guard let suggestion = RunSuggestionPolicy.suggestion(for: launch, after: run) else { return }
