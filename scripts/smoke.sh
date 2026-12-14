@@ -163,6 +163,15 @@ check_pe_delay_imports() {
   [[ $((16#$delay_size)) -gt 0 ]] || { echo "32-bit ucrtbase has an empty delay import directory"; return 1; }
 }
 
+# Only the arm64 variant builds its PE code with llvm-mingw and lld, whose delay-loading this check guards.
+delay_imports_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo ""
+  else
+    echo "cx builds PE code with mingw-w64, which has no delay imports to keep"
+  fi
+}
+
 # Wine Gecko archives (32-bit and 64-bit) are staged in share/wine/gecko/ so mshtml works without an installer prompt.
 check_wine_gecko() {
   local release
@@ -405,7 +414,7 @@ main() {
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon run "$PFX" dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
   run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
-  run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "" check_pe_delay_imports
+  run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "$(delay_imports_skip)" check_pe_delay_imports
   run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
     gluon_wined3d "$SAMPLES/debug_registers_test.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults

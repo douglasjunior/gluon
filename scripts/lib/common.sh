@@ -223,6 +223,21 @@ notarize_file() {
 # (patches/wine-arm64), so the build and the release sign it with the same ones.
 wine_app_entitlements() { echo "$ROOT/third_party/wine-arm64/loader/wine_arm64_entitlements.plist"; }
 
+# provisioning_profile_app_id <profile>: the App ID (<team id>.<bundle id>) a provisioning profile is for. The key
+# is com.apple.application-identifier, which plutil's dotted key paths cannot address, so PlistBuddy reads it.
+provisioning_profile_app_id() {
+  local plist app_id
+  plist="$(mktemp "${TMPDIR:-/tmp}/gluon-profile.XXXXXX")" || return 1
+  if security cms -D -i "$1" >"$plist" 2>/dev/null &&
+    app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$plist" 2>/dev/null)"; then
+    rm -f "$plist"
+    printf '%s\n' "$app_id"
+  else
+    rm -f "$plist"
+    return 1
+  fi
+}
+
 # sign_wine_app <wine.app> <identity> [<provisioning profile>]: signs the arm64 variant's wine.app as a whole, with
 # the hardened runtime, its own entitlements and, when given, the provisioning profile embedded. The profile grants
 # its restricted entitlements (4 KB pages for FEX); it must name WINE_APP_BUNDLE_ID. Nothing may sign the files inside
@@ -234,8 +249,7 @@ sign_wine_app() {
   bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
   [[ "$bundle_id" == "$WINE_APP_BUNDLE_ID" ]] || die "$app has bundle id $bundle_id, expected $WINE_APP_BUNDLE_ID"
   if [[ -n "$profile" ]]; then
-    app_id="$(security cms -D -i "$profile" | plutil -extract Entitlements.application-identifier raw -o - -)" \
-      || die "could not read the provisioning profile $profile"
+    app_id="$(provisioning_profile_app_id "$profile")" || die "could not read the provisioning profile $profile"
     [[ "${app_id#*.}" == "$WINE_APP_BUNDLE_ID" ]] || die "$profile is for $app_id, not $WINE_APP_BUNDLE_ID"
     cp -f "$profile" "$app/Contents/embedded.provisionprofile"
   fi
