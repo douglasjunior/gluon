@@ -1,0 +1,13 @@
+"compatibilitytools"
+{
+  "compat_tools"
+  {
+    "gluon_proton_fex"
+    {
+      "install_path" "."
+      "display_name" "Gluon (ARM64 + FEX)"
+      "from_oslist"  "windows"
+      "to_oslist"    "macos"
+    }
+  }
+}

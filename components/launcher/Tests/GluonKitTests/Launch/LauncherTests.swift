@@ -47,6 +47,16 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: "fex"), ["/rt/bin/wine"])
     }
 
+    func testArm64VariantDisablesD3DMetalAndUsesNativeWine() {
+        let caps = BackendSelection.Capabilities(variant: .arm64, hasKosmicKrispICD: false,
+                                                 hasVulkanDriver: false, hasGPTK: true)
+        XCTAssertNotNil(BackendSelection.unavailability(of: .d3dmetal, caps))
+        XCTAssertNil(BackendSelection.unavailability(of: .dxmt, caps))
+        var env: [String: String] = [:]
+        Tuning.applyDefaults(variant: .arm64, to: &env)
+        XCTAssertEqual(env[EnvKey.fexCarryExtraEflags], "0")
+    }
+
     func testBridgedCommandOnlyWhenTheBridgeExists() {
         XCTAssertEqual(WineCommand.bridged(wine: ["w"], bridge: "b.exe", args: ["g.exe", "-x"]),
                        ["w", "b.exe", "g.exe", "-x"])

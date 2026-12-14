@@ -18,7 +18,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0002](0002-upstream-wine-11-as-wine-base.md) | Upstream Wine 11 with rebased Proton patches as the Wine base | Superseded by 0009 | 2026-11-29 |
 | [0003](0003-pin-dependencies-in-deps-lock.md) | Pin dependencies in a custom `deps.lock` file | Superseded by 0020 | 2026-11-29 |
 | [0004](0004-python-launcher-with-embedded-python.md) | Python launcher with an embedded CPython | Superseded by 0019 | 2026-11-29 |
-| [0005](0005-rosetta-2-for-x86-translation.md) | Rosetta 2 for x86 translation, FEX as a future option | Accepted | 2026-11-29 |
+| [0005](0005-rosetta-2-for-x86-translation.md) | Rosetta 2 for x86 translation, FEX as a future option | Amended by 0056 | 2026-11-29 |
 | [0006](0006-graphics-backend-per-direct3d-api.md) | One graphics backend per Direct3D version | Accepted | 2026-11-29 |
 | 0007 | *Number unused; see [0032](0032-gptk-import-only-no-redistribution.md)* | — | — |
 | [0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md) | Steam integration with an external enabler, lsteamclient and a bridge | Superseded by 0026, 0028 | 2026-11-29 |
@@ -64,3 +64,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0051](0051-load-the-overlay-in-the-game-process.md) | Load the Steam overlay in the game's process, with or without Steamworks | Accepted | 2026-12-12 |
 | [0052](0052-reuse-builds-across-worktrees.md) | Reuse builds across git worktrees, and ccache when installed | Accepted | 2026-12-12 |
 | [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |
+| [0056](0056-experimental-arm64-variant-with-fex.md) | Experimental native arm64 variant with Wine ARM64EC and FEX | Proposed | 2026-12-14 |

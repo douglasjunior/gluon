@@ -23,7 +23,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/build-prefix.sh"
 
 readonly PFX="$GSTREAMER_PREFIX"
 readonly SRC_DIR="$ROOT/build/gstreamer-src"
-readonly CROSS_FILE="$ROOT/build/gstreamer-cross.ini"
+readonly CROSS_FILE="$ROOT/build/gstreamer-cross-$GLUON_ARCH.ini"
 # Build order: each one needs the ones before it. FFmpeg comes before gst-libav, which links against it.
 readonly LIBS=(libffi pcre2 glib gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg
   gst-libav)
@@ -90,14 +90,14 @@ meson_build() {
 }
 
 build_libffi() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory
   make -j"$JOBS"
   make install
 }
 
 # GLib only uses the 8-bit PCRE2 library, so the 16 and 32-bit ones are not built.
 build_pcre2() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32
   make -j"$JOBS"
   make install
 }
@@ -142,12 +142,13 @@ build_gst_plugins_ugly() {
 # An LGPL-2.1-or-later FFmpeg: no --enable-gpl, --enable-version3 or --enable-nonfree, and --disable-autodetect keeps
 # it from linking system libraries (Homebrew's included) it happens to find.
 build_ffmpeg() {
-  local min args=() item
+  local min ff_arch=x86_64 args=() item
+  [[ "$GLUON_ARCH" != arm64 ]] || ff_arch=aarch64
   min="$(min_macos)"
   for item in "${FFMPEG_DECODERS[@]}"; do args+=("--enable-decoder=$item"); done
   for item in "${FFMPEG_PARSERS[@]}"; do args+=("--enable-parser=$item"); done
   for item in "${FFMPEG_FILTERS[@]}"; do args+=("--enable-filter=$item"); done
-  ./configure --prefix="$PFX" --enable-cross-compile --arch=x86_64 --target-os=darwin --cc="clang -arch x86_64" \
+  ./configure --prefix="$PFX" --enable-cross-compile --arch="$ff_arch" --target-os=darwin --cc="clang -arch $GLUON_ARCH" \
     --x86asmexe=nasm --install-name-dir=@rpath --disable-everything --disable-autodetect --disable-programs \
     --disable-doc --disable-debug --disable-static --enable-shared --disable-network --disable-swscale \
     --extra-cflags="-mmacosx-version-min=$min" \
@@ -161,24 +162,24 @@ build_gst_libav() {
   meson_build -Dtests=disabled -Ddoc=disabled
 }
 
-# write_cross_file: the meson description of the x86_64 target. GStreamer's build tools (glib-mkenums, ...) and
-# configure-time tests run under Rosetta, so no exe wrapper is needed. pkg-config sees only the prefix.
+# write_cross_file: the meson description of GLUON_ARCH. pkg-config sees only the prefix.
 write_cross_file() {
-  local min="$1"
+  local min="$1" meson_cpu="$GLUON_ARCH"
+  [[ "$GLUON_ARCH" != arm64 ]] || meson_cpu=aarch64
   cat >"$CROSS_FILE" <<EOF
 [binaries]
-c = ['clang', '-arch', 'x86_64']
-cpp = ['clang++', '-arch', 'x86_64']
-objc = ['clang', '-arch', 'x86_64']
-objcpp = ['clang++', '-arch', 'x86_64']
+c = ['clang', '-arch', '$GLUON_ARCH']
+cpp = ['clang++', '-arch', '$GLUON_ARCH']
+objc = ['clang', '-arch', '$GLUON_ARCH']
+objcpp = ['clang++', '-arch', '$GLUON_ARCH']
 ar = 'ar'
 strip = 'strip'
 pkg-config = 'pkg-config'
 
 [host_machine]
 system = 'darwin'
-cpu_family = 'x86_64'
-cpu = 'x86_64'
+cpu_family = '$meson_cpu'
+cpu = '$meson_cpu'
 endian = 'little'
 subsystem = 'macos'
 

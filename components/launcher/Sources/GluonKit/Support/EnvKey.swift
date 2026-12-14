@@ -48,6 +48,11 @@ public enum EnvKey {
     static let dyldFallbackLibraryPath = "DYLD_FALLBACK_LIBRARY_PATH"
     static let dyldFallbackFrameworkPath = "DYLD_FALLBACK_FRAMEWORK_PATH"
 
+    // FEX-darwin (arm64 variant)
+    // FEX-darwin defaults to carrying PF/AF/DF from Wine's CONTEXT.EFlags; upstream Wine 12 ARM64EC only populates
+    // NZCV and TF, so setting this to "0" preserves FEX's internal flags across SyncThreadContext.
+    static let fexCarryExtraEflags = "LMISXH_AKMOCL_EFLAGS"
+
     // Steam
     static let steamAppId = "SteamAppId"
     static let steamGameId = "SteamGameId"

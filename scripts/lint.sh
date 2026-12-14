@@ -149,9 +149,10 @@ check_format() {
 
 # Code injected into Steam and games must not export symbols that could collide with the host's.
 check_dylib_exports() {
-  local lib=dist/gluon/lib shim_exports
+  local dist="${GLUON_DIST:-dist/gluon}" lib shim_exports
+  lib="$dist/lib"
   if [[ ! -f "$lib/libgluon_enabler.dylib" ]]; then
-    printf 'SKIP dylib-exports: dist/gluon is not built\n'
+    printf 'SKIP dylib-exports: %s is not built\n' "$dist"
     return
   fi
   shim_exports="$(nm -gU -arch arm64 "$lib/libgluon_overlay_shim.dylib" | awk '{print $NF}' | sort | xargs)"

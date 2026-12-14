@@ -15,12 +15,21 @@ _GLUON_COMMON_SH=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS_DIR="$ROOT/build/logs"
-# Where scripts/build-wine-libs.sh installs the x86_64 libraries Wine is configured against.
-WINE_LIBS_PREFIX="$ROOT/build/wine-libs-x86_64"
+GLUON_ARCH="${GLUON_ARCH:-x86_64}"
+# Where scripts/build-wine-libs.sh installs the libraries Wine is configured against.
+WINE_LIBS_PREFIX="$ROOT/build/wine-libs-$GLUON_ARCH"
 # Where scripts/build-gstreamer.sh installs GStreamer and what it needs, which Wine's winegstreamer is built against.
-GSTREAMER_PREFIX="$ROOT/build/gstreamer-x86_64"
-# shellcheck disable=SC2034 # the prefixes and LOGS_DIR are read by the scripts that source this file.
-readonly ROOT LOGS_DIR WINE_LIBS_PREFIX GSTREAMER_PREFIX
+GSTREAMER_PREFIX="$ROOT/build/gstreamer-$GLUON_ARCH"
+# shellcheck disable=SC2034 # the prefixes, arch and LOGS_DIR are read by the scripts that source this file.
+readonly ROOT LOGS_DIR GLUON_ARCH WINE_LIBS_PREFIX GSTREAMER_PREFIX
+
+# darwin_host_triple: autoconf host triple for GLUON_ARCH.
+darwin_host_triple() {
+  case "$GLUON_ARCH" in
+    arm64) echo "aarch64-apple-darwin" ;;
+    *) echo "x86_64-apple-darwin" ;;
+  esac
+}
 
 # Prefix of die() messages (a script may set its own name) and whether log() writes to stderr (for scripts whose
 # stdout is data).
@@ -98,6 +107,7 @@ absolute_path() {
 readonly GLUON_RUNTIME_COMPONENTS=(
   wine-cx dxmt dxvk vkd3d-proton nettle gnutls freetype glib libffi pcre2 proxy-libintl gstreamer gst-plugins-base
   gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg gst-libav proton-lsteamclient dobby wine-mono
+  wine-gecko-x86 wine-gecko-x86_64
 )
 
 # use_homebrew_bison_flex: Homebrew's bison/flex are newer than the system ones.
@@ -186,15 +196,18 @@ copy_from_peer() {
 # share hits.
 use_compiler_cache() {
   local ccache bin tool
+  local -a tools=(clang clang++ cc c++)
   [[ "${GLUON_CCACHE:-1}" != 0 ]] || return 0
   ccache="$(command -v ccache)" || return 0
   bin="$ROOT/build/ccache-bin"
   rm -rf "$bin"
   mkdir -p "$bin"
-  for tool in clang clang++ cc c++ x86_64-w64-mingw32-gcc x86_64-w64-mingw32-g++ i686-w64-mingw32-gcc \
-    i686-w64-mingw32-g++; do
+  if [[ "$GLUON_ARCH" != arm64 ]]; then
+    tools+=(x86_64-w64-mingw32-gcc x86_64-w64-mingw32-g++ i686-w64-mingw32-gcc i686-w64-mingw32-g++)
+  fi
+  for tool in "${tools[@]}"; do
     if command -v "$tool" >/dev/null; then ln -s "$ccache" "$bin/$tool"; fi
   done
-  export PATH="$bin:$PATH" CCACHE_BASEDIR="$ROOT" CCACHE_NOHASHDIR=1
+  export PATH="$bin:$PATH" CCACHE=1 CCACHE_BASEDIR="$ROOT" CCACHE_NOHASHDIR=1
   log "Compiling through ccache ($ccache)"
 }

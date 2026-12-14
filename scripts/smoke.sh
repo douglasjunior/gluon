@@ -125,6 +125,11 @@ vk_skip() {
   fi
 }
 
+# dist_variant: prints the runtime variant recorded in share/gluon/variant (cx when absent).
+dist_variant() {
+  cat "$DIST/share/gluon/variant" 2>/dev/null || echo cx
+}
+
 # Rosetta translates x87 floating point far more slowly than SSE, so 32-bit Windows code built for x87 can fall
 # behind real time (FAudio's mixer did, and games crackled). xaudio2_7.dll stands for all of Wine's 32-bit PE code:
 # it is built with the same flags and is mostly float math, so an x87 build shows no scalar SSE at all.
@@ -133,6 +138,41 @@ check_pe_sse_math() {
   [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
   sse="$(i686-w64-mingw32-objdump -d "$dll" | grep -c -E '[[:space:]](mulss|addss|subss|movss)[[:space:]]' || true)"
   [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
+}
+
+# 32-bit ucrtbase must keep advapi32/user32 as delay-imports; GNU dlltool short-vs-long implib mismatches cause
+# lld to collapse them into static imports, creating a circular init dependency with ntdll/mpr before heap init.
+check_pe_delay_imports() {
+  local dll="$DIST/lib/wine/i386-windows/ucrtbase.dll" info imports
+  [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
+  info="$(i686-w64-mingw32-objdump -p "$dll")" || return 1
+  imports="$(awk '/^The Import Tables/{in_imp=1; next} in_imp && /^The /{exit} in_imp && /DLL Name:/{print $NF}' <<<"$info")"
+  if grep -Eqi '^(advapi32|user32)\.dll$' <<<"$imports"; then
+    echo "32-bit ucrtbase statically imports advapi32/user32: $imports"
+    return 1
+  fi
+  if [[ "$(dist_variant)" == arm64 ]] && grep -q 'Entry d 00000000 00000000' <<<"$info"; then
+    echo "32-bit ucrtbase has empty Delay Import Directory"
+    return 1
+  fi
+}
+
+# Wine Gecko archives (32-bit and 64-bit) are staged in share/wine/gecko/ so mshtml works without an installer prompt.
+check_wine_gecko() {
+  local x86 x86_64
+  x86="wine-gecko-$("$ROOT/scripts/deps.sh" get wine-gecko-x86 version)-x86"
+  x86_64="wine-gecko-$("$ROOT/scripts/deps.sh" get wine-gecko-x86_64 version)-x86_64"
+  [[ -d "$DIST/share/wine/gecko/$x86" ]] || { echo "$x86 not staged"; return 1; }
+  [[ -d "$DIST/share/wine/gecko/$x86_64" ]] || { echo "$x86_64 not staged"; return 1; }
+}
+
+# Hardware debug registers (Dr0-Dr7, EFLAGS.RF) require x86 breakpoint emulation (arm64+FEX runtime).
+debug_registers_skip() {
+  if [[ "$(dist_variant)" == arm64 ]]; then
+    echo ""
+  else
+    echo "Rosetta 2 does not emulate x86 hardware debug registers"
+  fi
 }
 
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
@@ -243,12 +283,13 @@ crash_with_debugger() {
 # directory is the install directory Steam would pass.
 # check_overlay_loading <sample exe> [VAR=value...]
 check_overlay_loading() {
-  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads event assignment
+  local sample="$1" out="$ROOT/build/smoke-overlay" arch=x86_64 rc=0 pids loads event assignment
+  local marker="$out/marker"
   shift
-  marker="$out/marker"
+  [[ "$(dist_variant)" != arm64 ]] || arch=arm64
   rm -rf "$out"
   mkdir -p "$out/support"
-  make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
+  make -s -C "$ROOT/components/overlay-loader" standins ARCH="$arch" BUILD_DIR="$out/bin" || return 1
   (
     for assignment in "$@"; do declare -x "$assignment"; done
     export STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" \
@@ -274,8 +315,9 @@ check_overlay_loading() {
 # starts only if mscoree finds the shared Wine Mono (a missing one fails with "mscoree.dll not found" or, with
 # mscoree enabled, an installer prompt that never returns).
 check_managed_exe() {
-  local mono printed out="$ROOT/build/smoke-managed"
-  mono="$DIST/share/wine/mono/wine-mono-$("$ROOT/scripts/deps.sh" get wine-mono version)"
+  local mono_component=wine-mono mono printed out="$ROOT/build/smoke-managed"
+  [[ "$(dist_variant)" != arm64 ]] || mono_component=wine-mono-arm64
+  mono="$DIST/share/wine/mono/wine-mono-$("$ROOT/scripts/deps.sh" get "$mono_component" version)"
   [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
   rm -rf "$out"
   mkdir -p "$out"
@@ -325,7 +367,7 @@ main() {
   lock_smoke_run
   rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
   if [[ ! -x "$DIST/bin/wine" ]]; then
-    echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
+    echo "$DIST not built; run ./scripts/build.sh [--wine=upstream|arm64]"
     exit 1
   fi
   mkdir -p "$PFX" "$PFX_DXMT"
@@ -355,9 +397,13 @@ main() {
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon run "$PFX" dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
   run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
+  run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "" check_pe_delay_imports
+  run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
+    gluon_wined3d "$SAMPLES/debug_registers_test.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
+  run_check "Wine Gecko is staged (32-bit and 64-bit)" 1 "" check_wine_gecko
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
   run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
   run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve

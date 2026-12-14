@@ -1,6 +1,6 @@
 # 0005 — Rosetta 2 for x86 translation, FEX as a future option
 
-- Status: Accepted
+- Status: Amended by [0056](0056-experimental-arm64-variant-with-fex.md)
 - Date: 2026-11-29
 
 ## Context and Problem Statement

@@ -1,0 +1,387 @@
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index b16f7e2..f1d168d 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -874,10 +874,11 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+ 
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, MaxInst);
+ 
++  const bool HasDebugBP = Thread->CurrentFrame->State.Dr7 != 0;
+   std::optional<ExecutableFileSectionInfo> Region = SyscallHandler->LookupExecutableFileSection(Thread, GuestRIP);
+   std::optional<DiskCache::CodeHitData> Hit;
+   std::optional<uint64_t> DiskCacheGuestCodeKey;
+-  {
++  if (!HasDebugBP) {
+     FEXCORE_PROFILE_ACCUMULATION(Thread, AccumulatedDiskCacheLookupTime);
+     Hit = DiskCache.Lookup(Thread, Region, GuestRIP, DiskCacheGuestCodeKey);
+     if (Hit && !DiskCache.IsValidating()) {
+@@ -1031,6 +1032,8 @@ uintptr_t ContextImpl::CompileSingleStep(FEXCore::Core::CpuStateFrame* Frame, ui
+ 
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, 1);
+   auto [CompiledCode, DebugData, StartAddr, Length, _] = CompileCode(Thread, GuestRIP, 1);
++  // RF suppresses instruction breakpoints for one instruction and then clears automatically.
++  Thread->CurrentFrame->State.flags[X86State::RFLAG_RF_LOC] = 0;
+   auto CodePtr = CompiledCode.EntryPoints[GuestRIP];
+   if (CodePtr == nullptr) {
+     return 0;
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index b02cd25..bd0f9b1 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -173,6 +173,8 @@ void Dispatcher::EmitDispatcher() {
+ 
+   ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_TF_RAW_LOC]));
+   (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &CompileSingleStep);
++  ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_RF_LOC]));
++  (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &CompileSingleStep);
+ 
+   ARMEmitter::ForwardLabel NoBlock;
+ 
+@@ -549,6 +551,8 @@ void Dispatcher::EmitDispatcher() {
+     // later. The loop top checks TF and compiles single-step blocks.
+     ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_TF_RAW_LOC]));
+     (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &LoopTop);
++    ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_RF_LOC]));
++    (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &LoopTop);
+ 
+     ldp<ARMEmitter::IndexType::OFFSET>(TMP1, TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, State.L1Pointer));
+ 
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index d913821..2d4401e 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -97,7 +97,7 @@ int32_t Decoder::CheckRangeExecutable(uint64_t Address, uint64_t Size) {
+     return -(Address + Size);
+   }
+ 
+-  if (Thread->CurrentFrame->State.Dr7) [[unlikely]] {
++  if (Thread->CurrentFrame->State.Dr7 && !Thread->CurrentFrame->State.flags[X86State::RFLAG_RF_LOC]) [[unlikely]] {
+     // If Dr7 has anything enabled then check it.
+     for (size_t i = 0; i < Core::CPUState::NUM_DEBUG_ADDRESSES; ++i) {
+       if (Core::CPUState::IsInstructionBPEnabled(i, Thread->CurrentFrame->State.Dr7)) {
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index e3ddb5f..79dee7c 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -541,7 +541,7 @@ static void IndirectBlockDelinker(FEXCore::Context::ExitFunctionLinkData* Record
+ 
+ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEXCore::Context::ExitFunctionLinkData* Record) {
+   auto Thread = Frame->Thread;
+-  bool TFSet = Thread->CurrentFrame->State.flags[X86State::RFLAG_TF_RAW_LOC];
++  bool TFSet = Thread->CurrentFrame->State.flags[X86State::RFLAG_TF_RAW_LOC] || Thread->CurrentFrame->State.flags[X86State::RFLAG_RF_LOC];
+   uintptr_t HostCode {};
+   auto GuestRip = Record->GuestRIP;
+ 
+@@ -765,6 +765,9 @@ void Arm64JITCore::EmitTFCheck() {
+   uint64_t Constant {};
+   memcpy(&Constant, &State, sizeof(uint64_t));
+ 
++  LoadConstant(ARMEmitter::Size::i64Bit, TMP1, 0xFFFF4FF0ULL);
++  str(TMP1, STATE_PTR(CpuStateFrame, State.Dr6));
++
+   LoadConstant(ARMEmitter::Size::i64Bit, TMP1, static_cast<uint64_t>(Constant));
+   // Can't use stp, offset is too large.
+   str(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, SynchronousFaultData));
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index cfc2828..6412c0e 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -5275,7 +5275,7 @@ void OpDispatchBuilder::BreakpointOp(OpcodeArgs, uint32_t BP) {
+   auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
+   _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+ 
+-  uint32_t DR6Value {1U << BP};
++  uint32_t DR6Value {0xFFFF0FF0U | (1U << BP)};
+   _StoreContextGPR(GPRSize, _Constant(DR6Value), offsetof(FEXCore::Core::CPUState, Dr6));
+ 
+   IR::BreakDefinition Reason;
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 246d512..3c3c86b 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -417,6 +417,47 @@ static bool HandleUnalignedAccess(const ThreadCPUArea CPUArea, ARM64_NT_CONTEXT&
+   return Result.has_value();
+ }
+ 
++static void ApplyDebugRegistersLocked(FEXCore::Core::InternalThreadState* Thread,
++                                      uint64_t Dr0, uint64_t Dr1, uint64_t Dr2, uint64_t Dr3,
++                                      uint64_t Dr6, uint64_t Dr7) {
++  auto& State = Thread->CurrentFrame->State;
++  const uint64_t NewDr[4] = {Dr0, Dr1, Dr2, Dr3};
++  const uint64_t OldDr[4] = {State.Dr[0], State.Dr[1], State.Dr[2], State.Dr[3]};
++  const uint64_t OldDr7 = State.Dr7;
++
++  // Update thread state before invalidation so any subsequent compile sees the new debug registers.
++  for (unsigned i = 0; i < 4; ++i) {
++    State.Dr[i] = NewDr[i];
++  }
++  State.Dr6 = Dr6;
++  State.Dr7 = Dr7;
++
++  for (unsigned i = 0; i < 4; ++i) {
++    const uint64_t Mask = (0b1111ULL << (16 + 4 * i)) | (0b11ULL << (2 * i));
++    const bool Changed = (NewDr[i] != OldDr[i]) || ((Dr7 ^ OldDr7) & Mask);
++    if (!Changed) {
++      continue;
++    }
++
++    if (NewDr[i] && FEXCore::Core::CPUState::IsInstructionBPEnabled(i, Dr7)) {
++      InvalidationTracker->InvalidateAlignedInterval(NewDr[i], FEXCore::Core::CPUState::BreakpointSize(i, Dr7), false);
++    }
++    if (OldDr[i] && FEXCore::Core::CPUState::IsInstructionBPEnabled(i, OldDr7)) {
++      InvalidationTracker->InvalidateAlignedInterval(OldDr[i], FEXCore::Core::CPUState::BreakpointSize(i, OldDr7), false);
++    }
++  }
++}
++
++static void StoreDebugRegistersToECContext(const FEXCore::Core::CPUState& State, CONTEXT& Context) {
++  Context.Dr0 = State.Dr[0];
++  Context.Dr1 = State.Dr[1];
++  Context.Dr2 = State.Dr[2];
++  Context.Dr3 = State.Dr[3];
++  Context.Dr6 = State.Dr6;
++  Context.Dr7 = State.Dr7;
++  Context.ContextFlags |= CONTEXT_DEBUG_REGISTERS;
++}
++
+ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, CONTEXT& Context) {
+   auto& State = Thread->CurrentFrame->State;
+ 
+@@ -504,65 +545,10 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+     State.AbridgedFTW = Context.FltSave.TagWord;
+   }
+ 
+-  // TODO: These are super incorrect for debug registers.
+-  if constexpr (false) {
+-    if ((Context.ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
+-      // If any of the debug register state changed then we need to invalidate.
+-      const bool Dr0Changed = (Context.Dr0 != State.Dr[0]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 16) | (0b11 << 0)));
+-      const bool Dr1Changed = (Context.Dr1 != State.Dr[1]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 20) | (0b11 << 2)));
+-      const bool Dr2Changed = (Context.Dr2 != State.Dr[2]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 24) | (0b11 << 4)));
+-      const bool Dr3Changed = (Context.Dr3 != State.Dr[3]) || ((Context.Dr7 ^ State.Dr7) & ((0b1111 << 28) | (0b11 << 6)));
+-
+-      if (Dr0Changed || Dr1Changed || Dr2Changed || Dr3Changed) {
+-        std::scoped_lock Lock(ThreadCreationMutex);
+-        // Need to clear both context and state addresses if changed.
+-        // Only if the BP type was instruction class.
+-        if (Dr0Changed) {
+-          if (Context.Dr0 && ((Context.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr0, 8, false);
+-          }
+-
+-          if (State.Dr[0] && ((State.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[0], 8, false);
+-          }
+-        }
+-        if (Dr1Changed) {
+-          if (Context.Dr1 && ((Context.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr1, 8, false);
+-          }
+-
+-          if (State.Dr[1] && ((State.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[1], 8, false);
+-          }
+-        }
+-        if (Dr2Changed) {
+-          if (Context.Dr2 && ((Context.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr2, 8, false);
+-          }
+-
+-          if (State.Dr[2] && ((State.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[2], 8, false);
+-          }
+-        }
+-        if (Dr3Changed) {
+-          if (Context.Dr3 && ((Context.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(Context.Dr3, 8, false);
+-          }
+-
+-          if (State.Dr[3] && ((State.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[3], 8, false);
+-          }
+-        }
+-      }
+-
+-      // Update context now that we have invalidated.
+-      State.Dr[0] = Context.Dr0;
+-      State.Dr[1] = Context.Dr1;
+-      State.Dr[2] = Context.Dr2;
+-      State.Dr[3] = Context.Dr3;
+-      State.Dr6 = Context.Dr6;
+-      State.Dr7 = Context.Dr7;
+-    }
++  if ((Context.ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
++    ScopedCallbackDisable guard;
++    std::scoped_lock Lock(ThreadCreationMutex);
++    ApplyDebugRegistersLocked(Thread, Context.Dr0, Context.Dr1, Context.Dr2, Context.Dr3, Context.Dr6, Context.Dr7);
+   }
+ }
+ 
+@@ -1059,6 +1045,81 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+     Status = STATUS_SUCCESS;
+     return STATUS_SUCCESS;
+   }
++  if (!NativeContext && Exception->ExceptionCode == FEX::Windows::STATUS_FEX_DEBUG_CONTEXT) {
++    auto& Status = Exception->ExceptionInformation[2];
++    Status = STATUS_NOT_SUPPORTED;
++    if (Exception->NumberParameters != 3 || !GuestContext) {
++      Status = STATUS_INVALID_PARAMETER;
++      return STATUS_SUCCESS;
++    }
++
++    const auto Handle = reinterpret_cast<HANDLE>(Exception->ExceptionInformation[0]);
++    const ULONG_PTR OpFlags = Exception->ExceptionInformation[1];
++    const bool IsSet = (OpFlags & FEX::Windows::FEX_DEBUG_CTX_SET) != 0;
++    const bool IsCurrentThread = (Handle == NtCurrentThread() || Handle == GetCurrentThread());
++    const bool NeedsSetDr = IsSet && (GuestContext->ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS;
++    const bool NeedsSyncRf = IsSet && (OpFlags & FEX::Windows::FEX_DEBUG_CTX_SYNC_RF) != 0 &&
++                             (GuestContext->ContextFlags & CONTEXT_CONTROL) == CONTEXT_CONTROL;
++
++    std::optional<ScopedCallbackDisable> Guard;
++    std::unique_lock<std::recursive_mutex> Lock;
++    FEXCore::Core::InternalThreadState* TargetThread = nullptr;
++
++    // Current-thread reads and RF-only syncs do not touch Threads or InvalidationTracker.
++    if (IsCurrentThread && !NeedsSetDr) {
++      TargetThread = GetCPUArea().ThreadState();
++      if (!TargetThread) {
++        return STATUS_SUCCESS;
++      }
++    } else {
++      Guard.emplace();
++      Lock = std::unique_lock<std::recursive_mutex>(ThreadCreationMutex);
++      if (IsCurrentThread) {
++        TargetThread = GetCPUArea().ThreadState();
++        if (!TargetThread) {
++          return STATUS_SUCCESS;
++        }
++      } else {
++        THREAD_BASIC_INFORMATION Info {};
++        Status = NtQueryInformationThread(Handle, ThreadBasicInformation, &Info, sizeof(Info), nullptr);
++        if (Status == STATUS_ACCESS_DENIED) {
++          auto QueryHandle = FEX::Windows::DupHandle(Handle, THREAD_QUERY_LIMITED_INFORMATION);
++          if (QueryHandle) {
++            Status = NtQueryInformationThread(*QueryHandle, ThreadBasicInformation, &Info, sizeof(Info), nullptr);
++          }
++        }
++        if (Status != STATUS_SUCCESS) {
++          return STATUS_SUCCESS;
++        }
++        if (HandleToULong(Info.ClientId.UniqueProcess) != GetCurrentProcessId()) {
++          Status = STATUS_NOT_SUPPORTED;
++          return STATUS_SUCCESS;
++        }
++        const auto Entry = Threads.find(HandleToULong(Info.ClientId.UniqueThread));
++        if (Entry == Threads.end()) {
++          Status = STATUS_NOT_SUPPORTED;
++          return STATUS_SUCCESS;
++        }
++        TargetThread = Entry->second;
++      }
++    }
++
++    auto& State = TargetThread->CurrentFrame->State;
++    if (IsSet) {
++      if (NeedsSetDr) {
++        Exception::ApplyDebugRegistersLocked(TargetThread, GuestContext->Dr0, GuestContext->Dr1, GuestContext->Dr2,
++                                             GuestContext->Dr3, GuestContext->Dr6, GuestContext->Dr7);
++      }
++      if (NeedsSyncRf) {
++        State.flags[FEXCore::X86State::RFLAG_RF_LOC] =
++          (GuestContext->EFlags & (1U << FEXCore::X86State::RFLAG_RF_LOC)) ? 1 : 0;
++      }
++    } else {
++      Exception::StoreDebugRegistersToECContext(State, *GuestContext);
++    }
++    Status = STATUS_SUCCESS;
++    return STATUS_SUCCESS;
++  }
+   bool Cont {};
+   if (Exception->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+     const auto FaultAddress = static_cast<uint64_t>(Exception->ExceptionInformation[1]);
+@@ -1088,68 +1149,8 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+     NtContinueNative(NativeContext, false);
+   }
+ 
+-  // TODO: These are super incorrect for debug registers.
+-  if constexpr (false) {
+-    auto Thread = CPUArea.ThreadState();
+-    auto& State = Thread->CurrentFrame->State;
+-
+-    if ((GuestContext->ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
+-      // If any of the debug register state changed then we need to invalidate.
+-      const bool Dr0Changed = (GuestContext->Dr0 != State.Dr[0]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 16) | (0b11 << 0)));
+-      const bool Dr1Changed = (GuestContext->Dr1 != State.Dr[1]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 20) | (0b11 << 2)));
+-      const bool Dr2Changed = (GuestContext->Dr2 != State.Dr[2]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 24) | (0b11 << 4)));
+-      const bool Dr3Changed = (GuestContext->Dr3 != State.Dr[3]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 28) | (0b11 << 6)));
+-
+-      if (Dr0Changed || Dr1Changed || Dr2Changed || Dr3Changed) {
+-        std::scoped_lock Lock(ThreadCreationMutex);
+-        // Need to clear both context and state addresses if changed.
+-        // Only if the BP type was instruction class.
+-        if (Dr0Changed) {
+-          if (GuestContext->Dr0 && ((GuestContext->Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr0, 8, false);
+-          }
+-
+-          if (State.Dr[0] && ((State.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[0], 8, false);
+-          }
+-        }
+-        if (Dr1Changed) {
+-          if (GuestContext->Dr1 && ((GuestContext->Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr1, 8, false);
+-          }
+-
+-          if (State.Dr[1] && ((State.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[1], 8, false);
+-          }
+-        }
+-        if (Dr2Changed) {
+-          if (GuestContext->Dr2 && ((GuestContext->Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr2, 8, false);
+-          }
+-
+-          if (State.Dr[2] && ((State.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[2], 8, false);
+-          }
+-        }
+-        if (Dr3Changed) {
+-          if (GuestContext->Dr3 && ((GuestContext->Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr3, 8, false);
+-          }
+-
+-          if (State.Dr[3] && ((State.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[3], 8, false);
+-          }
+-        }
+-      }
+-
+-      // Update context now that we have invalidated.
+-      State.Dr[0] = GuestContext->Dr0;
+-      State.Dr[1] = GuestContext->Dr1;
+-      State.Dr[2] = GuestContext->Dr2;
+-      State.Dr[3] = GuestContext->Dr3;
+-      State.Dr6 = GuestContext->Dr6;
+-      State.Dr7 = GuestContext->Dr7;
+-    }
++  if (GuestContext) {
++    Exception::StoreDebugRegistersToECContext(CPUArea.ThreadState()->CurrentFrame->State, *GuestContext);
+   }
+ 
+   CPUArea.Area->InSimulation = false;
+diff --git a/Source/Windows/Common/Exception.h b/Source/Windows/Common/Exception.h
+index 3e5df82..cbfed0d 100644
+--- a/Source/Windows/Common/Exception.h
++++ b/Source/Windows/Common/Exception.h
+@@ -11,6 +11,10 @@
+ namespace FEX::Windows {
+ // Private Wine hook: ExceptionInformation carries thread handle, get/set, and NTSTATUS result.
+ constexpr NTSTATUS STATUS_FEX_XSTATE_CONTEXT = static_cast<NTSTATUS>(0xe0424658);
++// Private Wine hook: ExceptionInformation carries thread handle, op flags, and NTSTATUS result.
++constexpr NTSTATUS STATUS_FEX_DEBUG_CONTEXT = static_cast<NTSTATUS>(0xe0424659);
++constexpr ULONG_PTR FEX_DEBUG_CTX_SET = 1U << 0;
++constexpr ULONG_PTR FEX_DEBUG_CTX_SYNC_RF = 1U << 1;
+ 
+ template<typename TReg>
+ static inline EXCEPTION_RECORD HandleGuestException(FEXCore::Core::CpuStateFrame::SynchronousFaultDataStruct& Fault,

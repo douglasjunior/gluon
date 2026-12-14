@@ -14,7 +14,8 @@ CPP_SRCS := $(shell cat $(CPP_LIST) 2>/dev/null)
 CPP_OBJS := $(addprefix $(BUILD_DIR)/,$(CPP_SRCS:=.o))
 GLUON_OBJS := $(BUILD_DIR)/gluon_compat.o $(BUILD_DIR)/gluon_status_report.o
 
-TARGET_FLAGS := -arch x86_64 -mmacosx-version-min=$(MIN_MACOS)
+TARGET_ARCH ?= x86_64
+TARGET_FLAGS := -arch $(TARGET_ARCH) -mmacosx-version-min=$(MIN_MACOS)
 ARCH_FLAGS := $(TARGET_FLAGS) -fPIC -O2
 WINE_FLAGS := -I$(WINE_BUILD)/include -I$(WINE_SRC)/include -D__WINESRC__ -DWINE_UNIX_LIB
 # Proton's flags for its generated wrappers, which reach into private members of the Steamworks classes.

@@ -86,7 +86,8 @@ public enum Launcher {
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
         var env = built.env
-        let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
+        let wine = WineCommand.wine(root: ctx.root, env: env,
+                                    arch: ctx.env.nonEmpty(EnvKey.arch) ?? (ctx.variant == .arm64 ? "fex" : nil))
         var otherCauses: [FailedRunSuggestion.OtherCause] = []
         if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
@@ -129,9 +130,10 @@ public enum Launcher {
 
     /// The game goes through the bridge when the runtime ships it.
     private static func gameCommand(_ prepared: Prepared, ctx: Context) -> [String] {
-        let bridge = FileSystem.join(ctx.lib, "wine", "x86_64-windows", "gluon_bridge.exe")
-        return WineCommand.bridged(wine: prepared.wine, bridge: FileSystem.exists(bridge) ? bridge : nil,
-                                   args: prepared.args)
+        let bridge = ["aarch64-windows", "x86_64-windows"]
+            .map { FileSystem.join(ctx.lib, "wine", $0, "gluon_bridge.exe") }
+            .first { FileSystem.exists($0) }
+        return WineCommand.bridged(wine: prepared.wine, bridge: bridge, args: prepared.args)
     }
 
     /// `waitforexitandrun`: the game's output follows the launcher's notices in `log`.

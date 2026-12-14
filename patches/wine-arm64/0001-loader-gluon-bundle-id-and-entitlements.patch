@@ -1,0 +1,42 @@
+--- a/loader/wine_info.plist.in
++++ b/loader/wine_info.plist.in
+@@ -9,7 +9,7 @@
+     <key>CFBundleExecutable</key>
+     <string>wine</string>
+     <key>CFBundleIdentifier</key>
+-    <string>org.winehq.wine</string>
++    <string>io.github.douglasjunior.gluon</string>
+     <key>CFBundleInfoDictionaryVersion</key>
+     <string>6.0</string>
+     <key>CFBundleName</key>
+--- a/loader/wine_arm64_entitlements.plist
++++ b/loader/wine_arm64_entitlements.plist
+@@ -2,7 +2,17 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
+ 	<key>com.apple.developer.cross-architecture-support</key>
+ 	<true/>
++	<key>com.apple.security.cs.allow-jit</key>
++	<true/>
++	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
++	<true/>
++	<key>com.apple.security.cs.disable-executable-page-protection</key>
++	<true/>
++	<key>com.apple.security.cs.disable-library-validation</key>
++	<true/>
++	<key>com.apple.security.cs.allow-dyld-environment-variables</key>
++	<true/>
+ </dict>
+ </plist>
+--- a/loader/Makefile.in
++++ b/loader/Makefile.in
+@@ -18,7 +18,7 @@
+ 
+ wine_app_OBJS = main.o
+ wine_app_DEPS = wine_arm64_entitlements.plist
+-wine_app_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS)
++wine_app_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS) -Wl,-rpath,@executable_path/../../../../..
+ wine_app_INFO_PLIST = wine_info.plist
+ wine_app_CODESIGN_FLAGS = -s "$(CODESIGN_IDENTITY)" -f --entitlements $(srcdir)/wine_arm64_entitlements.plist
+ 

@@ -22,8 +22,9 @@ The build scripts never install host packages: when something is missing they st
 ## Build the runtime: `scripts/build.sh`
 
 ```bash
-./scripts/build.sh                      # Wine, Wine Mono, DXMT, enabler, lsteamclient -> dist/gluon/
+./scripts/build.sh                      # Wine, Wine Mono/Gecko, DXMT, enabler, lsteamclient -> dist/gluon/
 ./scripts/build.sh --wine=upstream      # optional: upstream Wine 11 -> dist/gluon-wine11/
+./scripts/build.sh --wine=arm64         # experimental: upstream Wine 12 ARM64EC + FEX-darwin -> dist/gluon-arm64/
 ./scripts/build.sh --clean              # remove the selected variant's build dir and dist first
 ```
 
@@ -67,7 +68,7 @@ write, and copies it with APFS clones (`cp -c`: no space used until a file chang
 | --- | --- |
 | `build/dl/<archive>` | the SHA-256 pin in `sbom.cdx.json` (`scripts/deps.sh fetch`) |
 | `build/wine-libs-x86_64`, `build/gstreamer-x86_64` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
-| `third_party/wine-cx` with `build/wine-cx`, both or neither (`third_party/wine` and `build/wine-upstream` for `--wine=upstream`) | `wine_stamp` in `scripts/build.sh`, written in the build tree once `make` has finished |
+| `third_party/wine-cx` with `build/wine-cx` (or `-wine`/`wine-upstream`, `-wine-arm64`/`wine-arm64`) | `wine_stamp` in `scripts/build.sh`, written in the build tree once `make` has finished |
 | `build/dobby-arm64` | the Dobby commit and CMake arguments (`build_dobby` in `scripts/build-steam.sh`) |
 
 What a component's Makefile builds (`build/enabler`, `build/lsteamclient-unix-*`, ...) is not reused: its dependency
@@ -262,7 +263,7 @@ next release is usually fast. Local work is unchanged (`./scripts/build.sh`).
 
 - **Inputs of the hash:** defined in one place (`scripts/runtime-hash.sh` `INPUT_PATHS`): the SBOM components the
   default build uses (not `wine-upstream`), the git-tracked build scripts (`scripts/build*.sh`,
-  `scripts/stage-graphics.sh`, `scripts/stage-mono.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
+  `scripts/stage-graphics.sh`, `scripts/stage-wine-addons.sh`, `scripts/prepare-lsteamclient.sh`, `scripts/deps.sh`, `scripts/runtime-hash.sh`,
   `scripts/lib/common.sh`, `scripts/lib/build-prefix.sh`), `patches/wine-cx`, `patches/lsteamclient`, `components/native.mk`,
   `components/{enabler,overlay-shim,overlay-glfix,overlay-loader,lsteamclient,steam-shim,shared}`, `manifests/`, the
   `third_party/dobby` submodule gitlink, and `RUNTIME_FORMAT`. `components/app`, `components/launcher`, tests, docs,

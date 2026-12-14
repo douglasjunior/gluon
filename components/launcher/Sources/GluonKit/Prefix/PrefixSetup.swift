@@ -9,7 +9,9 @@ enum PrefixSetup {
 
     /// Source layouts inside a DLL directory: (64-bit subdir, 32-bit subdir), copied to the prefix's 64-bit and 32-bit
     /// system folders.
-    private static let architectureLayouts = [("x64", "x32"), ("x64", "x86"), ("x86_64-windows", "i386-windows")]
+    private static let architectureLayouts = [
+        ("x64", "x32"), ("x64", "x86"), ("x86_64-windows", "i386-windows"), ("aarch64-windows", "i386-windows"),
+    ]
 
     /// Where a prefix keeps the DLLs of each bitness (in `C:\windows`).
     static let system64Folder = "system32"

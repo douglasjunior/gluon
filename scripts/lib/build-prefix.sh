@@ -29,22 +29,25 @@ JOBS="$(cpu_count)"
 # shellcheck disable=SC2034 # read by the build_<name> functions of the scripts that source this file
 readonly JOBS
 
-# export_toolchain [linker flags]: builds x86_64 code (it runs under Rosetta) for Gluon's minimum macOS, with the
+# export_toolchain [linker flags]: builds code for GLUON_ARCH and Gluon's minimum macOS, with the
 # linker flags (one string) added to LDFLAGS.
 export_toolchain() {
   local min extra_ldflags="${1:-}"
   min="$(min_macos)"
-  export CC="clang -arch x86_64" CXX="clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET="$min"
+  export CC="clang -arch $GLUON_ARCH" CXX="clang++ -arch $GLUON_ARCH" MACOSX_DEPLOYMENT_TARGET="$min"
   export CFLAGS="-O2 -mmacosx-version-min=$min" LDFLAGS="-mmacosx-version-min=$min${extra_ldflags:+ $extra_ldflags}"
 }
 
 # prefix_inputs_stamp <build script> <component>...: what decides the prefix's contents: the pinned archives, the
-# build script and this file (the build flags), and the deployment target.
+# build script and this file (the build flags), the deployment target, and the target arch (when non-default).
 prefix_inputs_stamp() {
-  local script="$1" build_flags
+  local script="$1" build_flags arch_suffix=""
   shift
   build_flags="$(cat "$script" "${BASH_SOURCE[0]}" | shasum -a 256 | cut -d' ' -f1)"
-  printf '%s+%s+macos%s\n' "$("$DEPS" hash "$@")" "$build_flags" "$(min_macos)"
+  if [[ "$GLUON_ARCH" != x86_64 ]]; then
+    arch_suffix="+$GLUON_ARCH"
+  fi
+  printf '%s+%s+macos%s%s\n' "$("$DEPS" hash "$@")" "$build_flags" "$(min_macos)" "$arch_suffix"
 }
 
 # build_library <name>: unpacks the pinned archive and runs build_<name> in its source directory, with the output in

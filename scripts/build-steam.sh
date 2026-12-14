@@ -72,19 +72,23 @@ build_overlay_loader() {
 # 2a. lsteamclient PE DLLs. The tree is copied into the Wine source by scripts/prepare-lsteamclient.sh before configure.
 # Always refreshed: `make install` may have put its own copy there.
 build_lsteamclient_pe() {
+  local pe64=x86_64-windows
+  [[ "${GLUON_ARCH:-x86_64}" != arm64 ]] || pe64=aarch64-windows
   log "lsteamclient (PE)"
   make -C "$WINE_BUILD" -j"$JOBS" \
-    dlls/lsteamclient/i386-windows/lsteamclient.dll \
-    dlls/lsteamclient/x86_64-windows/lsteamclient.dll >/dev/null
+    "dlls/lsteamclient/i386-windows/lsteamclient.dll" \
+    "dlls/lsteamclient/$pe64/lsteamclient.dll" >/dev/null
   cp -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" "$OUT/wine/i386-windows/lsteamclient.dll"
-  cp -f "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll" "$OUT/wine/x86_64-windows/lsteamclient.dll"
+  cp -f "$WINE_BUILD/dlls/lsteamclient/$pe64/lsteamclient.dll" "$OUT/wine/$pe64/lsteamclient.dll"
 }
 
-# 2b. lsteamclient.so (x86_64 Unix side): components/lsteamclient/Makefile.
+# 2b. lsteamclient.so (Unix side): components/lsteamclient/Makefile.
 build_lsteamclient_unix() {
-  log "lsteamclient (unix x86_64)"
+  local target_arch="${GLUON_ARCH:-x86_64}" unix_arch=x86_64
+  [[ "$target_arch" != arm64 ]] || unix_arch=aarch64
+  log "lsteamclient (unix $target_arch)"
   make -C "$ROOT/components/lsteamclient" -j"$JOBS" all \
-    WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" OUT="$OUT/wine/x86_64-unix" >/dev/null
+    TARGET_ARCH="$target_arch" WINE_SRC="$WINE_SRC" WINE_BUILD="$WINE_BUILD" OUT="$OUT/wine/${unix_arch}-unix" >/dev/null
 }
 
 build_lsteamclient() {
@@ -95,7 +99,12 @@ build_lsteamclient() {
 # 3. gluon_bridge.exe (live ActiveProcess PID bridge for Steamworks).
 build_gluon_bridge() {
   log "gluon_bridge"
-  make -C "$ROOT/components/steam-shim" all OUT="$OUT/wine/x86_64-windows" >/dev/null
+  if [[ "${GLUON_ARCH:-x86_64}" == arm64 ]]; then
+    make -C "$ROOT/components/steam-shim" all \
+      MINGW_CC="$ROOT/build/llvm-mingw/bin/aarch64-w64-mingw32-clang" OUT="$OUT/wine/aarch64-windows" >/dev/null
+  else
+    make -C "$ROOT/components/steam-shim" all OUT="$OUT/wine/x86_64-windows" >/dev/null
+  fi
 }
 
 main() {

@@ -15,6 +15,8 @@ public enum WineVariant: String {
     case codeWeavers = "cx"
     /// WineHQ Wine 11: no msync, no D3DMetal.
     case upstream
+    /// WineHQ Wine 12+ ARM64 + FEX-darwin: native arm64 wine.app, no D3DMetal.
+    case arm64
 }
 
 /// The backend chosen for each Direct3D generation.
@@ -91,6 +93,7 @@ enum BackendSelection {
             return nil
         case .d3dmetal:
             if caps.variant == .upstream { return "D3DMetal is not supported on the Wine 11 variant" }
+            if caps.variant == .arm64 { return "D3DMetal is not supported on the ARM64 + FEX variant" }
             return caps.hasGPTK ? nil : "GPTK not imported"
         case .dxvk:
             return caps.hasVulkanDriver ? nil : "no Vulkan driver available"

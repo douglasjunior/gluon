@@ -12,13 +12,16 @@ enum Tuning {
         }
     }
 
-    /// DXMT log level and msync. msync ships with the CodeWeavers Wine base only; GLUON_MSYNC=0 disables it and an
-    /// explicit WINEMSYNC wins.
+    /// DXMT log level, msync, and arm64 FEX flag handling. msync ships with the CodeWeavers Wine base only;
+    /// GLUON_MSYNC=0 disables it and an explicit WINEMSYNC wins.
     static func applyDefaults(variant: WineVariant, to env: inout [String: String]) {
         if env[EnvKey.dxmtLogLevel] == nil { env[EnvKey.dxmtLogLevel] = "error" }
         let msyncAllowed = env.isOn(EnvKey.msync, default: true)
         if variant == .codeWeavers && env[EnvKey.wineMsync] == nil && msyncAllowed {
             env[EnvKey.wineMsync] = "1"
+        }
+        if variant == .arm64 && env[EnvKey.fexCarryExtraEflags] == nil {
+            env[EnvKey.fexCarryExtraEflags] = "0"
         }
     }
 }

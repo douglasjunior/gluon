@@ -1,0 +1,89 @@
+What: exports from winemac.drv the macdrv_functions table DXMT's winemetal.so looks up, with a no-op
+init_display_devices slot.
+Why: winemetal.so finds the window's Metal view through that table and a legacy struct macdrv_win_data layout. Wine 12
+keeps the view in a client surface instead, so without this DXMT cannot present on the ARM64 variant.
+
+diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
+index 9420e17..c5a50a1 100644
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1197,6 +1197,79 @@ bool macdrv_client_surface_acquire_metal_swapchain(struct macdrv_client_surface
+     return surface->metal_swapchain != NULL;
+ }
+ 
++/* Gluon: DXMT (winemetal.so) resolves a `macdrv_functions` table through dlsym(RTLD_DEFAULT) and expects
++ * a legacy struct macdrv_win_data layout {hwnd, cocoa_window, cocoa_view, client_cocoa_view}. Wine 12 keeps
++ * the Metal-capable view in a client surface instead, so provide a compatible, exported shim. */
++struct gluon_dxmt_win_data
++{
++    HWND hwnd;
++    WineWindow *cocoa_window;
++    WineContentView *cocoa_view;
++    WineContentView *client_cocoa_view;
++};
++
++static struct gluon_dxmt_win_data *gluon_get_win_data(HWND hwnd)
++{
++    struct gluon_dxmt_win_data *ret;
++    struct client_surface *client;
++    struct macdrv_client_surface *surface;
++    struct macdrv_win_data *data;
++
++    if (!(ret = calloc(1, sizeof(*ret)))) return NULL;
++    ret->hwnd = hwnd;
++    if ((data = get_win_data(NtUserGetAncestor(hwnd, GA_ROOT))))
++    {
++        ret->cocoa_window = data->cocoa_window;
++        ret->cocoa_view = data->client_view;
++        release_win_data(data);
++    }
++    /* the surface reference is intentionally kept: its view is disposed on window detach */
++    if (!(client = macdrv_CreateClientSurface(hwnd, 0, TRUE))) { free(ret); return NULL; }
++    surface = impl_from_client_surface(client);
++    ret->client_cocoa_view = surface->cocoa_view;
++    return ret;
++}
++
++/* D3DMetal calls slot 0 (macdrv_init_display_devices) unconditionally; display devices are already
++ * initialised by Wine 12's own init path, so a no-op is sufficient. */
++static void gluon_init_display_devices(BOOL force)
++{
++}
++
++static void gluon_release_win_data(struct gluon_dxmt_win_data *data)
++{
++    free(data);
++}
++
++struct gluon_macdrv_functions
++{
++    void (*macdrv_init_display_devices)(BOOL);
++    struct gluon_dxmt_win_data *(*get_win_data)(HWND hwnd);
++    void (*release_win_data)(struct gluon_dxmt_win_data *data);
++    WineWindow *(*macdrv_get_cocoa_window)(HWND hwnd, BOOL require_on_screen);
++    MTLDevice_id (*macdrv_create_metal_device)(void);
++    void (*macdrv_release_metal_device)(MTLDevice_id d);
++    WineMetalView *(*macdrv_view_create_metal_view)(WineContentView *v, MTLDevice_id d);
++    CAMetalLayer *(*macdrv_view_get_metal_layer)(WineMetalView *v);
++    void (*macdrv_view_release_metal_view)(WineMetalView *v);
++    void *on_main_thread;
++};
++
++__attribute__((visibility("default")))
++struct gluon_macdrv_functions macdrv_functions =
++{
++    gluon_init_display_devices,
++    gluon_get_win_data,
++    gluon_release_win_data,
++    NULL,
++    macdrv_create_metal_device,
++    macdrv_release_metal_device,
++    macdrv_view_create_metal_view,
++    macdrv_view_get_metal_layer,
++    macdrv_view_release_metal_view,
++    NULL,
++};
++
+ /**********************************************************************
+  *              SetDesktopWindow   (MACDRV.@)
+  */

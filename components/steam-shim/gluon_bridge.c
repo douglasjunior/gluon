@@ -123,6 +123,25 @@ static void insert_libraries_into_game(void) {
     free(libraries);
 }
 
+/* Wine's internal process info class (dlls/ntdll/unix/process.c, server/process.c): marks this process as a system
+ * process and returns wineserver's shutdown event, which signals once every non-system user process in the prefix
+ * has exited (same strategy as Proton's steam_helper/steam.c). Keeps ActiveProcess\pid valid across launcher-to-game
+ * handoffs where the direct child exits after spawning the real game. */
+#define PROCESS_WINE_MAKE_PROCESS_SYSTEM 1000
+
+static HANDLE make_bridge_system_process(HANDLE fallback) {
+    typedef LONG(WINAPI * nt_set_info_process_fn)(HANDLE, ULONG, PVOID, ULONG);
+    nt_set_info_process_fn set_info =
+        (nt_set_info_process_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetInformationProcess");
+    HANDLE shutdown_event = NULL;
+    if (set_info != NULL &&
+        set_info(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM, &shutdown_event, sizeof(shutdown_event)) == 0 &&
+        shutdown_event != NULL) {
+        return shutdown_event;
+    }
+    return fallback;
+}
+
 int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
@@ -140,7 +159,9 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    HANDLE wait_handle = make_bridge_system_process(pi.hProcess);
+    WaitForSingleObject(wait_handle, INFINITE);
+    if (wait_handle != pi.hProcess) CloseHandle(wait_handle);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
