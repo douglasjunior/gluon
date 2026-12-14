@@ -53,7 +53,7 @@ the Steam overlay and Steam Cloud were not exercised for them. A row names the W
     10–30 fps (14.4 fps average in one bench sample). With the **Low** preset at **1080p**, **FSR Quality**, ray tracing
     off and no frame generation, the user measured about **45 fps** on average in an in-game scene (Steam overlay FPS
     counter, Apple M5).
-  - Requires the default **Gluon** variant; **Gluon (Wine 11)** cannot run D3DMetal.
+  - Requires the `cx` runtime; `arm64` cannot run D3DMetal.
 - **Hogwarts Legacy (D3D12, UE4.27 + Denuvo):** two independent launch crashes were fixed. (1) The game reads
   `HKCU\Software\Valve\Steam\SteamPath` and dereferences NULL when it is missing (page fault ~2 s after Play); the
   launcher now writes `SteamPath`/`SteamExe`/`InstallPath` into every prefix. (2) Like The Witcher 3, DXMT's `dxgi.dll`
@@ -77,7 +77,7 @@ the Steam overlay and Steam Cloud were not exercised for them. A row names the W
 Open an issue or pull request with:
 
 1. The game, Steam app id, and the graphics API it uses.
-2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model and macOS version, and whether GPTK was imported.
+2. The runtime the game ran on (`cx` or `arm64`), your Mac model and macOS version, and whether GPTK was imported.
 3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
 4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with
    `/usr/bin/env GLUON_LOG=1 %command%` as the launch option.

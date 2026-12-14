@@ -181,4 +181,4 @@ Gluon's own. The same failure rule applies; a bitness whose DLL is not there get
 
 See the backends and variant differences in [ARCHITECTURE.md](ARCHITECTURE.md) and the reasoning in
 [ADR 0006](adr/0006-graphics-backend-per-direct3d-api.md). In short: Direct3D 12 → D3DMetal, 10/11 → DXMT, 9 → wined3d;
-the Wine 11 variant cannot use D3DMetal.
+the `arm64` runtime cannot use D3DMetal or run Direct3D 12 yet.

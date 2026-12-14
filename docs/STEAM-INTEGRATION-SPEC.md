@@ -311,12 +311,12 @@ because the overlay and Steamworks need the client.
   This must print nothing:
 
   ```bash
-  ps -axo pid,command | grep -Ei 'wineserver|C:\\windows|Z:\\|steamapps/common/|dist/gluon/(gluon|bin/wine)|gluon_bridge\.exe' | grep -v grep
+  ps -axo pid,command | grep -Ei 'wineserver|C:\\windows|Z:\\|steamapps/common/|gluon/(tool/gluon|runtimes/[a-z0-9]+/bin/wine)|gluon_bridge\.exe' | grep -v grep
   ```
 
 - **The right window:** to send Shift+Tab, bring the process that owns the game window to the front (the Wine process
   `Z:\...\<game>.exe`), not the launcher-side process under `steamapps/common`.
 - **Leave Steam as found:** snapshot `config.vdf` (its `CompatToolMapping`), `compatibilitytools.d/`,
   `Steam.app/Contents/Info.plist` and `~/Library/Application Support/gluon/` first, and restore them afterwards.
-  `install-steam.sh --uninstall-enabler` also clears Gluon from `CompatToolMapping`, so restore it after an uninstall
+  `gluon-setup uninstall` also clears Gluon from `CompatToolMapping`, so restore it after an uninstall
   test.

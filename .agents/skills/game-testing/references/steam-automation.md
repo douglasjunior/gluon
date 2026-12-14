@@ -51,7 +51,8 @@ seconds give the average. D3D9 games on wined3d also print `+fps` lines in `last
 You cannot hear: ask the user, and measure.
 
 1. Rule out the system path with a minimal WASAPI program (shared mode, event callback, the game's rate) run in a
-   scratch prefix with `dist/gluon/gluon run`; it reports wakeups and low padding. Clean there and noisy in the game
+   scratch prefix with `dist/tool/gluon run` and `GLUON_RUNTIME_ROOT=<repo>/dist/runtimes/<variant>`; it reports
+   wakeups and low padding. Clean there and noisy in the game
    means the game's process.
 2. Count underruns: in a throwaway build of `dlls/winecoreaudio.drv/coreaudio.c`, count in `ca_render_cb` the callbacks
    where `nframes > held_frames` and print the totals with `write(2, ...)`. That callback runs on a CoreAudio thread,

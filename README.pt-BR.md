@@ -53,12 +53,12 @@ O foco do Gluon são jogos single-player.
 - Um Mac com **chip Apple** (M1 ou mais recente).
 - **macOS 15 (Sequoia) ou mais recente.**
 - O app [**Steam**](https://store.steampowered.com/about/) para Mac, instalado.
-- Cerca de **2 GB** de espaço livre em disco.
+- Espaço livre em disco para o runtime que executa seus jogos: o Gluon o baixa na configuração e confere o espaço antes.
 - Só para **jogos com DirectX 12**: um **ID Apple**, para baixar o
   [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) gratuito da Apple (um `.dmg`). O Gluon
   não pode incluí-lo, mas o app de configuração guia você e o adiciona para você.
 
-O Rosetta 2 também é necessário; o app de configuração verifica isso.
+O Rosetta 2 também é necessário para o runtime padrão; o app de configuração verifica isso.
 
 ## 📦 Instalar
 
@@ -69,6 +69,8 @@ O Rosetta 2 também é necessário; o app de configuração verifica isso.
 2. **Abra pela primeira vez.** Dê dois cliques no Gluon. O macOS pede que você confirme a abertura de um app baixado da
    internet; clique em **Abrir**.
 3. **Siga a configuração.** Leva poucos minutos:
+   - **Como seus jogos devem rodar?** Escolha o padrão: **Rosetta (x86)**, recomendado, ou **ARM nativo (FEX)**,
+     experimental e ainda sem DirectX 12. O Gluon baixa o escolhido (é preciso internet).
    - **Seu Mac:** o Gluon verifica o chip, o macOS, o Rosetta 2, o Steam e o espaço livre.
    - **DirectX 12:** muitos jogos recentes precisam dele. O app explica como baixar o Game Porting Toolkit gratuito da
      Apple (entre com o seu ID Apple) e depois você solta o `.dmg` na janela do Gluon. Se escolher "Fazer isso depois",
@@ -105,6 +107,8 @@ Dicas:
 - A primeira abertura de um jogo com DirectX 12 pode ficar em tela preta ou em "Preparando shaders" por **alguns
   minutos** enquanto os shaders são compilados. Espere: as próximas aberturas são bem mais rápidas.
 - Reduza o preset gráfico se o jogo estiver lento; o desempenho em chips Apple varia muito de jogo para jogo.
+
+Se um jogo der problema, troque-o para o outro runtime no cartão dele na janela do Gluon (**Roda com**).
 
 Usuários avançados podem ajustar o comportamento com opções de inicialização do Steam: veja
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) (em inglês).
@@ -185,7 +189,7 @@ inicialização: [docs/CONFIGURATION.md](docs/CONFIGURATION.md) (em inglês).
 ## 🧠 Como funciona
 
 O Gluon é construído com o Wine (código LGPL da CodeWeavers), camadas gráficas baseadas em Metal (DXMT, D3DMetal) e
-ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, variantes do Wine e notas
+ideias da ponte Steamworks da Valve. Componentes, comparação com o Proton, backends gráficos, a ferramenta e seus runtimes e notas
 de design estão em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês). Os benchmarks estão em
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) (em inglês) e o status do projeto e o roadmap em
 [docs/STATUS.md](docs/STATUS.md) (em inglês). As razões das principais decisões de design estão nos

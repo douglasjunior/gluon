@@ -1,19 +1,20 @@
 # Architecture
 
-Gluon is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the source
-tarball is downloaded at build time (pinned by sha256 in `sbom.cdx.json`); no CrossOver binaries are used or shipped
-([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). Decisions behind each choice are in
-[docs/adr](adr/README.md).
+The `cx` runtime is built on CodeWeavers' public LGPL Wine source (26.3.0) instead of the CrossOver product: only the
+source tarball is downloaded at build time (pinned by sha256 in `sbom.cdx.json`); no CrossOver binaries are used or
+shipped ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)); the `arm64` runtime is built on WineHQ Wine.
+Decisions behind each choice are in [docs/adr](adr/README.md).
 
 ## Flow
 ```
 Steam.app ──(enabler dylib loaded)──> Steam Play enabled, "Gluon" listed
    │  compatibilitytools.d/gluon_proton/{compatibilitytool.vdf,toolmanifest.vdf}
    ▼
-gluon launcher (dist/gluon/gluon, a native Swift rewrite of Proton's `proton` script)
-   │  creates/updates WINEPREFIX, picks graphics backend via GLUON_* variables
+gluon launcher (tool/gluon, a native Swift rewrite of Proton's `proton` script)
+   │  picks the game's runtime, creates/updates WINEPREFIX, picks graphics backend via GLUON_* variables
    ▼
-Wine (winemac.drv, x86_64 under Rosetta 2; FEX optional) + lsteamclient + gluon_bridge.exe
+Wine of runtimes/<variant> (winemac.drv; `cx`: x86_64 under Rosetta 2, `arm64`: native with FEX)
+   + lsteamclient + gluon_bridge.exe
    ▼
 Graphics backend ──> Metal ──> Windows game
 ```
@@ -28,7 +29,7 @@ Graphics backend ──> Metal ──> Windows game
 | D3D12 | vkd3d-proton → Vulkan | D3DMetal → Metal (user-imported GPTK); vkd3d-proton + KosmicKrisp experimental |
 | Fast synchronization | fsync / ntsync (Linux kernel) | msync (Mach semaphores) |
 | Steam bridge | lsteamclient + steam_helper | lsteamclient (Proton code + Gluon patches) + gluon_bridge.exe |
-| x86 | native | Rosetta 2 (FEX/ARM64EC on the roadmap) |
+| x86 | native | Rosetta 2 (`cx`) or FEX inside ARM64EC Wine (`arm64`) |
 | Runtime container | Steam Linux Runtime / pressure-vessel | none (dropped) |
 
 **What Gluon reuses from Proton:** the lsteamclient code (Proton commit `164e0cc`, pinned in `sbom.cdx.json` with
@@ -44,14 +45,14 @@ Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime
 | Wine + winemac.drv | Windows API layer, WoW64 (`--enable-archs=i386,x86_64`) | Reused: CodeWeavers LGPL Wine 26.3.0 (`third_party/wine-cx`, Wine 11.0-based, macOS `%gs` model, native `macdrv_functions` export for DXMT/D3DMetal) |
 | Wine patches | Register `dlls/lsteamclient` in `configure`/`configure.ac` (no autoconf needed); define a fallback `SONAME_LIBVULKAN` in `win32u/vulkan.c`; load Valve's `steamclient` DLLs as the modules, with lsteamclient running behind them ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)); default `EmulateModeset` in `wine.inf` ([ADR 0045](adr/0045-emulate-display-mode-changes.md)); no crash dialog and the debugger's standard handles ([ADR 0049](adr/0049-no-wine-crash-dialog.md)); the debugger's environment kept whole when `WINEDEBUG` is emptied in it; cut debug messages that do not fit instead of aborting ([ADR 0050](adr/0050-truncate-wine-debug-messages.md)) | `patches/wine-cx/` (`register-lsteamclient`, `vulkan-loader-name`, `steamclient-native-image`, `emulate-modeset`, `no-crash-dialog`, `debugger-std-handles`, `debugger-environment`, `debug-output-truncate`) |
 | x86_64 libraries Wine loads | GnuTLS (schannel TLS) and FreeType (Wine's font engine), with Wine's own fonts ([ADR 0038](adr/0038-ship-freetype-and-wine-fonts.md)) | Reused (pinned archives); built as described in [BUILDING.md](BUILDING.md) |
-| GStreamer media backend | GLib, GStreamer with the few plugins Wine's `decodebin` needs, and an LGPL FFmpeg with the decoders games use (MPEG-1/2, WMV, VC-1, H.264, MP2/MP3, WMA, AAC), so `winegstreamer` can play movies; libraries in `dist/gluon/lib`, plugins in `dist/gluon/lib/gstreamer-1.0`, built by `scripts/build-gstreamer.sh`; the launcher points GStreamer at them alone ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) | Reused (pinned archives), Proton's approach |
+| GStreamer media backend | GLib, GStreamer with the few plugins Wine's `decodebin` needs, and an LGPL FFmpeg with the decoders games use (MPEG-1/2, WMV, VC-1, H.264, MP2/MP3, WMA, AAC), so `winegstreamer` can play movies; libraries in the runtime's `lib`, plugins in `lib/gstreamer-1.0`, built by `scripts/build-gstreamer.sh`; the launcher points GStreamer at them alone ([ADR 0046](adr/0046-ship-gstreamer-media-backend.md)) | Reused (pinned archives), Proton's approach |
 | Synchronization | msync (mach semaphores), shipped by the CodeWeavers Wine base; the launcher sets `WINEMSYNC=1` (`GLUON_MSYNC=0` disables) | Reused (CodeWeavers Wine) |
 | Steam Linux Runtime, pressure-vessel | Linux-only | Dropped |
-| x86 translation | Rosetta 2 ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); native ARM64 Wine `arm64ec` + FEX-Emu is on the roadmap (`GLUON_ARCH=fex`) | External |
+| x86 translation | Rosetta 2 for `cx` ([ADR 0005](adr/0005-rosetta-2-for-x86-translation.md)); FEX-Emu inside ARM64EC Wine for `arm64` ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)) | External |
 | DXMT | D3D10/11 → Metal (default D3D10/D3D11) | Reused (release binaries, pinned) |
 | DXVK + KosmicKrisp | D3D9/10/11 → Vulkan → Metal (opt-in; KosmicKrisp is not staged) | Reused; KosmicKrisp forked/built from Mesa as needed |
 | vkd3d-proton + KosmicKrisp | D3D12 → Vulkan, experimental | Reused |
-| Wine Mono and Gecko | Wine Mono (`.NET` replacement in `share/wine/mono/`, 10.4.1 for `cx`/`upstream` and 11.3.0 for `arm64`; [ADR 0037](adr/0037-ship-wine-mono.md)) and Wine Gecko (`mshtml` browser engine in `share/wine/gecko/`, 2.47.4 `x86` and `x86_64`), so prefixes never ask to download either add-on | Reused (release archives pinned in `sbom.cdx.json`), staged by `scripts/stage-wine-addons.sh` |
+| Wine Mono and Gecko | Wine Mono (`.NET` replacement in `share/wine/mono/`, 10.4.1 for `cx` and 11.3.0 for `arm64`; [ADR 0037](adr/0037-ship-wine-mono.md)) and Wine Gecko (`mshtml` browser engine in `share/wine/gecko/`, 2.47.4 `x86` and `x86_64`), so prefixes never ask to download either add-on | Reused (release archives pinned in `sbom.cdx.json`), staged by `scripts/stage-wine-addons.sh` |
 | D3DMetal (GPTK) | Default D3D12; imported by the user via `scripts/import-gptk.sh`, never shipped | User-provided |
 | lsteamclient | Steamworks bridge in Wine | Proton code (pinned as `proton-lsteamclient` in `sbom.cdx.json`) with Gluon's patches (`patches/lsteamclient/`), built locally ([ADR 0026](adr/0026-own-lsteamclient-patches.md)) |
 | gluon_bridge.exe | Writes the `ActiveProcess` key at every start: a live pid and the Steam client DLLs the launcher chose (the steam_helper idea; `steam.exe` itself is not built) | Rewritten (`components/steam-shim/gluon_bridge.c`) |
@@ -59,38 +60,42 @@ Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime
 | Overlay loader | Brings Steam's overlay libraries, Gluon's GL fix and the shim into the game's process, with or without Steamworks | Gluon `components/overlay-loader` ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)), built into `lib/libgluon_overlay_loader.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
 | `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
-| Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf` | Rewritten for Gluon |
+| Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf`, in the tool | Rewritten for Gluon |
 | Valve's legacycompat files | `Steam.dll`, `steamclient.dll` and `steamclient64.dll`, which games with Steam DRM load and check, and `SteamService.exe`, which reads CEG executables' DRM GUIDs for Steam; never shipped, fetched on the user's Mac | Fetched from Valve ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)), see "Valve's legacycompat files" below |
 | Test samples | D3D9/D3D11/D3D12 offscreen readback tests, text metrics and media decoding checks, mingw-w64 | Rewritten (`tests/samples/`) |
 
-## Wine variants
-Three Wine bases can be built side by side and selected per game in Steam's compatibility picker (`cx` and `upstream`
-are the two Rosetta 2 variants; `arm64` is an experimental Rosetta-free Wine 12 + FEX-darwin variant built with
-`--wine=arm64` -> `dist/gluon-arm64`, Steam tool `gluon_proton_fex`). Both use the same Swift launcher
-(`components/launcher`); the build writes the variant name into `<dist>/share/gluon/variant` (`cx`, `upstream`, or
-`arm64`; a missing file means `cx`) and the launcher adapts at start-up.
+## Tool and runtimes
 
-| | Gluon (`cx`, default) | Gluon (Wine 11) (`upstream`) |
+Gluon is two layers on the user's Mac, both under `~/Library/Application Support/gluon`
+([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)):
+
+- `tool/` is the one Steam compatibility tool, `gluon_proton` ("Gluon"): the Swift launcher `gluon`, the manifests, the
+  Steam enabler and its anchors. It runs on the Mac side and is the same for every game. `Gluon.app` carries it and
+  setup copies it; `scripts/build-tool.sh` builds it into `dist/tool`.
+- `runtimes/<variant>/` is one downloaded runtime per Wine variant. `Gluon.app` embeds none. `scripts/build.sh
+  --variant=<variant>` builds `dist/runtimes/<variant>`; a runtime's `share/gluon/variant` names its variant.
+
+| | `cx` (default) | `arm64` |
 |---|---|---|
-| Steam tool name / display name | `gluon_proton` / "Gluon" | `gluon_proton_wine11` / "Gluon (Wine 11)" |
-| Source | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `sbom.cdx.json`) in `third_party/wine-cx` | WineHQ release tarball `wine-11.0.tar.xz` (sha256-pinned as `wine-upstream` in `sbom.cdx.json`, tag commit `db11d0f`) extracted into `third_party/wine` |
-| Patches | `patches/wine-cx/` | `patches/wine-upstream/`: `register-lsteamclient.patch` (configure entries), `steamclient-native-image.patch`, `emulate-modeset.patch`, `no-crash-dialog.patch`, `debugger-std-handles.patch`, `debugger-environment.patch` and `debug-output-truncate.patch` (the same as the CodeWeavers variant) and `winemac-dxmt-metal-view.patch` (exports a `macdrv_functions` table for DXMT incl. a no-op `init_display_devices` slot) |
-| Build dir / install | `build/wine-cx` -> `dist/gluon` | `build/wine-upstream` -> `dist/gluon-wine11` |
-| msync | yes (`WINEMSYNC=1` set by the launcher) | no (launcher does not set it) |
-| D3D11 | DXMT | DXMT |
-| D3D12 via D3DMetal | yes (macOS `%gs` model) | no: GPTK's PE code calls unix functions directly, which crashes with upstream's `%gs` swapping ([ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)). The launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
+| Wine | CodeWeavers LGPL 26.3.0 tarball (sha256 pinned, `wine-cx` in `sbom.cdx.json`) in `third_party/wine-cx`, patches in `patches/wine-cx/` | WineHQ Wine built for ARM64EC, i386 and aarch64 in `third_party/wine-arm64`, patches in `patches/wine-arm64/` ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)) |
+| x86 translation | Rosetta 2; Wine is x86_64 | FEX-darwin (`patches/fex`) inside Wine; Wine runs natively |
+| msync | yes (`WINEMSYNC=1` set by the launcher) | no |
+| D3D9 / D3D10-11 | wined3d / DXMT | wined3d / DXMT |
+| D3D12 | D3DMetal (user-imported GPTK; macOS `%gs` model, [ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)) | none yet; the launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
+| Build dir | `build/wine-cx` | `build/wine-arm64` |
 
-`scripts/build.sh --wine=upstream` (and `--wine=arm64`) run the shared `build-wine-libs.sh`, `stage-graphics.sh`,
-`stage-wine-addons.sh`, `build-steam.sh`, and `build-samples.sh` steps, parametrised through the exported `DIST`,
-`WINE_SRC`, `WINE_BUILD`, and `VARIANT` variables (`--wine=arm64` also builds FEX via `scripts/build-fex.sh`).
-`scripts/smoke.sh` and `scripts/import-gptk.sh` accept the target dist (`GLUON_DIST=...`, `--dist <dir>`).
-`scripts/install-steam.sh --with-wine11` links the second tool.
+The variant is a launcher input, not a build option of it: `VariantResolver` picks it per game (the game's own choice
+in `games/<appid>.json`, a quirk, the default chosen at setup, then `cx`) and the launcher works on that runtime
+([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). `GLUON_RUNTIME_ROOT` forces a runtime directory
+(`smoke.sh`, `bench.sh`). A game has one prefix per variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud
+keeps working, and the others are parked as `pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
+along. The GPTK imported by the user lives in `<app support>/gptk` for every runtime.
 
 ## Where macOS Steam looks for tools
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and
 `toolmanifest.vdf`. Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores
 `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` +
-`codesign -f -s -` deployment (with `--uninstall-enabler`), while Gluon.app's "Open Steam in compatibility mode"
+`codesign -f -s -` deployment (undone by `gluon-setup uninstall`), while Gluon.app's "Open Steam in compatibility mode"
 attempts non-modifying injection.
 
 ## Source layout
@@ -108,9 +113,10 @@ Pure decisions (what to set, which backend, which quirk) are separate from side 
 they are unit-tested.
 
 ## Build layout
-`scripts/build.sh` (default `--wine=cx`) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts it
-to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and
-installs into `dist/gluon/`. Staging moves the Wine DLLs a backend replaces (d3d11, d3d10core, dxgi, d3d12, d3d12core) to
+`scripts/build.sh --variant=cx` (the default) downloads/verifies the CodeWeavers Wine tarball into `build/dl/`, extracts
+it to `third_party/wine-cx`, applies `patches/wine-cx/*.patch`, builds in `build/wine-cx/` (logs in `build/logs/`) and
+installs into `dist/runtimes/cx/`; `--variant=arm64` does the same for `arm64` (and builds FEX). Staging moves the
+Wine DLLs a backend replaces (d3d11, d3d10core, dxgi, d3d12, d3d12core) to
 `lib/wined3d/` (the loader searches the dll dir before `WINEDLLPATH`); backend-agnostic ones such as d3d10 and
 d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git submodules
 (`scripts/deps.sh`).

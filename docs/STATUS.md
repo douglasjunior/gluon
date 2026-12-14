@@ -199,9 +199,10 @@ break `secur32`'s TLS handshake (Wine for `arm64` is built with llvm-mingw), and
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
 
-- **Enable Steam Play in `Steam.app` from a source build:** quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in
-  your own Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with
-  `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
+- **Enable Steam Play in `Steam.app` from a source build:** build with `./scripts/build-tool.sh` and
+  `./scripts/build.sh --variant=<variant>`, quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
+  Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with
+  `./scripts/gluon-setup.sh uninstall`. With `Gluon.app` this is the "Install into Steam" button.
 - **SteamStub and CEG games (BioShock, Mirror's Edge, Just Cause 2):** run `./scripts/fetch-legacycompat.sh` in your
   own Terminal (it writes only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download
   first), then start the game through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in

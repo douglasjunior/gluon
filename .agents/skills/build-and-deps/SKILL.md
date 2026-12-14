@@ -17,7 +17,7 @@ Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Mak
 2. Add its license row to `docs/LICENSES.md`.
 3. A Dependabot submodule bump needs `scripts/deps.sh sync` and a commit of `sbom.cdx.json`; `scripts/deps.sh check`
    must pass.
-4. If the default runtime uses it, check that `scripts/runtime-hash.sh --list` covers it (the inputs are defined there
+4. If a runtime uses it, check that `scripts/runtime-hash.sh --variant <variant> --list` covers it (the inputs are defined there
    only).
 
 ## Changing a cached or runtime step
@@ -31,12 +31,10 @@ Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Mak
 - Native components build through their own `Makefile`, which includes `components/native.mk` for the deployment
   target, warnings and `clang-tidy`. Put a shared flag there, not in each Makefile; a script reads a value with
   `make -s print-<VAR>`.
-- A new file or directory that changes the runtime must be an input of `scripts/runtime-hash.sh`; bump `RUNTIME_FORMAT`
-  only when a rebuild is needed and no input changed (BUILDING.md, "Prebuilt runtime").
+- A new file or directory that changes the runtime must be an input of `scripts/runtime-hash.sh` for the variants it belongs to; bump
+  `RUNTIME_FORMAT` only when a rebuild is needed and no input changed (BUILDING.md, "Prebuilt runtime").
 - New script: same shape as its neighbours (header comment with `Usage:`, `set -euo pipefail`, `usage()` printed with
-  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`. The four scripts copied
-  into the runtime (`gluon-setup.sh`, `install-steam.sh`, `import-gptk.sh`, `fetch-legacycompat.sh`) do not source
-  `scripts/lib`.
+  `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`.
 - A library built from a pinned archive into a prefix goes in the `LIBS` list of `scripts/build-wine-libs.sh` or
   `scripts/build-gstreamer.sh` with a `build_<name>` function; the fetch, log, stamp and rebuild steps are in
   `scripts/lib/build-prefix.sh` (its header lists the contract), a runtime hash input like the scripts.
@@ -54,8 +52,8 @@ Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Mak
 
 ## Checks
 
-- `./scripts/lint.sh` (it also runs `bash -n` and `shellcheck` on `scripts/`), `./scripts/build.sh` and
-  `./scripts/smoke.sh` when the runtime changed. The linters are only the pinned ones from
+- `./scripts/lint.sh` (it also runs `bash -n` and `shellcheck` on `scripts/`), `./scripts/build.sh --variant=<variant>` and
+  `./scripts/smoke.sh --variant=<variant>` when a runtime changed, `./scripts/build-tool.sh` when the tool did. The linters are only the pinned ones from
   `scripts/fetch-lint-tools.sh`; never fall back to a Homebrew copy.
 - A dylib's exports are checked by `dylib-exports` in `lint.sh` against the export flags in the component Makefile;
   change both together.

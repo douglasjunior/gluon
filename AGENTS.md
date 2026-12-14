@@ -12,10 +12,12 @@ apply to agents exactly as to people.
 
 ## Commands
 
-- `./scripts/build.sh`: builds everything into `dist/gluon/` (logs in `build/logs/`).
+- `./scripts/build-tool.sh`: the Steam tool into `dist/tool/`. `./scripts/build.sh --variant=cx|arm64`: one Wine
+  runtime into `dist/runtimes/<variant>/` (logs in `build/logs/`).
+- `./scripts/install-steam.sh`: registers the built tool and runtimes in Steam; `gluon-setup uninstall` takes them out.
 - `./scripts/lint.sh`, `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`, and
   `swift test` in `components/launcher` and `components/app`: the checks CI runs.
-- `./scripts/smoke.sh`: the runtime checks on a built `dist/gluon`.
+- `./scripts/smoke.sh --variant=cx|arm64`: the runtime checks on a built `dist/runtimes/<variant>`.
 - `./scripts/package-app.sh --version X.Y.Z`: the DMG ([docs/RELEASING.md](docs/RELEASING.md)).
 
 ## Skills

@@ -52,12 +52,12 @@ Gluon targets single-player games.
 - A Mac with **Apple Silicon** (M1 or later).
 - **macOS 15 (Sequoia) or later.**
 - The [**Steam**](https://store.steampowered.com/about/) app for Mac, installed.
-- About **2 GB** of free disk space.
+- Free disk space for the runtime that runs your games: Gluon downloads it during setup and checks the space first.
 - For **DirectX 12 games** only: an **Apple ID**, to download Apple's free
   [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) (a `.dmg`). Gluon cannot include it,
   but the setup app walks you through it and adds it for you.
 
-Rosetta 2 is also needed; the setup app checks for it.
+Rosetta 2 is also needed for the default runtime; the setup app checks for it.
 
 ## 📦 Install
 
@@ -68,6 +68,8 @@ Rosetta 2 is also needed; the setup app checks for it.
 2. **Open it for the first time.** Double-click Gluon. macOS asks you to confirm opening an app downloaded from the
    internet; click **Open**.
 3. **Follow the setup.** It takes a few minutes:
+   - **How should your games run?** Pick the default: **Rosetta (x86)**, recommended, or **ARM native (FEX)**,
+     experimental and without DirectX 12 yet. Gluon downloads it (this needs the internet).
    - **Check your Mac:** Gluon checks the chip, macOS, Rosetta 2, Steam and free space.
    - **DirectX 12:** many recent games need it. The app explains how to download Apple's free Game Porting Toolkit (sign
      in with your Apple ID), then you drop the `.dmg` into the Gluon window. If you choose "Do this later", DirectX 12
@@ -102,6 +104,8 @@ Tips:
 - The first launch of a DirectX 12 game can sit on a black screen or "Preparing Shaders" for **a few minutes** while
   shaders are compiled. Wait for it: later launches are much faster.
 - Lower the graphics preset if the game is slow; Apple Silicon performance varies a lot by title.
+
+If a game has problems, switch it to the other runtime from its card in the Gluon window (**Runs with**).
 
 Advanced users can tweak behaviour with Steam launch options: see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
@@ -178,7 +182,7 @@ signing: [docs/RELEASING.md](docs/RELEASING.md). Launch-option variables:
 ## 🧠 How it works
 
 Gluon is built from Wine (CodeWeavers' LGPL source), Metal-based graphics layers (DXMT, D3DMetal) and Valve's Steamworks
-bridge ideas. Components, the Proton comparison, graphics backends, Wine variants and design notes are in
+bridge ideas. Components, the Proton comparison, graphics backends, the tool and its runtimes and design notes are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Benchmarks are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and the
 project status and roadmap in [docs/STATUS.md](docs/STATUS.md). The reasons behind the main design choices are in the
 [architecture decision records](docs/adr/README.md).

@@ -7,8 +7,8 @@ Thanks for helping! Bug reports, compatibility reports and pull requests are all
 Open a GitHub issue. For a **game report** (works, partly works, does not start) include:
 
 1. The game, its Steam app id and the graphics API it uses (DirectX 9, 11 or 12, if you know).
-2. The tool variant (**Gluon** or **Gluon (Wine 11)**), your Mac model, macOS version, and whether the Game Porting
-   Toolkit was imported.
+2. The runtime the game ran on (`cx` or `arm64`, shown in Gluon for the game), your Mac model, macOS version, and
+   whether the Game Porting Toolkit was imported.
 3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
 4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with the launch option
    `/usr/bin/env GLUON_LOG=1 %command%` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)). For setup problems, attach
@@ -42,7 +42,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 - **Never commit proprietary software or binaries** (no D3DMetal, CrossOver or Steam files; no built `.dylib`, `.dll`,
   `.exe`, `.dmg`, `.so` or `.a`).
 - **Naming:** names users see (the app, the compatibility tool display names, release assets) do not use "Proton",
-  "Steam", "Mac" or "Apple". The hidden tool ids `gluon_proton` and `gluon_proton_wine11` are the one exception
+  "Steam", "Mac" or "Apple". The hidden tool id `gluon_proton` is the one exception
   ([ADR 0013](docs/adr/0013-internal-tool-id-gluon-proton.md)); internal file names may say what they work with.
 - **Host safety:** scripts never install host packages, and nobody (people's scripts or agents) installs anything on the
   host or touches anything outside the repository, including `Steam.app`, without asking the user. Pending requests go
@@ -111,8 +111,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks:
   localization, dylib exports).
 - [ ] Native tests: `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`.
 - [ ] Swift tests: `swift test` in `components/launcher` and in `components/app`.
-- [ ] If you touched the runtime: `./scripts/build.sh` and `./scripts/smoke.sh`; if you touched Steam integration or
-  rendering, a game run through Steam ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).
+- [ ] If you touched a runtime: `./scripts/build.sh --variant=<variant>` and `./scripts/smoke.sh --variant=<variant>`;
+  if you touched Steam integration or rendering, a game run through Steam ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).
 - [ ] An ADR if this changes a decision; docs updated (README for users, `docs/` for the rest).
 - [ ] New dependencies pinned, with their license in [docs/LICENSES.md](docs/LICENSES.md).
 

@@ -41,8 +41,9 @@ The commands and file formats below are in [references/steam-automation.md](refe
 
 ## Test runtime with unmerged fixes
 
-Merge the fix branches into a local integration branch in its own worktree, build there, and copy that `dist/gluon` over
-the main checkout's `dist/gluon` (where Steam's tool link points), keeping main's copy to restore at the end. Wine's
+Merge the fix branches into a local integration branch in its own worktree, build there, and copy that `dist/runtimes/<variant>` over
+the main checkout's (which `gluon-setup install` links into `runtimes/<variant>` of Gluon's data folder), keeping main's
+copy to restore at the end. A change to the tool is copied the same way from `dist/tool`. Wine's
 build tree records an absolute `--prefix`: never build from a copy of another checkout's `build/`, or `make install`
 overwrites that checkout's runtime (check `grep ^prefix build/wine-cx/Makefile`).
 

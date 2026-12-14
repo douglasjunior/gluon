@@ -9,10 +9,10 @@ are recorded in [ADR 0005](adr/0005-rosetta-2-for-x86-translation.md),
 
 | Layer | Choice | Why | Rejected alternatives |
 |---|---|---|---|
-| x86 -> ARM | Rosetta 2 (x86_64 Wine) | Hardware-assisted (TSO memory ordering in silicon), AOT-translated Mach-O code, no extra runtime to ship. Wine itself and its unix libs are translated ahead of time; the game's PE code is translated by Rosetta's JIT when Wine maps it. | FEX-Emu + ARM64EC Wine: no TSO hardware use on Apple cores unless the OS exposes it, and FEX needs 4 KiB guest pages while macOS arm64 uses 16 KiB pages (extra emulation of page granularity, no native `mmap` fixed-address semantics for PE sections). Promising but not production-ready on macOS. |
+| x86 -> ARM | Rosetta 2 (x86_64 Wine) | Hardware-assisted (TSO memory ordering in silicon), AOT-translated Mach-O code, no extra runtime to ship. The `cx` runtime. Wine itself and its unix libs are translated ahead of time; the game's PE code is translated by Rosetta's JIT when Wine maps it. | FEX-Emu + ARM64EC Wine: no TSO hardware use on Apple cores unless the OS exposes it, and FEX needs 4 KiB guest pages while macOS arm64 uses 16 KiB pages. It is the second runtime, `arm64`, for games Rosetta 2 cannot run ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)); its cost against Rosetta 2 is not measured here. |
 | D3D10/11 | DXMT -> Metal | One translation hop (DXBC -> AIR -> Metal), native Metal command encoding, persistent shader/PSO cache. | DXVK + MoltenVK/KosmicKrisp: two hops (D3D -> SPIR-V -> MSL/Metal), Vulkan layer overhead, argument-buffer/emulation costs. D3DMetal: highest quality but cannot be redistributed (import-only, D3D12 focus). |
 | D3D9 | wined3d (GL) | Only working path today (macOS OpenGL 4.1 is itself a Metal-backed shim). | DXVK+KosmicKrisp (not built yet), would remove the GL layer. |
-| Wine base / sync | CodeWeavers LGPL Wine 26.3.0 + msync (`WINEMSYNC=1` default) | ~+19% FPS on Little Nightmares (see A/B/C below). | Upstream Wine 11: no msync (port rejected as multi-day), no D3DMetal compatibility. |
+| Wine base / sync | CodeWeavers LGPL Wine 26.3.0 + msync (`WINEMSYNC=1` default) | ~+19% FPS on Little Nightmares (see A/B/C below). | Upstream Wine 11 (measured below, not shipped): no msync (port rejected as multi-day), no D3DMetal compatibility. |
 
 ## Benchmark method
 
@@ -55,7 +55,7 @@ Guacamelee repeat: `fixme` logging 114.8 fps vs new default 132.6 fps (same dire
 
 ## Wine base A/B/C (2026-11-29, `build/bench/results.tsv`)
 
-A = upstream Wine 11 (`dist/gluon-wine11`), B = CodeWeavers Wine without msync, C = CodeWeavers Wine with `WINEMSYNC=1`.
+A = upstream Wine 11 (a development build, not shipped), B = CodeWeavers Wine without msync, C = CodeWeavers Wine with `WINEMSYNC=1`.
 FPS avg (min 1 s), two runs where noted, display awake, no other builds running.
 
 | Game | A: Wine 11 | B: CX, no msync | C: CX + msync |
