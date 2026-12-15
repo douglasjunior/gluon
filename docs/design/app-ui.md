@@ -131,11 +131,17 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - **No preselection on a first install:** neither card is selected until the user picks one. A saved
   `defaultVariant` that this Mac supports (re-running setup) stays preselected.
 - Under the cards: "If a game has problems, try it with the other one from the Gluon window."
-- **Footer:** left = "Gluon downloads it during setup (1.4 GB)." (the size from `runtimes.json`; hidden when no runtime
-  is chosen yet, or when the chosen one is already installed and current); right = Back (Welcome), **Continue**
-  (Check your Mac), disabled until a runtime is chosen.
+- **Footer:** left = "Gluon downloads it during setup (1.4 GB)." (the size from the runtime catalog; hidden when no
+  runtime is chosen yet, or when the chosen one is already installed and current). When the chosen runtime cannot be
+  downloaded and is not installed, the line says why instead, in amber with the warning icon (`RuntimeDownloadGate`):
+  "Getting the list of runtimes…" (plain) while the catalog is being fetched; "Gluon could not fetch the list of
+  runtimes. Check your internet connection and try again." with a **Try again** link when no catalog could be had;
+  "A newer runtime needs the latest Gluon. Update Gluon to get it." for a runtime of a newer format; and the messages of
+  a runtime too old or a development copy. Right = Back (Welcome), **Continue** (Check your Mac), disabled until a
+  runtime is chosen and it is installed or can be downloaded.
 - The choice becomes `defaultVariant` in `settings.json` when the install finishes.
-- **Backend:** `RuntimeCatalog` (the bundled `runtimes.json`), `RuntimeStore` (what is installed).
+- **Backend:** `RuntimeCatalogLoader` (the signed runtime catalog: fetched at launch, cached for offline use),
+  `RuntimeDownloadGate`, `RuntimeStore` (what is installed).
 
 ### 3.2 Check your Mac (task list)
 - **Title:** Check your Mac. **Subtitle:** "Gluon needs all of these to work. Continue turns on when they are ready."
@@ -282,7 +288,8 @@ an optional extra. The screen's job is to explain clearly how to get it.
 - **Task card:** one row per step. Done and waiting rows show only the title (done rows add elapsed seconds); running
   and failed rows show a detail line.
   - Install: **Get <runtime>** (e.g. "Get Rosetta (x86)"; "Downloading… 450 MB of 1.1 GB", "Checking the download…",
-    "Unpacking…", or "Already installed") · **Quit Steam** · **Get Steam's compatibility files** · **Connect Gluon to
+    "Unpacking…", "Checking the signature…", or "Already installed"; when it cannot be downloaded, the reason the
+    Variant step shows) · **Quit Steam** · **Get Steam's compatibility files** · **Connect Gluon to
     Steam** · **Prepare the Steam app** ("Preparing the Steam app. This can take a minute…") · **Use Gluon for Windows
     games** (only if the checkbox is on) · **Reopen Steam**. The runtime comes first so Steam stays open during the
     download.
@@ -380,6 +387,9 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     DirectX 12", body "DirectX 12 only runs with Rosetta (x86) for now. Download it? (1.4 GB)"; for a game set to
     D3DMetal (its quirk, or the user), "<Game> runs with Apple's D3DMetal", "D3DMetal is only available with Rosetta
     (x86). Download it? (1.4 GB)" (the size from the catalog; without one, no size). **Not now** and **Download**.
+    When the runtime cannot be downloaded by this copy of Gluon (a runtime of a newer format, for example), the
+    dialog adds that message in amber ("A newer runtime needs the latest Gluon. Update Gluon to get it.") and
+    **Download** is disabled.
     **Download** installs the runtime like any other download, with the progress bar on the game's card; a runtime
     that runs under Rosetta first uses setup's Rosetta check and administrator prompt, and says "Rosetta did not
     install, and this runtime needs it. Try again and enter your Mac password when asked." when it does not. **Not
@@ -387,8 +397,9 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     the offer comes back the next time Gluon starts.
   - Empty state: controller icon, **No games yet**, "Open Steam, pick a Windows game and press Play. It shows up here
     after it runs with Gluon."
-  - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link opens the
-    releases page, updates are manual in v1).
+  - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link fetches the
+    runtime catalog again, so Settings shows a newer runtime, and opens the releases page, since app updates are
+    manual in v1).
 - **Credit footer (Welcome and Home only):** one centred line at the bottom of the window, 11 pt, tertiary: "Made by
   Douglas Nassif Roma Junior · ★ Star Gluon on GitHub". The second part opens https://github.com/douglasjunior/gluon;
   on hover it brightens to primary text and underlines. Never drawn over dialogs.
@@ -429,8 +440,15 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
   - **Default for games** (segmented Rosetta (x86) / ARM native (FEX)), "Games set to Default on the Home screen use
     it.
   - One row per runtime: its name and "Installed · 4.2 GB", "Update available" (amber: the installed hash differs from
-    `runtimes.json`), "Not installed" or "Development build" (linked by `gluon-setup`), with **Download**, **Update**
-    and **Remove** as they apply; a development build has none. Remove is disabled for the default runtime ("Choose
+    the runtime catalog's), "Not installed" or "Development build" (linked by `gluon-setup`), with **Download**,
+    **Update** and **Remove** as they apply; a development build has none. A runtime this copy of Gluon cannot download
+    keeps what is installed and shows why under its row, in amber, with Download and Update disabled: "A newer runtime
+    needs the latest Gluon. Update Gluon to get it.", the message of a runtime too old, or, for a runtime with
+    something to download, "A development copy of Gluon installs no downloaded runtime. Link one with gluon-setup
+    install." (an app signed ad hoc). When no catalog could be fetched and none is cached, one amber line under the
+    rows says "Gluon could not fetch the list of runtimes. Check your internet connection and try again." with
+    **Try again**. A download whose runtime is not signed by Gluon's team and notarized fails with "The download is not
+    signed by Gluon's developer, so Gluon did not install it. Try again. If it keeps happening, report a bug." Remove is disabled for the default runtime ("Choose
     another default first."). A running download shows its progress bar and **Cancel**, and its failure the same
     messages as on Home. Choosing a default that is not installed downloads it and makes it the default only once it
     is installed. A runtime a game runs on is neither updated nor removed: the row says "Close the game running with

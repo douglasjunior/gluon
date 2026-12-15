@@ -81,6 +81,7 @@ extension RuntimeInstallPhase {
             return L("Downloading… %@ of %@", RuntimeSize.text(received), RuntimeSize.text(total))
         case .verifying: return L("Checking the download…")
         case .unpacking: return L("Unpacking…")
+        case .checkingSignature: return L("Checking the signature…")
         }
     }
 }

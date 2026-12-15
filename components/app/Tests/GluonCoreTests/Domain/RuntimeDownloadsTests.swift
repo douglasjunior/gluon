@@ -47,7 +47,7 @@ final class RuntimeDownloadsTests: XCTestCase {
         downloads.refuse(.cx, .inUse(.cx))
         XCTAssertEqual(downloads[.cx], .failed(.inUse(.cx)))
         XCTAssertTrue(downloads.claim(.cx))
-        downloads.refuse(.cx, .noCatalog)
+        downloads.refuse(.cx, .catalogUnavailable)
         XCTAssertEqual(downloads[.cx], .preparing, "a running download is not replaced")
     }
 }

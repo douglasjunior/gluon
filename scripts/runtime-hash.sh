@@ -2,9 +2,10 @@
 # Prints the input hash (sha256) of a runtime variant: of everything that determines the runtime build.sh builds and
 # stage-runtime.sh stages for it. Its release tag is `runtime-<variant>-<first 12 hex>` (scripts/runtime-artifact.sh).
 #
-# Usage: scripts/runtime-hash.sh [--variant cx|arm64] [--list]
+# Usage: scripts/runtime-hash.sh [--variant cx|arm64] [--list | --format]
 #   --variant  the variant (default cx)
 #   --list     print the hashed manifest (mode, content hash, path) instead of its hash, for debugging
+#   --format   print RUNTIME_FORMAT instead of the hash
 #
 # Inputs, per variant (derived from what build.sh and the scripts it runs, and stage-runtime.sh, read):
 #   - the variant's SBOM components (runtime_components in scripts/lib/common.sh), by their pins.
@@ -13,11 +14,14 @@
 #     and runtime-artifact.sh), the variant's Wine patches (and for arm64 the FEX patches and scripts),
 #     patches/lsteamclient, the native components the runtime holds, and the license files staged into it. Whoever
 #     publishes a runtime, from whichever branch, therefore published what any other run with the same hash would.
-#   - the variant's name and RUNTIME_FORMAT below. Bump it to force a rebuild when nothing else changed (for example a
-#     pack format change, or a toolchain change on the GitHub runner image that should invalidate old runtimes).
+#   - the variant's name and RUNTIME_FORMAT below: the runtime format, which the runtime catalog publishes with each
+#     runtime and Gluon.app must run (RuntimeMarker.format in components/launcher, the Swift side's owner, which
+#     scripts/lint.sh checks is the same number; ADR 0057). Bump both when a runtime needs a launcher or app that knows
+#     its new layout, or to force a rebuild when nothing else changed (for example a toolchain change on the GitHub
+#     runner image). Either way, a Gluon.app with the old number keeps its runtimes and asks the user to update it.
 # NOT inputs, so changes to the tool or the app reuse the runtimes: the launcher, the enabler and the manifests
 # (scripts/build-tool.sh), the Swift app and its Launcher.entitlements, tests, docs, workflows, ci-signing.sh (it only
-# imports the certificate: the identity signs the same files either way) and package-app.sh. The signature itself is
+# imports the certificate: the identity signs the same files either way), sign-catalog.sh and package-app.sh. The signature itself is
 # not an input either: only signed and notarized runtimes are published (docs/RELEASING.md). The packaging scripts do
 # source scripts/lib/common.sh, so a change to that file rebuilds the runtimes even when it only matters to packaging;
 # that is accepted, because the build scripts depend on it too (ADR 0024).
@@ -27,7 +31,6 @@ set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-# scripts/runtime-artifact.sh reads this line with grep, so it must stay a plain `RUNTIME_FORMAT=<n>` assignment.
 RUNTIME_FORMAT=4
 readonly RUNTIME_FORMAT
 
@@ -53,9 +56,10 @@ usage() {
 Prints the input hash (sha256) of a runtime variant: of everything that determines the runtime build.sh builds and
 stage-runtime.sh stages for it. Its release tag is `runtime-<variant>-<first 12 hex>` (scripts/runtime-artifact.sh).
 
-Usage: scripts/runtime-hash.sh [--variant cx|arm64] [--list]
+Usage: scripts/runtime-hash.sh [--variant cx|arm64] [--list | --format]
   --variant  the variant (default cx)
   --list     print the hashed manifest (mode, content hash, path) instead of its hash, for debugging
+  --format   print RUNTIME_FORMAT instead of the hash
 EOF
 }
 
@@ -99,6 +103,7 @@ parse_args() {
       --variant=*) use_variant "${1#--variant=}" ;;
       --variant) use_variant "${2:-}"; shift ;;
       --list) LIST=1 ;;
+      --format) echo "$RUNTIME_FORMAT"; exit 0 ;;
       *) unknown_argument "$1" ;;
     esac
     shift

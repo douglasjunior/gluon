@@ -117,13 +117,19 @@ extension AppModel {
     private func provideRuntime(_ flow: SetupFlow) async -> Bool {
         guard let variant = setupVariant else { return false }
         progress.rows.begin(JobStepID.runtime, L("Checking…"))
-        guard let release = catalog?.release(for: variant) else {
-            // A development copy without a catalog uses what `gluon-setup install` linked.
+        if catalog == nil { await refreshCatalog() }
+        let release: RuntimeRelease
+        switch runtimeRelease(variant) {
+        case .success(let listed): release = listed
+        case .failure(let refusal):
+            // An installed runtime serves when none can be downloaded: a development link, or the runtime a newer
+            // one that needs the latest Gluon would have replaced.
             if runtimeStore.installed(variant) != nil {
                 finish(JobStepID.runtime, L("Already installed"))
                 return true
             }
-            fail(JobStepID.runtime, RuntimeInstallFailure.noCatalog.message)
+            add("\(refusal)")
+            fail(JobStepID.runtime, refusal.message)
             return false
         }
         do {

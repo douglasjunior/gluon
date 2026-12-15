@@ -6,6 +6,8 @@ public enum RuntimeInstallPhase: Equatable, Sendable {
     case downloading(received: Int64, total: Int64)
     case verifying
     case unpacking
+    /// The unpacked runtime's signature and notarization are checked (`RuntimeSignatureVerifier`).
+    case checkingSignature
 
     /// The download's share of the whole, or nil once it is done (the later phases have no measurable length).
     public var fraction: Double? {

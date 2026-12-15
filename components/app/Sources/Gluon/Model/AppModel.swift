@@ -24,8 +24,15 @@ final class AppModel: ObservableObject {
 
     // MARK: Runtimes
 
-    /// The runtimes this copy of Gluon can download (`runtimes.json`); nil when it has none or it is unreadable.
+    /// The verified runtime catalog (`RuntimeCatalogLoader`): fetched at launch and on "Check for updates", else the
+    /// cached one; nil until one is at hand.
     @Published var catalog: RuntimeCatalog?
+    /// Why the last load found no catalog; nil while a catalog is at hand or none was asked for yet.
+    @Published var catalogFailure: CatalogFailure?
+    @Published var catalogRefreshing = false
+    /// The Apple team downloaded runtimes must be signed by (`RuntimeSignatureVerifier.appTeamID`); nil in a
+    /// development copy signed ad hoc. Replaced in snapshot scenes.
+    var runtimeSigningTeam = RuntimeSignatureVerifier.appTeamID()
     /// The runtime chosen in the setup wizard; it becomes `settings.defaultVariant` when the install finishes.
     /// Nil until the user picks one on a first install; Continue waits for it.
     @Published var setupVariant: WineVariant?
@@ -95,6 +102,7 @@ final class AppModel: ObservableObject {
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
     var runtimeTasks: [WineVariant: Task<Bool, Never>] = [:]
+    var catalogTask: Task<Void, Never>?
     lazy var suggestionPresenter = makeSuggestionPresenter()
     var afterQuitConfirm: (() -> Void)?
 
@@ -129,8 +137,9 @@ final class AppModel: ObservableObject {
         settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
         setupVariant = settings.defaultVariant.flatMap { isSupported($0) ? $0 : nil }
-        loadCatalog()
+        loadCachedCatalog()
         refreshRuntimes()
+        Task { await refreshCatalog() }
         gptkImported = GptkImporter(paths: paths).isImported()
         route = state.setupComplete ? .home : .welcome
         if route == .home { syncHome() }

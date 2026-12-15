@@ -174,6 +174,20 @@ check_dylib_exports() {
   fi
 }
 
+# The runtime format has one owner per side, and the two must agree: a runtime the catalog publishes with the shell
+# side's number is installed only by an app with the same Swift number (ADR 0057).
+check_runtime_format() {
+  local shell_side swift_side
+  shell_side="$(scripts/runtime-hash.sh --format)"
+  swift_side="$(sed -n 's/^ *public static let format = \([0-9][0-9]*\)$/\1/p' \
+    components/launcher/Sources/GluonKit/Runtime/RuntimeMarker.swift)"
+  if [[ -n "$shell_side" && "$shell_side" == "$swift_side" ]]; then
+    pass "runtime-format"
+  else
+    fail "runtime-format" "RUNTIME_FORMAT in scripts/runtime-hash.sh ($shell_side) is not RuntimeMarker.format ($swift_side)"
+  fi
+}
+
 check_swift() {
   local swiftlint
   swiftlint="$(lint_tool swiftlint)"
@@ -206,6 +220,7 @@ main() {
     check_native
     check_format
     check_dylib_exports
+    check_runtime_format
     check_swift
   fi
   exit "$FAILED"

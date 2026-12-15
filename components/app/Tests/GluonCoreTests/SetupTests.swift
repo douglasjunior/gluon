@@ -410,6 +410,9 @@ final class SetupTests: XCTestCase {
             try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
             try Data("arm64".utf8).write(to: runtime.appendingPathComponent("variant"))
             try Data(hash.utf8).write(to: runtime.appendingPathComponent("runtime-hash"))
+            let bin = folder.appendingPathComponent("runtime/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data("loader".utf8).write(to: bin.appendingPathComponent("wine"))
         }
         return flow
     }

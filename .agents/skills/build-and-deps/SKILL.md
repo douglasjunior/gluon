@@ -32,7 +32,9 @@ Owning docs: [docs/BUILDING.md](../../../docs/BUILDING.md) (commands, native Mak
   target, warnings and `clang-tidy`. Put a shared flag there, not in each Makefile; a script reads a value with
   `make -s print-<VAR>`.
 - A new file or directory that changes the runtime must be an input of `scripts/runtime-hash.sh` for the variants it belongs to; bump
-  `RUNTIME_FORMAT` only when a rebuild is needed and no input changed (BUILDING.md, "Prebuilt runtime").
+  `RUNTIME_FORMAT` only when a rebuild is needed and no input changed, or a runtime needs a newer app, and
+  `RuntimeMarker.format` with it: installed apps then keep their runtimes until users update Gluon (BUILDING.md,
+  "Published runtimes").
 - New script: same shape as its neighbours (header comment with `Usage:`, `set -euo pipefail`, `usage()` printed with
   `comment_block`, one function per step, `main "$@"`), helpers from `scripts/lib/common.sh`.
 - A library built from a pinned archive into a prefix goes in the `LIBS` list of `scripts/build-wine-libs.sh` or

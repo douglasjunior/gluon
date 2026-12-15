@@ -23,6 +23,7 @@ struct RuntimeSettings: View {
                 } label: { Text("Default for games") }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
             ForEach(WineVariant.allCases, id: \.self) { variant in row(variant) }
+            if model.catalogUnavailable { catalogRetry }
         }.onAppear { model.refreshRuntimeSizes() }
     }
 
@@ -36,7 +37,20 @@ struct RuntimeSettings: View {
                 Spacer(minLength: 8)
                 if !model.runtimeDownloads.isBusy(variant) { actions(variant, status) }
             }
+            if let note = model.runtimeNote(variant) {
+                WarningLabel(text: Text(verbatim: note)).fixedSize(horizontal: false, vertical: true)
+            }
             RuntimeProgressView(variant: variant)
+        }
+    }
+
+    /// No catalog could be had: the runtimes cannot be downloaded until one is.
+    private var catalogRetry: some View {
+        HStack(spacing: 8) {
+            WarningLabel(text: Text(verbatim: RuntimeInstallFailure.catalogUnavailable.message))
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Try again") { Task { await model.refreshCatalog() } }.buttonStyle(TextAction())
+                .disabled(model.catalogRefreshing)
         }
     }
 
@@ -45,10 +59,10 @@ struct RuntimeSettings: View {
         case .notInstalled:
             Button("Download") { Task { await model.downloadRuntime(variant) } }
                 .buttonStyle(OutlineButton())
-                .disabled(model.catalog?.release(for: variant) == nil || !model.isSupported(variant))
+                .disabled(model.runtimeRefusal(variant) != nil || !model.isSupported(variant))
         case .outdated:
             Button("Update") { Task { await model.downloadRuntime(variant) } }.buttonStyle(OutlineButton())
-                .disabled(!model.isSupported(variant))
+                .disabled(model.runtimeRefusal(variant) != nil || !model.isSupported(variant))
             removeButton(variant)
         case .current:
             removeButton(variant)

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 #
-# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [--compression ulmo|ulfo|udzo]
-#                                 [--no-verify] [--sign <identity>] [--no-notarize]
+# Usage: ./scripts/package-app.sh [--version X.Y.Z] [--compression ulmo|ulfo|udzo] [--no-verify] [--sign <identity>]
+#                                 [--no-notarize]
 #
-# Steps: build-tool.sh -> runtimes.json -> legal files -> components/app/build-app.sh -> D3DMetal/GPTK audit -> DMG ->
+# Steps: build-tool.sh -> legal files -> components/app/build-app.sh -> D3DMetal/GPTK audit -> DMG ->
 # (Developer ID) sign, notarize and staple -> sha256 -> verification. See --help for the options, the signing
 # environment and docs/RELEASING.md for the release flow.
 set -euo pipefail
@@ -13,10 +13,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly REPO_URL="https://github.com/douglasjunior/gluon"
-readonly VARIANTS=(cx arm64)
 
 VERSION="$(default_version)"
-RUNTIMES_JSON=""
 VERIFY=1
 COMPRESSION=ulmo
 SIGN_ID="${GLUON_SIGN_IDENTITY:-}"
@@ -32,12 +30,9 @@ usage() {
   comment_block <<'EOF'
 Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
 
-Usage: ./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [--compression ulmo|ulfo|udzo]
-                                [--no-verify] [--sign <identity>] [--no-notarize]
+Usage: ./scripts/package-app.sh [--version X.Y.Z] [--compression ulmo|ulfo|udzo] [--no-verify] [--sign <identity>]
+                                [--no-notarize]
   --version      version for Info.plist, volume name and file name (default: default_version in scripts/lib/common.sh)
-  --runtimes     the runtimes.json the app downloads its runtimes from. Default: written by
-                 `scripts/runtime-artifact.sh runtimes-json` for the current hash of every variant, whose releases must
-                 exist
   --compression  DMG image format: ulmo = LZMA (default; macOS 10.15+, smallest), ulfo = LZFSE (10.11+, fastest to
                  mount), udzo = zlib (any macOS). Gluon requires macOS 15, so all three are readable.
   --no-verify    skip the post-build checks (hdiutil verify, mount, structure, codesign)
@@ -50,8 +45,8 @@ Usage: ./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [
   or skipping notarization). Notarization runs when a Developer ID is used and APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and
   APPLE_TEAM_ID are all set (xcrun notarytool; credentials are never printed).
 
-Steps: build-tool.sh -> runtimes.json -> legal files (build/legal) -> components/app/build-app.sh (embeds the tool,
-runtimes.json and the legal files, signs ad hoc or with Developer ID + hardened runtime) -> D3DMetal/GPTK audit ->
+Steps: build-tool.sh -> legal files (build/legal) -> components/app/build-app.sh (embeds the tool and the legal
+files, signs ad hoc or with Developer ID + hardened runtime) -> D3DMetal/GPTK audit ->
 hdiutil DMG -> (Developer ID) sign the DMG, notarize it, staple it -> sha256 -> verification.
 Needs only macOS base tools plus what build-tool.sh and swift already need. Never installs anything and never touches
 Steam.
@@ -63,7 +58,6 @@ parse_args() {
     case "$1" in
       --help | -h) usage; exit 0 ;;
       --version) VERSION="$2"; shift ;;
-      --runtimes) RUNTIMES_JSON="$(absolute_path "$2" "$PWD")"; shift ;;
       --compression) COMPRESSION="$2"; shift ;;
       --no-verify) VERIFY=0 ;;
       --sign) SIGN_ID="$2"; shift ;;
@@ -134,26 +128,10 @@ run_teed() {
   if ! "$@" 2>&1 | tee "$logfile" | tail -5; then die "$failure"; fi
 }
 
-# 1. The tool and the runtimes.json the app embeds.
+# 1. The tool the app embeds.
 build_tool() {
   log "build-tool.sh"
   run_teed build/logs/package-tool.log "build-tool.sh failed (see build/logs/package-tool.log)" ./scripts/build-tool.sh
-}
-
-write_runtimes_json() {
-  local variant
-  local -a pairs=()
-  if [[ -n "$RUNTIMES_JSON" ]]; then
-    [[ -f "$RUNTIMES_JSON" ]] || die "$RUNTIMES_JSON not found"
-    return 0
-  fi
-  for variant in "${VARIANTS[@]}"; do
-    pairs+=("$variant=$(./scripts/runtime-hash.sh --variant="$variant")")
-  done
-  RUNTIMES_JSON="$ROOT/build/runtimes.json"
-  log "Writing runtimes.json for ${pairs[*]}"
-  ./scripts/runtime-artifact.sh runtimes-json "${pairs[@]}" >"$RUNTIMES_JSON" ||
-    die "could not write runtimes.json (are the runtimes of the current hashes released?)"
 }
 
 # Prints one entry of the source code offer for an SBOM component other than Wine.
@@ -230,8 +208,7 @@ generate_legal_files() {
 build_app() {
   log "Building Gluon.app $VERSION"
   run_teed build/logs/package-app.log "build-app.sh failed (see build/logs/package-app.log)" \
-    env GLUON_SIGN_IDENTITY="$SIGN_ID" GLUON_LEGAL_DIR="$LEGAL" ./components/app/build-app.sh --version "$VERSION" \
-    --runtimes "$RUNTIMES_JSON"
+    env GLUON_SIGN_IDENTITY="$SIGN_ID" GLUON_LEGAL_DIR="$LEGAL" ./components/app/build-app.sh --version "$VERSION"
   APP="$ROOT/build/app/Gluon.app"
   [[ -d "$APP/Contents/Resources/legal" ]] || die "legal files missing in the app"
 }
@@ -355,6 +332,10 @@ verify_developer_id() {
     fi
     grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<< "$csinfo" || die "$target lacks the hardened runtime flag"
   done
+  # The team the app checks downloaded runtimes against is the one that signed it.
+  grep -q "^TeamIdentifier=$(/usr/libexec/PlistBuddy -c 'Print :GluonRuntimeTeamIdentifier' \
+    "$MNT/Gluon.app/Contents/Info.plist")\$" <<< "$(codesign -dv "$MNT/Gluon.app" 2>&1)" ||
+    die "Info.plist's GluonRuntimeTeamIdentifier is not the app's TeamIdentifier"
 }
 
 # 6. Verification: the image is sound, mounts, has the expected structure and its app is correctly signed.
@@ -369,14 +350,10 @@ verify_dmg() {
   trap detach_dmg EXIT
   for p in "Gluon.app/Contents/MacOS/Gluon" "Gluon.app/Contents/Resources/tool/gluon" \
     "Gluon.app/Contents/Resources/tool/compatibilitytool.vdf" "Gluon.app/Contents/Resources/tool/toolmanifest.vdf" \
-    "Gluon.app/Contents/Resources/tool/lib/libgluon_enabler.dylib" "Gluon.app/Contents/Resources/runtimes.json" \
+    "Gluon.app/Contents/Resources/tool/lib/libgluon_enabler.dylib" \
     "Gluon.app/Contents/Resources/legal/SOURCE.txt" "Licenses/LICENSE" "Licenses/LICENSES.md" \
     "Licenses/SOURCE.txt" "Read me first.txt"; do
     [[ -e "$MNT/$p" ]] || die "missing in the DMG: $p"
-  done
-  for p in "${VARIANTS[@]}"; do
-    jq -e --arg v "$p" '.format == 1 and (.runtimes[$v].url | startswith("https://"))' \
-      "$MNT/Gluon.app/Contents/Resources/runtimes.json" >/dev/null || die "runtimes.json in the DMG has no $p runtime"
   done
   [[ "$(readlink "$MNT/Applications")" == /Applications ]] || die "Applications symlink missing in the DMG"
   [[ -z "$(proprietary_graphics_files "$MNT")" ]] || die "D3DMetal files in the DMG"
@@ -408,7 +385,6 @@ main() {
   resolve_signing_mode
   collect_source_state
   build_tool
-  write_runtimes_json
   generate_legal_files
   build_app
   audit_app

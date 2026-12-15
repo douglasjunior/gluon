@@ -1,9 +1,10 @@
 import Foundation
 import GluonKit
 
-/// Installs a runtime listed in the catalog (ADR 0057): checks the free space, downloads its archive, checks it against
-/// the catalog's size and SHA-256, unpacks it next to `runtimes/<variant>`, checks that it is the runtime the catalog
-/// named, and swaps it into place. The installed runtime stays locked (`RuntimeLock`) from the start, so no game starts
+/// Installs a runtime listed in the catalog (ADR 0057): refuses one of another runtime format or one it cannot check the
+/// signature of, checks the free space, downloads its archive, checks it against the catalog's size and SHA-256, unpacks
+/// it next to `runtimes/<variant>`, checks that it is the runtime the catalog named and that Gluon's team signed it and
+/// Apple notarized it (`RuntimeSignatureVerifier`), and swaps it into place. The installed runtime stays locked (`RuntimeLock`) from the start, so no game starts
 /// on it meanwhile, and the install refuses to start while a game runs on it. A failure or cancellation at any point
 /// leaves the installed runtime as it was. Every failure is a `RuntimeInstallFailure`.
 public struct RuntimeInstaller: Sendable {
@@ -35,6 +36,8 @@ public struct RuntimeInstaller: Sendable {
 
     /// The macOS this Mac runs; an unsupported runtime is not installed (`WineVariant.minimumMacOS`).
     public var macOS = SystemCheck.macOSVersion()
+    /// Checks the unpacked runtime's signature; its team id comes from this app's Info.plist.
+    public var signature = RuntimeSignatureVerifier(teamID: RuntimeSignatureVerifier.appTeamID())
 
     public init(paths: Paths = Paths()) { store = RuntimeStore(paths: paths) }
 
@@ -43,6 +46,7 @@ public struct RuntimeInstaller: Sendable {
     public func install(_ variant: WineVariant, release: RuntimeRelease,
                         onPhase: @escaping @Sendable (RuntimeInstallPhase) -> Void = { _ in }) async throws {
         do { try requireSupported(variant) } catch { throw RuntimeInstallFailure.other("\(error)") }
+        try requireInstallable(release)
         let lock = try store.lockInstalled(variant)
         defer { withExtendedLifetime(lock) {} }
         let fileManager = FileManager.default
@@ -75,9 +79,19 @@ public struct RuntimeInstaller: Sendable {
             throw RuntimeInstallFailure.unpackFailed("the archive does not hold the \(variant.rawValue) runtime "
                 + release.hash)
         }
+        onPhase(.checkingSignature)
+        try await signature.verify(runtime: staged)
+        try Task.checkCancellation()
         do {
             try DirectoryReplacement.replace(paths.runtimeDir(variant), with: staged)
         } catch { throw RuntimeInstallFailure.other("\(error)") }
+    }
+
+    /// Throws for a release this Gluon must not download (`RuntimeDownloadGate`), before anything is fetched.
+    private func requireInstallable(_ release: RuntimeRelease) throws {
+        if let refusal = RuntimeDownloadGate.refusal(of: release, canVerifySignatures: signature.teamID != nil) {
+            throw refusal
+        }
     }
 
     /// Throws `noSpace` when the volume cannot hold what the install needs (`RuntimeRelease.requiredDiskBytes`). A

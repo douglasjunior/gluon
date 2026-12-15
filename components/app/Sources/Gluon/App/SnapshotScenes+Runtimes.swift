@@ -6,16 +6,28 @@ import GluonKit
 /// Scenes of the runtime choice: the setup step, the per-game option, downloads and Settings.
 extension SnapshotScenes {
     static func prepareRuntimes(_ model: AppModel) {
-        func release(_ variant: WineVariant, _ size: Int64) -> RuntimeRelease {
-            RuntimeRelease(hash: String(repeating: "a", count: 64),
-                           url: URL(string: "https://example.invalid/gluon-runtime-\(variant.rawValue).tar.xz")!,
-                           sha256: String(repeating: "b", count: 64), size: size)
-        }
-        model.catalog = RuntimeCatalog(releases: [.cx: release(.cx, 1_400_000_000),
-                                                  .arm64: release(.arm64, 1_100_000_000)])
+        model.catalog = catalog()
+        model.runtimeSigningTeam = "ABCDE12345"
         model.runtimeStatus = [.cx: .current, .arm64: .notInstalled]
         model.runtimeSizes = [.cx: 4_200_000_000]
         model.settings.defaultVariant = .cx
+    }
+
+    /// A catalog listing both runtimes, of this Gluon's runtime format unless `format` names another.
+    private static func catalog(format: Int = RuntimeMarker.format) -> RuntimeCatalog {
+        func release(_ variant: WineVariant, _ size: Int64) -> RuntimeRelease {
+            RuntimeRelease(hash: String(repeating: "a", count: 64),
+                           url: URL(string: "https://example.invalid/gluon-runtime-\(variant.rawValue).tar.xz")!,
+                           sha256: String(repeating: "b", count: 64), size: size, runtimeFormat: format)
+        }
+        return RuntimeCatalog(sequence: 1, releases: [.cx: release(.cx, 1_400_000_000),
+                                                      .arm64: release(.arm64, 1_100_000_000)])
+    }
+
+    /// No catalog could be fetched, and none was cached.
+    private static func catalogUnavailable(_ model: AppModel) {
+        model.catalog = nil
+        model.catalogFailure = .unreachable("The Internet connection appears to be offline.")
     }
 
     private static func downloading(_ model: AppModel, _ variant: WineVariant) {
@@ -28,6 +40,14 @@ extension SnapshotScenes {
         ("00c-variant-old-macos", {
             $0.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0)
             $0.runtimeStatus = [:]; $0.setupVariant = nil; $0.route = .variant
+        }),
+        ("00d-variant-catalog-unavailable", {
+            catalogUnavailable($0)
+            $0.runtimeStatus = [:]; $0.setupVariant = .cx; $0.route = .variant
+        }),
+        ("00e-variant-needs-newer-gluon", {
+            $0.catalog = catalog(format: RuntimeMarker.format + 1)
+            $0.runtimeStatus = [:]; $0.setupVariant = .arm64; $0.route = .variant
         }),
         ("00b-variant-arm64", { $0.runtimeStatus = [:]; $0.setupVariant = .arm64; $0.route = .variant }),
         ("02e-check-arm64-no-rosetta", {
@@ -93,6 +113,31 @@ extension SnapshotScenes {
             $0.route = .home
             $0.presented = .settings
         }),
+        ("11f-settings-runtime-needs-newer-gluon", {
+            withGames($0)
+            $0.catalog = catalog(format: RuntimeMarker.format + 1)
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("11g-settings-catalog-unavailable", {
+            withGames($0)
+            catalogUnavailable($0)
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("11h-settings-development-copy", {
+            withGames($0)
+            $0.runtimeSigningTeam = nil
+            $0.runtimeStatus = [.cx: .outdated, .arm64: .notInstalled]
+            $0.route = .home
+            $0.presented = .settings
+        }),
+        ("11i-settings-untrusted-download", {
+            withGames($0)
+            $0.runtimeDownloads.refuse(.arm64, .untrusted("bin/wine: code failed to satisfy its requirement"))
+            $0.route = .home
+            $0.presented = .settings
+        }),
         ("11d-settings-runtimes-old-macos", {
             $0.macOS = OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0)
             $0.route = .home
@@ -115,6 +160,13 @@ extension SnapshotScenes {
             $0.route = .home
             $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "The Witcher 3", variant: .cx,
                                                       reason: .needsD3DMetal))
+        }),
+        ("15h-runtime-offer-needs-newer-gluon", {
+            withGames($0)
+            $0.catalog = catalog(format: RuntimeMarker.format + 1)
+            $0.route = .home
+            $0.presented = .runtimeOffer(RuntimeOffer(id: "1", gameName: "Sample Game One", variant: .cx,
+                                                      reason: .needsD3D12))
         }),
         ("15d-variant-change-confirm", {
             withGames($0)

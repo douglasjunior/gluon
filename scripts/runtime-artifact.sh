@@ -2,10 +2,10 @@
 # Published runtimes: one per variant, content-addressed by scripts/runtime-hash.sh and stored as a GitHub pre-release
 # tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.xz (top-level
 # directory runtime/), its .sha256 and its CycloneDX SBOM (ADR 0021, ADR 0057). Gluon.app downloads them through the
-# runtimes.json this script writes.
+# runtime catalog, whose runtimes.json this script writes (scripts/sign-catalog.sh signs it).
 #
 # Usage: scripts/runtime-artifact.sh [--variant cx|arm64] hash|exists|pack|fetch|publish|ensure ...
-#        scripts/runtime-artifact.sh runtimes-json <variant>=<hash>... [--from-dir DIR]
+#        scripts/runtime-artifact.sh runtimes-json --runtime-format N --sequence N <variant>=<hash>... [--from-dir DIR]
 #        (run without arguments for the commands)
 # Environment: GH_TOKEN (gh), GITHUB_REPOSITORY (default: the repository gh sees), RUNTIME_HASH (override the hash),
 #              RUNTIME_SHA (commit the release tag points to; default HEAD).
@@ -24,7 +24,7 @@ usage() {
 Published runtimes: one per variant, content-addressed by scripts/runtime-hash.sh and stored as a GitHub pre-release
 tagged runtime-<variant>-<first 12 hex of the hash> holding gluon-runtime-<variant>-<hash>.tar.xz (top-level
 directory runtime/), its .sha256 and its CycloneDX SBOM (ADR 0021, ADR 0057). Gluon.app downloads them through the
-runtimes.json this script writes.
+runtime catalog, whose runtimes.json this script writes (scripts/sign-catalog.sh signs it).
 
 Usage (--variant defaults to cx):
   scripts/runtime-artifact.sh [--variant V] hash               print the variant's input hash
@@ -38,9 +38,10 @@ Usage (--variant defaults to cx):
   scripts/runtime-artifact.sh [--variant V] publish <dir>      create the pre-release from the files pack wrote
   scripts/runtime-artifact.sh [--variant V] ensure             fetch the released runtime of the current hash into
                                     dist/runtimes/V, or build it there when it is not released
-  scripts/runtime-artifact.sh runtimes-json <variant>=<hash>... [--from-dir DIR]
-                                    print runtimes.json for the released runtimes of those hashes (the URL, SHA-256
-                                    and size of each archive); --from-dir reads the archives from a directory
+  scripts/runtime-artifact.sh runtimes-json --runtime-format N --sequence N <variant>=<hash>... [--from-dir DIR]
+                                    print the catalog's runtimes.json for the released runtimes of those hashes: the
+                                    sequence, and per runtime the URL, SHA-256 and size of its archive and the runtime
+                                    format it was built with; --from-dir reads the archives from a directory
 Environment: GH_TOKEN (gh), GITHUB_REPOSITORY (default: the repository gh sees), RUNTIME_HASH (override the hash),
              RUNTIME_SHA (commit the release tag points to; default HEAD).
 The pack never contains the user's GPTK / D3DMetal.
@@ -120,7 +121,7 @@ write_runtime_sbom() {
   local out="$1" base="$2"
   jq --arg h "$HASH" --arg v "$(printf '%s' "$HASH" | cut -c1-12)" --arg variant "$VARIANT" \
     --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg sha "$(cut -d' ' -f1 <"$out/$base.tar.xz.sha256")" \
-    --arg fmt "$(grep -m1 '^RUNTIME_FORMAT=' "$ROOT/scripts/runtime-hash.sh" | cut -d= -f2)" \
+    --arg fmt "$("$ROOT/scripts/runtime-hash.sh" --format)" \
     --argjson names "$(runtime_components "$VARIANT" | jq -R . | jq -s .)" '
     { bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
       metadata: { timestamp: $t,
@@ -220,7 +221,7 @@ publish_runtime() {
 Input hash: \`$HASH\`
 Built from commit: \`$sha\`
 
-Gluon.app downloads it through the \`runtimes.json\` of its release. It is not a Gluon release and not meant to be installed by hand: download the Gluon DMG from the latest regular release instead. Contents: \`$base.tar.xz\` (+ \`.sha256\`) and a CycloneDX SBOM (\`$base.cdx.json\`)."; then
+Gluon.app downloads it through the runtime catalog (release \`runtime-catalog\`). It is not a Gluon release and not meant to be installed by hand: download the Gluon DMG from the latest regular release instead. Contents: \`$base.tar.xz\` (+ \`.sha256\`) and a CycloneDX SBOM (\`$base.cdx.json\`)."; then
     # Another run may have published the same runtime meanwhile (same hash, same content): that is fine.
     if runtime_exists "$HASH"; then
       log "$tag was published concurrently; nothing to do"
@@ -250,9 +251,10 @@ ensure_runtime() {
   fi
 }
 
-# runtime_entry <variant> <hash> <repository> [from-dir]: the runtimes.json entry of one released runtime.
+# runtime_entry <variant> <hash> <runtime format> <repository> [from-dir]: the runtimes.json entry of one released
+# runtime.
 runtime_entry() {
-  local variant="$1" h="$2" repo="$3" from="${4:-}" base tag sha size
+  local variant="$1" h="$2" format="$3" repo="$4" from="${5:-}" base tag sha size
   is_hash "$h" || die "bad hash '$h' for $variant"
   base="$(base_of "$variant" "$h")"
   tag="$(tag_of "$variant" "$h")"
@@ -266,30 +268,37 @@ runtime_entry() {
   fi
   is_hash "$sha" || die "no SHA-256 for $base.tar.xz"
   [[ "$size" =~ ^[0-9]+$ ]] || die "no size for $base.tar.xz"
-  jq -n --arg v "$variant" --arg h "$h" --arg sha "$sha" --argjson size "$size" \
+  jq -n --arg v "$variant" --arg h "$h" --arg sha "$sha" --argjson size "$size" --argjson format "$format" \
     --arg url "https://github.com/$repo/releases/download/$tag/$base.tar.xz" \
-    '{ ($v): { hash: $h, url: $url, sha256: $sha, size: $size } }'
+    '{ ($v): { hash: $h, url: $url, sha256: $sha, size: $size, runtimeFormat: $format } }'
 }
 
-# write_runtimes_json <variant>=<hash>... [--from-dir DIR]: the runtimes.json Gluon.app embeds.
+# CATALOG_FORMAT: the format of runtimes.json itself, which Gluon.app reads (RuntimeCatalog.supportedFormat).
+readonly CATALOG_FORMAT=2
+
+# write_runtimes_json --runtime-format N --sequence N <variant>=<hash>... [--from-dir DIR]: the runtime catalog's
+# runtimes.json. The sequence must only grow from one published catalog to the next (Gluon.app refuses a lower one).
 write_runtimes_json() {
-  local from="" repo arg
+  local from="" format="" sequence="" repo arg
+  local usage_line="usage: runtimes-json --runtime-format N --sequence N <variant>=<hash>... [--from-dir DIR]"
   local -a pairs=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --from-dir) from="$(absolute_path "$2" "$PWD")"; shift ;;
+      --runtime-format) format="${2:-}"; shift ;;
+      --sequence) sequence="${2:-}"; shift ;;
       *=*) pairs+=("$1") ;;
-      *) die "usage: runtimes-json <variant>=<hash>... [--from-dir DIR]" ;;
+      *) die "$usage_line" ;;
     esac
     shift
   done
-  [[ ${#pairs[@]} -gt 0 ]] || die "usage: runtimes-json <variant>=<hash>... [--from-dir DIR]"
+  [[ ${#pairs[@]} -gt 0 && "$format" =~ ^[1-9][0-9]*$ && "$sequence" =~ ^[1-9][0-9]*$ ]] || die "$usage_line"
   require_tool jq
   repo="$(repository)"
   for arg in "${pairs[@]}"; do
     runtime_components "${arg%%=*}" >/dev/null
-    runtime_entry "${arg%%=*}" "${arg#*=}" "$repo" "$from"
-  done | jq -s '{ format: 1, runtimes: add }'
+    runtime_entry "${arg%%=*}" "${arg#*=}" "$format" "$repo" "$from"
+  done | jq -s --argjson f "$CATALOG_FORMAT" --argjson s "$sequence" '{ format: $f, sequence: $s, runtimes: add }'
 }
 
 cmd_exists() {

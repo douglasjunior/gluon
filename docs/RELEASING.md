@@ -1,8 +1,9 @@
 # Releasing Gluon
 
 A release is a GitHub Release with a semver tag (`v0.2.0`). Publishing one runs `.github/workflows/release.yml`, which
-makes sure the runtime of each variant is published, builds `Gluon-<version>.dmg` with the Steam tool and a
-`runtimes.json` naming those runtimes, signs it, notarizes it and attaches the DMG and its `.sha256` to the release. Build
+makes sure the runtime of each variant is published, builds `Gluon-<version>.dmg` with the Steam tool, signs it,
+notarizes it and attaches the DMG and its `.sha256` to the release. The app gets its runtimes from the signed runtime
+catalog that `runtime.yml` publishes from `main` ([below](#the-runtime-catalog-key)). Build
 details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed and notarized is in
 [ADR 0023](adr/0023-developer-id-signed-and-notarized.md).
 
@@ -22,7 +23,8 @@ then a workflow artifact and nothing is published.
 
 **Runtimes.** Each variant's runtime (Wine and friends) is a content-addressed pre-release
 `runtime-<variant>-<hash12>` that `release.yml` reuses or builds, signs and publishes first (`runtime.yml`), so a release
-without runtime changes takes minutes. The app downloads the runtimes from those releases. The `arm64`
+without runtime changes takes minutes. Every push to `main` publishes the runtime catalog naming the runtimes of that
+commit, so installed apps find a new runtime without a new app release. The `arm64`
 runtime is built on a macOS 26 runner because it needs macOS 26 ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)).
 See [Published runtimes](BUILDING.md#published-runtimes).
 
@@ -35,7 +37,7 @@ notarized by Apple, and macOS only asks to confirm opening an app downloaded fro
 Publishing a runtime is not optional about signing: `runtime.yml` publishes only runtimes that are signed and
 notarized, because the signature is not an input of the runtime hash, and a runtime published unsigned would stay the
 runtime of its hash. That needs every secret below (the profile only for `arm64`). Without them a runtime is built and
-uploaded as a workflow artifact, and a release that needs it fails when it writes `runtimes.json`. Whoever publishes
+uploaded as a workflow artifact, and the catalog keeps naming the runtimes published before. Whoever publishes
 a runtime, from any branch, publishes what any other run with the same hash would: the hash covers the build, the
 staging, `sign-runtime.sh`, `Runtime.entitlements` and `runtime-artifact.sh` (`pack`), so a branch that changes any of
 them publishes under a hash of its own.
@@ -45,6 +47,7 @@ them publishes under a hash of its own.
 | `CSC_LINK`, `CSC_KEY_PASSWORD` | Developer ID Application certificate: the base64 of the `.p12` and its password |
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarization: the Apple ID of the developer account, an app-specific password of it and the Team ID |
 | `GLUON_PROVISIONING_PROFILE_BASE64` | The base64 of the Developer ID provisioning profile of the `arm64` `wine.app` ([below](#the-arm64-wineapp-app-id-and-profile)) |
+| `GLUON_CATALOG_SIGNING_KEY` | The runtime catalog's Ed25519 private key, base64 of a raw 32-byte seed ([below](#the-runtime-catalog-key)) |
 
 **Where the secrets go.** In `runtime.yml` nothing secret is present while the runtime builds: the multi-hour build
 of third-party code runs with `GLUON_ALLOW_ADHOC_SIGN=1`, and the `arm64` `wine.app` is signed ad hoc. Only after
@@ -54,8 +57,9 @@ locks again after an hour; `import-profile` (for `arm64`) decodes the profile in
 `GLUON_PROVISIONING_PROFILE`; `sign-runtime.sh` signs every Mach-O again, checks that none is left with the ad hoc
 signature, and notarizes (it fails when the notarization credentials are missing; `--no-notarize` is for local
 checks). A step that always runs at the end deletes the keychain, the profile and the decoded certificate. The
-`GITHUB_TOKEN` is passed only to the steps that call `gh` (the plan, the re-check and the publish), and the
-checkout does not keep it in `.git/config`.
+`GITHUB_TOKEN` is passed only to the steps that call `gh` (the plan, the re-check and the publish, and in the catalog
+job the steps that read the releases and upload the catalog), and the checkout does not keep it in `.git/config`.
+`GLUON_CATALOG_SIGNING_KEY` reaches only the catalog job's signing step.
 
 `release.yml` imports the certificate right before it builds the DMG and passes `GLUON_REQUIRE_SIGNING=1`, so a
 published release fails instead of shipping an unsigned DMG (a missing identity or missing notarization credentials
@@ -129,6 +133,28 @@ Done once, on the Mac that keeps the private key, with an Apple Developer Progra
 The certificate lasts five years. Renew it by repeating steps 1 to 4 and replacing `CSC_LINK` and `CSC_KEY_PASSWORD`;
 never revoke the old one, since revoking stops the installed apps it signed from opening.
 
+## The runtime catalog key
+
+Gluon.app trusts a runtime catalog only when its signature matches the Ed25519 public key built into the app
+(`CatalogPublicKey.embedded` in `components/app/Sources/GluonCore/Domain/CatalogPublicKey.swift`), and installs only
+runtimes signed by the Apple team of its own signature. The catalog job of `runtime.yml` signs with the private half,
+the secret `GLUON_CATALOG_SIGNING_KEY`, and checks the result against the embedded key before it uploads, so a secret
+that does not match the app fails the job instead of publishing a catalog no Gluon trusts. Format, job and development
+override: [BUILDING.md](BUILDING.md#runtime-catalog); why: [ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md).
+
+Done once, on a trusted Mac:
+
+```bash
+./scripts/sign-catalog.sh keygen ~/gluon-catalog.seed     # prints the public key; the seed file is mode 600
+gh secret set GLUON_CATALOG_SIGNING_KEY < ~/gluon-catalog.seed
+```
+
+Put the printed public key into `CatalogPublicKey.embedded`, merge it, and keep the seed file in a password manager,
+then delete it. **Rotating the key is an app release:** the apps already installed trust only the key they were built
+with. Replace the secret when the pull request with the new public key merges (the catalog job checks the two
+against each other), then release Gluon. Installed apps refuse the catalogs signed with the new key and keep the one
+they cached until their users update Gluon.
+
 ## The arm64 wine.app App ID and profile
 
 The `arm64` runtime's `wine.app` needs a Developer ID provisioning profile for its own App ID. Done once, by the Account
@@ -176,8 +202,7 @@ export APPLE_TEAM_ID=ABCDE12345
 ./scripts/package-app.sh --version X.Y.Z
 ```
 
-The DMG's `runtimes.json` names the released runtimes of the current hashes, so those must be published; pass
-`--runtimes <file>` to use another one. To sign and notarize a runtime by hand: `scripts/stage-runtime.sh
+To sign and notarize a runtime by hand: `scripts/stage-runtime.sh
 --variant=<variant>`, then `scripts/sign-runtime.sh build/runtime-stage/<variant>/runtime` (with
 `GLUON_PROVISIONING_PROFILE` for `arm64`). It needs the notarization variables above; `--no-notarize` signs only, and
 that runtime must not be published.

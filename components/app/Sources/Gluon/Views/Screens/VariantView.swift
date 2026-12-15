@@ -17,23 +17,37 @@ struct VariantView: View {
                 .font(.system(size: 12)).foregroundColor(Theme.text2)
             Spacer(minLength: 0)
             Footer {
-                if let hint = downloadHint {
-                    Text(verbatim: hint).font(.system(size: 11)).foregroundColor(Theme.text3)
+                if let variant = model.setupVariant, !(model.runtimeStatus[variant]?.isUpToDate ?? false) {
+                    downloadHint(variant)
                 }
             } trailing: {
                 HStack {
                     Button("Back") { model.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") { model.go(.check) }.buttonStyle(FilledButton())
-                        .keyboardShortcut(.defaultAction).disabled(model.setupVariant == nil)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!(model.setupVariant.map(model.canProvide) ?? false))
                 }
             }
         }
     }
 
-    private var downloadHint: String? {
-        guard let variant = model.setupVariant, !(model.runtimeStatus[variant]?.isUpToDate ?? false),
-              let release = model.catalog?.release(for: variant) else { return nil }
-        return L("Gluon downloads it during setup (%@).", RuntimeSize.text(release.size))
+    /// What setup does to get the chosen runtime, or why it cannot get it.
+    @ViewBuilder private func downloadHint(_ variant: WineVariant) -> some View {
+        switch model.runtimeRelease(variant) {
+        case .success(let release):
+            Text(verbatim: L("Gluon downloads it during setup (%@).", RuntimeSize.text(release.size)))
+                .font(.system(size: 11)).foregroundColor(Theme.text3)
+        case .failure(.catalogUnavailable) where model.catalog == nil && model.catalogFailure == nil:
+            Text("Getting the list of runtimes…").font(.system(size: 11)).foregroundColor(Theme.text3)
+        case .failure(let refusal):
+            HStack(spacing: 8) {
+                WarningLabel(text: Text(verbatim: refusal.message)).fixedSize(horizontal: false, vertical: true)
+                if refusal == .catalogUnavailable {
+                    Button("Try again") { Task { await model.refreshCatalog() } }.buttonStyle(TextAction())
+                        .disabled(model.catalogRefreshing)
+                }
+            }
+        }
     }
 }
 

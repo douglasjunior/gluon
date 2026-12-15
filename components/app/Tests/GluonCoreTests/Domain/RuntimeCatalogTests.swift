@@ -6,21 +6,24 @@ final class RuntimeCatalogTests: XCTestCase {
     private let hashA = String(repeating: "a", count: 64)
     private let hashB = String(repeating: "b", count: 64)
 
-    private func json(format: Int = 1, runtimes: String) -> Data {
-        Data(#"{"format":\#(format),"runtimes":{\#(runtimes)}}"#.utf8)
+    private func json(format: Int = 2, sequence: Int64 = 7, runtimes: String) -> Data {
+        Data(#"{"format":\#(format),"sequence":\#(sequence),"runtimes":{\#(runtimes)}}"#.utf8)
     }
 
     private func entry(_ variant: String, hash: String? = nil, url: String? = nil, sha256: String? = nil,
-                       size: Int = 1234) -> String {
+                       size: Int = 1234, runtimeFormat: Int = RuntimeMarker.format) -> String {
         let hash = hash ?? hashA
         let url = url ?? "https://example.invalid/gluon-runtime-\(variant)-\(hash).tar.xz"
-        return #""\#(variant)":{"hash":"\#(hash)","url":"\#(url)","sha256":"\#(sha256 ?? hashB)","size":\#(size)}"#
+        return #""\#(variant)":{"hash":"\#(hash)","url":"\#(url)","sha256":"\#(sha256 ?? hashB)","size":\#(size),"#
+            + #""runtimeFormat":\#(runtimeFormat)}"#
     }
 
     func testDecodesEveryKnownVariant() throws {
         let catalog = try RuntimeCatalog.decode(json(runtimes: entry("cx") + "," + entry("arm64", hash: hashB)))
         XCTAssertEqual(Set(catalog.releases.keys), [.cx, .arm64])
+        XCTAssertEqual(catalog.sequence, 7)
         let cx = try XCTUnwrap(catalog.release(for: .cx))
+        XCTAssertEqual(cx.runtimeFormat, RuntimeMarker.format)
         XCTAssertEqual(cx.hash, hashA)
         XCTAssertEqual(cx.sha256, hashB)
         XCTAssertEqual(cx.size, 1234)
@@ -33,18 +36,44 @@ final class RuntimeCatalogTests: XCTestCase {
         XCTAssertEqual(Array(catalog.releases.keys), [.cx])
     }
 
-    func testRefusesAnotherFormatAndBrokenJSON() {
-        XCTAssertThrowsError(try RuntimeCatalog.decode(json(format: 2, runtimes: entry("cx"))))
+    func testRefusesAnotherFormatABadSequenceAndBrokenJSON() {
+        XCTAssertThrowsError(try RuntimeCatalog.decode(json(format: 1, runtimes: entry("cx")))) { error in
+            XCTAssertEqual(error as? CatalogFailure, .malformed("format 1; this Gluon reads format 2"))
+        }
+        XCTAssertThrowsError(try RuntimeCatalog.decode(json(sequence: 0, runtimes: entry("cx"))))
         XCTAssertThrowsError(try RuntimeCatalog.decode(Data("not json".utf8)))
-        XCTAssertThrowsError(try RuntimeCatalog.decode(Data(#"{"format":1}"#.utf8)))
+        XCTAssertThrowsError(try RuntimeCatalog.decode(Data(#"{"format":2,"sequence":1}"#.utf8)))
+        XCTAssertThrowsError(try RuntimeCatalog.decode(Data(#"{"format":2,"runtimes":{}}"#.utf8)), "no sequence")
     }
 
     func testRefusesMalformedEntries() {
         let bad = [entry("cx", hash: "abc"), entry("cx", sha256: hashA.uppercased()), entry("cx", size: 0),
-                   entry("cx", url: "http://example.invalid/r.tar.xz"), entry("cx", url: "not a url")]
+                   entry("cx", url: "http://example.invalid/r.tar.xz"), entry("cx", url: "not a url"),
+                   entry("cx", runtimeFormat: 0)]
         for runtimes in bad {
             XCTAssertThrowsError(try RuntimeCatalog.decode(json(runtimes: runtimes)), runtimes)
         }
+    }
+
+    func testOnlyAReleaseOfThisGluonsRuntimeFormatIsInstallable() throws {
+        let format = RuntimeMarker.format
+        let catalog = try RuntimeCatalog.decode(json(runtimes: entry("cx", runtimeFormat: format + 1) + ","
+            + entry("arm64", runtimeFormat: format)))
+        XCTAssertNil(catalog.release(for: .cx), "built for a newer Gluon")
+        XCTAssertEqual(catalog.formatMatch(for: .cx), .needsNewerGluon)
+        XCTAssertNotNil(catalog.release(for: .arm64))
+        XCTAssertEqual(catalog.formatMatch(for: .arm64), .compatible)
+        let older = try RuntimeCatalog.decode(json(runtimes: entry("cx", runtimeFormat: format - 1)))
+        XCTAssertNil(older.release(for: .cx))
+        XCTAssertEqual(older.formatMatch(for: .cx), .runtimeTooOld)
+        XCTAssertNil(older.formatMatch(for: .arm64), "not listed")
+    }
+
+    func testFormatMatchComparesWithTheAppsFormat() {
+        XCTAssertEqual(RuntimeFormatMatch.of(runtimeFormat: 5, appFormat: 5), .compatible)
+        XCTAssertEqual(RuntimeFormatMatch.of(runtimeFormat: 6, appFormat: 5), .needsNewerGluon)
+        XCTAssertEqual(RuntimeFormatMatch.of(runtimeFormat: 4, appFormat: 5), .runtimeTooOld)
+        XCTAssertEqual(RuntimeFormatMatch.of(runtimeFormat: RuntimeMarker.format), .compatible, "defaults to this app")
     }
 
     func testStatusComparesTheInstalledHashWithTheCatalog() {

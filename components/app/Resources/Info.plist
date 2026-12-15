@@ -16,6 +16,7 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>GluonRuntimeTeamIdentifier</key><string>@TEAM_ID@</string>
   <key>NSAppleEventsUsageDescription</key><string>Gluon closes and reopens Steam while connecting to it.</string>
 </dict>
 </plist>

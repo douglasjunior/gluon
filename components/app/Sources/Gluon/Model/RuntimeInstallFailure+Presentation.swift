@@ -17,8 +17,19 @@ extension RuntimeInstallFailure {
             return L("Gluon could not unpack the download. Try again. If it keeps happening, report a bug.")
         case .inUse(let variant):
             return L("Close the game running with %@ first.", variant.title)
-        case .noCatalog:
-            return L("This copy of Gluon cannot download it. Download Gluon again and replace this copy.")
+        case .untrusted:
+            return L("""
+            The download is not signed by Gluon's developer, so Gluon did not install it. Try again. If it keeps \
+            happening, report a bug.
+            """)
+        case .catalogUnavailable:
+            return L("Gluon could not fetch the list of runtimes. Check your internet connection and try again.")
+        case .needsNewerGluon:
+            return L("A newer runtime needs the latest Gluon. Update Gluon to get it.")
+        case .runtimeTooOld:
+            return L("The published runtime is too old for this Gluon, so it cannot be used. Please report a bug.")
+        case .developmentCopy:
+            return L("A development copy of Gluon installs no downloaded runtime. Link one with gluon-setup install.")
         case .rosettaMissing:
             return L("""
             Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked.
@@ -28,11 +39,12 @@ extension RuntimeInstallFailure {
         }
     }
 
-    /// Whether trying the same download again can help: a running game has to be closed first.
-    var canRetry: Bool { self != .noCatalog && !isInUse }
-
-    private var isInUse: Bool {
-        if case .inUse = self { return true }
-        return false
+    /// Whether trying the same download again can help: a running game has to be closed first, and a runtime this
+    /// copy of Gluon must not install stays refused.
+    var canRetry: Bool {
+        switch self {
+        case .inUse, .needsNewerGluon, .runtimeTooOld, .developmentCopy: return false
+        default: return true
+        }
     }
 }

@@ -1,7 +1,7 @@
 # Builds the runtime of each variant (cx, arm64) whose input hash (scripts/runtime-hash.sh --variant) has no release
-# yet, signs and notarizes it, and publishes it as the GitHub pre-release runtime-<variant>-<first 12 hex>, which the
-# app's runtimes.json points to (release.yml). See docs/adr/0021-content-addressed-prebuilt-runtime.md and
-# docs/adr/0057-downloaded-runtimes-and-per-game-variant.md.
+# yet, signs and notarizes it, and publishes it as the GitHub pre-release runtime-<variant>-<first 12 hex>. On a push to
+# main it then publishes the signed runtime catalog that every Gluon.app follows (the catalog job). See
+# docs/adr/0021-content-addressed-prebuilt-runtime.md and docs/adr/0057-downloaded-runtimes-and-per-game-variant.md.
 #
 # The build runs without any secret: it compiles third-party code for hours, and signs ad hoc. The signing secrets
 # reach only the steps after it, in this order: import the certificate (and the profile), sign and notarize, delete
@@ -13,6 +13,7 @@
 #   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID Application certificate (.p12, base64) and its password
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  notarization credentials; APPLE_TEAM_ID also finds the identity
 #   GLUON_PROVISIONING_PROFILE_BASE64                     the Developer ID provisioning profile of the arm64 wine.app
+#   GLUON_CATALOG_SIGNING_KEY                             the runtime catalog's Ed25519 private key (base64 32-byte seed)
 
 name: Runtime
 
@@ -32,13 +33,6 @@ on:
         description: Same as for workflow_dispatch.
         type: boolean
         default: true
-    outputs:
-      cx-hash:
-        description: Input hash (sha256) of the cx runtime
-        value: ${{ jobs.plan.outputs.cx-hash }}
-      arm64-hash:
-        description: Input hash (sha256) of the arm64 runtime
-        value: ${{ jobs.plan.outputs.arm64-hash }}
 
 permissions:
   contents: read
@@ -226,3 +220,80 @@ jobs:
         with:
           name: gluon-runtime-${{ matrix.variant }}-${{ env.RUNTIME_HASH }}
           path: ${{ env.PACK }}
+
+  # The runtime catalog (ADR 0057): runtimes.json naming the runtime of each variant at this commit's hashes, with its
+  # Ed25519 signature, as the assets of the pre-release `runtime-catalog`, whose stable URLs every Gluon.app fetches.
+  # It runs only for a push to main, never for a branch, a pull request, a manual run (even with publish: true) or a
+  # release: the catalog is what every installed Gluon downloads next, so only code reviewed into main may define it,
+  # and a catalog published from elsewhere would carry a higher sequence that main's next catalog could not undo
+  # (Gluon.app refuses a lower sequence than one it accepted). Only the `sign` step gets the key; only the steps that
+  # read or write releases get the token.
+  catalog:
+    name: Publish the runtime catalog
+    needs: [plan, build]
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    permissions:
+      contents: write
+    runs-on: macos-15
+    timeout-minutes: 15
+    # One publish at a time; the sequence check below keeps an older commit's catalog from replacing a newer one.
+    concurrency:
+      group: runtime-catalog
+      cancel-in-progress: false
+    env:
+      CX_HASH: ${{ needs.plan.outputs.cx-hash }}
+      ARM64_HASH: ${{ needs.plan.outputs.arm64-hash }}
+      CATALOG: build/catalog/runtimes.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # A variant left unpublished (no signing secrets, a failed build) keeps the catalog as it is. The sequence is the
+      # commit's time: it follows main's history, and a rerun for the same commit publishes the same catalog.
+      - name: Write runtimes.json
+        id: write
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for pair in "cx=$CX_HASH" "arm64=$ARM64_HASH"; do
+            if ! ./scripts/runtime-artifact.sh --variant "${pair%%=*}" exists "${pair#*=}"; then
+              echo "Runtime ${pair%%=*} ${pair#*=} is not published; the catalog stays as it is." >> "$GITHUB_STEP_SUMMARY"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          sequence="$(git show -s --format=%ct HEAD)"
+          published="$(gh release download runtime-catalog --pattern runtimes.json --output - 2>/dev/null | jq -r '.sequence // 0' || echo 0)"
+          if [ "${published:-0}" -gt "$sequence" ]; then
+            echo "The published catalog has sequence $published, newer than this commit's $sequence; it stays." >> "$GITHUB_STEP_SUMMARY"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$(dirname "$CATALOG")"
+          ./scripts/runtime-artifact.sh runtimes-json --runtime-format "$(./scripts/runtime-hash.sh --format)" \
+            --sequence "$sequence" "cx=$CX_HASH" "arm64=$ARM64_HASH" > "$CATALOG"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign runtimes.json
+        if: steps.write.outputs.publish == 'true'
+        env:
+          GLUON_CATALOG_SIGNING_KEY: ${{ secrets.GLUON_CATALOG_SIGNING_KEY }}
+        run: ./scripts/sign-catalog.sh sign "$CATALOG"
+
+      # A key pair out of step with the app (a new secret without a new app) would publish a catalog no Gluon trusts.
+      - name: Check the signature against the key the app embeds
+        if: steps.write.outputs.publish == 'true'
+        run: ./scripts/sign-catalog.sh verify "$CATALOG"
+
+      - name: Upload the catalog
+        if: steps.write.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view runtime-catalog >/dev/null 2>&1; then
+            gh release create runtime-catalog --prerelease --latest=false --title "Runtime catalog" \
+              --notes "The runtimes Gluon.app installs (runtimes.json) and its signature (runtimes.json.sig), published by runtime.yml from main. Not a Gluon release."
+          fi
+          gh release upload runtime-catalog "$CATALOG" "$CATALOG.sig" --clobber
+          echo "Published the runtime catalog for cx ${CX_HASH:0:12} and arm64 ${ARM64_HASH:0:12}." >> "$GITHUB_STEP_SUMMARY"

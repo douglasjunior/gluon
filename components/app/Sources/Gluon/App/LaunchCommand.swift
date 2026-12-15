@@ -22,7 +22,8 @@ enum LaunchCommand: Equatable {
       -h, --help         Show this text and exit.
 
     Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_GPTK_DIR redirect Gluon's folders;
-    GLUON_APP_TOOL and GLUON_RUNTIME_CATALOG stand in for the tool and runtimes.json inside Gluon.app.
+    GLUON_APP_TOOL stands in for the tool inside Gluon.app; GLUON_RUNTIME_CATALOG names a local runtime
+    catalog (its .sig next to it), checked with GLUON_RUNTIME_CATALOG_KEY when set.
     """
 
     private static let knownOptions: Set<String> = {

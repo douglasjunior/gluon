@@ -1,8 +1,9 @@
 # Builds Gluon-<version>.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release.
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
 # release notes; this workflow builds the DMG and uploads both assets to that Release. The app embeds the Steam tool and
-# a runtimes.json naming the published runtime of each variant (runtime.yml), which it downloads; a runtime is only
-# rebuilt when its inputs changed.
+# downloads the runtimes through the signed runtime catalog that runtime.yml publishes from main (ADR 0057); the
+# runtime job below makes sure the runtimes of the released commit exist, and a runtime is only rebuilt when its inputs
+# changed.
 #
 # Signing is optional. With the repository secrets below, the app and DMG are signed with a Developer ID and the DMG is
 # notarized and stapled (see docs/RELEASING.md); without them the build is ad hoc signed:
@@ -33,8 +34,8 @@ jobs:
   # publishes the others first. The `release` job needs it, so it does not run either for a runtime pre-release.
   runtime:
     name: Runtimes
-    # The runtime pre-releases themselves (tag runtime-<variant>-<hash12>) are not app releases. The ones runtime.yml
-    # creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
+    # The runtime pre-releases themselves (tags runtime-<variant>-<hash12> and runtime-catalog) are not app releases.
+    # The ones runtime.yml creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
     if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
     uses: ./.github/workflows/runtime.yml
     with:
@@ -75,15 +76,6 @@ jobs:
           (cd components/launcher && swift test)
           (cd components/app && swift test)
 
-      - name: Write runtimes.json
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CX_HASH: ${{ needs.runtime.outputs.cx-hash }}
-          ARM64_HASH: ${{ needs.runtime.outputs.arm64-hash }}
-        run: |
-          mkdir -p build
-          ./scripts/runtime-artifact.sh runtimes-json "cx=$CX_HASH" "arm64=$ARM64_HASH" > build/runtimes.json
-
       # The signing secrets reach only this step and the next one (never the other steps).
       - name: Import the signing certificate
         if: env.SIGN == 'true'
@@ -99,7 +91,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           GLUON_REQUIRE_SIGNING: ${{ github.event_name == 'release' && secrets.CSC_LINK != '' && '1' || '' }}
-        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --runtimes build/runtimes.json
+        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}"
 
       - name: Upload DMG to Release
         if: github.event_name == 'release'

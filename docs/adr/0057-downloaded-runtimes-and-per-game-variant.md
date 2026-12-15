@@ -28,8 +28,8 @@ location.
 
 All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (`GLUON_APP_SUPPORT` overrides it).
 
-- `Gluon.app` holds the setup and settings UI, the tool (below) and `runtimes.json`. It embeds no runtime and can live
-  anywhere.
+- `Gluon.app` holds the setup and settings UI and the tool (below). It embeds no runtime and no list of runtimes (it
+  gets them from the runtime catalog, below) and can live anywhere.
 - `tool/` is the only Steam compatibility tool, `gluon_proton` ("Gluon"): the Swift launcher `gluon`,
   `compatibilitytool.vdf`, `toolmanifest.vdf`, the Steam enabler `lib/libgluon_enabler.dylib` and its anchors
   `share/gluon/anchors`. Everything in it runs on the Mac side and is the same for every variant. Setup copies it from
@@ -122,11 +122,63 @@ process, so a crash leaves nothing locked.
   `arm64` `wine.app` (bundle id `io.github.douglasjunior.gluon.wine`) has its own entitlements and provisioning profile,
   and the tool's launcher `Launcher.entitlements` (the last two). A runtime is published only when signed and
   notarized; the signing and packing scripts and `Runtime.entitlements` are inputs of the hash.
-- The release writes `runtimes.json` (variant, hash, URL, SHA-256, size) into `Gluon.app`. Setup asks the user for a
-  default variant and downloads it; the app downloads another variant when the user chooses it for a game or in
-  Settings, and verifies size and SHA-256 before installing. A default chosen in Settings becomes the default only once
+- Setup asks the user for a default variant and downloads it from the runtime catalog (below); the app downloads
+  another variant when the user chooses it for a game or in Settings. A default chosen in Settings becomes the default only once
   its runtime is installed. A failed download says which of its causes it was (no space, the network, a damaged
   archive, an archive that does not unpack), since each has its own remedy.
+
+### The runtime catalog
+
+`Gluon.app` always installs the latest runtimes, without an app release for each one, from a signed catalog that CI on
+`main` publishes:
+
+- **Where:** the assets `runtimes.json` and `runtimes.json.sig` of the pre-release with the fixed tag
+  `runtime-catalog`, at stable URLs (`RuntimeCatalogLoader.publishedCatalog`). `runtimes.json` has its own `format`,
+  a `sequence` that only grows, and per variant the latest runtime only: hash, URL, SHA-256, size and `runtimeFormat`,
+  the runtime format it was built with.
+- **Who publishes it:** the `catalog` job of `runtime.yml`, only for a push to `main` and only when both variants are
+  published for that commit's hashes. Never a branch, a pull request, a manual run or a release, even one that
+  publishes runtimes: the catalog is what every installed Gluon downloads next, so only code reviewed into `main` may
+  define it, and a catalog from elsewhere would carry a sequence that `main`'s next catalog could not undo. The
+  sequence is the commit's time, so it follows `main`'s history and a rerun publishes the same catalog; the job never
+  replaces a catalog of a higher sequence.
+- **When the app reads it:** at launch and on Home's "Check for updates". It keeps the last verified catalog with its
+  signature in `runtime-catalog/` of its data folder, for use offline, and verifies that copy again whenever it reads
+  it. Without the network and without a cached catalog, setup and Settings say that the runtimes could not be fetched,
+  with a retry.
+
+Trust has three layers, each a reason to refuse that leaves the installed runtime as it is:
+
+1. **Signature.** `runtimes.json.sig` is a detached Ed25519 signature over the exact bytes of `runtimes.json`, checked
+   with the public key built into the app (`CatalogPublicKey.embedded`, its one owner; a Swift constant rather than an
+   `Info.plist` value, so the tests and `gluon-setup` see the same key and no build step can drop it). CI signs with
+   the private half, a repository secret, through `scripts/sign-catalog.sh` (CryptoKit, run by `swift`), and checks the
+   result against the embedded key before it uploads. Rotating the key means a new app release: installed apps trust
+   only their own key and keep their cached catalog until they are updated.
+2. **Rollback.** The app keeps the highest `sequence` it ever accepted and refuses a catalog with a lower one, so an
+   old catalog served again (with its old, valid signature) cannot bring back an old runtime. The same sequence is
+   accepted: it is the same catalog fetched again.
+3. **The runtime itself.** The archive must match the catalog's size and SHA-256 before it is unpacked. After
+   unpacking, before the swap, its Wine loaders (`bin/wine`, `lib/wine/*-unix/wine`) and the `arm64` `wine.app` must
+   satisfy `codesign --verify --strict --check-notarization` against the requirement
+   `anchor apple generic and certificate leaf[subject.OU] = "<team>" and notarized`, and `wine.app`, a bundle, must
+   also pass `spctl --assess --type execute` (Gatekeeper assesses apps only: it answers "does not seem to be an app"
+   for a bare executable, which is why the loaders' notarization is part of the code requirement). `<team>` is the
+   Apple team of the identity that signed the app, which `build-app.sh` writes into `Info.plist`
+   (`GluonRuntimeTeamIdentifier`), so the identity is its one owner. The tools run by absolute path with a fixed
+   `PATH`. A development build signed ad hoc has no team and installs no downloaded runtime; runtimes linked by
+   `gluon-setup install` are not checked.
+
+**Runtime format.** `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and `RuntimeMarker.format` in the launcher are the
+same number, one owner per side, checked by `scripts/lint.sh`. The app installs only a runtime of its own format. One of
+a newer format means the runtime needs a newer Gluon: the app keeps the installed runtime and says "A newer runtime
+needs the latest Gluon. Update Gluon to get it." in Settings and wherever a download would start, and downloads
+nothing, also on a first install. One of an older format never comes from `main`, whose catalog names the runtimes of
+the same commit as the newest app; the app treats it as unusable and says so.
+
+**Development.** `GLUON_RUNTIME_CATALOG` names a local catalog that the app reads instead; its `.sig` next to it is
+still checked, against the embedded key or `GLUON_RUNTIME_CATALOG_KEY`. A local catalog is neither cached nor counted
+for rollback protection, so it never changes what the published catalog must beat.
 
 Wine Gecko ships in every runtime, per [0043](0043-ship-wine-gecko.md).
 
@@ -134,6 +186,11 @@ Wine Gecko ships in every runtime, per [0043](0043-ship-wine-gecko.md).
 
 - Good: one Steam tool; the variant is a per-game setting next to the DirectX choice, with a per-game default from quirks.
 - Good: a small DMG; the app can be moved; each runtime is versioned, signed and verified on its own.
+- Good: installed apps get each new runtime from `main` without an app release, and trust it only through the
+  catalog's signature, its sequence and the runtime's own Developer ID signature and notarization.
+- Bad: a new runtime format or a new catalog key reaches users only with a new Gluon; until they update, they keep the
+  runtimes they have.
+- Bad: a development build signed ad hoc cannot install downloaded runtimes; it uses runtimes built from source.
 - Good: saves move with the variant, and Steam Cloud keeps seeing the active prefix.
 - Bad: setup needs the network, and switching to a variant that is not installed waits for its download.
 - Bad: a parked prefix keeps the rest of the game's Windows install on disk until the user removes it.

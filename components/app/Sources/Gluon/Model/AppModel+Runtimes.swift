@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import GluonCore
 import GluonKit
 
@@ -15,9 +15,70 @@ extension AppModel {
 
     func isInstalled(_ variant: WineVariant) -> Bool { runtimeStatus[variant]?.isInstalled ?? false }
 
-    func loadCatalog() {
-        do { catalog = try RuntimeCatalog.bundled() } catch { add("Could not read the runtime list: \(error)") }
+    // MARK: Catalog
+
+    /// The catalog at hand without the network (the cached one, verified again), so the window opens with it.
+    func loadCachedCatalog() { apply(RuntimeCatalogLoader.make(paths: paths).cached()) }
+
+    /// Fetches the newest catalog; the cached one stands in when that fails. Joins a refresh already running.
+    func refreshCatalog() async {
+        if let running = catalogTask { return await running.value }
+        let loader = RuntimeCatalogLoader.make(paths: paths)
+        let task = Task { [weak self] in
+            let load = await loader.refresh()
+            guard let self else { return }
+            apply(load)
+            refreshRuntimes()
+            catalogTask = nil
+            catalogRefreshing = false
+        }
+        catalogTask = task
+        catalogRefreshing = true
+        await task.value
     }
+
+    private func apply(_ load: CatalogLoad) {
+        if let failure = load.failure { add("Runtime catalog: \(failure)") }
+        if let fresh = load.catalog { catalog = fresh }
+        catalogFailure = catalog == nil ? load.failure : nil
+    }
+
+    /// Home's "Check for updates": a newer runtime shows in Settings, a newer Gluon on the releases page.
+    func checkForUpdates() {
+        Task { await refreshCatalog() }
+        NSWorkspace.shared.open(AppLinks.releases)
+    }
+
+    /// The release a download of `variant` installs, or why there is none (`RuntimeDownloadGate`).
+    func runtimeRelease(_ variant: WineVariant) -> Result<RuntimeRelease, RuntimeInstallFailure> {
+        RuntimeDownloadGate.release(of: variant, in: catalog, canVerifySignatures: runtimeSigningTeam != nil)
+    }
+
+    /// Why `variant`'s runtime cannot be downloaded, when trying again cannot help (a runtime of another format, a
+    /// development copy). Shown where a download would start; a missing catalog is shown once, with a retry.
+    func runtimeRefusal(_ variant: WineVariant) -> RuntimeInstallFailure? {
+        guard case .failure(let failure) = runtimeRelease(variant), !failure.canRetry else { return nil }
+        return failure
+    }
+
+    /// The note under a runtime in Settings: a refusal that matters for it. A development link is never replaced, and
+    /// a development copy only matters to a runtime that has something to download.
+    func runtimeNote(_ variant: WineVariant) -> String? {
+        let status = runtimeStatus[variant] ?? .notInstalled
+        guard status != .linked, let refusal = runtimeRefusal(variant),
+              refusal != .developmentCopy || !status.isUpToDate else { return nil }
+        return refusal.message
+    }
+
+    /// Setup can go on with `variant`: its runtime is installed, or it can be downloaded.
+    func canProvide(_ variant: WineVariant) -> Bool {
+        isInstalled(variant) || (try? runtimeRelease(variant).get()) != nil
+    }
+
+    /// The catalog could not be had at all: setup and Settings say so, with a retry.
+    var catalogUnavailable: Bool { catalog == nil && catalogFailure != nil }
+
+    // MARK: Installed runtimes
 
     /// Re-reads what is installed.
     func refreshRuntimes() {
@@ -49,8 +110,12 @@ extension AppModel {
     func downloadRuntime(_ variant: WineVariant) async -> Bool {
         guard isSupported(variant) else { return false }
         if let running = runtimeTasks[variant] { return await running.value }
-        guard let release = catalog?.release(for: variant) else {
-            runtimeDownloads.refuse(variant, .noCatalog)
+        if catalog == nil { await refreshCatalog() }
+        let release: RuntimeRelease
+        switch runtimeRelease(variant) {
+        case .success(let listed): release = listed
+        case .failure(let refusal):
+            runtimeDownloads.refuse(variant, refusal)
             return false
         }
         if dryRun {
@@ -78,6 +143,7 @@ extension AppModel {
         guard rosettaReady else { return .failed(.rosettaMissing) }
         var installer = RuntimeInstaller(paths: paths)
         installer.macOS = macOS
+        installer.signature.teamID = runtimeSigningTeam
         do {
             try await installer.install(variant, release: release) { phase in
                 Task { @MainActor [weak self] in self?.runtimeDownloads.advance(variant, to: phase) }

@@ -9,8 +9,12 @@ public enum AppEnvKey {
     public static let steamSupport = "GLUON_STEAM_SUPPORT"
     /// A tool folder that stands in for the one inside Gluon.app (development).
     public static let appTool = "GLUON_APP_TOOL"
-    /// A `runtimes.json` that stands in for the one inside Gluon.app (development).
+    /// A local runtime catalog read instead of the published one (development); its signature is the file next to it
+    /// with `.sig` appended, still checked (`RuntimeCatalogLoader`).
     public static let runtimeCatalog = "GLUON_RUNTIME_CATALOG"
+    /// The base64 Ed25519 public key a `runtimeCatalog` file's signature is checked with instead of the embedded one
+    /// (development; ignored without `runtimeCatalog`).
+    public static let runtimeCatalogKey = "GLUON_RUNTIME_CATALOG_KEY"
     public static let root = "GLUON_ROOT"
 
     public static func isDryRun(env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {

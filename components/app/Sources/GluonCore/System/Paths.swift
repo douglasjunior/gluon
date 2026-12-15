@@ -6,6 +6,7 @@ public struct Paths: Sendable {
     private static let stateFileName = "app-state.json"
     private static let anchorsFolderName = "anchors"
     private static let toolFolderName = "tool"
+    private static let catalogFolderName = "runtime-catalog"
     private static let anchorsInTool = "share/gluon/anchors"
     /// Work folders of an install: a dot keeps them apart from what they replace, and each install makes its own.
     private static let toolWorkPrefix = ".tool-"
@@ -79,6 +80,9 @@ public struct Paths: Sendable {
     /// Valve's legacycompat files fetched by setup; the launcher copies them to the root of the Steam library that
     /// holds a game (`LegacyCompat`).
     public var legacyCompatDir: URL { appSupport.appendingPathComponent(LegacyCompat.appSupportFolder) }
+    /// The last verified runtime catalog with its signature, and the highest catalog sequence accepted
+    /// (`RuntimeCatalogCache`).
+    public var catalogDir: URL { appSupport.appendingPathComponent(Self.catalogFolderName) }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
     public var steamSupport: URL {
@@ -87,13 +91,13 @@ public struct Paths: Sendable {
     public var downloads: URL { home.appendingPathComponent("Downloads") }
 
     /// What "Uninstall Gluon" deletes from `appSupport`: state, settings, the imported toolkit, fetched Valve files,
-    /// the per-game files, the tool, the runtimes (with their work folders) and the tool's work folders. Steam backups
-    /// are kept.
+    /// the per-game files, the tool, the runtimes (with their work folders), the runtime catalog and the tool's work
+    /// folders. Steam backups are kept.
     public var userData: [URL] {
         [stateFile, settingsFile, appSupport.appendingPathComponent(GptkLocation.appSupportFolder),
          appSupport.appendingPathComponent(Self.anchorsFolderName), legacyCompatDir,
          appSupport.appendingPathComponent(Context.steamStatusFileName),
-         URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)), toolDir, runtimesDir]
+         URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)), toolDir, runtimesDir, catalogDir]
             + toolWorkDirs()
     }
 
@@ -107,13 +111,6 @@ public struct Paths: Sendable {
     public static func bundledTool(bundle: Bundle = .main,
                                    env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
         override(AppEnvKey.appTool, env: env) ?? bundledResource(toolFolderName, bundle: bundle)
-    }
-
-    /// The runtimes this app can install: `GLUON_RUNTIME_CATALOG` (development) or
-    /// `Gluon.app/Contents/Resources/runtimes.json`.
-    public static func runtimeCatalogFile(bundle: Bundle = .main,
-                                          env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
-        override(AppEnvKey.runtimeCatalog, env: env) ?? bundledResource(RuntimeCatalog.fileName, bundle: bundle)
     }
 
     private static func bundledResource(_ name: String, bundle: Bundle) -> URL? {

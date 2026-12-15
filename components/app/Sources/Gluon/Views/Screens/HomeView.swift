@@ -134,7 +134,7 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: notice.localizedDetail).font(.system(size: 12)).foregroundColor(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
+                    Button("Check for updates") { model.checkForUpdates() }
                         .buttonStyle(TextAction())
                 }
                 Spacer(minLength: 0)
@@ -217,7 +217,7 @@ struct HomeView: View {
                                                                                 countStyle: .file)))
                 Text(verbatim: "·")
             }
-            Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
+            Button("Check for updates") { model.checkForUpdates() }
                 .buttonStyle(TextAction(size: 11))
         }.font(.system(size: 11)).foregroundColor(Theme.text3).padding(.bottom, 24)
     }

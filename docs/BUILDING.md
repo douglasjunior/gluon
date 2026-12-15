@@ -247,13 +247,11 @@ Manual validation steps: [Testing in Steam](#testing-in-steam) below.
 ```
 
 ```text
-./scripts/package-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>] [--compression ulmo|ulfo|udzo] [--no-verify]
-                         [--sign <identity>] [--no-notarize]
+./scripts/package-app.sh [--version X.Y.Z] [--compression ulmo|ulfo|udzo] [--no-verify] [--sign <identity>]
+                         [--no-notarize]
 ```
 
-It runs `build-tool.sh`, takes the `runtimes.json` given with `--runtimes` or writes one for the current hash of every
-variant (`scripts/runtime-artifact.sh runtimes-json`, which needs those runtimes to be released), collects the legal
-files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs `components/app/build-app.sh`,
+It runs `build-tool.sh`, collects the legal files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs `components/app/build-app.sh`,
 audits that no D3DMetal/GPTK file is included, creates the DMG and verifies it. It never touches Steam. Why it is built
 this way: [ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md) and ADR 0057; screen design:
 [design/app-ui.md](design/app-ui.md).
@@ -262,21 +260,22 @@ The app alone:
 
 ```bash
 ./scripts/build-tool.sh
-./components/app/build-app.sh                         # -> build/app/Gluon.app, without runtimes.json
-./components/app/build-app.sh --runtimes runtimes.json --version X.Y.Z
+./components/app/build-app.sh --version X.Y.Z         # -> build/app/Gluon.app
 ```
 
 ```text
 build/app/Gluon.app/Contents/
   MacOS/Gluon
+  Info.plist                GluonRuntimeTeamIdentifier: the Apple team of the signing identity (empty when ad hoc)
   Resources/tool/           dist/tool, which setup copies into Gluon's data folder
-  Resources/runtimes.json   {"format":1,"runtimes":{"<variant>":{"hash","url","sha256","size"},...}}
   Resources/legal/          LICENSE, LICENSES.md, SOURCE.txt (package-app.sh)
 ```
 
-An app without `runtimes.json` cannot download runtimes; it is enough for UI work and for runtimes installed with
-`install-steam.sh`. `build-app.sh` signs ad hoc unless `GLUON_SIGN_IDENTITY` is set, generates `en.lproj` from the keys
-of `components/app/Resources/pt-BR.lproj/Localizable.strings` and renders the icon.
+The app holds no runtime and no list of runtimes: it fetches the signed runtime catalog
+([Runtime catalog](#runtime-catalog)) and installs only runtimes signed by the team in its `Info.plist`. A build signed
+ad hoc has no team and installs no downloaded runtime; it is enough for UI work and for runtimes linked with
+`install-steam.sh` (`gluon-setup install`). `build-app.sh` signs ad hoc unless `GLUON_SIGN_IDENTITY` is set, generates
+`en.lproj` from the keys of `components/app/Resources/pt-BR.lproj/Localizable.strings` and renders the icon.
 
 ## Native and Swift tests
 
@@ -304,14 +303,14 @@ and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables
 
 - `.github/workflows/ci.yml` (push to `main` and pull requests, `macos-15`): SBOM check, `scripts/lint.sh --strict` with
   the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a build of the tool and
-  the app without `runtimes.json`, with `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes
+  the app, with `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes
   the squash commit subject.
-- `.github/workflows/runtime.yml`: builds, signs, notarizes and publishes the runtimes (below).
+- `.github/workflows/runtime.yml`: builds, signs, notarizes and publishes the runtimes, and on `main` the runtime
+  catalog (below).
 - `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example
   `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The
-  workflow derives the version from the tag, makes sure both runtimes are published (`runtime.yml`), writes
-  `runtimes.json` for their hashes, builds the DMG with `package-app.sh --version <version> --runtimes build/runtimes.json`
-  and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand
+  workflow derives the version from the tag, makes sure both runtimes are published (`runtime.yml`), builds the DMG with
+  `package-app.sh --version <version>` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand
   (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact. With the signing secrets
   the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad
   hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).
@@ -357,8 +356,8 @@ for the release again and ends the job when another run published it meanwhile. 
   pinned: Homebrew installs only the current version of a formula, so a pin could only be checked, not installed, and
   the runner image brings whatever it has. Only the compilers that shape the shipped bytes are pinned, because they
   can be checked: MinGW for `cx` (`scripts/check-build-tools.sh`) and llvm-mingw for `arm64` (`sbom.cdx.json`).
-  A runtime built with other versions of the rest is accepted as the same runtime; bump `RUNTIME_FORMAT` when a tool
-  update should rebuild them.
+  A runtime built with other versions of the rest is accepted as the same runtime; bump the runtime format (below) when
+  a tool update should rebuild them.
 
 - **Inputs of a hash:** defined in one place, `scripts/runtime-hash.sh`: the variant's SBOM components
   (`runtime_components` in `scripts/lib/common.sh`), the build and staging scripts and `scripts/lib/`, the signing and
@@ -367,28 +366,55 @@ for the release again and ends the job when another run published it meanwhile. 
   `patches/lsteamclient`, `components/native.mk`, the native components the runtime holds
   (`overlay-shim`, `overlay-glfix`, `overlay-loader`, `lsteamclient`, `steam-shim`, `shared`), `LICENSE` and
   `docs/LICENSES.md` (staged into the runtime), the variant's name and `RUNTIME_FORMAT`. The tool (launcher, enabler,
-  manifests), the app, tests, docs, workflows, `ci-signing.sh` and `package-app.sh` are not inputs, so the runtime
+  manifests), the app, tests, docs, workflows, `ci-signing.sh`, `sign-catalog.sh` and `package-app.sh` are not inputs, so the runtime
   published from any branch is what any other run with the same hash publishes.
   `scripts/runtime-hash.sh --variant <variant> --list` prints the hashed manifest.
-- **Force a rebuild** without changing an input (new runner image, toolchain change, suspicious artifact): bump
-  `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` and push. Old `runtime-*` releases can be deleted by hand; the next run
+- **Runtime format:** `RUNTIME_FORMAT` in `scripts/runtime-hash.sh` is an input of every hash and the `runtimeFormat`
+  the catalog publishes; `RuntimeMarker.format` in `components/launcher` is the same number on the Swift side, and
+  `scripts/lint.sh` (`runtime-format`) checks that they agree. Gluon.app installs only runtimes of its own format, so a
+  bump means that users keep their runtimes until they update Gluon. Bump both when a runtime needs a launcher or app
+  that knows its new layout, or to force a rebuild without changing an input (new runner image, toolchain change,
+  suspicious artifact). Old `runtime-*` releases can be deleted by hand; the next run
   rebuilds what it needs.
 - **Locally:** `scripts/runtime-artifact.sh --variant <variant> exists`, `fetch <hash>` (into `dist/runtimes/<variant>`)
   and `ensure` (fetches the released runtime of the current hash, or builds it). To try a pack offline:
   `stage-runtime.sh`, then `runtime-artifact.sh pack <dir>`, `fetch <hash> <dest> --from-dir <dir>` and
-  `runtimes-json <variant>=<hash> --from-dir <dir>`.
-- **runtimes.json:** `scripts/runtime-artifact.sh runtimes-json cx=<hash> arm64=<hash>` prints, for the released
-  runtimes of those hashes, `{"format":1,"runtimes":{"<variant>":{"hash","url","sha256","size"}}}` with the download
-  URL, the SHA-256 and the size in bytes of each `.tar.xz`. `GITHUB_REPOSITORY` names the repository (default: the one
-  `gh` sees).
+  `runtimes-json --runtime-format <n> --sequence <n> <variant>=<hash> --from-dir <dir>`.
 - **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's
   `deps.sh check` says so).
-- Tags `runtime-*` are created with `GITHUB_TOKEN`, which does not trigger other workflows, and `release.yml` ignores
-  `published` events for those tags.
+- Tags `runtime-*` (and `runtime-catalog`) are created with `GITHUB_TOKEN`, which does not trigger other workflows, and
+  `release.yml` ignores `published` events for those tags.
+
+### Runtime catalog
+
+Gluon.app installs the runtimes the signed runtime catalog lists ([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)):
+`runtimes.json` and `runtimes.json.sig`, the assets of the pre-release `runtime-catalog`, at
+`https://github.com/douglasjunior/gluon/releases/download/runtime-catalog/runtimes.json` (and `.sig`).
+
+```text
+{"format":2,"sequence":<n>,"runtimes":{"<variant>":{"hash","url","sha256","size","runtimeFormat"},...}}
+```
+
+- **Written** by `scripts/runtime-artifact.sh runtimes-json --runtime-format <n> --sequence <n> cx=<hash> arm64=<hash>`
+  for the released runtimes of those hashes: the download URL, SHA-256 and size of each `.tar.xz` and the runtime format
+  they were built with. `GITHUB_REPOSITORY` names the repository (default: the one `gh` sees).
+- **Signed** by `scripts/sign-catalog.sh sign runtimes.json` with `GLUON_CATALOG_SIGNING_KEY` (base64 of a raw 32-byte
+  Ed25519 seed): `runtimes.json.sig` is the base64 Ed25519 signature over the file's exact bytes.
+  `sign-catalog.sh verify runtimes.json [<public key>]` checks it, by default against the key the app embeds
+  (`CatalogPublicKey.embedded` in `components/app`). The signing runs `scripts/lib/catalog-signing.swift` with `swift`
+  (CryptoKit), so it needs nothing beyond Xcode's toolchain.
+- **Published** by the `catalog` job of `runtime.yml`, only for a push to `main`, once both runtimes of that commit's
+  hashes are published. The sequence is the commit's time, and the job never replaces a catalog with a higher one.
+- **Development:** `GLUON_RUNTIME_CATALOG=<file>` makes the app read a local catalog instead, with its signature in
+  `<file>.sig`, checked against the embedded key or `GLUON_RUNTIME_CATALOG_KEY`
+  ([CONFIGURATION.md](CONFIGURATION.md)). A local catalog is neither cached nor counted for rollback protection. To
+  make one: `sign-catalog.sh keygen <seed file>` prints a test public key, then `runtimes-json ... --from-dir <dir>` and
+  `GLUON_CATALOG_SIGNING_KEY="$(cat <seed file>)" sign-catalog.sh sign <file>`. The app must still be signed with the
+  team that signed the runtimes to install them.
 
 ### Packaging details
 
-- Flow: `build-tool.sh`, `runtimes.json`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from
+- Flow: `build-tool.sh`, legal files (`LICENSE`, `LICENSES.md`, and `SOURCE.txt` generated from
   `sbom.cdx.json` plus the packaged commit), `components/app/build-app.sh` (ad hoc by default; with `GLUON_SIGN_IDENTITY`
   or `--sign` every Mach-O of the tool is signed with the identity, a timestamp and the hardened runtime, the launcher
   with `components/app/Launcher.entitlements` and the enabler without entitlements, then the app with
@@ -399,9 +425,10 @@ for the release again and ends the job when another run published it meanwhile. 
 - DMG contents (volume `Gluon <version>`): `Gluon.app`, an `Applications` symlink, `Licenses/` and `Read me first.txt`
   (English and Portuguese). Compression is ULMO (LZMA) by default; there is no Finder layout because that needs a live
   Finder.
-- Verification in the script: `hdiutil verify`, a read-only mount, structure (the app, the tool, `runtimes.json` with a
-  runtime of each variant, the legal files), no D3DMetal, `codesign --verify --deep --strict`; for a signed build also
-  the Team ID and hardened-runtime flag of the app, the launcher and the enabler, `stapler validate` and `spctl`. A
+- Verification in the script: `hdiutil verify`, a read-only mount, structure (the app, the tool, the legal files), no
+  D3DMetal, `codesign --verify --deep --strict`; for a signed build also the Team ID and hardened-runtime flag of the
+  app, the launcher and the enabler, that `GluonRuntimeTeamIdentifier` in `Info.plist` is the app's Team ID,
+  `stapler validate` and `spctl`. A
   quarantined ad-hoc copy is rejected by `spctl`; that is expected without a Developer ID
   ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).
 

@@ -2,6 +2,12 @@ import Foundation
 
 /// What a built runtime records about itself under `share/gluon/`, for the launcher and the app alike.
 public struct RuntimeMarker: Equatable, Sendable {
+    /// The runtime format this launcher and Gluon.app run: what they expect of a runtime's layout and contents. A
+    /// published runtime carries the format it was built with (`runtimeFormat` in the runtime catalog, ADR 0057), and
+    /// the app installs only runtimes of this format. It is the same number as `RUNTIME_FORMAT` in
+    /// scripts/runtime-hash.sh, the shell side's owner; `scripts/lint.sh` checks that the two agree.
+    public static let format = 4
+
     /// The files, relative to the runtime's root.
     static let variantFile = "share/gluon/variant"
     static let hashFile = "share/gluon/runtime-hash"

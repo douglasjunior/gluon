@@ -117,15 +117,19 @@ struct RuntimeOfferDialog: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: offer.heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: offer.message(size: model.catalog?.release(for: offer.variant)?.size))
+                Text(verbatim: offer.message(size: try? model.runtimeRelease(offer.variant).get().size))
                     .font(.system(size: 13)).foregroundColor(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
+                if let refusal = model.runtimeRefusal(offer.variant) {
+                    WarningLabel(text: Text(verbatim: refusal.message)).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Spacer()
                     Button { model.declineRuntimeOffer(offer) } label: { Text(verbatim: offer.notNowTitle) }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button { model.acceptRuntimeOffer(offer) } label: { Text(verbatim: offer.acceptTitle) }
                         .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                        .disabled(model.runtimeRefusal(offer.variant) != nil)
                 }
             }
         }

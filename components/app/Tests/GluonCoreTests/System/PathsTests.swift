@@ -25,6 +25,7 @@ final class PathsTests: XCTestCase {
         let toolWork = paths.newToolWorkDir()
         try fileManager.createDirectory(at: toolWork, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.newRuntimeWorkDir(.arm64), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: paths.catalogDir, withIntermediateDirectories: true)
 
         paths.removeUserData()
 
@@ -32,6 +33,7 @@ final class PathsTests: XCTestCase {
 
         XCTAssertFalse(fileManager.fileExists(atPath: paths.toolDir.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.runtimesDir.path))
+        XCTAssertFalse(fileManager.fileExists(atPath: paths.catalogDir.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.stateFile.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.settingsFile.path))
         XCTAssertFalse(fileManager.fileExists(atPath: paths.appSupport.appendingPathComponent("gptk").path))
@@ -72,7 +74,7 @@ final class PathsTests: XCTestCase {
         XCTAssertEqual(Paths(home: home).installedAnchorsDir.path, custom)
     }
 
-    func testBundledToolAndCatalogComeFromTheBundleOrTheOverride() throws {
+    func testBundledToolComesFromTheBundleOrTheOverride() throws {
         let resources = try makeHome()
         let bundleDir = resources.appendingPathComponent("Fake.bundle")
         try FileManager.default.createDirectory(at: bundleDir.appendingPathComponent("Contents/Resources/tool"),
@@ -80,9 +82,6 @@ final class PathsTests: XCTestCase {
         let bundle = try XCTUnwrap(Bundle(url: bundleDir))
         let tool = try XCTUnwrap(Paths.bundledTool(bundle: bundle, env: [:]))
         XCTAssertEqual(tool.lastPathComponent, "tool")
-        XCTAssertNil(Paths.runtimeCatalogFile(bundle: bundle, env: [:]), "no runtimes.json in this bundle")
         XCTAssertEqual(Paths.bundledTool(bundle: bundle, env: ["GLUON_APP_TOOL": "/dev/tool"])?.path, "/dev/tool")
-        XCTAssertEqual(Paths.runtimeCatalogFile(bundle: bundle, env: ["GLUON_RUNTIME_CATALOG": "/dev/r.json"])?.path,
-                       "/dev/r.json")
     }
 }

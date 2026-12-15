@@ -13,10 +13,19 @@ public enum RuntimeInstallFailure: Error, Equatable, Sendable, CustomStringConve
     case checksumMismatch
     /// The archive could not be unpacked, or does not hold the runtime the catalog names.
     case unpackFailed(String)
+    /// The unpacked runtime's Wine is not signed by Gluon's team and notarized (`RuntimeSignatureVerifier`).
+    case untrusted(String)
     /// A game runs on the installed runtime (`RuntimeLock`), so it cannot be replaced or removed now.
     case inUse(WineVariant)
-    /// This copy of Gluon lists no runtime to download (`runtimes.json`).
-    case noCatalog
+    /// No verified runtime catalog is at hand (`RuntimeCatalogLoader`), or it lists no runtime of the variant.
+    case catalogUnavailable
+    /// The catalog's runtime was built for a newer Gluon (`RuntimeFormatMatch.needsNewerGluon`).
+    case needsNewerGluon
+    /// The catalog's runtime was built for an older Gluon (`RuntimeFormatMatch.runtimeTooOld`).
+    case runtimeTooOld
+    /// This copy of Gluon names no Apple team to check a runtime's signature against: a development build signed ad
+    /// hoc, which uses runtimes linked by `gluon-setup install` instead.
+    case developmentCopy
     /// The runtime runs under Rosetta, which did not install.
     case rosettaMissing
     /// Anything else, such as a folder that cannot be written.
@@ -29,8 +38,13 @@ public enum RuntimeInstallFailure: Error, Equatable, Sendable, CustomStringConve
         case .network(let detail): return "could not download the runtime: \(detail)"
         case .checksumMismatch: return "the downloaded runtime does not match its size and checksum; refusing it"
         case .unpackFailed(let detail): return "could not unpack the runtime: \(detail)"
+        case .untrusted(let detail): return "the runtime is not signed by Gluon's team and notarized: \(detail)"
         case .inUse(let variant): return "a game is running on the \(variant.rawValue) runtime"
-        case .noCatalog: return "this copy of Gluon lists no runtime to download"
+        case .catalogUnavailable: return "no verified runtime catalog lists this runtime"
+        case .needsNewerGluon: return "the published runtime needs a newer Gluon"
+        case .runtimeTooOld: return "the published runtime was built for an older Gluon"
+        case .developmentCopy:
+            return "this copy of Gluon names no Apple team to check downloaded runtimes against (ad hoc signed)"
         case .rosettaMissing: return "Rosetta is not installed, and this runtime needs it"
         case .other(let detail): return detail
         }

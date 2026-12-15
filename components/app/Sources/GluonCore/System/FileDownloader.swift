@@ -1,6 +1,7 @@
 import Foundation
 
-/// The one HTTP download of GluonCore: Valve's legacycompat package and the runtimes both come through here.
+/// The one HTTP download of GluonCore: Valve's legacycompat package, the runtime catalog and the runtimes all come
+/// through here.
 public enum FileDownloader {
     /// Bytes received so far.
     public typealias Progress = @Sendable (_ received: Int64) -> Void
@@ -21,13 +22,26 @@ public enum FileDownloader {
         }
     }
 
+    /// The body of `url`, fetched past any cache so a published file that changed is seen at once. Only a 200 answer
+    /// counts.
+    public static func data(from url: URL) async throws -> Data {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try requireOK(response)
+        return data
+    }
+
+    private static func requireOK(_ response: URLResponse?) throws {
+        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
+            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status)"])
+        }
+    }
+
     /// URLSession deletes `temporary` when the completion handler returns, so the file is moved here.
     private static func finish(_ temporary: URL?, _ response: URLResponse?, _ error: Error?,
                                into file: URL) throws {
         if let error { throw error }
-        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
-            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status)"])
-        }
+        try requireOK(response)
         guard let temporary else { throw URLError(.cannotCreateFile) }
         try? FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(at: temporary, to: file)

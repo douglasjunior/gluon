@@ -1,15 +1,15 @@
 #!/bin/bash
 # Builds Gluon.app into build/app/Gluon.app (arm64; Gluon requires Apple silicon anyway). The app embeds the Steam tool
-# (dist/tool, from scripts/build-tool.sh) as Contents/Resources/tool and the published runtimes' runtimes.json as
-# Contents/Resources/runtimes.json; it embeds no runtime (ADR 0057). Does not create the DMG (scripts/package-app.sh).
+# (dist/tool, from scripts/build-tool.sh) as Contents/Resources/tool; it embeds no runtime and no runtime list, and
+# gets the runtimes from the signed runtime catalog (ADR 0057). Does not create the DMG (scripts/package-app.sh).
 #
-# Usage: components/app/build-app.sh [--version X.Y.Z] [--runtimes <runtimes.json>]
-#   --runtimes  the runtimes.json to embed (scripts/runtime-artifact.sh runtimes-json); without it the app has none,
-#               which is enough for UI work and for runtimes installed with gluon-setup
+# Usage: components/app/build-app.sh [--version X.Y.Z]
 #   GLUON_SIGN_IDENTITY=<identity>  codesign identity (default "-" = ad hoc). With a Developer ID Application
 #               identity (name or SHA-1) every Mach-O of the tool, then Contents/MacOS/Gluon and the bundle, are signed
 #               with --timestamp --options runtime: the launcher with components/app/Launcher.entitlements, the enabler
 #               (a library Steam loads) with none, the app with Gluon.entitlements. Any signing error fails the build.
+#               The identity's Apple team id goes into Info.plist (GluonRuntimeTeamIdentifier): the app installs only
+#               downloaded runtimes signed by that team. An ad hoc build has none and installs no downloaded runtime.
 #   GLUON_LEGAL_DIR=<dir>  copied to Contents/Resources/legal before signing (scripts/package-app.sh sets it).
 set -euo pipefail
 
@@ -23,13 +23,11 @@ readonly OUT="$ROOT/build/app"
 readonly APP="$OUT/Gluon.app"
 
 VERSION="$(default_version)"
-RUNTIMES_JSON=""
 
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --version) VERSION="$2"; shift ;;
-      --runtimes) RUNTIMES_JSON="$(absolute_path "$2" "$PWD")"; shift ;;
       *) bad_usage "unknown option $1" ;;
     esac
     shift
@@ -39,10 +37,6 @@ parse_args() {
 check_inputs() {
   [[ -x "$TOOL_DIST/gluon" && -f "$TOOL_DIST/lib/libgluon_enabler.dylib" ]] ||
     die "the tool is not built at $TOOL_DIST; run ./scripts/build-tool.sh first"
-  if [[ -n "$RUNTIMES_JSON" ]]; then
-    jq -e '.format == 1 and (.runtimes | type == "object" and length > 0)' "$RUNTIMES_JSON" >/dev/null ||
-      die "$RUNTIMES_JSON is not a runtimes.json of format 1"
-  fi
 }
 
 # swift_bin_path: the release product directory of the app package (same scratch path as the build).
@@ -115,9 +109,16 @@ embed_tool() {
   done < <(find "$APP/Contents/Resources/tool" -type f -print0)
 }
 
-embed_runtimes_json() {
-  [[ -n "$RUNTIMES_JSON" ]] || return 0
-  install -m 644 "$RUNTIMES_JSON" "$APP/Contents/Resources/runtimes.json"
+# Info.plist's GluonRuntimeTeamIdentifier: the Apple team of the identity that signed the tool (embed_tool), so the
+# identity is the one source of the team id. Empty when signed ad hoc, which has no team.
+write_team_id() {
+  local team
+  team="$(codesign -dv "$APP/Contents/Resources/tool/gluon" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+  [[ "$team" != "not set" ]] || team=""
+  if [[ "$ID" != - ]]; then
+    [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "the identity $ID gave no Apple team id ('$team')"
+  fi
+  sed -i '' "s/@TEAM_ID@/$team/" "$APP/Contents/Info.plist"
 }
 
 embed_legal_files() {
@@ -147,7 +148,7 @@ main() {
   install_localizations
   build_icon
   embed_tool
-  embed_runtimes_json
+  write_team_id
   embed_legal_files
   sign_bundle
   echo "Built $APP (version $VERSION)"

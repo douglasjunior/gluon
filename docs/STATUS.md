@@ -236,3 +236,8 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
 - **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.
+- **Runtime catalog key:** generate the key pair with `./scripts/sign-catalog.sh keygen <seed file>`, put the printed
+  public key into `CatalogPublicKey.embedded` (`components/app/Sources/GluonCore/Domain/CatalogPublicKey.swift`), and
+  store the seed as the repository secret `GLUON_CATALOG_SIGNING_KEY` ([RELEASING.md](RELEASING.md#the-runtime-catalog-key)).
+  Until then the embedded key is empty, Gluon.app trusts no catalog, and the catalog job of `runtime.yml` fails its
+  check against the app's key.

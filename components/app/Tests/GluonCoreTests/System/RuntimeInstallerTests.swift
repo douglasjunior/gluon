@@ -24,16 +24,19 @@ final class RuntimeInstallerTests: XCTestCase {
         try Data(text.utf8).write(to: url)
     }
 
-    /// A runtime folder as a release unpacks it, marked with its variant and hash.
+    /// A runtime folder as a release unpacks it, marked with its variant and hash, with its Wine loader and `file`.
     private func makeRuntime(at dir: URL, variant: String, hash: String?, file: String = "bin/wine") throws {
         try write(variant + "\n", dir.appendingPathComponent("share/gluon/variant"))
         if let hash { try write(hash + "\n", dir.appendingPathComponent("share/gluon/runtime-hash")) }
+        try write("loader", dir.appendingPathComponent("bin/wine"))
         try write("binary", dir.appendingPathComponent(file))
     }
 
-    private func release(sha256: String? = nil, size: Int64? = nil) -> RuntimeRelease {
+    private func release(sha256: String? = nil, size: Int64? = nil,
+                         runtimeFormat: Int = RuntimeMarker.format) -> RuntimeRelease {
         RuntimeRelease(hash: newHash, url: URL(string: "https://example.invalid/gluon-runtime-arm64.tar.xz")!,
-                       sha256: sha256 ?? Hashing.sha256Hex(archive), size: size ?? Int64(archive.count))
+                       sha256: sha256 ?? Hashing.sha256Hex(archive), size: size ?? Int64(archive.count),
+                       runtimeFormat: runtimeFormat)
     }
 
     /// An installer whose download writes `archive` and whose unpack builds `runtime/` with the given marker.
@@ -128,7 +131,8 @@ final class RuntimeInstallerTests: XCTestCase {
         let total = Int64(archive.count)
         XCTAssertEqual(phases.all, [.downloading(received: 0, total: total),
                                     .downloading(received: total / 2, total: total),
-                                    .downloading(received: total, total: total), .verifying, .unpacking])
+                                    .downloading(received: total, total: total), .verifying, .unpacking,
+                                    .checkingSignature])
         XCTAssertEqual(leftovers, [])
     }
 
@@ -172,6 +176,57 @@ final class RuntimeInstallerTests: XCTestCase {
                           "the installed runtime stays")
             XCTAssertEqual(leftovers, [])
         }
+    }
+
+    func testARuntimeThisGluonMustNotInstallIsRefusedBeforeAnyDownload() async throws {
+        let refusals: [(RuntimeRelease, String?, RuntimeInstallFailure)] = [
+            (release(runtimeFormat: RuntimeMarker.format + 1), testTeamID, .needsNewerGluon),
+            (release(runtimeFormat: RuntimeMarker.format - 1), testTeamID, .runtimeTooOld),
+            (release(), nil, .developmentCopy),
+        ]
+        for (release, team, failure) in refusals {
+            var refused = installer()
+            refused.signature.teamID = team
+            final class Seen: @unchecked Sendable { var downloaded = false }
+            let seen = Seen()
+            refused.download = { _, _, _ in seen.downloaded = true }
+            do {
+                try await refused.install(.arm64, release: release)
+                XCTFail("installed a runtime it must refuse")
+            } catch {
+                XCTAssertEqual(error as? RuntimeInstallFailure, failure)
+            }
+            XCTAssertFalse(seen.downloaded)
+            XCTAssertFalse(paths.runtimeDir(.arm64).entryExists)
+        }
+    }
+
+    func testTheUnpackedRuntimeIsCheckedAndOneNotSignedByTheTeamIsRefused() async throws {
+        try makeRuntime(at: paths.runtimeDir(.arm64), variant: "arm64", hash: oldHash, file: "bin/old")
+        final class Checked: @unchecked Sendable { var runtime: URL? }
+        let checked = Checked()
+        var untrusted = installer()
+        untrusted.signature.run = { _, arguments in
+            checked.runtime = URL(fileURLWithPath: arguments.last ?? "").deletingLastPathComponent()
+                .deletingLastPathComponent()
+            return ProcessResult(status: 3, output: "code failed to satisfy specified code requirement(s)",
+                                 timedOut: false)
+        }
+        untrusted.unpack = { [self] _, folder in
+            try makeRuntime(at: folder.appendingPathComponent("runtime"), variant: "arm64", hash: newHash,
+                            file: "bin/wine")
+        }
+        do {
+            try await untrusted.install(.arm64, release: release())
+            XCTFail("installed a runtime that is not signed by the team")
+        } catch {
+            XCTAssertEqual(error as? RuntimeInstallFailure,
+                           .untrusted("bin/wine: code failed to satisfy specified code requirement(s)"))
+        }
+        XCTAssertEqual(checked.runtime?.lastPathComponent, "runtime", "the staged runtime is checked, before the swap")
+        XCTAssertTrue(paths.runtimeDir(.arm64).appendingPathComponent("bin/old").isRegularFile,
+                      "the installed runtime stays")
+        XCTAssertEqual(leftovers, [])
     }
 
     func testAFailedDownloadIsReportedAndLeavesNothing() async throws {
