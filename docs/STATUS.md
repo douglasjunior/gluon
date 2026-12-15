@@ -135,6 +135,11 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake
   ([PERFORMANCE.md](PERFORMANCE.md)).
 
+- **Turn FEX's `preserve_all` back on** once an llvm-mingw release carries the Clang fix for
+  [llvm-project#242966](https://github.com/llvm/llvm-project/issues/242966): drop `patches/fex/0004-mingw-no-preserve-all.patch`
+  and check that the "x87 instructions keep callee-saved registers" smoke items still pass. Until then FEX spills every
+  static register around its interpreter fallbacks, which costs some speed on x87-heavy code (not measured).
+
 ## Open decisions
 
 - When `arm64` becomes the default variant at setup instead of a choice with no preselection.

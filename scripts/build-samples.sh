@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compiles the test samples (offscreen D3D, text metrics, media decoding, MSHTML) with mingw-w64 into tests/samples/bin/.
+# Compiles the test samples (offscreen D3D, text metrics, media decoding, MSHTML, x87 registers) with mingw-w64 into
+# tests/samples/bin/.
 #
 # Usage: scripts/build-samples.sh
 set -euo pipefail
@@ -14,9 +15,10 @@ readonly SAMPLES=(
   "d3d9:d3d9" "d3d10:d3d10,dxgi" "d3d11:d3d11,dxgi" "d3d12:d3d12,dxgi,dxguid" "steam_missing_iface:"
   "text_metrics:gdi32,user32" "fullscreen_crash:gdi32,user32:windows" "media:mfplat,mfreadwrite,mfuuid,ole32"
   "debug_overflow:" "debugger_env:" "debug_registers:" "mshtml:ole32,oleaut32,user32" "steam_launcher_chain:advapi32"
+  "x87_callee_saved:"
 )
 # Samples also built as 32-bit executables (<name>_test32.exe), for the i386 side of the runtime. Same format.
-readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "steam_missing_iface:" "mshtml:ole32,oleaut32,user32")
+readonly SAMPLES_I386=("d3d10:d3d10,dxgi" "steam_missing_iface:" "mshtml:ole32,oleaut32,user32" "x87_callee_saved:")
 # The stand-ins for Valve's steamclient DLL (tests/samples/steamclient_standin.c), which scripts/smoke.sh feeds to the
 # launcher as the files setup would fetch: <mingw triplet>:<file name>:<output folder>:<image base>. Each is linked at
 # the image base of the Steam client sample of its bitness (the default one of an executable), so that Wine has to

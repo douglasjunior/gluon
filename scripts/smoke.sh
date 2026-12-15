@@ -462,6 +462,10 @@ main() {
   run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "$(delay_imports_skip)" check_pe_delay_imports
   run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
     gluon_wined3d "$SAMPLES/debug_registers_test.exe"
+  run_check "x87 instructions keep callee-saved registers" 1 "" \
+    gluon_wined3d "$SAMPLES/x87_callee_saved_test.exe"
+  run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/x87_callee_saved_test32.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment

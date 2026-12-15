@@ -1,0 +1,34 @@
+What: builds FEX's Windows targets (libarm64ecfex.dll and libwow64fex.dll) without clang::preserve_all, whatever the
+Clang version, so the JIT spills every static register around an interpreter fallback call instead of relying on the
+fallback to preserve them. The -fno-asynchronous-unwind-tables that only worked around preserve_all is dropped with it.
+Why: Clang's Windows AArch64 and ARM64EC frame lowering can place a preserve_all function's locals over its
+callee-saved register save area (https://github.com/llvm/llvm-project/issues/242966, fix proposed in
+https://github.com/llvm/llvm-project/pull/244955, in no release). The x87 fallbacks for f2xm1, fsin, fcos and fpatan
+returned with x27 (guest rbx on ARM64EC) holding the CpuStateFrame pointer, and those for fyl2x and fcomi with x19
+(guest r12), which crashed 64-bit Wine Gecko. Upstream FEX main (5c82a4d3cc) still enables preserve_all for llvm-mingw
+22.1 and later. Disabling it on Windows clang is what upstream did before (FEX-Emu/FEX#3275).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -255,16 +255,14 @@
+ unset(CMAKE_REQUIRED_FLAGS)
+ if (HAS_CLANG_PRESERVE_ALL)
+   message(STATUS "Clang version ${CMAKE_CXX_COMPILER_VERSION}")
+-  set(CLANG_MINIMUM_VERSION 22.1)
+-  if (MINGW AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${CLANG_MINIMUM_VERSION})
++  if (MINGW)
++    # On Windows targets Clang can lay out a preserve_all function's locals over its callee-saved register save area,
++    # so the function returns with a register such as x19, x27 or x28 holding one of its locals:
++    # https://github.com/llvm/llvm-project/issues/242966. No Clang release has the fix yet.
+     message(STATUS "Ignoring broken clang::preserve_all support")
+     set(HAS_CLANG_PRESERVE_ALL FALSE)
+   else()
+     message(STATUS "Has clang::preserve_all")
+-    if (MINGW)
+-      message(STATUS "Disabling asynchronous-unwind-tables due to bug with preserve_all and mingw")
+-      add_compile_options(-fno-asynchronous-unwind-tables)
+-    endif()
+   endif()
+ endif()
+ 
