@@ -53,15 +53,18 @@ All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (
 6. `cx`.
 
 What a game requires of its runtime is one fact, `RuntimeRequirement`, derived from `D3D12Routing`'s outcome before
-the choice: a game the launcher detects as Direct3D 12 requires a D3D12 backend (`WineVariant.supportsD3D12`; today
-only `cx`, through D3DMetal), and a game whose `GLUON_D3D11` already names D3DMetal (its quirk, or the user) requires
+the choice: a run whose launch arguments ask for Direct3D 12 (`-dx12` and the like, ADR 0041) requires a D3D12 backend
+(`WineVariant.supportsD3D12`; today only `cx`, through D3DMetal), and a game whose `GLUON_D3D11` already names D3DMetal (its quirk, or the user) requires
 D3DMetal itself (`supportsD3DMetal`). `WineVariant.satisfies` answers it. When rules 4 to 6 chose a variant that does
 not satisfy it, the launcher takes the first one that does; an explicit choice (rules 1 to 3) is never overridden, and
 Gluon.app does not offer such a variant for the game. The launcher records the requirement in the game's file, so the
 app resolves the same runtime. If that runtime is not installed, the launcher stops and Gluon.app asks whether to
 download it, as for any missing runtime, saying that the game uses DirectX 12 or runs with D3DMetal. The rules follow
 the properties, so a game that only needs Direct3D 12 can run on `arm64` once it has a D3D12 backend, while a game set
-to D3DMetal still needs `cx`.
+to D3DMetal still needs `cx`. Direct3D 12 files in the install require nothing: they still send the game to D3DMetal on
+`cx`, but such an install often runs another version too (Sniper Elite 4's launcher offers DX11 and DX12, and runs
+DX11 on `arm64` through DXMT), so they never override the variant a quirk or the default chose. A game that has only
+Direct3D 12 and fails there gets the failed-run offer of the other runtime.
 
 The launcher then works on `runtimes/<variant>/` exactly as it worked on its own directory before. Translation (Rosetta
 or FEX), D3DMetal support and the Windows architecture directories are properties of `WineVariant`; `GLUON_ARCH` is

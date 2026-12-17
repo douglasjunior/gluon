@@ -10,18 +10,20 @@ enum D3D12Routing {
         /// Detection did not run (opted out, GLUON_D3D11 names another backend, no program) or found nothing, or the
         /// game's arguments ask for Direct3D 11.
         case notRouted
-        /// The game was sent to D3DMetal; `reason` is what the detector saw (a file name, or the launch argument).
-        case routed(reason: String)
+        /// The game was sent to D3DMetal, on the runtimes that have it; the finding says what the detector saw.
+        case routed(D3D12Detector.Finding)
         /// GLUON_D3D11 already names D3DMetal, set by the per-game table or by the user: whoever set it decided the
         /// game needs it, and nothing is left to detect.
         case preset
 
-        /// What the game requires of its runtime: a routed game is a Direct3D 12 game and needs any backend for it;
-        /// a preset one was sent to D3DMetal by name and needs D3DMetal itself.
+        /// What the game requires of its runtime. A run that asks for Direct3D 12 needs a backend for it. Direct3D 12
+        /// files in the install require nothing: such a game may run another version (Sniper Elite 4's launcher offers
+        /// DX11 and DX12), so a runtime without D3DMetal still runs it through its own backends, and a game that only
+        /// has DX12 gets the run suggestion after it fails. A preset game was sent to D3DMetal by name and needs it.
         var requirement: RuntimeRequirement {
             switch self {
             case .notRouted: return .none
-            case .routed: return .direct3D12
+            case .routed(let finding): return finding.evidence == .launchArgument ? .direct3D12 : .none
             case .preset: return .d3dMetal
             }
         }
@@ -45,15 +47,15 @@ enum D3D12Routing {
         Quirks.applyDefaults(env: &decided)
         if let raw = decided.nonEmpty(EnvKey.d3d11), Backend(rawValue: raw.lowercased()) == .d3dmetal { return .preset }
         guard isUndecided(env: decided), let program = args.first else { return .notRouted }
-        let reason = D3D12Detector.reason(cacheDir: cacheDir, env: env, program: program,
-                                          arguments: args.dropFirst(), ops: ops)
-        return reason.isEmpty ? .notRouted : .routed(reason: reason)
+        let finding = D3D12Detector.finding(cacheDir: cacheDir, env: env, program: program,
+                                            arguments: args.dropFirst(), ops: ops)
+        return finding.map(Outcome.routed) ?? .notRouted
     }
 
     /// Sends a routed game to D3DMetal.
     static func apply(_ outcome: Outcome, env: inout [String: String], ops: Ops) {
-        guard case .routed(let reason) = outcome else { return }
+        guard case .routed(let finding) = outcome else { return }
         env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
-        ops.notice(notice(reason: reason))
+        ops.notice(notice(reason: finding.reason))
     }
 }

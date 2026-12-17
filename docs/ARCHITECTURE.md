@@ -91,7 +91,8 @@ The variant is a launcher input, not a build option of it: `VariantResolver` pic
 in `games/<appid>.json`, a quirk, the default chosen at setup, then `cx`) and the launcher works on that runtime
 ([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). What the game requires of its runtime
 (`RuntimeRequirement`: nothing, a Direct3D 12 backend, or D3DMetal by name) is decided before the pick
-(`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime), and a pick the user did not make
+(`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime; only a launch argument makes
+Direct3D 12 a requirement), and a pick the user did not make
 that does not satisfy it (`WineVariant.satisfies`, over `supportsD3D12` and `supportsD3DMetal`) is replaced by the
 first runtime that does and runs on this macOS, so the rule follows the properties when `arm64` gains Direct3D 12. The
 launcher records the requirement in the game's file so that Gluon.app resolves the same runtime for its labels and
@@ -137,9 +138,10 @@ The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment
 environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
 first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
 swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing` (a separate
-launch step) runs automatic D3D12 detection (`D3D12Detector.reason`) when `GLUON_D3D11` is still unset and sets it to
-`d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(reason:)`, or `preset` when `GLUON_D3D11` already names
-D3DMetal) is the game's `RuntimeRequirement`, which the runtime choice and the failed-run offer take. The game's own
+launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and sets it to
+`d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11` already names
+D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12, one from the
+install's files nothing), which the runtime choice and the failed-run offer take. The game's own
 arguments decide first and the install's file names otherwise
 ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
 lower DirectX state.

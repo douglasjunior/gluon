@@ -154,8 +154,9 @@ Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, wit
 
 Rules 4 to 6 are suggestions. One that names a runtime without what the game requires is replaced by the first runtime
 that has it (today `cx`), and the dry run and the launcher's notices name that ("the game's need for Direct3D 12, in
-place of <rule>", or "for D3DMetal"). A game requires a Direct3D 12 backend when the detection below finds it (the
-game's launch arguments, else file names in its install), and D3DMetal itself when `GLUON_D3D11` already names
+place of <rule>", or "for D3DMetal"). A run requires a Direct3D 12 backend when its launch arguments ask for it
+(`-dx12` and the like, below); Direct3D 12 file names in the install route it to D3DMetal on `cx` but require nothing,
+since such a game may also run DX11. It requires D3DMetal itself when `GLUON_D3D11` already names
 `d3dmetal` (a quirk, or you). Rules 1 to 3 are your word and are never replaced, so a Direct3D 12 game you put on
 `arm64` runs there without D3DMetal. When no runtime that has what the game requires runs on this macOS, the launch
 stops with a `gluon:` line saying so.
