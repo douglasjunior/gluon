@@ -96,7 +96,7 @@ public struct SetupFlow {
         }
     }
 
-    /// The install step: Gluon works without the files, so being offline is reported and setup goes on.
+    /// The setup step: Gluon works without the files, so being offline is reported and setup goes on.
     private func fetchLegacyCompatIfPossible(_ out: Output) async throws {
         do {
             try await fetchLegacyCompat(onLine: out.log)
@@ -145,12 +145,8 @@ public struct SetupFlow {
                         onStep: ((InstallStep) -> Void)? = nil, onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
         guard setup.toolSourceIsComplete else { throw SetupError(setup.missingToolMessage) }
-        try requireInstalled(defaultVariant)
-
-        try await saveDefaultVariant(defaultVariant, out)
+        try await prepareGames(defaultVariant, out, onStep)
         if !skipGptk, defaultVariant.supportsD3DMetal { await checkGptk(out) }
-        onStep?(.legacyCompat)
-        try await fetchLegacyCompatIfPossible(out)
         onStep?(.register)
         try await registerGluon(out)
         onStep?(.enabler)
@@ -165,11 +161,21 @@ public struct SetupFlow {
 
     /// Sets Gluon up for a try-out, with `defaultVariant` as the runtime of games that choose none, and opens Steam
     /// with it. Like `install`, that runtime must be installed first (`provideRuntime`).
-    public func tryOut(defaultVariant: WineVariant, setDefault: Bool,
+    public func tryOut(defaultVariant: WineVariant, setDefault: Bool, onStep: ((InstallStep) -> Void)? = nil,
                        onLine: ((String) -> Void)? = nil) async throws -> CompatLaunchResult {
-        try requireInstalled(defaultVariant)
-        try await saveDefaultVariant(defaultVariant, Output(log: { onLine?($0) }))
+        try await prepareGames(defaultVariant, Output(log: { onLine?($0) }), onStep)
+        onStep?(.openSteam)
         return await openSteamWithGluon(setDefault: setDefault, onLine: onLine)
+    }
+
+    /// What games need in either setup, before Gluon is attached to Steam: the runtime of games that choose none, and
+    /// Valve's legacycompat files (ADR 0039), which an uninstall removes.
+    private func prepareGames(_ defaultVariant: WineVariant, _ out: Output,
+                              _ onStep: ((InstallStep) -> Void)?) async throws {
+        try requireInstalled(defaultVariant)
+        try await saveDefaultVariant(defaultVariant, out)
+        onStep?(.legacyCompat)
+        try await fetchLegacyCompatIfPossible(out)
     }
 
     /// Opens Steam with Gluon without changing Steam.app (`SteamSetup.launchCompat`): the try-out's launch, from setup

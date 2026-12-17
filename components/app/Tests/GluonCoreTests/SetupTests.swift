@@ -357,9 +357,12 @@ final class SetupTests: XCTestCase {
     func testTryOutFlowSavesTheRuntimeChoiceAndOpensSteamWithGluon() async throws {
         let (e, s) = try makeEnv()
         _ = try config(e.paths, gameEntry)
-        var out: [String] = []
-        let r = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: true, onLine: { out.append($0) })
+        var steps: [InstallStep] = [], out: [String] = []
+        let r = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: true, onStep: { steps.append($0) },
+                                             onLine: { out.append($0) })
         XCTAssertTrue(r.launched)
+        XCTAssertEqual(steps, [.legacyCompat, .openSteam])
+        XCTAssertEqual(e.signed.legacyCompatFetches, 1, "a try-out gets Valve's files like an install")
         XCTAssertEqual(GluonSettings.load(e.paths).defaultVariant, .cx, "games that choose none use the chosen runtime")
         XCTAssertTrue(try String(contentsOf: s.configFile).contains("\"0\""))
         XCTAssertEqual(e.signed.opened.count, 1)
@@ -420,6 +423,23 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(out.contains { $0.contains("Could not get them: could not download") })
         XCTAssertTrue(s.toolLink.isSymlink)
         XCTAssertTrue(s.enablerDestination.isRegularFile)
+    }
+
+    func testTryOutAfterAnUninstallGetsValvesFilesAgain() async throws {
+        let (e, s) = try makeEnv()
+        _ = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: false)
+        try await testFlow(s).uninstall()
+        _ = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: false)
+        XCTAssertEqual(e.signed.legacyCompatFetches, 2, "the uninstall removed them, so the next try-out fetches again")
+    }
+
+    func testTryOutGoesOnWhenValvesFilesCannotBeFetched() async throws {
+        let (e, s) = try makeEnv()
+        e.signed.legacyCompatFailure = SetupError("could not download steam_client_ubuntu12 from Valve: offline")
+        var out: [String] = []
+        let r = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: false, onLine: { out.append($0) })
+        XCTAssertTrue(r.launched)
+        XCTAssertTrue(out.contains { $0.contains("Could not get them: could not download") })
     }
 
     func testFetchingValvesFilesAloneReportsItsFailure() async throws {

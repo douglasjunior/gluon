@@ -10,7 +10,7 @@ public enum SetupJobPlan {
             }
             return ids + [JobStepID.reopen]
         case .tryOut:
-            return [JobStepID.runtime, JobStepID.quit, JobStepID.openTryOut]
+            return [JobStepID.runtime, JobStepID.quit, JobStepID.legacyCompat, JobStepID.openTryOut]
         case .restore:
             return [JobStepID.quit, JobStepID.remove, JobStepID.reopen]
         case .uninstall:
