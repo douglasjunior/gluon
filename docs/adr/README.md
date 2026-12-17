@@ -41,14 +41,14 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0025](0025-own-steam-integration.md) | Gluon's own Steam integration (enabler, overlay shim, lsteamclient patches) | Accepted | 2026-12-06 |
 | [0026](0026-own-lsteamclient-patches.md) | Own lsteamclient patch series and SBOM pin | Amended by 0035, 0040, 0051 | 2026-12-06 |
 | [0027](0027-own-overlay-shim.md) | Own overlay shim and keeping overlay-glfix separate | Amended by 0051 | 2026-12-06 |
-| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035, 0036, 0055 | 2026-12-06 |
+| [0028](0028-own-enabler.md) | Own enabler (`components/enabler`) | Amended by 0035, 0036, 0055, 0058 | 2026-12-06 |
 | [0029](0029-steam-integration-hardening-and-guardrails.md) | Steam integration hardening and guardrails | Superseded by 0035 | 2026-12-07 |
 | [0030](0030-lint-rule-conflicts-and-pinned-ci-tools.md) | Lint rule conflicts and pinned CI tools | Superseded by 0035 | 2026-12-07 |
 | [0031](0031-lossy-utf8-helper-and-unified-lint-tools.md) | LossyUTF8 helper and unified local/CI lint tools | Superseded by 0035 | 2026-12-07 |
 | [0032](0032-gptk-import-only-no-redistribution.md) | Apple Game Porting Toolkit (D3DMetal) is never redistributed | Accepted | 2026-12-07 |
 | [0033](0033-lsteamclient-redistribution-and-licensing.md) | Distribute compiled lsteamclient under Steamworks SDK and LGPL terms | Amended by 0040 | 2026-12-07 |
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
-| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Accepted | 2026-12-07 |
+| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Amended by 0058 | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0043 | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
@@ -69,3 +69,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |
 | [0056](0056-native-arm64-variant-with-fex.md) | Native arm64 Wine variant with ARM64EC and FEX | Proposed | 2026-12-14 |
 | [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Proposed | 2026-12-14 |
+| [0058](0058-steam-build-identified-by-steamclient-uuid.md) | The Steam build is identified by steamclient.dylib, and code-visible values are read from the code | Proposed | 2026-12-17 |

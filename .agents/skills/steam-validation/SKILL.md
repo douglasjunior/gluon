@@ -47,8 +47,8 @@ Paths: `STEAM_DIR="$HOME/Library/Application Support/Steam"`,
 ## Degradation check
 
 To show that a broken feature degrades instead of breaking Steam, start Steam in try-out mode with
-`GLUON_ENABLER_STEAM_BUILD` set to a build that has no anchor file (read in `components/enabler/core/enabler_config.c`):
-the `steamclient.dylib` features must report `failed` with `unvalidated steam build`, Steam must keep running, and
+`GLUON_ENABLER_ANCHORS_DIR` set to an empty folder (read in `components/enabler/core/enabler_config.c`): the
+`steamclient.dylib` features must report `failed` with `unvalidated steam build`, Steam must keep running, and
 Gluon.app's Home must show the Steam compatibility notice.
 
 ## Pitfalls

@@ -141,17 +141,26 @@ would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsge
 ### Anchors
 
 Everything that depends on the Steam build lives in `components/enabler/anchors/<build>.json`, never in C code: the
-strings that locate functions, the expected instruction values the locators verify, structure offsets and strides,
-message ids and sizes, and the `steamui` anchors with the scripts that contain them. The build number comes from
-`Steam.AppBundle/Steam/Contents/MacOS/package/steam_client_osx.manifest`.
+strings and scan windows that locate functions, the instruction constants the locators verify, the values no
+instruction shows, message ids and sizes, and the `steamui` anchors with the scripts that contain them. Values that
+instructions show (the compatibility manager's enabled flag, the tool vector, mapping and tool entry layout, the CEG
+job's offsets) are read from the code and are not in the file
+([ADR 0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)).
+
+The file is chosen by the arm64 `LC_UUID` of `steamclient.dylib`, not by a Steam manifest: the file records it as
+`steamclient_uuid`, and the enabler reads the UUID from the headers of
+`Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start and loads the file whose UUID matches (two matching
+files are an error). Before hooking, it checks the image dyld mapped against the file's UUID again and refuses the
+hooks on a mismatch (`steamclient.dylib differs from its anchor file`). The build id in `steam_build` is only the
+file's label.
 
 - A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer are
   checked against that buffer when the file loads.
 - Values the locators can confirm in the binary are confirmed at startup; a mismatch fails that feature.
 - Values that cannot be confirmed from code (C++ layouts of Steam's types) are kept in a separate `unverified_layout`
   section so their status is visible.
-- Without a valid file for the running build, every hook into `steamclient.dylib` and `webpatch` refuse to install and
-  report `unvalidated steam build`; `spawn_filter` still runs.
+- Without a valid file for the running `steamclient.dylib`, every hook into `steamclient.dylib`, `ceg_servicecall` and
+  `webpatch` refuse to install and report `unvalidated steam build`; `spawn_filter` still runs.
 
 Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
 
@@ -169,6 +178,8 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 
 - `process` is `steam_osx` or `steam_helper`; `feature` is one of the feature names above; `state` is `ok`, `pending`,
   `failed` or `skipped` (disabled with `GLUON_ENABLER_DISABLE`).
+- `steam_build` is the label of the anchor file matched by the `steamclient.dylib` UUID, and `unknown` when no file
+  matches.
 - `pending` means "not decided yet" and is never shown as a failure; `failed` is written only when the failure is
   established.
 - Lines are appended; the file is truncated only when it grows past a size limit. A reader takes the state of each
