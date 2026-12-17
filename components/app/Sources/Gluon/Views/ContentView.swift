@@ -115,7 +115,7 @@ struct ContentView: View {
                 Your games and saves are not deleted.
                 """
                 : """
-                Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the \
+                Steam will close. Gluon is taken out of Steam, and Gluon's files, including the \
                 downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and \
                 saves are not deleted.
                 """,

@@ -10,13 +10,13 @@ final class SetupJobPlanTests: XCTestCase {
     }
 
     func testTryOutGetsTheRuntimeThenOpensSteamWithGluon() {
-        XCTAssertEqual(SetupJobPlan.stepIDs(for: .tryOut, setDefault: true), ["runtime", "quit", "open"],
+        XCTAssertEqual(SetupJobPlan.stepIDs(for: .tryOut, setDefault: true), ["runtime", "quit", "legacycompat", "open"],
                        "Steam.app is not changed; the default goes with the launch")
     }
 
     func testTheFirstSteamStepFollowsTheRuntimeAndQuit() {
         XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .install), "legacycompat")
-        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .tryOut), "open")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .tryOut), "legacycompat")
         XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .restore), "remove")
         XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .uninstall), "remove")
     }
@@ -55,5 +55,11 @@ final class SetupJobPlanTests: XCTestCase {
             XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: true), .home)
             XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: false), .home)
         }
+    }
+
+    func testOnlyJobsThatEndByReopeningSteamSayTheyReopenIt() {
+        XCTAssertTrue(SetupJobPlan.reopensSteam(for: .install))
+        XCTAssertTrue(SetupJobPlan.reopensSteam(for: .restore))
+        XCTAssertFalse(SetupJobPlan.reopensSteam(for: .uninstall), "an uninstall leaves Steam closed")
     }
 }

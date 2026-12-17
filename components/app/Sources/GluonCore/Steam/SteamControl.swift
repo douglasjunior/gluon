@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import GluonKit
 
-/// Detects, quits and opens Steam: `pgrep`, the macOS quit event and `open`.
+/// Detects, quits and opens Steam: `pgrep`, the macOS quit event, Apple Events to the running Steam and `open`.
 public enum SteamControl {
     private static let bundleIdentifier = "com.valvesoftware.steam"
 
@@ -12,7 +12,7 @@ public enum SteamControl {
     }
 
     /// Asks Steam to quit and waits for it to exit. Steam ignores SIGTERM, so this uses the macOS quit event
-    /// (`NSRunningApplication.terminate()`), then, if Steam is still up after `retryAfter`, `open steam://exit`.
+    /// (`NSRunningApplication.terminate()`), then, if Steam is still up after `retryAfter`, its `steam://exit` URL.
     /// Never kills the process: Steam must be able to save its state. Returns false if it is still running at
     /// `timeout`.
     public static func quit(timeout: TimeInterval = 45, retryAfter: TimeInterval = 8,
@@ -39,16 +39,39 @@ public enum SteamControl {
 
     public static func requestQuitEvent() async {
         await MainActor.run {
-            for app in NSWorkspace.shared.runningApplications
-            where app.bundleIdentifier == bundleIdentifier
-                || app.executableURL?.lastPathComponent == SteamProcess.name {
-                _ = app.terminate()
-            }
+            for app in runningSteam() { _ = app.terminate() }
         }
     }
 
+    /// Sends `steam://exit` to the Steam processes that are running, as a "get URL" Apple Event addressed to each by
+    /// its pid. Steam often takes longer than `retryAfter` to quit; `open steam://exit` reaching it after it has
+    /// exited would launch Steam again, so the URL never goes through Launch Services.
     public static func requestSteamExitURL() async {
-        _ = try? await ProcessRunner.run("/usr/bin/open", ["steam://exit"], timeout: 10)
+        let pids = await MainActor.run { runningSteam().map(\.processIdentifier) }
+        await Task.detached {
+            for pid in pids { sendURL(exitURL, toProcess: pid) }
+        }.value
+    }
+
+    private static let exitURL = "steam://exit"
+    /// Long enough for macOS to deliver the event; Steam does not reply to it.
+    private static let appleEventTimeout: TimeInterval = 5
+
+    @MainActor
+    private static func runningSteam() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == bundleIdentifier || $0.executableURL?.lastPathComponent == SteamProcess.name
+        }
+    }
+
+    private static func sendURL(_ url: String, toProcess pid: pid_t) {
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kInternetEventClass),
+                                           eventID: AEEventID(kAEGetURL),
+                                           targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+                                           returnID: AEReturnID(kAutoGenerateReturnID),
+                                           transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(NSAppleEventDescriptor(string: url), forKeyword: AEKeyword(keyDirectObject))
+        _ = try? event.sendEvent(options: [.noReply], timeout: appleEventTimeout)
     }
 
     public static func launch(appPath: String) async -> Bool {
