@@ -83,6 +83,8 @@ public struct Paths: Sendable {
     /// The last verified runtime catalog with its signature, and the highest catalog sequence accepted
     /// (`RuntimeCatalogCache`).
     public var catalogDir: URL { appSupport.appendingPathComponent(Self.catalogFolderName) }
+    /// The launcher's per-game files (`GameState`).
+    public var gamesDir: URL { URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)) }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
     public var steamSupport: URL {
@@ -97,7 +99,7 @@ public struct Paths: Sendable {
         [stateFile, settingsFile, appSupport.appendingPathComponent(GptkLocation.appSupportFolder),
          appSupport.appendingPathComponent(Self.anchorsFolderName), legacyCompatDir,
          appSupport.appendingPathComponent(Context.steamStatusFileName),
-         URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)), toolDir, runtimesDir, catalogDir]
+         gamesDir, toolDir, runtimesDir, catalogDir]
             + toolWorkDirs()
     }
 

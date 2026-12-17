@@ -35,6 +35,14 @@ extension AppModel {
         }
     }
 
+    /// Home follows the launcher's game files while it is shown: a run records a game's runtime, its requirement or a
+    /// pending download, and Home shows it at once. The offers stay with the launcher, which brings Gluon forward when
+    /// it has one.
+    func watchGameFiles(_ on: Bool) {
+        guard on != (gameFilesWatcher != nil), !dryRun else { return }
+        gameFilesWatcher = on ? DirectoryWatcher(directory: paths.gamesDir) { [weak self] in self?.refreshHome() } : nil
+    }
+
     /// Re-reads Home and writes a pending choice. Run when Gluon starts on Home and when it comes back to the front,
     /// which is often right after the user quit Steam.
     func syncHome() {

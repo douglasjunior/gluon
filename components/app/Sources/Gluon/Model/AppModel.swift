@@ -18,7 +18,9 @@ final class AppModel: ObservableObject {
 
     // MARK: Navigation and persisted state
 
-    @Published var route: Route = .welcome
+    @Published var route: Route = .welcome {
+        didSet { watchGameFiles(route == .home) }
+    }
     @Published var state = SetupState()
     @Published var settings = GluonSettings()
 
@@ -103,6 +105,9 @@ final class AppModel: ObservableObject {
     var runtimeTasks: [WineVariant: Task<Bool, Never>] = [:]
     var catalogTask: Task<Void, Never>?
     lazy var suggestionPresenter = makeSuggestionPresenter()
+    /// Watches the launcher's game files while Home is shown, so it follows a game's run while Gluon is in the
+    /// background.
+    var gameFilesWatcher: DirectoryWatcher?
     var afterQuitConfirm: (() -> Void)?
 
     // MARK: Derived state
