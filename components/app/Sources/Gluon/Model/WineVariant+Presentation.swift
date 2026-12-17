@@ -60,9 +60,10 @@ extension WineVariant {
         }
     }
 
-    /// The name in a menu, which cannot show the note in a separate view.
+    /// The name in a menu, which cannot show the note in a separate view. A dash keeps it apart from the parentheses
+    /// the title already has.
     func menuTitle(on macOS: OperatingSystemVersion, requirement: RuntimeRequirement) -> String {
-        unavailableNote(on: macOS, requirement: requirement).map { "\(title) (\($0))" } ?? title
+        unavailableNote(on: macOS, requirement: requirement).map { "\(title) — \($0)" } ?? title
     }
 
     /// The card's badge; nil when the runtime needs none.

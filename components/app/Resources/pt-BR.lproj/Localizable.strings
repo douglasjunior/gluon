@@ -270,7 +270,7 @@
 "Get %@" = "Obter o %@";
 "Gluon downloads it during setup (%@)." = "O Gluon baixa isso durante a configuração (%@).";
 "Run %@ with %@?" = "Rodar %@ com o %@?";
-"Default (%@)" = "Padrão (%@)";
+"Default: %@" = "Padrão: %@";
 "%@ needs %@" = "%@ precisa do %@";
 "Not installed" = "Não instalado";
 "Update available" = "Atualização disponível";

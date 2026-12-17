@@ -33,7 +33,7 @@ struct GameCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             OptionRow(title: Text("Runs with"), caption: Text("If a game has problems, try the other option.")) {
                 Picker(selection: selection) {
-                    Text(verbatim: L("Default (%@)", model.defaultVariant(of: game.id).title)).tag(WineVariant?.none)
+                    Text(verbatim: L("Default: %@", model.defaultVariant(of: game.id).title)).tag(WineVariant?.none)
                     ForEach(WineVariant.allCases, id: \.self) { variant in
                         Text(verbatim: variant.menuTitle(on: model.macOS, requirement: model.requirement(of: game.id)))
                             .tag(WineVariant?.some(variant))
