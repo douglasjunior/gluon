@@ -396,19 +396,23 @@ check_long_debug_message() {
   [[ "$printed" == *"...[truncated]"* ]] || { echo "the long message was not cut"; return 1; }
 }
 
-# A game in a Steam library with a long path, run as Steam runs it (the install path and the library paths in the
-# environment): the game drive makes the library's parent S:, so the process starts from S:\steamapps\common\...
-# (ADR 0053) and not from Z:\ and the whole Mac path; GLUON_GAME_DRIVE=0 leaves it on Z:.
+# A game in a Steam library with a long path and a name outside ASCII, run as Steam runs it (its install path in the
+# environment): the game drive makes the library S:, so the process starts from S:\steamapps\common\... (ADR 0053) and
+# not from Z:\ and the whole Mac path; a run without Steam's variables keeps the drive; GLUON_GAME_DRIVE=0 leaves the
+# game on Z:.
 check_game_drive() {
-  local library="$GAMEDRIVE_OUT/Library/Application Support/Steam" game printed
-  game="$library/steamapps/common/Crash Bandicoot - N Sane Trilogy"
+  local library="$GAMEDRIVE_OUT/Library/Application Support/Steam" name='My Game – Édition' game printed
+  game="$library/steamapps/common/$name"
   mkdir -p "$game" || return 1
   cp "$SAMPLES/module_path_test.exe" "$game/" || return 1
-  printed="$(STEAM_COMPAT_INSTALL_PATH="$game" STEAM_COMPAT_LIBRARY_PATHS="$library/steamapps" \
+  printed="$(STEAM_COMPAT_INSTALL_PATH="$game" \
     gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" || { echo "$printed"; return 1; }
-  [[ "$printed" == *'module_path: S:\steamapps\common\Crash Bandicoot - N Sane Trilogy\module_path_test.exe'* ]] ||
+  [[ "$printed" == *"module_path: S:\\steamapps\\common\\$name\\module_path_test.exe"* ]] ||
     { echo "not started from S:: ${printed##*$'\n'}"; return 1; }
-  printed="$(GLUON_GAME_DRIVE=0 STEAM_COMPAT_INSTALL_PATH="$game" STEAM_COMPAT_LIBRARY_PATHS="$library/steamapps" \
+  printed="$(gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" ||
+    { echo "$printed"; return 1; }
+  [[ "$printed" == *"module_path: S:\\"* ]] || { echo "a run without Steam's variables lost S:: ${printed##*$'\n'}"; return 1; }
+  printed="$(GLUON_GAME_DRIVE=0 STEAM_COMPAT_INSTALL_PATH="$game" \
     gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" || { echo "$printed"; return 1; }
   [[ "$printed" == *"module_path: Z:"* ]] || { echo "GLUON_GAME_DRIVE=0 did not leave the game on Z:: ${printed##*$'\n'}"; return 1; }
 }
