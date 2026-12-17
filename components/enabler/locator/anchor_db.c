@@ -2,8 +2,10 @@
 
 #include "core/enabler_io.h"
 #include "core/enabler_text.h"
+#include "locator/macho_identity.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -28,6 +30,7 @@ typedef enum {
     FIELD_OBJECT,
     FIELD_EXACT_INT,    /* a number that must equal exact_int */
     FIELD_EXACT_STRING, /* a string that must equal exact_string */
+    FIELD_UUID,         /* a MachoUuid in its upper-case text form */
 } FieldKind;
 
 typedef struct Field {
@@ -50,6 +53,7 @@ typedef struct Field {
 #define STR(k, member)         {.key = (k), .kind = FIELD_STRING, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
 #define STR_LIST(k, member, count_member, max)                                                                         \
     {.key = (k), .kind = FIELD_STRING_LIST, .offset = DB(member), .capacity = (max), .count_offset = DB(count_member)}
+#define UUID(k, member)             {.key = (k), .kind = FIELD_UUID, .offset = DB(member)}
 #define EXACT_INT(k, member, value) {.key = (k), .kind = FIELD_EXACT_INT, .offset = DB(member), .exact_int = (value)}
 #define EXACT_STR(k, member, value)                                                                                    \
     {.key = (k),                                                                                                       \
@@ -194,6 +198,7 @@ static const Field k_webpatch[] = {
 static const Field k_root[] = {
     EXACT_INT("schema_version", schema_version, ANCHOR_SCHEMA_VERSION),
     STR("steam_build", steam_build),
+    UUID("steamclient_uuid", steamclient_uuid),
     EXACT_STR("arch", arch, "arm64"),
     OBJECT("anchors", k_anchors),
     OBJECT("webpatch", k_webpatch),
@@ -289,6 +294,16 @@ static bool parse_string(Parser *p, char *dst, size_t cap) {
     return text_parse_quoted_string(&p->cursor, dst, cap) && dst[0] != '\0';
 }
 
+static bool parse_uuid(Parser *p, const Field *f, const char *path) {
+    char text[MACHO_UUID_TEXT_BYTES];
+    text_skip_ws(&p->cursor);
+    if (!text_parse_quoted_string(&p->cursor, text, sizeof(text)) ||
+        !macho_uuid_parse(text, (MachoUuid *)(void *)(p->db + f->offset))) {
+        return fail(p, "invalid value for '%s'", path);
+    }
+    return true;
+}
+
 static bool parse_string_list(Parser *p, const Field *f, const char *path) {
     char (*entries)[ANCHOR_STR_MAX] = (char (*)[ANCHOR_STR_MAX])(p->db + f->offset);
     size_t *count = (size_t *)(p->db + f->count_offset);
@@ -340,6 +355,8 @@ static bool parse_field(Parser *p, const Field *f, const char *path) {
         return parse_string_list(p, f, path);
     case FIELD_STRING:
         return parse_string(p, dst, f->capacity) || fail(p, "invalid value for '%s'", path);
+    case FIELD_UUID:
+        return parse_uuid(p, f, path);
     case FIELD_EXACT_STRING:
         if (!parse_string(p, dst, f->capacity)) return fail(p, "invalid value for '%s'", path);
         return strcmp(dst, f->exact_string) == 0 || fail(p, "unsupported value for '%s'", path);
@@ -505,20 +522,75 @@ bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_
     return ok;
 }
 
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap) {
+/* Reads one candidate file of the folder; true when it parses and is for steamclient_uuid. */
+static bool candidate_matches(const char *dir, const char *name, const MachoUuid *steamclient_uuid, AnchorDB *out) {
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
-    AnchorDB parsed;
-    if (!anchor_db_read_file(path, &parsed, err, err_cap)) {
-        memset(out, 0, sizeof(*out));
+    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path)) return false;
+    char ignored[192];
+    return anchor_db_read_file(path, out, ignored, sizeof(ignored)) &&
+           macho_uuid_equal(&out->steamclient_uuid, steamclient_uuid);
+}
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* The names of the *.json files of dir, sorted; the caller frees each name and the array. */
+static char **list_json_files(const char *dir, size_t *count) {
+    *count = 0;
+    DIR *d = opendir(dir);
+    if (!d) return NULL;
+    size_t cap = 0;
+    char **names = NULL;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        size_t len = strlen(e->d_name);
+        if (len <= strlen(".json") || strcmp(e->d_name + len - strlen(".json"), ".json") != 0) continue;
+        if (*count == cap) {
+            size_t new_cap = cap ? cap * 2 : 16;
+            char **grown = realloc(names, new_cap * sizeof(*names));
+            if (!grown) break;
+            names = grown;
+            cap = new_cap;
+        }
+        char *copy = strdup(e->d_name);
+        if (!copy) break;
+        names[(*count)++] = copy;
+    }
+    closedir(d);
+    if (names) qsort(names, *count, sizeof(*names), compare_names);
+    return names;
+}
+
+bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
+                    size_t err_cap) {
+    memset(out, 0, sizeof(*out));
+    size_t count = 0;
+    char **names = list_json_files(anchors_dir, &count);
+    AnchorDB found = {0};
+    size_t matches = 0;
+    for (size_t i = 0; i < count; i++) {
+        AnchorDB candidate;
+        if (candidate_matches(anchors_dir, names[i], steamclient_uuid, &candidate)) {
+            if (matches == 0) found = candidate;
+            matches++;
+        }
+        free(names[i]);
+    }
+    free(names);
+    if (matches > 1) {
+        set_error(err, err_cap, "%s", "two anchor files for one steamclient.dylib");
         return false;
     }
-    if (strcmp(parsed.steam_build, steam_build) != 0) {
-        memset(out, 0, sizeof(*out));
-        set_error(err, err_cap, "the file is for Steam build %s", parsed.steam_build);
+    if (matches == 0) {
+        char text[MACHO_UUID_TEXT_BYTES];
+        macho_uuid_format(steamclient_uuid, text);
+        if (err && err_cap > 0) {
+            snprintf(err, err_cap, "no anchor file in %s is for steamclient.dylib %s", anchors_dir, text);
+        }
         return false;
     }
-    parsed.validated = true;
-    *out = parsed;
+    found.validated = true;
+    *out = found;
     return true;
 }

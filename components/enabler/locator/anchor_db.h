@@ -5,8 +5,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "locator/macho_identity.h"
+
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 2
+#define ANCHOR_SCHEMA_VERSION 3
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
@@ -162,7 +164,8 @@ typedef struct {
 typedef struct {
     int schema_version;
     bool validated;
-    char steam_build[64];
+    char steam_build[64];       /* a label for status lines and the app; the binary is identified by steamclient_uuid */
+    MachoUuid steamclient_uuid; /* the arm64 LC_UUID of the steamclient.dylib the file was validated on */
     char arch[32];
 
     CompatEnableAnchor compat_enable;
@@ -188,8 +191,12 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
 /* anchor_db_parse_json on the contents of the file at path. */
 bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap);
 
-/* Loads <anchors_dir>/<steam_build>.json and sets out->validated when it parses and names that build. On failure out
- * is zeroed (validated is false) and the reason is written to err (if non-NULL). */
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap);
+/* Finds the anchor file of the steamclient.dylib whose arm64 LC_UUID is steamclient_uuid: reads every *.json of
+ * anchors_dir in name order, skips the ones that do not parse and keeps the one whose steamclient_uuid matches. Sets
+ * out->validated on success. Two matching files are an error and nothing is loaded. On failure out is zeroed
+ * (validated is false) and the reason, with the UUID in text form when nothing matched, is written to err (if
+ * non-NULL). */
+bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
+                    size_t err_cap);
 
 #endif

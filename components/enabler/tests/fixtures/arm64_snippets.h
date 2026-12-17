@@ -17,11 +17,11 @@ static const uint32_t k_arm64_test_insns[] = {
     0xd65f03c0u, /* 0x10024: ret */
 };
 
-/* CEG GUID extraction in steamclient.dylib of Steam build 1794536281, reduced to the words the ceg_extract locator
+/* CEG GUID extraction in steamclient.dylib of Steam build 1797451042, reduced to the words the ceg_extract locator
  * reads. The adrp/add pairs marked "re-encoded" point at the build's own addresses; tests rewrite them to the
  * synthetic image's strings and functions. */
 
-/* CClientDRMDownloadJob's GUID-extraction step, a stub on macOS (0x64a9b0): it only logs the failure line. */
+/* CClientDRMDownloadJob's GUID-extraction step, a stub on macOS: it only logs the failure line. */
 static const uint32_t k_ceg_stub_insns[] = {
     0xa9bd6ffcu, /* stp x28, x27, [sp, #-0x30]! */
     0xa9014ff4u, /* stp x20, x19, [sp, #0x10] */
@@ -31,9 +31,9 @@ static const uint32_t k_ceg_stub_insns[] = {
     0xaa0003f3u, /* mov x19, x0 */
     0x39466008u, /* ldrb w8, [x0, #0x198] */
     0x373802c8u, /* tbnz w8, #7, (the other log line) */
-    0xf940f668u, /* ldr x8, [x19, #0x1e8]: the executable's path */
+    0xf940f268u, /* ldr x8, [x19, #0x1e0]: the executable's path */
     0xf100011fu, /* cmp x8, #0 */
-    0xb9417e73u, /* ldr w19, [x19, #0x17c]: the app id */
+    0xb9417673u, /* ldr w19, [x19, #0x174]: the app id */
     0xa900a3f3u, /* stp x19, x8, [sp, #0x8] */
     0xf90003f4u, /* str x20, [sp] */
     0xb0007c21u, /* adrp x1, (the failure line), re-encoded */
@@ -42,8 +42,8 @@ static const uint32_t k_ceg_stub_insns[] = {
 };
 enum { CEG_STUB_STRING_ADRP = 13 };
 
-/* The job (from 0x649f08): it takes the stub's address for the threaded step named by the job string, then
- * converts the three GUIDs at x19 + 0x1b8, 0x1c8 and 0x1d8 to text. */
+/* The job : it takes the stub's address for the threaded step named by the job string, then
+ * converts the three GUIDs at x19 + 0x1b0, 0x1c0 and 0x1d0 to text. */
 static const uint32_t k_ceg_job_insns[] = {
     0xb0000008u, /* adrp x8, (the stub), re-encoded */
     0x9126c108u, /* add x8, x8, (the stub), re-encoded */
@@ -54,16 +54,16 @@ static const uint32_t k_ceg_job_insns[] = {
     0x910383e1u, /* add x1, sp, #0xe0 */
     0xd2800002u, /* mov x2, #0 */
     0xd2800003u, /* mov x3, #0 */
-    0x9106e276u, /* add x22, x19, #0x1b8: drm GUID */
+    0x9106c276u, /* add x22, x19, #0x1b0: drm GUID */
     0xaa1603e0u, /* mov x0, x22 */
-    0x91072275u, /* add x21, x19, #0x1c8: split GUID */
+    0x91070275u, /* add x21, x19, #0x1c0: split GUID */
     0xaa1503e0u, /* mov x0, x21 */
-    0x91076274u, /* add x20, x19, #0x1d8: merge GUID */
+    0x91074274u, /* add x20, x19, #0x1d0: merge GUID */
     0xd65f03c0u, /* ret */
 };
 enum { CEG_JOB_STUB_ADRP = 0, CEG_JOB_STRING_ADRP = 4 };
 
-/* The job's constructor (from 0x6496d0): after naming the job it stores the download flags, 0x8c when
+/* The job's constructor: after naming the job it stores the download flags, 0x8c when
  * Plat_IsSteamOS() (a compatibility-tool launch) and 0xa otherwise. */
 static const uint32_t k_ceg_ctor_insns[] = {
     0xd0007c22u, /* adrp x2, (the constructor string), re-encoded */
@@ -71,15 +71,15 @@ static const uint32_t k_ceg_ctor_insns[] = {
     0xd503201fu, /* nop (bl and the field stores in between) */
     0x340004c0u, /* cbz w0, (the native branch) */
     0x52801188u, /* mov w8, #0x8c */
-    0xb9019a68u, /* str w8, [x19, #0x198] */
+    0xb9019268u, /* str w8, [x19, #0x190] */
     0xd503201fu, /* nop (the compatibility-tool command in between) */
     0x52800148u, /* mov w8, #0xa */
-    0xb9019a68u, /* str w8, [x19, #0x198] */
+    0xb9019268u, /* str w8, [x19, #0x190] */
     0xd65f03c0u, /* ret */
 };
 enum { CEG_CTOR_STRING_ADRP = 0 };
 
-/* steamservice.dylib of the same build: CClientModuleManagerBase::AddModule (0x13bc0) up to its "invalid module"
+/* steamservice.dylib of the same build: CClientModuleManagerBase::AddModule up to its "invalid module"
  * assert. */
 static const uint32_t k_svc_add_insns[] = {
     0xd10143ffu, /* sub sp, sp, #0x50 */
@@ -94,7 +94,7 @@ static const uint32_t k_svc_add_insns[] = {
 };
 enum { SVC_ADD_STRING_ADRP = 6 };
 
-/* CallFunction (0x13768): it reads its stack arguments (output size pointer, output pointer, input size), allocates
+/* CallFunction: it reads its stack arguments (output size pointer, output pointer, input size), allocates
  * the output through Steam's allocator (slot 0x10), checks the result against 1 and returns 15 for a too small
  * buffer, then asserts on the result. */
 static const uint32_t k_svc_call_insns[] = {
@@ -119,7 +119,7 @@ static const uint32_t k_svc_call_insns[] = {
 };
 enum { SVC_CALL_ALLOCATOR_BL = 8, SVC_CALL_STRING_ADRP = 15 };
 
-/* The getter that returns "CWorkItemFunctionCall::ThreadProcess" (0x12e18) and ThreadProcess right after it: it reads
+/* The getter that returns "CWorkItemFunctionCall::ThreadProcess" and ThreadProcess right after it: it reads
  * the work item's flags at 0x11c, sends calls with bit 3 to the compatibility-tool stub and the others to
  * CallFunction. */
 static const uint32_t k_svc_work_insns[] = {

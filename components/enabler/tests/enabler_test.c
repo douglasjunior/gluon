@@ -12,12 +12,18 @@
 #include "features/webpatch_rules.h"
 #include "gluon_test.h"
 #include "locator/anchor_db.h"
+#include "locator/macho_identity.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
 #include "tests/fixtures/arm64_snippets.h"
 
+#include <dirent.h>
 #include <fcntl.h>
+#include <libkern/OSByteOrder.h>
+#include <mach-o/fat.h>
+#include <mach-o/loader.h>
+#include <mach/machine.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,8 +32,10 @@
 #include <unistd.h>
 
 /* The anchor file shipped for the Steam build Gluon is validated on; tests parse it as the reference input. */
+#define SHIPPED_STEAMCLIENT_UUID "4313D74A-9684-3612-97C2-2C05A01D8EDF"
+
 static char *read_shipped_anchor_file(void) {
-    return enabler_read_file_bounded(GLUON_ENABLER_DIR "/anchors/1794536281.json", 1024 * 1024, NULL);
+    return enabler_read_file_bounded(GLUON_ENABLER_DIR "/anchors/1797451042.json", 1024 * 1024, NULL);
 }
 
 static void load_shipped_anchors(AnchorDB *db) {
@@ -165,8 +173,11 @@ static void test_anchor_db_valid_load(void) {
     char err[192];
     GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
 
-    GLUON_ASSERT(db.schema_version == 2);
-    GLUON_ASSERT(strcmp(db.steam_build, "1794536281") == 0);
+    GLUON_ASSERT(db.schema_version == 3);
+    char uuid_text[MACHO_UUID_TEXT_BYTES];
+    macho_uuid_format(&db.steamclient_uuid, uuid_text);
+    GLUON_ASSERT(strcmp(uuid_text, SHIPPED_STEAMCLIENT_UUID) == 0);
+    GLUON_ASSERT(strcmp(db.steam_build, "1797451042") == 0);
     GLUON_ASSERT(strcmp(db.compat_enable.string, "CCompatManager::BIsCompatibilityToolEnabled") == 0);
     GLUON_ASSERT(db.compat_enable.flag_offset == 2064);
     GLUON_ASSERT(db.compat_webui.tools_vec_offset == 800);
@@ -180,7 +191,7 @@ static void test_anchor_db_valid_load(void) {
     free(json);
 
     AnchorDB fb;
-    GLUON_ASSERT(!anchor_db_load("/nonexistent/anchors", "9999999999", &fb, err, sizeof(err)));
+    GLUON_ASSERT(!anchor_db_find("/nonexistent/anchors", &db.steamclient_uuid, &fb, err, sizeof(err)));
     GLUON_ASSERT(!fb.validated);
 }
 
@@ -191,9 +202,9 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     AnchorDB bad;
     char err[192];
     GLUON_ASSERT(
-        !anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+        !anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
     GLUON_ASSERT(
-        !anchor_db_parse_json("{\"schema_version\":2,\"steam_build\":\"1794536281\"}", &bad, err, sizeof(err)));
+        !anchor_db_parse_json("{\"schema_version\":3,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "hdr_flags_mask");
     assert_missing_key_fails(json, "vtable_dtor_slot");
@@ -270,7 +281,7 @@ static void test_anchor_db_unverified_layout_bounds(void) {
     /* offset 80 + 32 bytes overruns the 96-byte reply allocation. */
     assert_key_value_rejected(json, "msg_body_vec_bytes", "32");
     assert_key_value_rejected(json, "tool_entry_stride", "4");
-    assert_key_value_rejected(json, "tool_name_offset", "308");
+    assert_key_value_rejected(json, "tool_name_offset", "316");
     assert_key_value_rejected(json, "map_node_stride", "4");
     assert_key_value_rejected(json, "map_node_val_offset", "20");
     assert_key_value_rejected(json, "vtable_type_name_slot", "16");
@@ -293,7 +304,7 @@ static void test_large_anchor_json(void) {
     char tmp_dir[] = GLUON_TEST_TMP "/anchor-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
     char anchor_path[256];
-    snprintf(anchor_path, sizeof(anchor_path), "%s/1794536281.json", tmp_dir);
+    snprintf(anchor_path, sizeof(anchor_path), "%s/1797451042.json", tmp_dir);
     FILE *f = fopen(anchor_path, "w");
     GLUON_ASSERT(f != NULL);
     fprintf(f, "{\"padding\":\"");
@@ -302,13 +313,16 @@ static void test_large_anchor_json(void) {
     fclose(f);
     free(base_json);
 
+    MachoUuid shipped, other;
+    GLUON_ASSERT(macho_uuid_parse(SHIPPED_STEAMCLIENT_UUID, &shipped));
+    memset(&other, 0x11, sizeof(other));
     AnchorDB db;
     char err[192];
-    GLUON_ASSERT(anchor_db_load(tmp_dir, "1794536281", &db, err, sizeof(err)));
+    GLUON_ASSERT(anchor_db_find(tmp_dir, &shipped, &db, err, sizeof(err)));
     GLUON_ASSERT(db.validated);
     GLUON_ASSERT(db.compat_enable.flag_offset == 2064);
 
-    GLUON_ASSERT(!anchor_db_load(tmp_dir, "99999999", &db, err, sizeof(err)));
+    GLUON_ASSERT(!anchor_db_find(tmp_dir, &other, &db, err, sizeof(err)));
     GLUON_ASSERT(!db.validated);
 
     unlink(anchor_path);
@@ -845,19 +859,286 @@ static void test_env_filter(void) {
 
 static void test_status_line_format(void) {
     char line[256];
-    int n = enabler_format_feature_line(line, sizeof(line), "compat_enable", "ok", "1794536281", "hooked",
+    int n = enabler_format_feature_line(line, sizeof(line), "compat_enable", "ok", "1797451042", "hooked",
                                         "2026-12-06T00:00:00Z");
     GLUON_ASSERT(n > 0);
     GLUON_ASSERT(strcmp(line, "{\"source\":\"enabler\",\"event\":\"feature\",\"feature\":\"compat_enable\","
-                              "\"state\":\"ok\",\"steam_build\":\"1794536281\",\"detail\":\"hooked\","
+                              "\"state\":\"ok\",\"steam_build\":\"1797451042\",\"detail\":\"hooked\","
                               "\"time\":\"2026-12-06T00:00:00Z\"}\n") == 0);
 }
 
-static void test_manifest_build_parse(void) {
-    char build[32];
-    GLUON_ASSERT(
-        enabler_parse_manifest_build("\"osx\"\n{\n\t\"version\"\t\t\"1794536281\"\n}\n", build, sizeof(build)));
-    GLUON_ASSERT(strcmp(build, "1794536281") == 0);
+/* ---- steamclient identity and anchor file lookup ----------------------------------------------------------------- */
+
+enum { FAKE_IMAGE_BYTES = 256, FILE_HEAD_FIXTURE_BYTES = 4096 };
+
+/* A 64-bit Mach-O header with the given load commands (cmd, cmdsize) packed after it; a UUID command carries uuid. */
+static size_t fake_macho(uint8_t *buf, cpu_type_t cputype, const uint8_t *uuid, uint32_t extra_cmdsize) {
+    memset(buf, 0, FAKE_IMAGE_BYTES);
+    struct mach_header_64 hdr = {.magic = MH_MAGIC_64, .cputype = cputype};
+    uint8_t *cmd = buf + sizeof(hdr);
+    if (extra_cmdsize) {
+        struct load_command other = {.cmd = LC_SEGMENT_64, .cmdsize = extra_cmdsize};
+        memcpy(cmd, &other, sizeof(other));
+        cmd += extra_cmdsize;
+        hdr.ncmds++;
+    }
+    if (uuid) {
+        struct uuid_command lc = {.cmd = LC_UUID, .cmdsize = sizeof(lc)};
+        memcpy(lc.uuid, uuid, sizeof(lc.uuid));
+        memcpy(cmd, &lc, sizeof(lc));
+        cmd += sizeof(lc);
+        hdr.ncmds++;
+    }
+    hdr.sizeofcmds = (uint32_t)(cmd - (buf + sizeof(hdr)));
+    memcpy(buf, &hdr, sizeof(hdr));
+    return sizeof(hdr) + hdr.sizeofcmds;
+}
+
+static const uint8_t k_uuid_a[16] = {0x43, 0x13, 0xD7, 0x4A, 0x96, 0x84, 0x36, 0x12,
+                                     0x97, 0xC2, 0x2C, 0x05, 0xA0, 0x1D, 0x8E, 0xDF};
+
+static void test_macho_uuid_from_header(void) {
+    uint8_t buf[FAKE_IMAGE_BYTES];
+    MachoUuid uuid;
+    size_t len = fake_macho(buf, CPU_TYPE_ARM64, k_uuid_a, 24);
+    GLUON_ASSERT(macho_uuid_from_header((const struct mach_header_64 *)(const void *)buf, len, &uuid));
+    GLUON_ASSERT(memcmp(uuid.bytes, k_uuid_a, sizeof(k_uuid_a)) == 0);
+    /* An image dyld mapped has no file size to bound the reads. */
+    GLUON_ASSERT(macho_uuid_from_header((const struct mach_header_64 *)(const void *)buf, 0, &uuid));
+
+    len = fake_macho(buf, CPU_TYPE_ARM64, NULL, 24);
+    GLUON_ASSERT(!macho_uuid_from_header((const struct mach_header_64 *)(const void *)buf, len, &uuid));
+
+    /* The header is cut short of its load commands. */
+    len = fake_macho(buf, CPU_TYPE_ARM64, k_uuid_a, 24);
+    GLUON_ASSERT(!macho_uuid_from_header((const struct mach_header_64 *)(const void *)buf, len - 1, &uuid));
+
+    /* A load command whose size runs past the commands. */
+    len = fake_macho(buf, CPU_TYPE_ARM64, k_uuid_a, 24);
+    struct load_command *first = (struct load_command *)(void *)(buf + sizeof(struct mach_header_64));
+    first->cmdsize = 4096;
+    GLUON_ASSERT(!macho_uuid_from_header((const struct mach_header_64 *)(const void *)buf, len, &uuid));
+    GLUON_ASSERT(!macho_uuid_from_header(NULL, len, &uuid));
+}
+
+/* A universal header with one slice per cputype, each at offset 0x100 + 0x100 * index. */
+static size_t fake_fat(uint8_t *buf, const cpu_type_t *cputypes, uint32_t count) {
+    memset(buf, 0, FILE_HEAD_FIXTURE_BYTES);
+    struct fat_header fat = {.magic = OSSwapHostToBigInt32(FAT_MAGIC), .nfat_arch = OSSwapHostToBigInt32(count)};
+    memcpy(buf, &fat, sizeof(fat));
+    for (uint32_t i = 0; i < count; i++) {
+        struct fat_arch arch = {.cputype = (cpu_type_t)OSSwapHostToBigInt32((uint32_t)cputypes[i]),
+                                .offset = OSSwapHostToBigInt32(0x100 + 0x100 * i),
+                                .size = OSSwapHostToBigInt32(0x80)};
+        memcpy(buf + sizeof(fat) + i * sizeof(arch), &arch, sizeof(arch));
+    }
+    return FILE_HEAD_FIXTURE_BYTES;
+}
+
+static void test_macho_arm64_slice_range(void) {
+    uint8_t buf[FILE_HEAD_FIXTURE_BYTES];
+    uint64_t offset = 1, size = 1;
+    size_t len = fake_macho(buf, CPU_TYPE_ARM64, k_uuid_a, 0);
+    GLUON_ASSERT(macho_arm64_slice_range(buf, len, &offset, &size));
+    GLUON_ASSERT(offset == 0 && size == 0);
+
+    len = fake_macho(buf, CPU_TYPE_X86_64, k_uuid_a, 0);
+    GLUON_ASSERT(!macho_arm64_slice_range(buf, len, &offset, &size));
+    GLUON_ASSERT(!macho_arm64_slice_range(buf, 2, &offset, &size));
+
+    const cpu_type_t both[] = {CPU_TYPE_X86_64, CPU_TYPE_ARM64};
+    len = fake_fat(buf, both, 2);
+    GLUON_ASSERT(macho_arm64_slice_range(buf, len, &offset, &size));
+    GLUON_ASSERT(offset == 0x200 && size == 0x80);
+    /* The slice table must fit in the bytes given. */
+    GLUON_ASSERT(!macho_arm64_slice_range(buf, sizeof(struct fat_header) + sizeof(struct fat_arch), &offset, &size));
+
+    const cpu_type_t x86_only[] = {CPU_TYPE_X86_64};
+    len = fake_fat(buf, x86_only, 1);
+    GLUON_ASSERT(!macho_arm64_slice_range(buf, len, &offset, &size));
+}
+
+static void test_macho_uuid_text(void) {
+    MachoUuid uuid;
+    char text[MACHO_UUID_TEXT_BYTES];
+    GLUON_ASSERT(macho_uuid_parse("4313D74A-9684-3612-97C2-2C05A01D8EDF", &uuid));
+    GLUON_ASSERT(memcmp(uuid.bytes, k_uuid_a, sizeof(k_uuid_a)) == 0);
+    macho_uuid_format(&uuid, text);
+    GLUON_ASSERT(strcmp(text, "4313D74A-9684-3612-97C2-2C05A01D8EDF") == 0);
+
+    MachoUuid same = uuid;
+    GLUON_ASSERT(macho_uuid_equal(&uuid, &same));
+    same.bytes[15] ^= 1;
+    GLUON_ASSERT(!macho_uuid_equal(&uuid, &same));
+
+    GLUON_ASSERT(!macho_uuid_parse("4313D74A-9684-3612-97C2-2C05A01D8ED", &uuid));
+    GLUON_ASSERT(!macho_uuid_parse("4313D74A-9684-3612-97C2-2C05A01D8EDFF", &uuid));
+    GLUON_ASSERT(!macho_uuid_parse("4313D74A-9684-3612-97C2-2C05A01D8EDG", &uuid));
+    GLUON_ASSERT(!macho_uuid_parse("4313D74A-9684-3612-97C2-2c05a01d8edf", &uuid));
+    GLUON_ASSERT(!macho_uuid_parse("4313D74A+9684-3612-97C2-2C05A01D8EDF", &uuid));
+    GLUON_ASSERT(!macho_uuid_parse(NULL, &uuid));
+}
+
+static void write_bytes(const char *path, const void *data, size_t len) {
+    FILE *f = fopen(path, "w");
+    GLUON_ASSERT(f != NULL);
+    GLUON_ASSERT(fwrite(data, 1, len, f) == len);
+    fclose(f);
+}
+
+static void test_macho_file_arm64_uuid(void) {
+    char tmp_dir[] = GLUON_TEST_TMP "/macho-test.XXXXXX";
+    GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
+    char path[256];
+    snprintf(path, sizeof(path), "%s/fat.dylib", tmp_dir);
+
+    /* x86_64 slice first, then the arm64 slice, as in a universal binary. */
+    uint8_t file[0x400];
+    memset(file, 0, sizeof(file));
+    const cpu_type_t both[] = {CPU_TYPE_X86_64, CPU_TYPE_ARM64};
+    uint8_t head[FILE_HEAD_FIXTURE_BYTES];
+    fake_fat(head, both, 2);
+    memcpy(file, head, sizeof(struct fat_header) + 2 * sizeof(struct fat_arch));
+    uint8_t x86_uuid[16] = {0xEE};
+    fake_macho(file + 0x100, CPU_TYPE_X86_64, x86_uuid, 0);
+    fake_macho(file + 0x200, CPU_TYPE_ARM64, k_uuid_a, 0);
+    write_bytes(path, file, sizeof(file));
+
+    MachoUuid uuid;
+    GLUON_ASSERT(macho_file_arm64_uuid(path, &uuid));
+    GLUON_ASSERT(memcmp(uuid.bytes, k_uuid_a, sizeof(k_uuid_a)) == 0);
+
+    uint8_t thin[FAKE_IMAGE_BYTES];
+    size_t len = fake_macho(thin, CPU_TYPE_ARM64, k_uuid_a, 0);
+    write_bytes(path, thin, len);
+    GLUON_ASSERT(macho_file_arm64_uuid(path, &uuid));
+
+    len = fake_macho(thin, CPU_TYPE_X86_64, k_uuid_a, 0);
+    write_bytes(path, thin, len);
+    GLUON_ASSERT(!macho_file_arm64_uuid(path, &uuid));
+
+    write_bytes(path, "not a Mach-O file", 17);
+    GLUON_ASSERT(!macho_file_arm64_uuid(path, &uuid));
+    unlink(path);
+    GLUON_ASSERT(!macho_file_arm64_uuid(path, &uuid));
+    rmdir(tmp_dir);
+}
+
+/* The shipped anchor file with its steamclient_uuid and steam_build replaced, written as name in dir. */
+static void write_anchor_variant(const char *dir, const char *name, const char *uuid_text, const char *build) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    char *hit = strstr(json, SHIPPED_STEAMCLIENT_UUID);
+    GLUON_ASSERT(hit != NULL && strlen(uuid_text) == strlen(SHIPPED_STEAMCLIENT_UUID));
+    memcpy(hit, uuid_text, strlen(uuid_text));
+    char *build_hit = strstr(json, "1797451042");
+    GLUON_ASSERT(build_hit != NULL && strlen(build) == strlen("1797451042"));
+    memcpy(build_hit, build, strlen(build));
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    write_bytes(path, json, strlen(json));
+    free(json);
+}
+
+static void remove_dir_files(const char *dir) {
+    DIR *d = opendir(dir);
+    GLUON_ASSERT(d != NULL);
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        unlink(path);
+    }
+    closedir(d);
+    rmdir(dir);
+}
+
+static void test_anchor_db_find_by_uuid(void) {
+    char dir[] = GLUON_TEST_TMP "/find-test.XXXXXX";
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+    const char *other_uuid = "11111111-2222-3333-4444-555555555555";
+    write_anchor_variant(dir, "1000000001.json", other_uuid, "1000000001");
+    write_anchor_variant(dir, "1797451042.json", SHIPPED_STEAMCLIENT_UUID, "1797451042");
+    char broken[512];
+    snprintf(broken, sizeof(broken), "%s/0000000000.json", dir);
+    write_bytes(broken, "{ not json", 10);
+    snprintf(broken, sizeof(broken), "%s/notes.txt", dir);
+    write_bytes(broken, "ignored", 7);
+
+    MachoUuid wanted, unknown;
+    GLUON_ASSERT(macho_uuid_parse(SHIPPED_STEAMCLIENT_UUID, &wanted));
+    GLUON_ASSERT(macho_uuid_parse("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", &unknown));
+    AnchorDB db;
+    char err[192];
+    GLUON_ASSERT(anchor_db_find(dir, &wanted, &db, err, sizeof(err)));
+    GLUON_ASSERT(db.validated);
+    GLUON_ASSERT(strcmp(db.steam_build, "1797451042") == 0);
+    GLUON_ASSERT(macho_uuid_equal(&db.steamclient_uuid, &wanted));
+
+    GLUON_ASSERT(!anchor_db_find(dir, &unknown, &db, err, sizeof(err)));
+    GLUON_ASSERT(!db.validated);
+    GLUON_ASSERT(strstr(err, "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE") != NULL);
+
+    /* Two files for one steamclient.dylib load nothing. */
+    write_anchor_variant(dir, "1797451043.json", SHIPPED_STEAMCLIENT_UUID, "1797451043");
+    GLUON_ASSERT(!anchor_db_find(dir, &wanted, &db, err, sizeof(err)));
+    GLUON_ASSERT(!db.validated);
+    GLUON_ASSERT(strstr(err, "two anchor files for one steamclient.dylib") != NULL);
+    remove_dir_files(dir);
+}
+
+static void test_anchor_db_rejects_old_schema_and_bad_uuid(void) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    AnchorDB db;
+    char err[192];
+
+    char *old = strdup(json);
+    GLUON_ASSERT(old != NULL);
+    char *hit = strstr(old, "\"schema_version\": 3");
+    GLUON_ASSERT(hit != NULL);
+    hit[strlen("\"schema_version\": 3") - 1] = '2';
+    GLUON_ASSERT(!anchor_db_parse_json(old, &db, err, sizeof(err)));
+    GLUON_ASSERT(strstr(err, "schema_version") != NULL);
+    free(old);
+
+    const char *bad_values[] = {"\"4313D74A-9684-3612-97C2-2C05A01D8ED\"", "\"4313D74A-9684-3612-97C2-2C05A01D8EDG\"",
+                                "\"\"", "17"};
+    for (size_t i = 0; i < sizeof(bad_values) / sizeof(bad_values[0]); i++) {
+        assert_key_value_rejected(json, "steamclient_uuid", bad_values[i]);
+    }
+
+    char *missing = strdup(json);
+    GLUON_ASSERT(missing != NULL);
+    hit = strstr(missing, "\"steamclient_uuid\"");
+    GLUON_ASSERT(hit != NULL);
+    memcpy(hit, "\"steamclient_uuix\"", strlen("\"steamclient_uuid\""));
+    GLUON_ASSERT(!anchor_db_parse_json(missing, &db, err, sizeof(err)));
+    GLUON_ASSERT(strstr(err, "steamclient_uuid") != NULL);
+    free(missing);
+    free(json);
+}
+
+static void test_config_resolves_steamclient_path(void) {
+    EnablerConfig cfg;
+    setenv("GLUON_STEAM_SUPPORT", "/Users/u/Library/Application Support/Steam", 1);
+    const char *expected =
+        "/Users/u/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib";
+
+    enabler_config_load(&cfg, "/Applications/Other/Steam.AppBundle/Steam/Contents/MacOS/steam_osx");
+    GLUON_ASSERT(strcmp(cfg.steamclient_path,
+                        "/Applications/Other/Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib") == 0);
+    enabler_config_load(&cfg, "/Applications/Other/Steam.AppBundle/Steam/Contents/Frameworks/Steam Helper.app/Contents/"
+                              "MacOS/Steam Helper");
+    GLUON_ASSERT(strcmp(cfg.steamclient_path,
+                        "/Applications/Other/Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib") == 0);
+
+    enabler_config_load(&cfg, "/usr/bin/true");
+    GLUON_ASSERT(strcmp(cfg.steamclient_path, expected) == 0);
+    enabler_config_load(&cfg, NULL);
+    GLUON_ASSERT(strcmp(cfg.steamclient_path, expected) == 0);
+    GLUON_ASSERT(strcmp(cfg.steam_build, "unknown") == 0);
+    unsetenv("GLUON_STEAM_SUPPORT");
 }
 
 static void test_config_disable_list(void) {
@@ -984,7 +1265,7 @@ static void test_terminate_action_scan_window(void) {
     GLUON_ASSERT(loc.func_vm == term_vm);
 }
 
-/* steamclient's CEG stub and job, as build 1794536281 has them (fixture), in a synthetic image whose strings come
+/* steamclient's CEG stub and job, as build 1797451042 has them (fixture), in a synthetic image whose strings come
  * from the shipped anchor file. */
 typedef struct {
     CegExtractAnchor anchor;
@@ -1112,7 +1393,7 @@ static void test_ceg_paths(void) {
     GLUON_ASSERT(!ceg_compat_data_path("/Users/me/Games/game.exe", 8190, out, sizeof(out)));
 }
 
-/* steamservice's module manager as build 1794536281 has it (fixture), with the shipped anchor file's strings. */
+/* steamservice's module manager as build 1797451042 has it (fixture), with the shipped anchor file's strings. */
 typedef struct {
     CegServicecallAnchor anchor;
     MachoImage image;
@@ -1401,7 +1682,13 @@ int main(void) {
     GLUON_RUN_TEST(test_compat_layout_reads_short_and_long_tagged_strings);
     GLUON_RUN_TEST(test_env_filter);
     GLUON_RUN_TEST(test_status_line_format);
-    GLUON_RUN_TEST(test_manifest_build_parse);
+    GLUON_RUN_TEST(test_macho_uuid_from_header);
+    GLUON_RUN_TEST(test_macho_arm64_slice_range);
+    GLUON_RUN_TEST(test_macho_uuid_text);
+    GLUON_RUN_TEST(test_macho_file_arm64_uuid);
+    GLUON_RUN_TEST(test_anchor_db_find_by_uuid);
+    GLUON_RUN_TEST(test_anchor_db_rejects_old_schema_and_bad_uuid);
+    GLUON_RUN_TEST(test_config_resolves_steamclient_path);
     GLUON_RUN_TEST(test_config_disable_list);
     GLUON_RUN_TEST(test_process_classification);
     GLUON_RUN_TEST(test_terminate_policy);
