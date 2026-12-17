@@ -27,19 +27,32 @@ extension SteamSetup {
         } catch { throw SetupError(wrapping: error) }
     }
 
-    /// Restores Info.plist from the backup (or clears the injected variable), removes the enabler and re-signs
-    /// Steam.app.
-    public func uninstallEnabler() async throws {
+    /// Takes Gluon out of Steam.app: restores Info.plist from the backup (or clears the injected variable) when it
+    /// injects the enabler, removes the enabler, and re-signs Steam.app only when it changed something there. A
+    /// Steam.app without Gluon (try-out mode, or after Steam updated itself) is left untouched, so macOS never asks
+    /// for App Management for nothing. Returns whether Steam.app changed.
+    @discardableResult
+    public func uninstallEnabler() async throws -> Bool {
         let fileManager = FileManager.default
         do {
-            if plistBackup.isRegularFile {
-                if plist.entryExists { try fileManager.removeItem(at: plist) }
-                try fileManager.moveItem(at: plistBackup, to: plist)
-            } else if Self.hasInjection(plist) {
-                try Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
+            var changed = false
+            if Self.hasInjection(plist) {
+                if plistBackup.isRegularFile {
+                    try fileManager.removeItem(at: plist)
+                    try fileManager.moveItem(at: plistBackup, to: plist)
+                } else {
+                    try Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
+                }
+                changed = true
             }
-            if enablerDestination.entryExists { try fileManager.removeItem(at: enablerDestination) }
-            try await codesign(steamApp)
+            // A backup next to a plist without the injection is stale: Steam's own plist is already in place.
+            if plistBackup.entryExists { try fileManager.removeItem(at: plistBackup) }
+            if enablerDestination.entryExists {
+                try fileManager.removeItem(at: enablerDestination)
+                changed = true
+            }
+            if changed { try await codesign(steamApp) }
+            return changed
         } catch { throw SetupError(wrapping: error) }
     }
 

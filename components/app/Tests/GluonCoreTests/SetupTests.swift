@@ -127,9 +127,11 @@ final class SetupTests: XCTestCase {
         // Installing twice keeps the first backup (the pristine plist).
         try await s.installEnabler()
         XCTAssertEqual(try Data(contentsOf: s.plistBackup), original)
-        try await s.uninstallEnabler()
+        let changed = try await s.uninstallEnabler()
+        XCTAssertTrue(changed)
         XCTAssertEqual(try Data(contentsOf: plist), original)
         XCTAssertFalse(s.enablerDestination.entryExists)
+        XCTAssertFalse(s.plistBackup.entryExists)
         XCTAssertEqual(e.signed.signed.count, 3)
     }
 
@@ -156,6 +158,34 @@ final class SetupTests: XCTestCase {
         try await s.uninstallEnabler()
         let d = try PropertyListSerialization.propertyList(from: Data(contentsOf: s.plist), options: [], format: nil) as! [String: Any]
         XCTAssertNil((d["LSEnvironment"] as? [String: Any])?["DYLD_INSERT_LIBRARIES"])
+    }
+
+    func testUninstallLeavesASteamAppWithoutGluonUntouched() async throws {
+        let (e, s) = try makeEnv()
+        try s.installTool()
+        let original = try Data(contentsOf: s.plist)
+        let changed = try await s.uninstallEnabler()
+        XCTAssertFalse(changed)
+        XCTAssertEqual(try Data(contentsOf: s.plist), original)
+        XCTAssertTrue(e.signed.signed.isEmpty, "a Steam.app without Gluon is never re-signed")
+    }
+
+    func testUninstallAfterSteamReplacedItsPlistDropsTheStaleBackupOnly() async throws {
+        let (e, s) = try makeEnv()
+        try s.installTool()
+        try await s.installEnabler()
+        // Steam updates itself: its new bundle has a pristine Info.plist and no enabler.
+        var root = try PropertyListSerialization.propertyList(from: Data(contentsOf: s.plist), options: [], format: nil) as! [String: Any]
+        root.removeValue(forKey: "LSEnvironment"); root["CFBundleVersion"] = "updated"
+        let updated = try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0)
+        try updated.write(to: s.plist)
+        try fm.removeItem(at: s.enablerDestination)
+        let signedBefore = e.signed.signed.count
+        let changed = try await s.uninstallEnabler()
+        XCTAssertFalse(changed)
+        XCTAssertEqual(try Data(contentsOf: s.plist), updated, "Steam's newer plist is not rolled back")
+        XCTAssertFalse(s.plistBackup.entryExists)
+        XCTAssertEqual(e.signed.signed.count, signedBefore)
     }
 
     func testMappingBacksUpAndSetsDefault() throws {

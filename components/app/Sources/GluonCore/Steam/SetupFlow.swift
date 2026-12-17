@@ -65,11 +65,14 @@ public struct SetupFlow {
             removal.failed.forEach { out.log("   Could not remove \($0); a later uninstall tries again.") }
         }
         out.heading("Restoring Steam.app")
-        let restored = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",
-                                         out) {
-            try await setup.uninstallEnabler()
+        var changed = false
+        let ran = try await perform("restore \(setup.plist.path) and remove \(setup.enablerDestination.path)",
+                                    out) {
+            changed = try await setup.uninstallEnabler()
         }
-        if restored { out.log("   Restored Steam.app.") }
+        if ran {
+            out.log(changed ? "   Restored Steam.app." : "   Steam.app has nothing of Gluon; it is left as it is.")
+        }
         guard setup.configFile.isRegularFile else { return }
         out.heading("Clearing Gluon from config.vdf")
         if !setup.dryRun, setup.steamRunning() {

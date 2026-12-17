@@ -106,8 +106,9 @@ GPTK imported by the user lives in `<app support>/gptk` for every runtime.
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and
 `toolmanifest.vdf`. Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores
 `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` +
-`codesign -f -s -` deployment (undone by `gluon-setup uninstall`), while Gluon.app's "Open Steam in compatibility mode"
-attempts non-modifying injection.
+`codesign -f -s -` deployment (undone by `gluon-setup uninstall`, which changes and re-signs `Steam.app` only while it
+still holds Gluon's injection or enabler), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying
+injection.
 
 ## Source layout
 The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-layout.md)):
