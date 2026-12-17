@@ -185,7 +185,10 @@ write_source_offer() {
   echo "  License shipped with that source plus LGPL-2.1-or-later for Wine-derived files (see LICENSES.md and"
   echo "  docs/adr/0033-lsteamclient-redistribution-and-licensing.md)."
   echo
-  echo "Components with their own source offers: Wine's LGPL libraries (including DXMT and vkd3d-proton) may be"
+  echo "DXMT is built from the submodule commit above with Gluon's patches in patches/dxmt/; its winemetal.so links"
+  echo "the LLVM 15.0.7 libraries (llvm-project above)."
+  echo
+  echo "Components with their own source offers: Wine's LGPL libraries (including vkd3d-proton) may be"
   echo "relinked/replaced: they are separate dynamic libraries / DLLs inside each runtime"
   echo "(~/Library/Application Support/gluon/runtimes/<variant>/)."
   echo

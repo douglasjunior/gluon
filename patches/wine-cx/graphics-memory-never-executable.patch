@@ -1,0 +1,86 @@
+What: memory allocated with MEM_EXTENDED_PARAMETER_GRAPHICS (VirtualAlloc2, NtAllocateVirtualMemoryEx) never gets
+PROT_EXEC from the "execute everywhere" emulation of a disabled DEP, neither when it is allocated nor when a module
+without NX_COMPAT is loaded later. An explicit PAGE_EXECUTE_* request is still honored.
+Why: Wine maps every view executable once any module of the process lacks NX_COMPAT (dlls/ntdll/loader.c, then
+virtual_set_force_exec), which includes views that were already read-write. Under Rosetta (4 KB pages on a 16 KB host)
+a store to an executable page of memory the GPU wraps without a copy stalls for about a second, so DXMT's CPU-placed
+buffers in 32-bit games stall again whenever a legacy DLL is loaded after they exist (docs/adr/0047). Graphics memory
+is shared with a device and never code, which is what the flag says, so the view keeps the permissions Windows gives
+it. DXMT's patches/dxmt/0003 sets the flag.
+Removal: drop this patch when Wine or DXMT stop needing it (placed memory that is not executable by construction).
+The decision is docs/adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md.
+
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -144,6 +144,7 @@ struct file_view
+ #define VPROT_SYSTEM           0x0200  /* system view (underlying mmap not under our control) */
+ #define VPROT_PLACEHOLDER      0x0400
+ #define VPROT_FREE_PLACEHOLDER 0x0800
++#define VPROT_GRAPHICS         0x1000  /* graphics memory, never code: PROT_EXEC is not forced on it */
+ 
+ /* Conversion from VPROT_* to Win32 flags */
+ static const BYTE VIRTUAL_Win32Flags[16] =
+@@ -1922,11 +1923,11 @@ static NTSTATUS get_vprot_flags( DWORD protect, unsigned int *vprot, BOOL image
+ /***********************************************************************
+  *           mprotect_exec
+  *
+- * Wrapper for mprotect, adds PROT_EXEC if forced by force_exec_prot
++ * Wrapper for mprotect, adds PROT_EXEC if forced by force_exec_prot, unless the range is graphics memory.
+  */
+-static inline int mprotect_exec( void *base, size_t size, int unix_prot )
++static inline int mprotect_exec( void *base, size_t size, int unix_prot, BOOL graphics )
+ {
+-    if (force_exec_prot && (unix_prot & PROT_READ) && !(unix_prot & PROT_EXEC))
++    if (force_exec_prot && !graphics && (unix_prot & PROT_READ) && !(unix_prot & PROT_EXEC))
+     {
+         TRACE( "forcing exec permission on %p-%p\n", base, (char *)base + size - 1 );
+         if (!mprotect( base, size, unix_prot | PROT_EXEC )) return 0;
+@@ -1949,8 +1950,11 @@ static int mprotect_range( void *base, size_t size, BYTE set, BYTE clear )
+     char *addr = ROUND_ADDR( base, host_page_mask );
+     int prot, next;
+     BYTE vprot;
++    struct file_view *view;
++    BOOL graphics = FALSE;
+ 
+     size = ROUND_SIZE( base, size, host_page_mask );
++    if (force_exec_prot && (view = find_view( addr, size ))) graphics = view->protect & VPROT_GRAPHICS;
+ 
+     vprot = get_host_page_vprot( addr );
+     prot = get_unix_prot( (vprot & ~clear) | set );
+@@ -1959,12 +1963,12 @@ static int mprotect_range( void *base, size_t size, BYTE set, BYTE clear )
+         vprot = get_host_page_vprot( addr + count * host_page_size );
+         next = get_unix_prot( (vprot & ~clear) | set );
+         if (next == prot) continue;
+-        if (mprotect_exec( addr, count * host_page_size, prot )) return -1;
++        if (mprotect_exec( addr, count * host_page_size, prot, graphics )) return -1;
+         addr += count * host_page_size;
+         prot = next;
+         count = 0;
+     }
+-    return mprotect_exec( addr, count * host_page_size, prot );
++    return mprotect_exec( addr, count * host_page_size, prot, graphics );
+ }
+ 
+ 
+@@ -4943,6 +4947,8 @@ void virtual_set_force_exec( BOOL enable )
+             /* file mappings are always accessible */
+             BYTE commit = is_view_valloc( view ) ? 0 : VPROT_COMMITTED;
+ 
++            if (view->protect & VPROT_GRAPHICS) continue;  /* never forced, see allocate_virtual_memory */
++
+             mprotect_range( view->base, view->size, commit, 0 );
+         }
+     }
+@@ -5121,7 +5127,11 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+             if (status == STATUS_SUCCESS)
+             {
+                 base = view->base;
+-                if (vprot & VPROT_EXEC || force_exec_prot) mprotect_range( base, size, 0, 0 );
++                /* Graphics memory is shared with the GPU and is never code: Wine's "execute everywhere" emulation of
++                 * a disabled DEP, now or when a module without NX_COMPAT is loaded later, leaves it non-executable. */
++                if (attributes & MEM_EXTENDED_PARAMETER_GRAPHICS) view->protect |= VPROT_GRAPHICS;
++                if (vprot & VPROT_EXEC || (force_exec_prot && !(view->protect & VPROT_GRAPHICS)))
++                    mprotect_range( base, size, 0, 0 );
+             }
+         }
+     }

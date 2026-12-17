@@ -1,7 +1,7 @@
 #!/bin/bash
-# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) from pinned releases into the variant's runtime,
-# dist/runtimes/<variant>/lib/.
-# Releases are downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
+# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) into the variant's runtime, dist/runtimes/<variant>/lib/.
+# DXMT is built from the pinned source (scripts/build-dxmt.sh); DXVK and vkd3d-proton come from pinned releases
+# downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
 # KosmicKrisp is staged only if lib/vulkan/ is already populated; see docs/STATUS.md.
 #
 # Usage: scripts/stage-graphics.sh        (environment: VARIANT selects the runtime variant, default cx)
@@ -37,12 +37,13 @@ move_wined3d_dlls() {
 }
 
 stage_dxmt() {
-  local archive moved=0
-  log "DXMT $("$DEPS" get dxmt version)"
-  archive="$(fetch_component dxmt)"
+  local built moved=0
+  log "DXMT $("$DEPS" get dxmt tag) with patches/dxmt"
+  built="$("$ROOT/scripts/build-dxmt.sh")"
   rm -rf "$LIB/dxmt"
   mkdir -p "$LIB/dxmt"
-  tar xzf "$archive" -C "$LIB/dxmt" --strip-components=1
+  # The stamp is the build cache's, not part of the runtime.
+  tar -C "$built" --exclude=.gluon-stamp -cf - . | tar -C "$LIB/dxmt" -xf -
   if [[ -d "$LIB/wine/x86_64-unix" ]]; then
     cp -f "$LIB/dxmt/x86_64-unix/winemetal.so" "$LIB/wine/x86_64-unix/winemetal.so"
     moved=1

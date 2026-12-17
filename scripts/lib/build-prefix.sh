@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# The steps shared by the scripts that build libraries into a prefix from pinned source archives
-# (build-wine-libs.sh, build-gstreamer.sh): fetch and unpack each archive, build it, log it, and rebuild the prefix
-# only when its stamp changed, or copy it from another worktree that built the same stamp. Source it after
-# lib/common.sh, never execute it:
+# The steps shared by the scripts that build libraries into a prefix from pinned source archives (build-wine-libs.sh,
+# build-gstreamer.sh, build-llvm.sh): fetch and unpack each archive, build it, log it, and rebuild the prefix only when
+# its stamp changed, or copy it from another worktree that built the same stamp. Source it after lib/common.sh, never
+# execute it:
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/build-prefix.sh"
 #
 # The sourcing script defines, before it calls anything here:
@@ -56,7 +56,9 @@ build_library() {
   local name="$1" version archive
   version="$("$DEPS" get "$name" version)"
   archive="$("$DEPS" fetch "$name" "$DL/$("$DEPS" get "$name" file)")"
-  tar -C "$SRC_DIR" -xf "$archive"
+  # Whatever the archive's top directory is called (llvm-project-15.0.7.src), the source is <name>-<version>.
+  mkdir -p "$SRC_DIR/$name-$version"
+  tar -C "$SRC_DIR/$name-$version" --strip-components=1 -xf "$archive"
   log "$name (log: build/logs/$name.log)"
   # A background subshell keeps `set -e` in force for every command of the build. Called from an `if` or `||`, bash
   # would ignore it and report only the status of the last command.
@@ -100,7 +102,7 @@ build_prefix_if_stale() {
   local stamp="$1" what="$2" name
   mkdir -p "$DL" "$LOGS" "$OUT/lib"
   if stamp_matches "$PFX" "$stamp"; then
-    echo "$what already built"
+    log "$what already built"
     return 0
   fi
   if reuse_from_worktree "$stamp" "$PFX"; then

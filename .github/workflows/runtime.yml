@@ -87,8 +87,8 @@ jobs:
         variant: ${{ fromJSON(needs.plan.outputs.missing) }}
     # The runner's SDK must be the variant's minimum macOS (min_macos in scripts/lib/common.sh) or newer.
     runs-on: ${{ matrix.variant == 'arm64' && 'macos-26' || 'macos-15' }}
-    # arm64 builds Wine for three architectures and FEX for two.
-    timeout-minutes: ${{ matrix.variant == 'arm64' && 300 || 150 }}
+    # arm64 builds Wine for three architectures, FEX for two and LLVM/DXMT; cx builds Wine, LLVM and DXMT.
+    timeout-minutes: ${{ matrix.variant == 'arm64' && 300 || 180 }}
     # GitHub keeps one running and one waiting job per group, and a newer waiting job replaces (cancels) the older
     # one. The group is therefore per variant and hash for the runs of this workflow (pushes and manual runs), where a
     # replaced waiting run is harmless: the newer one does the same work, and its first step ends the job when the
@@ -112,6 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: recursive
 
       # The plan ran before this job waited for its turn: another run may have published the runtime since.
       - name: Check again that the runtime is not published
@@ -149,6 +150,21 @@ jobs:
             brew install mingw-w64
             ./scripts/check-build-tools.sh
           fi
+          # DXMT compiles Metal shaders; recent Xcode versions ship the Metal compiler as a separate component.
+          xcrun -sdk macosx metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      # The key is the stamp build-llvm.sh itself compares: the archive, the script, the flags and the Mac arch.
+      - name: Compute the LLVM build stamp
+        if: steps.recheck.outputs.build == 'true'
+        id: llvm
+        run: echo "stamp=$(./scripts/build-llvm.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the LLVM build DXMT links
+        if: steps.recheck.outputs.build == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: build/llvm-${{ matrix.variant == 'arm64' && 'arm64' || 'x86_64' }}
+          key: llvm-${{ matrix.variant }}-${{ steps.llvm.outputs.stamp }}
 
       - name: Cache downloaded sources
         if: steps.recheck.outputs.build == 'true'
@@ -248,6 +264,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: recursive
 
       # A variant left unpublished (no signing secrets, a failed build) keeps the catalog as it is. The sequence is the
       # commit's time: it follows main's history, and a rerun for the same commit publishes the same catalog.

@@ -1,0 +1,268 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Douglas Nassif Roma Junior <nassifrroma@gmail.com>
+Date: Thu, 17 Dec 2026 01:48:06 -0300
+Subject: [PATCH] dxmt: give CPU-placed memory host pages of its own
+
+A 32-bit process cannot address the memory Metal allocates, so DXMT
+places its buffers in memory it allocates itself: _aligned_malloc at
+DXMT_PAGE_SIZE (4 KB) for buffers, textures and queries, malloc for the
+blocks of the ring allocators (argument buffers, staging uploads). That
+memory shares host pages (16 KB on Apple silicon) with the rest of the
+heap. Under Rosetta, a store to an executable 4 KB page inside a host
+page the GPU has used is retried for about a second, and Wine makes
+every page of a process executable once any of its modules lacks
+NX_COMPAT: 32-bit games stall about once per second.
+
+Allocate placed memory in whole host pages with VirtualAlloc2 and
+MEM_EXTENDED_PARAMETER_GRAPHICS, the Windows attribute for memory shared
+with a graphics device, so nothing else lives on those pages and a
+runtime can tell the memory is never code. One function returns the
+pointer and the length the Metal buffer must be created with, and every
+placed allocation uses it, the ring allocator's blocks included, which
+own their memory and release it the same way. Other processes keep
+DXMT_PAGE_SIZE aligned memory, as before.
+
+diff --git a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
+index 9a4139d..db8be50 100644
+--- a/src/dxmt/dxmt_buffer.cpp
++++ b/src/dxmt/dxmt_buffer.cpp
+@@ -42,7 +42,9 @@ BufferAllocation::BufferAllocation(WMT::Device device, const WMTBufferInfo &info
+   }
+   fenceTrackers.resize(suballocation_count_);
+   if (flags_.test(BufferAllocationFlag::CpuPlaced)) {
+-    placed_buffer = wsi::aligned_malloc(info_.length, DXMT_PAGE_SIZE);
++    auto placed = wsi::allocate_placed_memory(info_.length);
++    placed_buffer = placed.ptr;
++    info_.length = placed.length;
+     info_.memory.set(placed_buffer);
+   }
+   obj_ = device.newBuffer(info_);
+@@ -73,7 +75,7 @@ BufferAllocation::BufferAllocation(
+ void
+ BufferAllocation::free() {
+   if (placed_buffer) {
+-    wsi::aligned_free(placed_buffer);
++    wsi::free_placed_memory(placed_buffer);
+     placed_buffer = nullptr;
+   }
+   delete this;
+diff --git a/src/dxmt/dxmt_context.cpp b/src/dxmt/dxmt_context.cpp
+index 7b29f1e..e85c83f 100644
+--- a/src/dxmt/dxmt_context.cpp
++++ b/src/dxmt/dxmt_context.cpp
+@@ -55,8 +55,9 @@ ArgumentEncodingContext::ArgumentEncodingContext(CommandQueue &queue, WMT::Devic
+   dummy_sampler_info_.max_anisotroy = 1;
+   dummy_sampler_info_.lod_average = false;
+   dummy_sampler_ = device.newSamplerState(dummy_sampler_info_);
+-  dummy_cbuffer_host_ = wsi::aligned_malloc(65536, DXMT_PAGE_SIZE);
+-  dummy_cbuffer_info_.length = 65536;
++  auto dummy_cbuffer = wsi::allocate_placed_memory(65536);
++  dummy_cbuffer_host_ = dummy_cbuffer.ptr;
++  dummy_cbuffer_info_.length = dummy_cbuffer.length;
+   dummy_cbuffer_info_.memory.set(dummy_cbuffer_host_);
+   dummy_cbuffer_info_.options = WMTResourceOptionCPUCacheModeWriteCombined | WMTResourceStorageModeShared |
+                                 WMTResourceHazardTrackingModeUntracked;
+@@ -70,7 +71,7 @@ ArgumentEncodingContext::ArgumentEncodingContext(CommandQueue &queue, WMT::Devic
+ };
+ 
+ ArgumentEncodingContext::~ArgumentEncodingContext() {
+-  wsi::aligned_free(dummy_cbuffer_host_);
++  wsi::free_placed_memory(dummy_cbuffer_host_);
+ };
+ 
+ template void ArgumentEncodingContext::encodeVertexBuffers<PipelineKind::Ordinary>(uint32_t slot_mask, uint64_t argument_buffer_offset);
+diff --git a/src/dxmt/dxmt_occlusion_query.hpp b/src/dxmt/dxmt_occlusion_query.hpp
+index 56e9e76..01a75eb 100644
+--- a/src/dxmt/dxmt_occlusion_query.hpp
++++ b/src/dxmt/dxmt_occlusion_query.hpp
+@@ -166,10 +166,12 @@ public:
+       queries(queries) {
+         visibility_result_heap_info.options = WMTResourceHazardTrackingModeUntracked;
+         visibility_result_heap_info.memory.set(nullptr);
++        visibility_result_heap_info.length = num_results * sizeof(uint64_t);
+ #ifdef __i386__
+-        visibility_result_heap_info.memory.set(wsi::aligned_malloc(num_results * sizeof(uint64_t), DXMT_PAGE_SIZE));
++        auto placed = wsi::allocate_placed_memory(visibility_result_heap_info.length);
++        visibility_result_heap_info.memory.set(placed.ptr);
++        visibility_result_heap_info.length = placed.length;
+ #endif
+-        visibility_result_heap_info.length = num_results * sizeof(uint64_t);
+         visibility_result_heap = device.newBuffer(visibility_result_heap_info);
+       }
+   ~VisibilityResultReadback() {
+@@ -177,7 +179,7 @@ public:
+       query->issue(seq_id, (uint64_t *)visibility_result_heap_info.memory.get(), num_results);
+     }
+ #ifdef __i386__
+-    wsi::aligned_free(visibility_result_heap_info.memory.get());
++    wsi::free_placed_memory(visibility_result_heap_info.memory.get());
+ #endif
+   }
+ 
+diff --git a/src/dxmt/dxmt_ring_bump_allocator.hpp b/src/dxmt/dxmt_ring_bump_allocator.hpp
+index 5c92d92..3450b2f 100644
+--- a/src/dxmt/dxmt_ring_bump_allocator.hpp
++++ b/src/dxmt/dxmt_ring_bump_allocator.hpp
+@@ -4,6 +4,7 @@
+ #include "log/log.hpp"
+ #include "thread.hpp"
+ #include "util_math.hpp"
++#include "wsi_platform.hpp"
+ #include <mutex>
+ #include <queue>
+ 
+@@ -97,7 +98,7 @@ public:
+ 
+     ~Block() {
+       if (mapped_address) {
+-        free(mapped_address);
++        wsi::free_placed_memory(mapped_address);
+         mapped_address = nullptr;
+       }
+     };
+@@ -116,11 +117,15 @@ public:
+   Block
+   allocate(size_t block_size) {
+     Block block{};
+-    block.mapped_address = placed_buffer_ ? malloc(block_size) : nullptr;
+     WMTBufferInfo info;
+     info.options = buffer_info_;
+-    info.memory.set(block.mapped_address);
+     info.length = block_size;
++    if (placed_buffer_) {
++      auto placed = wsi::allocate_placed_memory(block_size);
++      block.mapped_address = placed.ptr;
++      info.length = placed.length;
++    }
++    info.memory.set(block.mapped_address);
+     block.buffer = device_.newBuffer(info);
+     block.gpu_address = info.gpu_address;
+     return block;
+diff --git a/src/dxmt/dxmt_texture.cpp b/src/dxmt/dxmt_texture.cpp
+index 0e5b4bd..99bf177 100644
+--- a/src/dxmt/dxmt_texture.cpp
++++ b/src/dxmt/dxmt_texture.cpp
+@@ -91,7 +91,7 @@ TextureAllocation::TextureAllocation(
+ void
+ TextureAllocation::free(){
+ #ifdef __i386__
+-  wsi::aligned_free(mappedMemory);
++  wsi::free_placed_memory(mappedMemory);
+ #endif
+   delete this;
+ };
+@@ -194,7 +194,9 @@ Texture::allocate(Flags<TextureAllocationFlag> flags) {
+     buffer_info.options = options;
+     buffer_info.memory.set(nullptr);
+ #ifdef __i386__
+-    buffer_info.memory.set(wsi::aligned_malloc(bytes_per_image_, DXMT_PAGE_SIZE));
++    auto placed = wsi::allocate_placed_memory(bytes_per_image_);
++    buffer_info.memory.set(placed.ptr);
++    buffer_info.length = placed.length;
+ #endif
+     auto buffer = device_.newBuffer(buffer_info);
+     return new TextureAllocation(this, std::move(buffer), buffer_info.memory.get(), info, bytes_per_row_, flags);
+diff --git a/src/util/meson.build b/src/util/meson.build
+index 93dd7bc..b8255bb 100644
+--- a/src/util/meson.build
++++ b/src/util/meson.build
+@@ -42,7 +42,9 @@ util_lib = static_library('util', util_src,
+   include_directories : [ dxmt_include_path ],
+ )
+ 
++# VirtualAlloc2 (wsi_platform_win32.cpp) is exported by kernelbase.dll and imported through the mincore library.
+ util_dep = declare_dependency(
+   link_with           : [ util_lib ],
++  link_args           : dxmt_crossbuild ? [ '-lmincore' ] : [],
+   include_directories : [ include_directories('.') ],
+ )
+diff --git a/src/util/wsi_platform.hpp b/src/util/wsi_platform.hpp
+index f476315..3451fb8 100644
+--- a/src/util/wsi_platform.hpp
++++ b/src/util/wsi_platform.hpp
+@@ -7,4 +7,19 @@ void *aligned_malloc(size_t size, size_t alignment);
+ 
+ void aligned_free(void *ptr);
+ 
+-}; // namespace dxmt::wsi
+\ No newline at end of file
++/** Memory that a Metal buffer wraps without a copy ("placed" memory), and the length the Metal buffer must have. */
++struct PlacedMemory {
++  void *ptr;
++  size_t length;
++};
++
++/**
++ * Allocates placed memory of at least `size` bytes. The GPU uses it in host pages (16 KB on Apple silicon), so a 32-bit
++ * process, which cannot address Metal's own allocations, gets whole host pages that nothing else shares and that its
++ * runtime never makes executable. Other processes get DXMT_PAGE_SIZE aligned memory of exactly `size` bytes.
++ */
++PlacedMemory allocate_placed_memory(size_t size);
++
++void free_placed_memory(void *ptr);
++
++}; // namespace dxmt::wsi
+diff --git a/src/util/wsi_platform_darwin.cpp b/src/util/wsi_platform_darwin.cpp
+index 0bf8a3b..7fc497a 100644
+--- a/src/util/wsi_platform_darwin.cpp
++++ b/src/util/wsi_platform_darwin.cpp
+@@ -9,4 +9,8 @@ void *aligned_malloc(size_t size, size_t alignment) {
+ 
+ void aligned_free(void *ptr) { return free(ptr); }
+ 
+-} // namespace dxmt::wsi
+\ No newline at end of file
++PlacedMemory allocate_placed_memory(size_t size) { return {aligned_malloc(size, DXMT_PAGE_SIZE), size}; }
++
++void free_placed_memory(void *ptr) { aligned_free(ptr); }
++
++} // namespace dxmt::wsi
+diff --git a/src/util/wsi_platform_win32.cpp b/src/util/wsi_platform_win32.cpp
+index b17cb61..663befa 100644
+--- a/src/util/wsi_platform_win32.cpp
++++ b/src/util/wsi_platform_win32.cpp
+@@ -1,5 +1,6 @@
+ #include "wsi_platform.hpp"
+ #include <cstdlib>
++#include <windows.h>
+ 
+ namespace dxmt::wsi {
+ 
+@@ -9,4 +10,35 @@ void *aligned_malloc(size_t size, size_t alignment) {
+ 
+ void aligned_free(void *ptr) { return _aligned_free(ptr); }
+ 
+-} // namespace dxmt::wsi
+\ No newline at end of file
++#ifdef __i386__
++
++constexpr size_t host_page_size = 16384;
++
++// VirtualAlloc2 returns memory aligned to the allocation granularity (64 KB), a multiple of the host page.
++// MEM_EXTENDED_PARAMETER_GRAPHICS says the memory is shared with a graphics device and never holds code, so Wine does
++// not give it the execute permission it gives every page of a process with a module that lacks NX_COMPAT.
++PlacedMemory allocate_placed_memory(size_t size) {
++  size = (size + host_page_size - 1) & ~(host_page_size - 1);
++  MEM_EXTENDED_PARAMETER graphics = {};
++  graphics.Type = MemExtendedParameterAttributeFlags;
++  graphics.ULong64 = MEM_EXTENDED_PARAMETER_GRAPHICS;
++  void *ptr = VirtualAlloc2(
++      GetCurrentProcess(), nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &graphics, 1
++  );
++  return {ptr, size};
++}
++
++void free_placed_memory(void *ptr) {
++  if (ptr)
++    VirtualFree(ptr, 0, MEM_RELEASE);
++}
++
++#else
++
++PlacedMemory allocate_placed_memory(size_t size) { return {aligned_malloc(size, DXMT_PAGE_SIZE), size}; }
++
++void free_placed_memory(void *ptr) { aligned_free(ptr); }
++
++#endif
++
++} // namespace dxmt::wsi

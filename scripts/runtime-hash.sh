@@ -37,6 +37,7 @@ readonly RUNTIME_FORMAT
 readonly COMMON_INPUT_PATHS="
 scripts/build.sh scripts/build-wine-libs.sh scripts/build-gstreamer.sh scripts/build-steam.sh scripts/check-build-tools.sh
 scripts/stage-graphics.sh scripts/stage-wine-addons.sh scripts/prepare-lsteamclient.sh scripts/stage-runtime.sh
+scripts/build-dxmt.sh scripts/build-llvm.sh patches/dxmt third_party/dxmt
 scripts/deps.sh scripts/runtime-hash.sh scripts/lib/common.sh scripts/lib/build-prefix.sh
 scripts/sign-runtime.sh scripts/runtime-artifact.sh components/app/Runtime.entitlements
 patches/lsteamclient

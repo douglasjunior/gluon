@@ -388,26 +388,59 @@
       "type": "library",
       "bom-ref": "dxmt",
       "name": "dxmt",
-      "version": "0.81",
-      "description": "DXMT prebuilt release (Direct3D 10/11 to Metal)",
-      "purl": "pkg:generic/dxmt@0.81?download_url=https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3"
-        }
-      ],
+      "version": "ca4f7fb1865e8b5bf4e09026ed1763898b2e6709",
+      "description": "DXMT v0.81 source (Direct3D 10/11 to Metal), built by Gluon with patches/dxmt; include/native/directx is its own submodule",
+      "purl": "pkg:github/3Shain/dxmt@ca4f7fb1865e8b5bf4e09026ed1763898b2e6709",
       "licenses": [
         {
           "license": {
-            "id": "LGPL-2.1-or-later"
+            "id": "MIT"
           }
         }
       ],
       "externalReferences": [
         {
+          "type": "vcs",
+          "url": "https://github.com/3Shain/dxmt.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "submodule"
+        },
+        {
+          "name": "gluon:path",
+          "value": "third_party/dxmt"
+        },
+        {
+          "name": "gluon:tag",
+          "value": "v0.81"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "llvm-project",
+      "name": "llvm-project",
+      "version": "15.0.7",
+      "description": "LLVM 15.0.7 monorepo source: the libraries DXMT's shader converter (airconv) is linked against, built by scripts/build-llvm.sh",
+      "purl": "pkg:generic/llvm-project@15.0.7?download_url=https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/llvm-project-15.0.7.src.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8b5fcb24b4128cf04df1b0b9410ce8b1a729cb3c544e6da885d234280dedeac6"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 WITH LLVM-exception"
+        }
+      ],
+      "externalReferences": [
+        {
           "type": "distribution",
-          "url": "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz"
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/llvm-project-15.0.7.src.tar.xz"
         }
       ],
       "properties": [

@@ -141,7 +141,7 @@ darwin_host_triple() { echo "$(gnu_arch "$MAC_ARCH")-apple-darwin"; }
 # runtime_components <variant>: the SBOM components a variant's runtime is built from, one per line. They are inputs
 # of its hash (runtime-hash.sh) and listed in its SBOM (runtime-artifact.sh).
 runtime_components() {
-  printf '%s\n' dxmt dxvk vkd3d-proton nettle gnutls freetype glib libffi pcre2 proxy-libintl gstreamer \
+  printf '%s\n' dxmt llvm-project dxvk vkd3d-proton nettle gnutls freetype glib libffi pcre2 proxy-libintl gstreamer \
     gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg gst-libav proton-lsteamclient \
     wine-gecko-x86 wine-gecko-x86_64
   case "$1" in
