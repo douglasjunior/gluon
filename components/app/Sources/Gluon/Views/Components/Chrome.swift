@@ -49,17 +49,7 @@ struct Stepper: View {
     var routes: [Route]
     var current: Int   // index into `routes`
 
-    private var names: [LocalizedStringKey] { routes.map(Self.name) + ["Done"] }
-
-    private static func name(_ route: Route) -> LocalizedStringKey {
-        switch route {
-        case .variant: return "Mode"
-        case .check: return "Your Mac"
-        case .directx: return "DirectX 12"
-        case .connect: return "Steam"
-        case .welcome, .preview, .progress, .home: return ""   // not setup screens; `setupRoutes` never lists them
-        }
-    }
+    private var names: [LocalizedStringKey] { routes.compactMap(\.setupStepName) + ["Done"] }
 
     var body: some View {
         HStack(spacing: 8) {

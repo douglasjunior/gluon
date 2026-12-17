@@ -23,7 +23,8 @@ struct VariantView: View {
                 }
             } trailing: {
                 HStack {
-                    Button("Back") { model.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Back") { model.goToPreviousSetupStep(before: .variant) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") { model.goToNextSetupStep(after: .variant) }.buttonStyle(FilledButton())
                         .keyboardShortcut(.defaultAction)
                         .disabled(!(model.setupVariant.map(model.canProvide) ?? false))
