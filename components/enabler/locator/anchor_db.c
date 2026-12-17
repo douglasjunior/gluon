@@ -2,8 +2,10 @@
 
 #include "core/enabler_io.h"
 #include "core/enabler_text.h"
+#include "locator/macho_identity.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -28,6 +30,7 @@ typedef enum {
     FIELD_OBJECT,
     FIELD_EXACT_INT,    /* a number that must equal exact_int */
     FIELD_EXACT_STRING, /* a string that must equal exact_string */
+    FIELD_UUID,         /* a MachoUuid in its upper-case text form */
 } FieldKind;
 
 typedef struct Field {
@@ -50,6 +53,7 @@ typedef struct Field {
 #define STR(k, member)         {.key = (k), .kind = FIELD_STRING, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
 #define STR_LIST(k, member, count_member, max)                                                                         \
     {.key = (k), .kind = FIELD_STRING_LIST, .offset = DB(member), .capacity = (max), .count_offset = DB(count_member)}
+#define UUID(k, member)             {.key = (k), .kind = FIELD_UUID, .offset = DB(member)}
 #define EXACT_INT(k, member, value) {.key = (k), .kind = FIELD_EXACT_INT, .offset = DB(member), .exact_int = (value)}
 #define EXACT_STR(k, member, value)                                                                                    \
     {.key = (k),                                                                                                       \
@@ -62,7 +66,6 @@ typedef struct Field {
 
 static const Field k_compat_enable[] = {
     STR("string", compat_enable.string),
-    U32("flag_offset", compat_enable.flag_offset),
     U32("prologue_scan_back", compat_enable.prologue_scan_back),
     U32("flag_scan_window", compat_enable.flag_scan_window),
     U32("ctor_scan_back", compat_enable.ctor_scan_back),
@@ -87,9 +90,6 @@ static const Field k_unverified_layout[] = {
     U32("hdr_flags_mask", LAYOUT(hdr_flags_mask)),
     U32_OR_ZERO("tools_vec_elems_offset", LAYOUT(tools_vec_elems_offset)),
     U32("tools_vec_count_offset", LAYOUT(tools_vec_count_offset)),
-    U32("tool_entry_stride", LAYOUT(tool_entry_stride)),
-    U32("tool_name_offset", LAYOUT(tool_name_offset)),
-    U32("tool_display_name_offset", LAYOUT(tool_display_name_offset)),
     U32("map_nodes_offset", LAYOUT(map_nodes_offset)),
     U32("map_count_offset", LAYOUT(map_count_offset)),
     U32("map_node_stride", LAYOUT(map_node_stride)),
@@ -112,19 +112,21 @@ static const Field k_compat_webui[] = {
     STR("serialize_body_string", compat_webui.serialize_body_string),
     STR("tools_vec_string", compat_webui.tools_vec_string),
     STR("mappings_map_string", compat_webui.mappings_map_string),
+    STR("tool_name_field", compat_webui.tool_name_field),
+    STR("tool_display_name_field", compat_webui.tool_display_name_field),
     U32("dispatch_scan_back", compat_webui.dispatch_scan_back),
     U32("recvpkt_scan_back", compat_webui.recvpkt_scan_back),
     U32("broadcast_scan_back", compat_webui.broadcast_scan_back),
     U32("specify_scan_back", compat_webui.specify_scan_back),
     U32("async_send_scan_back", compat_webui.async_send_scan_back),
     U32("serialize_body_scan_back", compat_webui.serialize_body_scan_back),
+    U32("tool_validator_scan_back", compat_webui.tool_validator_scan_back),
+    U32("tool_stride_scan_window", compat_webui.tool_stride_scan_window),
     U32("dispatch_helper_window", compat_webui.dispatch_helper_window),
     U32("dispatch_stack_offset", compat_webui.dispatch_stack_offset),
     U32("reply_msg_type", compat_webui.reply_msg_type),
     U32("reply_alloc_size", compat_webui.reply_alloc_size),
     U32("msg_body_vec_offset", compat_webui.msg_body_vec_offset),
-    U32("tools_vec_offset", compat_webui.tools_vec_offset),
-    U32("mappings_map_offset", compat_webui.mappings_map_offset),
     OBJECT("unverified_layout", k_unverified_layout),
 };
 
@@ -138,20 +140,10 @@ static const Field k_terminate_fallback[] = {
 };
 
 static const Field k_ceg_extract[] = {
-    STR("stub_string", ceg_extract.stub_string),
-    STR("job_string", ceg_extract.job_string),
-    U32("stub_scan_back", ceg_extract.stub_scan_back),
-    U32("stub_scan_window", ceg_extract.stub_scan_window),
-    U32("job_scan_window", ceg_extract.job_scan_window),
-    U32("path_offset", ceg_extract.path_offset),
-    U32("appid_offset", ceg_extract.appid_offset),
-    U32("guid_drm_offset", ceg_extract.guid_drm_offset),
-    U32("guid_split_offset", ceg_extract.guid_split_offset),
-    U32("guid_merge_offset", ceg_extract.guid_merge_offset),
-    STR("ctor_string", ceg_extract.ctor_string),
-    U32("ctor_scan_window", ceg_extract.ctor_scan_window),
-    U32("flags_offset", ceg_extract.flags_offset),
-    U32("native_flags", ceg_extract.native_flags),
+    STR("stub_string", ceg_extract.stub_string),           STR("job_string", ceg_extract.job_string),
+    U32("stub_scan_back", ceg_extract.stub_scan_back),     U32("stub_scan_window", ceg_extract.stub_scan_window),
+    U32("job_scan_window", ceg_extract.job_scan_window),   STR("ctor_string", ceg_extract.ctor_string),
+    U32("ctor_scan_window", ceg_extract.ctor_scan_window), U32("native_flags", ceg_extract.native_flags),
     U32("compat_flags", ceg_extract.compat_flags),
 };
 
@@ -194,6 +186,7 @@ static const Field k_webpatch[] = {
 static const Field k_root[] = {
     EXACT_INT("schema_version", schema_version, ANCHOR_SCHEMA_VERSION),
     STR("steam_build", steam_build),
+    UUID("steamclient_uuid", steamclient_uuid),
     EXACT_STR("arch", arch, "arm64"),
     OBJECT("anchors", k_anchors),
     OBJECT("webpatch", k_webpatch),
@@ -289,6 +282,16 @@ static bool parse_string(Parser *p, char *dst, size_t cap) {
     return text_parse_quoted_string(&p->cursor, dst, cap) && dst[0] != '\0';
 }
 
+static bool parse_uuid(Parser *p, const Field *f, const char *path) {
+    char text[MACHO_UUID_TEXT_BYTES];
+    text_skip_ws(&p->cursor);
+    if (!text_parse_quoted_string(&p->cursor, text, sizeof(text)) ||
+        !macho_uuid_parse(text, (MachoUuid *)(void *)(p->db + f->offset))) {
+        return fail(p, "invalid value for '%s'", path);
+    }
+    return true;
+}
+
 static bool parse_string_list(Parser *p, const Field *f, const char *path) {
     char (*entries)[ANCHOR_STR_MAX] = (char (*)[ANCHOR_STR_MAX])(p->db + f->offset);
     size_t *count = (size_t *)(p->db + f->count_offset);
@@ -340,6 +343,8 @@ static bool parse_field(Parser *p, const Field *f, const char *path) {
         return parse_string_list(p, f, path);
     case FIELD_STRING:
         return parse_string(p, dst, f->capacity) || fail(p, "invalid value for '%s'", path);
+    case FIELD_UUID:
+        return parse_uuid(p, f, path);
     case FIELD_EXACT_STRING:
         if (!parse_string(p, dst, f->capacity)) return fail(p, "invalid value for '%s'", path);
         return strcmp(dst, f->exact_string) == 0 || fail(p, "unsupported value for '%s'", path);
@@ -443,10 +448,6 @@ static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
         {"hdr_flags_offset", ul->hdr_flags_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"tools_vec_elems_offset", ul->tools_vec_elems_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"tools_vec_count_offset", ul->tools_vec_count_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"tool_entry_stride", ul->tool_entry_stride, ANCHOR_MAX_STRIDE},
-        {"tool_entry_stride", ptr, ul->tool_entry_stride},
-        {"tool_name_offset", (uint64_t)ul->tool_name_offset + ptr, ul->tool_entry_stride},
-        {"tool_display_name_offset", (uint64_t)ul->tool_display_name_offset + ptr, ul->tool_entry_stride},
         {"map_nodes_offset", ul->map_nodes_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"map_count_offset", ul->map_count_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"map_node_stride", ul->map_node_stride, ANCHOR_MAX_STRIDE},
@@ -461,20 +462,6 @@ static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
            check_extents(p, layout_path, layout, FIELD_COUNT(layout)) && check_vtable_slots(p, ul, layout_path);
 }
 
-/* The CEG hook reads the path and app id and writes the three GUIDs at these offsets of Steam's job object. */
-static bool check_ceg_extract(Parser *p, const CegExtractAnchor *c) {
-    enum { GUID_BYTES = 16 };
-    const Extent job[] = {
-        {"path_offset", (uint64_t)c->path_offset + sizeof(void *), ANCHOR_MAX_STRUCT_OFFSET},
-        {"appid_offset", (uint64_t)c->appid_offset + sizeof(uint32_t), ANCHOR_MAX_STRUCT_OFFSET},
-        {"guid_drm_offset", (uint64_t)c->guid_drm_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
-        {"guid_split_offset", (uint64_t)c->guid_split_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
-        {"guid_merge_offset", (uint64_t)c->guid_merge_offset + GUID_BYTES, ANCHOR_MAX_STRUCT_OFFSET},
-        {"flags_offset", (uint64_t)c->flags_offset + sizeof(uint32_t), ANCHOR_MAX_STRUCT_OFFSET},
-    };
-    return check_extents(p, "anchors.ceg_extract", job, FIELD_COUNT(job));
-}
-
 /* ---- Entry points ------------------------------------------------------------------------------------------ */
 
 static void set_error(char *err, size_t err_cap, const char *fmt, const char *arg) {
@@ -485,8 +472,7 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
     set_error(err, err_cap, "%s", "");
     memset(out, 0, sizeof(*out));
     Parser p = {.cursor = {.p = json_text}, .db = (uint8_t *)out, .err = err, .err_cap = err_cap};
-    if (parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui) &&
-        check_ceg_extract(&p, &out->ceg_extract)) {
+    if (parse_object(&p, k_root, FIELD_COUNT(k_root), "") && check_compat_webui(&p, &out->compat_webui)) {
         return true;
     }
     memset(out, 0, sizeof(*out));
@@ -505,20 +491,75 @@ bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_
     return ok;
 }
 
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap) {
+/* Reads one candidate file of the folder; true when it parses and is for steamclient_uuid. */
+static bool candidate_matches(const char *dir, const char *name, const MachoUuid *steamclient_uuid, AnchorDB *out) {
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s.json", anchors_dir, steam_build);
-    AnchorDB parsed;
-    if (!anchor_db_read_file(path, &parsed, err, err_cap)) {
-        memset(out, 0, sizeof(*out));
+    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path)) return false;
+    char ignored[192];
+    return anchor_db_read_file(path, out, ignored, sizeof(ignored)) &&
+           macho_uuid_equal(&out->steamclient_uuid, steamclient_uuid);
+}
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* The names of the *.json files of dir, sorted; the caller frees each name and the array. */
+static char **list_json_files(const char *dir, size_t *count) {
+    *count = 0;
+    DIR *d = opendir(dir);
+    if (!d) return NULL;
+    size_t cap = 0;
+    char **names = NULL;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        size_t len = strlen(e->d_name);
+        if (len <= strlen(".json") || strcmp(e->d_name + len - strlen(".json"), ".json") != 0) continue;
+        if (*count == cap) {
+            size_t new_cap = cap ? cap * 2 : 16;
+            char **grown = realloc(names, new_cap * sizeof(*names));
+            if (!grown) break;
+            names = grown;
+            cap = new_cap;
+        }
+        char *copy = strdup(e->d_name);
+        if (!copy) break;
+        names[(*count)++] = copy;
+    }
+    closedir(d);
+    if (names) qsort(names, *count, sizeof(*names), compare_names);
+    return names;
+}
+
+bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
+                    size_t err_cap) {
+    memset(out, 0, sizeof(*out));
+    size_t count = 0;
+    char **names = list_json_files(anchors_dir, &count);
+    AnchorDB found = {0};
+    size_t matches = 0;
+    for (size_t i = 0; i < count; i++) {
+        AnchorDB candidate;
+        if (candidate_matches(anchors_dir, names[i], steamclient_uuid, &candidate)) {
+            if (matches == 0) found = candidate;
+            matches++;
+        }
+        free(names[i]);
+    }
+    free(names);
+    if (matches > 1) {
+        set_error(err, err_cap, "%s", "two anchor files for one steamclient.dylib");
         return false;
     }
-    if (strcmp(parsed.steam_build, steam_build) != 0) {
-        memset(out, 0, sizeof(*out));
-        set_error(err, err_cap, "the file is for Steam build %s", parsed.steam_build);
+    if (matches == 0) {
+        char text[MACHO_UUID_TEXT_BYTES];
+        macho_uuid_format(steamclient_uuid, text);
+        if (err && err_cap > 0) {
+            snprintf(err, err_cap, "no anchor file in %s is for steamclient.dylib %s", anchors_dir, text);
+        }
         return false;
     }
-    parsed.validated = true;
-    *out = parsed;
+    found.validated = true;
+    *out = found;
     return true;
 }

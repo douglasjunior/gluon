@@ -43,6 +43,10 @@ static const CompatWebuiAnchor *anchor(void) {
     return &g_compat_webui.ctx->db->compat_webui;
 }
 
+static const CompatWebuiLoc *loc(void) {
+    return &g_compat_webui.ctx->compat_webui;
+}
+
 static const CompatWebuiUnverifiedLayout *layout(void) {
     return &g_compat_webui.ctx->db->compat_webui.unverified_layout;
 }
@@ -90,17 +94,23 @@ static int get_compat_tools(const uint8_t *request, size_t request_len, uint8_t 
     char selected_tool[TOOL_NAME_MAX] = "";
     CompatToolEntry tools[MAX_COMPAT_TOOLS];
     size_t tool_count = 0;
+    const CompatToolsLayout tools_layout = {
+        .vec_offset = loc()->tools_vec_offset,
+        .entry_stride = loc()->tool_entry_stride,
+        .name_offset = loc()->tool_name_offset,
+        .display_name_offset = loc()->tool_display_name_offset,
+    };
     if (compat_mgr) {
-        compat_webui_layout_mapped_tool(compat_mgr, anchor()->mappings_map_offset, layout(), 0, default_tool,
+        compat_webui_layout_mapped_tool(compat_mgr, loc()->mappings_map_offset, layout(), 0, default_tool,
                                         sizeof(default_tool));
         if (appid != 0) {
-            compat_webui_layout_mapped_tool(compat_mgr, anchor()->mappings_map_offset, layout(), appid, selected_tool,
+            compat_webui_layout_mapped_tool(compat_mgr, loc()->mappings_map_offset, layout(), appid, selected_tool,
                                             sizeof(selected_tool));
         } else {
             snprintf(selected_tool, sizeof(selected_tool), "%s", default_tool);
         }
-        tool_count = compat_webui_layout_tools(compat_mgr, anchor()->tools_vec_offset, layout(), default_tool,
-                                               selected_tool, tools, MAX_COMPAT_TOOLS);
+        tool_count = compat_webui_layout_tools(compat_mgr, &tools_layout, layout(), default_tool, selected_tool, tools,
+                                               MAX_COMPAT_TOOLS);
     }
     return compat_proto_encode_get_tools_resp(response, response_cap, tools, tool_count, selected_tool, default_tool);
 }

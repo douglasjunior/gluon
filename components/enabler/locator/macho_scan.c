@@ -218,6 +218,21 @@ bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint3
     return true;
 }
 
+bool macho_decode_add_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint8_t *out_rm) {
+    if ((insn & 0xffe0fc00u) != 0x8b000000u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_rm) *out_rm = (uint8_t)((insn >> 16) & 0x1fu);
+    return true;
+}
+
+bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm) {
+    if ((insn & 0xffe0ffe0u) != 0xaa0003e0u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_rm) *out_rm = (uint8_t)((insn >> 16) & 0x1fu);
+    return true;
+}
+
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm) {
     /* MOVZ Wd, #imm16 (hw=0) */
     if ((insn & 0xffe00000u) != 0x52800000u) return false;

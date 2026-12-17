@@ -3,14 +3,12 @@
  * (docs/ANCHOR-MAINTENANCE.md). */
 
 #include "locator/anchor_db.h"
+#include "locator/macho_identity.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
 
 #include <fcntl.h>
-#include <libkern/OSByteOrder.h>
-#include <mach-o/fat.h>
-#include <mach/machine.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -20,36 +18,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-enum {
-    /* Universal binaries hold a handful of slices; more means the header is not a fat header. */
-    FAT_MAX_SLICES = 16,
-};
-
 typedef unsigned long long u64;
 
-/* The arm64 slice of a thin or universal Mach-O file. */
+/* The arm64 slice of a thin or universal Mach-O file mapped at file. */
 static bool arm64_slice(const uint8_t *file, size_t size, const uint8_t **slice, size_t *slice_size) {
-    uint32_t magic = size >= sizeof(uint32_t) ? *(const uint32_t *)file : 0;
-    if (magic != FAT_MAGIC && magic != FAT_CIGAM) {
-        *slice = file;
-        *slice_size = size;
-        return true;
-    }
-    const struct fat_header *fat = (const struct fat_header *)file;
-    uint32_t count = OSSwapBigToHostInt32(fat->nfat_arch);
-    if (count > FAT_MAX_SLICES || sizeof(*fat) + count * sizeof(struct fat_arch) > size) return false;
-    const struct fat_arch *arches = (const struct fat_arch *)(fat + 1);
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t offset = OSSwapBigToHostInt32(arches[i].offset);
-        uint32_t length = OSSwapBigToHostInt32(arches[i].size);
-        if ((cpu_type_t)OSSwapBigToHostInt32((uint32_t)arches[i].cputype) == CPU_TYPE_ARM64 &&
-            (uint64_t)offset + length <= size) {
-            *slice = file + offset;
-            *slice_size = length;
-            return true;
-        }
-    }
-    return false;
+    uint64_t offset, length;
+    if (!macho_arm64_slice_range(file, size, &offset, &length)) return false;
+    if (length == 0) length = size - (offset < size ? offset : size); /* a thin file runs to its end */
+    if (offset >= size || length > size - offset) return false;
+    *slice = file + offset;
+    *slice_size = (size_t)length;
+    return true;
 }
 
 /* Prints "name: OK" or "name: FAIL (reason)" and returns whether it was located. */
@@ -66,8 +45,9 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     printf("=== Verified against %s ===\n", db->steam_build);
     const CompatEnableLoc *ce = &ctx->compat_enable;
     if (print_result("compat_enable", ce->failure)) {
-        printf("  function=0x%llx flag_offset=%u constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm,
-               db->compat_enable.flag_offset, (u64)ce->ctor_cset_vm, ce->ctor_cset_reg);
+        printf("  function=0x%llx constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm, (u64)ce->ctor_cset_vm,
+               ce->ctor_cset_reg);
+        printf("  read from the code: flag_offset=%u\n", ce->flag_offset);
     }
     const OslistOverrideLoc *oo = &ctx->oslist_override;
     if (print_result("oslist_override", oo->failure)) printf("  function=0x%llx\n", (u64)oo->func_vm);
@@ -77,18 +57,22 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                (u64)w->dispatch_vm, (u64)w->recvpkt_vm, (u64)w->broadcast_vm, (u64)w->specify_vm,
                (u64)w->async_send_vm);
         const CompatWebuiAnchor *a = &db->compat_webui;
-        printf("  tools_vec_offset=%u mappings_map_offset=%u msg_body_vec_offset=%u reply_msg_type=%u "
-               "reply_alloc_size=%u\n",
-               a->tools_vec_offset, a->mappings_map_offset, a->msg_body_vec_offset, a->reply_msg_type,
-               a->reply_alloc_size);
+        printf("  msg_body_vec_offset=%u reply_msg_type=%u reply_alloc_size=%u\n", a->msg_body_vec_offset,
+               a->reply_msg_type, a->reply_alloc_size);
+        printf("  read from the code: tools_vec_offset=%u mappings_map_offset=%u tool_entry_stride=%u "
+               "tool_name_offset=%u tool_display_name_offset=%u\n",
+               w->tools_vec_offset, w->mappings_map_offset, w->tool_entry_stride, w->tool_name_offset,
+               w->tool_display_name_offset);
     }
     const TerminateLoc *t = &ctx->terminate;
     if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
     const CegExtractLoc *c = &ctx->ceg_extract;
     if (print_result("ceg_extract", c->failure)) {
-        const CegExtractAnchor *a = &db->ceg_extract;
-        printf("  stub=0x%llx path_offset=%u appid_offset=%u guid offsets=%u,%u,%u\n", (u64)c->stub_vm, a->path_offset,
-               a->appid_offset, a->guid_drm_offset, a->guid_split_offset, a->guid_merge_offset);
+        printf("  stub=0x%llx\n", (u64)c->stub_vm);
+        printf("  read from the code: path_offset=%u appid_offset=%u guid_drm_offset=%u guid_split_offset=%u "
+               "guid_merge_offset=%u flags_offset=%u\n",
+               c->path_offset, c->appid_offset, c->guid_drm_offset, c->guid_split_offset, c->guid_merge_offset,
+               c->flags_offset);
     }
 }
 
@@ -107,10 +91,8 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            db->compat_webui.msg_body_vec_offset);
     printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
            (u64)ctx->oslist_override.func_vm);
-    printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u tool_entry_stride=%u tool_name_offset=%u "
-           "tool_display_name_offset=%u\n",
-           l->tools_vec_elems_offset, l->tools_vec_count_offset, l->tool_entry_stride, l->tool_name_offset,
-           l->tool_display_name_offset);
+    printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u\n", l->tools_vec_elems_offset,
+           l->tools_vec_count_offset);
     printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
     printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
            "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
@@ -130,8 +112,9 @@ static bool load_anchors(const char *path, AnchorDB *db) {
     return ok;
 }
 
-/* Maps the arm64 slice of a Mach-O file; the mapping stays for the life of the tool. */
-static bool map_image(const char *path, MachoImage *out) {
+/* Maps the arm64 slice of a Mach-O file; the mapping stays for the life of the tool. slice_out (if non-NULL) gets the
+ * slice's bytes. */
+static bool map_image(const char *path, MachoImage *out, const uint8_t **slice_out, size_t *slice_size_out) {
     int fd = open(path, O_RDONLY);
     struct stat st;
     if (fd < 0 || fstat(fd, &st) != 0 || st.st_size <= 0) {
@@ -149,7 +132,22 @@ static bool map_image(const char *path, MachoImage *out) {
         fprintf(stderr, "error: no arm64 Mach-O with __text and __cstring in '%s'\n", path);
         return false;
     }
+    if (slice_out) *slice_out = slice;
+    if (slice_size_out) *slice_size_out = slice_size;
     return true;
+}
+
+/* Prints "steamclient_uuid: OK" when the probed binary is the one the anchor file records. */
+static bool check_uuid(const AnchorDB *db, const uint8_t *slice, size_t slice_size) {
+    MachoUuid uuid;
+    if (!macho_uuid_from_header((const struct mach_header_64 *)(const void *)slice, slice_size, &uuid)) {
+        return print_result("steamclient_uuid", "the binary has no LC_UUID");
+    }
+    if (macho_uuid_equal(&uuid, &db->steamclient_uuid)) return print_result("steamclient_uuid", NULL);
+    char text[MACHO_UUID_TEXT_BYTES], reason[64];
+    macho_uuid_format(&uuid, text);
+    snprintf(reason, sizeof(reason), "the binary is %s", text);
+    return print_result("steamclient_uuid", reason);
 }
 
 /* steamservice.dylib sits next to steamclient.dylib in the same Steam build. */
@@ -159,7 +157,7 @@ static bool probe_steamservice(const char *steamclient_path, const AnchorDB *db)
     char *slash = strrchr(path, '/');
     snprintf(slash ? slash + 1 : path, sizeof(path) - (size_t)(slash ? slash + 1 - path : 0), "steamservice.dylib");
     MachoImage svc;
-    if (!map_image(path, &svc)) return false;
+    if (!map_image(path, &svc, NULL, NULL)) return false;
     CegServicecallLoc loc;
     const char *failure = steamservice_locate_ceg_servicecall(&svc, &db->ceg_servicecall, &loc);
     if (!print_result("ceg_servicecall (steamservice.dylib)", failure)) return false;
@@ -179,13 +177,16 @@ int main(int argc, char **argv) {
     AnchorDB db;
     if (!load_anchors(argv[2], &db)) return 1;
     MachoImage steamclient;
-    if (!map_image(argv[1], &steamclient)) return 1;
+    const uint8_t *slice = NULL;
+    size_t slice_size = 0;
+    if (!map_image(argv[1], &steamclient, &slice, &slice_size)) return 1;
+    bool uuid_matches = check_uuid(&db, slice, slice_size);
     SteamclientCtx ctx;
     steamclient_locate_all(&steamclient, &db, &ctx);
     print_verified(&db, &ctx);
     print_unverified(&db, &ctx);
     bool service_located = probe_steamservice(argv[1], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
-                   !ctx.terminate.failure && !ctx.ceg_extract.failure && service_located;
+                   !ctx.terminate.failure && !ctx.ceg_extract.failure && service_located && uuid_matches;
     return located ? 0 : 1;
 }

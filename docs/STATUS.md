@@ -34,8 +34,11 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
   ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
-  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler is validated on Steam build 1794536281; a new Steam build needs a
-  new anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) and shows a notice in the app until it has one.
+  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler picks its anchor file by the `LC_UUID` of Steam's
+  `steamclient.dylib` and is validated on build 1797451042
+  ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)); the values that instructions show are read from the
+  code. A Steam build without an anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) shows a notice in the
+  app.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
@@ -111,6 +114,16 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   prefix stayed alive for over an hour during the steamclient item, so the bridge kept waiting; the next two runs passed
   every item. Cause not found; a hang there would also stall a game's first start.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
+- **In try-out mode a Steam self-update drops the enabler:** Steam restarts without it, so games do not show with Gluon
+  until Steam is reopened from Gluon. Installed mode is not affected.
+- **A Steam build with no anchor file disables every binary feature,** even those whose values are all read from the
+  code, and anchor files ship only with a Gluon release. Planned: running the code-read features on an unknown build,
+  and delivering anchor files through the signed runtime catalog.
+- **Some enabler values are still checked against numbers in the anchor file** instead of being read from the code: the
+  `compat_webui` message plumbing, `terminate_fallback` and `ceg_servicecall`.
+- **The D3D12 detector's scan cache** (`~/Library/Caches/gluon/d3d12/`) stores `""` for "nothing found" instead of an
+  absent value.
+- **After a failed first install, Restore Steam leads to Home** although setup is not complete.
 
 ## Roadmap and backlog
 

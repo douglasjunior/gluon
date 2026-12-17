@@ -63,11 +63,11 @@ void compat_webui_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_m
     }
 }
 
-size_t compat_webui_layout_tools(const void *compat_mgr, uint32_t tools_vec_offset,
+size_t compat_webui_layout_tools(const void *compat_mgr, const CompatToolsLayout *tools,
                                  const CompatWebuiUnverifiedLayout *layout, const char *default_tool,
                                  const char *selected_tool, CompatToolEntry *entries, size_t max_entries) {
     if (!is_object_address((uintptr_t)compat_mgr)) return 0;
-    const uint8_t *vec = (const uint8_t *)compat_mgr + tools_vec_offset;
+    const uint8_t *vec = (const uint8_t *)compat_mgr + tools->vec_offset;
     const uint8_t *elems = *(const uint8_t *const *)(vec + layout->tools_vec_elems_offset);
     int32_t count = *(const int32_t *)(vec + layout->tools_vec_count_offset);
     if (!is_object_address((uintptr_t)elems) || count <= 0 || (size_t)count > max_entries) return 0;
@@ -75,10 +75,10 @@ size_t compat_webui_layout_tools(const void *compat_mgr, uint32_t tools_vec_offs
     const char *active = selected_tool[0] != '\0' ? selected_tool : default_tool;
     size_t n = 0;
     for (int32_t i = 0; i < count; i++) {
-        const uint8_t *tool = elems + (size_t)i * layout->tool_entry_stride;
-        const char *name = string_field(tool, layout->tool_name_offset);
+        const uint8_t *tool = elems + (size_t)i * tools->entry_stride;
+        const char *name = string_field(tool, tools->name_offset);
         if (name[0] == '\0') continue;
-        const char *display = string_field(tool, layout->tool_display_name_offset);
+        const char *display = string_field(tool, tools->display_name_offset);
         entries[n] = (CompatToolEntry){
             .name = name,
             .display_name = display[0] != '\0' ? display : name,

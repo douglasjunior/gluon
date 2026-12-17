@@ -1,6 +1,6 @@
 # 0035 — Steam build data in anchor files, and what the repository checks enforce
 
-- Status: Accepted
+- Status: Amended by [0058](0058-steam-build-identified-by-steamclient-uuid.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

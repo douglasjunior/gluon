@@ -18,6 +18,7 @@ PURE_SRCS := \
 	core/enabler_process.c \
 	core/enabler_status.c \
 	locator/anchor_db.c \
+	locator/macho_identity.c \
 	locator/macho_scan.c \
 	locator/steamclient_locate.c \
 	locator/steamservice_locate.c \

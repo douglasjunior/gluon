@@ -5,8 +5,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "locator/macho_identity.h"
+
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 2
+#define ANCHOR_SCHEMA_VERSION 3
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
@@ -26,7 +28,6 @@ enum {
 
 typedef struct {
     char string[ANCHOR_STR_MAX];
-    uint32_t flag_offset;
     uint32_t prologue_scan_back;
     uint32_t flag_scan_window;
     uint32_t ctor_scan_back;
@@ -53,9 +54,6 @@ typedef struct {
 
     uint32_t tools_vec_elems_offset;
     uint32_t tools_vec_count_offset;
-    uint32_t tool_entry_stride;
-    uint32_t tool_name_offset;
-    uint32_t tool_display_name_offset;
 
     uint32_t map_nodes_offset;
     uint32_t map_count_offset;
@@ -80,6 +78,9 @@ typedef struct {
     char serialize_body_string[ANCHOR_STR_MAX];
     char tools_vec_string[ANCHOR_STR_MAX];
     char mappings_map_string[ANCHOR_STR_MAX];
+    /* The element validator of the tool vector names each field next to its offset. */
+    char tool_name_field[ANCHOR_STR_MAX];
+    char tool_display_name_field[ANCHOR_STR_MAX];
 
     uint32_t dispatch_scan_back;
     uint32_t recvpkt_scan_back;
@@ -87,14 +88,14 @@ typedef struct {
     uint32_t specify_scan_back;
     uint32_t async_send_scan_back;
     uint32_t serialize_body_scan_back;
+    uint32_t tool_validator_scan_back; /* bytes back from a field name to the validator's first instruction */
+    uint32_t tool_stride_scan_window;  /* bytes on each side of the call to the validator, for the loop's stride */
 
     uint32_t dispatch_helper_window;
     uint32_t dispatch_stack_offset;
     uint32_t reply_msg_type;
     uint32_t reply_alloc_size;
     uint32_t msg_body_vec_offset;
-    uint32_t tools_vec_offset;
-    uint32_t mappings_map_offset;
 
     CompatWebuiUnverifiedLayout unverified_layout;
 } CompatWebuiAnchor;
@@ -109,24 +110,18 @@ typedef struct {
     uint32_t branch_lookahead;
 } TerminateAnchor;
 
-/* CClientDRMDownloadJob: the GUID-extraction step macOS Steam leaves as a stub, and the job fields it works on. Every
- * offset is confirmed by an instruction of the stub or of the job (steamclient_locate_ceg_extract). */
+/* CClientDRMDownloadJob: the GUID-extraction step macOS Steam leaves as a stub, and the job fields it works on.
+ * steamclient_locate_ceg_extract reads the offsets of those fields from the stub, the job and the constructor. */
 typedef struct {
     char stub_string[ANCHOR_STR_MAX]; /* the stub's failure log line */
     char job_string[ANCHOR_STR_MAX];  /* the name the job gives the threaded step */
     uint32_t stub_scan_back;
     uint32_t stub_scan_window;
     uint32_t job_scan_window; /* bytes on each side of the job's reference to job_string */
-    uint32_t path_offset;     /* const char *, the executable */
-    uint32_t appid_offset;    /* uint32_t */
-    uint32_t guid_drm_offset; /* three 16-byte GUIDs */
-    uint32_t guid_split_offset;
-    uint32_t guid_merge_offset;
     /* The job constructor gives the job the download flags of a compatibility-tool launch on SteamOS and Linux
      * (compat_flags) or those of a native one (native_flags); they go into the request to Valve. */
     char ctor_string[ANCHOR_STR_MAX];
     uint32_t ctor_scan_window;
-    uint32_t flags_offset;
     uint32_t native_flags;
     uint32_t compat_flags;
 } CegExtractAnchor;
@@ -162,7 +157,8 @@ typedef struct {
 typedef struct {
     int schema_version;
     bool validated;
-    char steam_build[64];
+    char steam_build[64];       /* a label for status lines and the app; the binary is identified by steamclient_uuid */
+    MachoUuid steamclient_uuid; /* the arm64 LC_UUID of the steamclient.dylib the file was validated on */
     char arch[32];
 
     CompatEnableAnchor compat_enable;
@@ -188,8 +184,12 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
 /* anchor_db_parse_json on the contents of the file at path. */
 bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap);
 
-/* Loads <anchors_dir>/<steam_build>.json and sets out->validated when it parses and names that build. On failure out
- * is zeroed (validated is false) and the reason is written to err (if non-NULL). */
-bool anchor_db_load(const char *anchors_dir, const char *steam_build, AnchorDB *out, char *err, size_t err_cap);
+/* Finds the anchor file of the steamclient.dylib whose arm64 LC_UUID is steamclient_uuid: reads every *.json of
+ * anchors_dir in name order, skips the ones that do not parse and keeps the one whose steamclient_uuid matches. Sets
+ * out->validated on success. Two matching files are an error and nothing is loaded. On failure out is zeroed
+ * (validated is false) and the reason, with the UUID in text form when nothing matched, is written to err (if
+ * non-NULL). */
+bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
+                    size_t err_cap);
 
 #endif
