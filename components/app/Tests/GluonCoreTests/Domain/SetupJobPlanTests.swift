@@ -56,4 +56,10 @@ final class SetupJobPlanTests: XCTestCase {
             XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: false), .home)
         }
     }
+
+    func testOnlyJobsThatEndByReopeningSteamSayTheyReopenIt() {
+        XCTAssertTrue(SetupJobPlan.reopensSteam(for: .install))
+        XCTAssertTrue(SetupJobPlan.reopensSteam(for: .restore))
+        XCTAssertFalse(SetupJobPlan.reopensSteam(for: .uninstall), "an uninstall leaves Steam closed")
+    }
 }

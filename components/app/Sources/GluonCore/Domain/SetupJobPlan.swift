@@ -18,6 +18,11 @@ public enum SetupJobPlan {
         }
     }
 
+    /// Whether the job opens Steam again when it ends.
+    public static func reopensSteam(for kind: JobKind) -> Bool {
+        stepIDs(for: kind, setDefault: false).contains(JobStepID.reopen)
+    }
+
     /// The job's first step on Steam, once Steam is closed: what follows getting the runtime and quitting Steam.
     public static func firstSteamStep(for kind: JobKind) -> String {
         stepIDs(for: kind, setDefault: false).first { $0 != JobStepID.runtime && $0 != JobStepID.quit }
