@@ -13,10 +13,10 @@ struct ProfileLayout {
 
     // MARK: Pure: names
 
-    /// Profile directory names Wine may use: the CodeWeavers base hardcodes "crossover", upstream Wine names the
-    /// profile after $USER. The one the current variant really uses comes first.
+    /// Profile directory names any variant's Wine may have used in this prefix (`WineVariant.profileName`); the one
+    /// the current variant really uses comes first.
     var profileNames: [String] {
-        let preferred = variant == .codeWeavers ? ["crossover", login] : [login, "crossover"]
+        let preferred = ([variant] + WineVariant.allCases.filter { $0 != variant }).map { $0.profileName(login: login) }
         var names: [String] = []
         for name in preferred where !name.isEmpty && name != Self.steamuserName && name != "Public"
             && !names.contains(name) {
@@ -25,8 +25,14 @@ struct ProfileLayout {
         return names
     }
 
+    /// The folder of a prefix that holds the Windows profiles.
+    static func usersDir(_ prefix: String) -> String { FileSystem.join(prefix, "drive_c", "users") }
+
+    /// The profile Steam Cloud follows: steamuser, a link to the real profile once `ensureSteamuser` ran.
+    static func steamuserDir(_ prefix: String) -> String { FileSystem.join(usersDir(prefix), steamuserName) }
+
     /// The real profile directory Wine uses; steamuser is only a symlink to it.
-    func profileDir(_ prefix: String) -> String { FileSystem.join(prefix, "drive_c", "users", profileNames[0]) }
+    func profileDir(_ prefix: String) -> String { FileSystem.join(Self.usersDir(prefix), profileNames[0]) }
 
     private func backupRoot(_ prefix: String, stamp: String) -> String {
         FileSystem.join(prefix, Self.backupDirName, stamp)
@@ -37,7 +43,7 @@ struct ProfileLayout {
     /// Makes drive_c/users/steamuser a relative symlink to the profile Wine really uses, migrating old layouts
     /// (steamuser real + Wine name symlinked is swapped, two real profiles are merged). Idempotent.
     func ensureSteamuser(_ prefix: String) {
-        let users = FileSystem.join(prefix, "drive_c", "users")
+        let users = Self.usersDir(prefix)
         if !FileSystem.isDir(users) { return }
         let names = profileNames
         guard let primary = names.first else { return }
@@ -104,8 +110,9 @@ struct ProfileLayout {
 
     // MARK: Shell folders
 
-    /// Real directories every profile gets, so games find them even before they create them.
-    private static let shellDirs = ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"]
+    /// Real directories every profile gets, so games find them even before they create them. They hold the user's
+    /// data that follows a game from one variant's prefix to another (`PrefixSlots`).
+    static let shellDirs = ["Documents", "Saved Games", "AppData/Local", "AppData/Roaming"]
 
     /// Replaces Wine's shell-folder symlinks that leave the prefix (Documents, Downloads, ... -> Mac home) by real,
     /// empty directories (Steam Cloud only syncs real directories). Only the link is removed, never its target.

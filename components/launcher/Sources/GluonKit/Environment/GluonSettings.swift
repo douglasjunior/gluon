@@ -9,12 +9,17 @@ public struct GluonSettings: Codable, Equatable {
     public var msync = true
     public var verboseLogging = false
     public var performanceHud = false
+    /// The runtime chosen at setup for games with no choice of their own (ADR 0057); nil until setup chooses one.
+    public var defaultVariant: WineVariant?
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case overlayShim, msync, verboseLogging, performanceHud }
+    private enum CodingKeys: String, CodingKey {
+        case overlayShim, msync, verboseLogging, performanceHud, defaultVariant
+    }
 
-    /// A missing key or a value that is not a boolean keeps the default, so a damaged file changes nothing.
+    /// A missing key or a value of the wrong type (a flag that is not a boolean, a variant Gluon does not know) keeps
+    /// the default, so a damaged file changes nothing.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         func flag(_ key: CodingKeys, _ fallback: Bool) -> Bool {
@@ -25,6 +30,7 @@ public struct GluonSettings: Codable, Equatable {
         msync = flag(.msync, defaults.msync)
         verboseLogging = flag(.verboseLogging, defaults.verboseLogging)
         performanceHud = flag(.performanceHud, defaults.performanceHud)
+        defaultVariant = (try? values.decodeIfPresent(WineVariant.self, forKey: .defaultVariant)) ?? nil
     }
 
     /// The settings as the environment variables the launcher already understands, unless the user exported them.

@@ -10,11 +10,11 @@ extension AppModel {
     /// Asks `SteamSetup.canTryOut` about the Steam.app Gluon would use. Without it the wizard offers only "Install into
     /// Steam", and a try-out Home (Steam has since updated itself) asks to install again.
     func refreshTryOut() async {
-        guard let runtime, let app = knownSteamApp else {
+        guard let app = knownSteamApp else {
             tryOutAvailable = nil
             return
         }
-        let available = await makeSetup(runtime: runtime, app: app).canTryOut()
+        let available = await makeSetup(app: app).canTryOut()
         tryOutAvailable = available
         if !available && choice == .compat { choice = .install }
     }
@@ -32,30 +32,15 @@ extension AppModel {
             previewMode = .install
             go(.preview)
         } else {
-            openCompat()
+            startTryOut()
         }
     }
 
-    /// "Try it without changing Steam": launches Steam with Gluon and records the choice.
-    func openCompat() {
+    /// "Try it without changing Steam": the try-out job gets the chosen runtime, then opens Steam with Gluon.
+    func startTryOut() {
         guard steamPath != nil else { return }
-        launchCompat(setDefault: setDefault) { [weak self] result in
-            guard let self else { return }
-            guard result.launched else {
-                compatNote = result.failure != nil
-                    ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
-                        + "reason; you can also go back and choose Install into Steam.")
-                    : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
-                return
-            }
-            state.steamMode = .compatibility
-            state.steamAppPath = steamPath
-            state.setupComplete = true
-            state.defaultForWindowsGames = setDefault
-            saveState()
-            route = .home
-            refreshHome()
-        }
+        previewMode = .tryOut
+        confirmSteamClosed(.openSteam) { [weak self] in self?.startJob() }
     }
 
     /// Home's "Install into Steam": the normal install flow, starting at its preview.
@@ -66,7 +51,7 @@ extension AppModel {
         go(.preview)
     }
 
-    // MARK: Closing Steam (shared by install, restore and the compat launch)
+    // MARK: Closing Steam (shared by the jobs and by Home's try-out launch)
 
     /// Runs `action` once Steam is closed as far as the user is concerned: immediately when it is not running (or in
     /// dry-run), otherwise after the user confirms the dialog. The quitting itself (macOS quit event, wait, timeout) is
@@ -93,29 +78,5 @@ extension AppModel {
     func cancelQuitPrompt() {
         presented = nil
         afterQuitConfirm = nil
-    }
-
-    /// Registers Gluon (and, if asked, makes it the default), then opens Steam without modifying Steam.app.
-    func launchCompat(setDefault: Bool, done: @escaping @MainActor (CompatLaunchResult) -> Void) {
-        guard let runtime, let app = knownSteamApp else { return }
-        confirmSteamClosed(.openSteam) { [weak self] in
-            guard let self else { return }
-            Task { @MainActor in
-                if !self.dryRun, !(await SteamControl.quit()) {
-                    self.compatNote = Self.steamStillOpenMessage
-                    return
-                }
-                done(await self.openSteamWithGluon(runtime: runtime, app: app, setDefault: setDefault))
-            }
-        }
-    }
-
-    /// Try-out mode's launch, with what went wrong in the log.
-    func openSteamWithGluon(runtime: URL, app: String, setDefault: Bool) async -> CompatLaunchResult {
-        if dryRun { add("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam with it") }
-        let result = await makeSetup(runtime: runtime, app: app).launchCompat(setDefault: setDefault)
-        if let failure = result.failure { add("Steam setup: \(failure)") }
-        if case .failed(let why) = result.mapping { add("config.vdf: \(why)") }
-        return result
     }
 }

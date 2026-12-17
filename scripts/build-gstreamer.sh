@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the x86_64 GStreamer media backend Wine's winegstreamer loads, from pinned sources, into
-# build/gstreamer-x86_64, and stages it in <dist>/lib (libraries) and <dist>/lib/gstreamer-1.0 (plugins):
+# Builds the GStreamer media backend Wine's winegstreamer loads, from pinned sources, for the variant's Unix side into
+# build/gstreamer-<arch>, and stages it in <dist>/lib (libraries) and <dist>/lib/gstreamer-1.0 (plugins):
 #   - GLib (with libffi, PCRE2 and a stub libintl): what GStreamer is written against.
 #   - GStreamer core, plugins-base (decodebin, converters), plugins-good (audio parsers, deinterlace, AVI and MP4),
 #     plugins-bad (MPEG program stream demuxer, video parsers) and plugins-ugly (ASF demuxer only).
@@ -13,7 +13,7 @@
 # Every library is installed with an @rpath install name and an rpath to its own directory and to its parent (plugins
 # live one directory below the libraries), so the staged files load from wherever the runtime is.
 #
-# Usage: scripts/build-gstreamer.sh        (environment: DIST selects the runtime tree, default dist/gluon)
+# Usage: scripts/build-gstreamer.sh        (environment: VARIANT selects the runtime variant, default cx)
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -23,7 +23,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/build-prefix.sh"
 
 readonly PFX="$GSTREAMER_PREFIX"
 readonly SRC_DIR="$ROOT/build/gstreamer-src"
-readonly CROSS_FILE="$ROOT/build/gstreamer-cross.ini"
+readonly CROSS_FILE="$ROOT/build/gstreamer-cross-$MAC_ARCH.ini"
 # Build order: each one needs the ones before it. FFmpeg comes before gst-libav, which links against it.
 readonly LIBS=(libffi pcre2 glib gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly ffmpeg
   gst-libav)
@@ -90,14 +90,14 @@ meson_build() {
 }
 
 build_libffi() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --disable-static --disable-docs --disable-multi-os-directory
   make -j"$JOBS"
   make install
 }
 
 # GLib only uses the 8-bit PCRE2 library, so the 16 and 32-bit ones are not built.
 build_pcre2() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --disable-static --disable-pcre2-16 --disable-pcre2-32
   make -j"$JOBS"
   make install
 }
@@ -142,12 +142,13 @@ build_gst_plugins_ugly() {
 # An LGPL-2.1-or-later FFmpeg: no --enable-gpl, --enable-version3 or --enable-nonfree, and --disable-autodetect keeps
 # it from linking system libraries (Homebrew's included) it happens to find.
 build_ffmpeg() {
-  local min args=() item
+  local min ff_arch args=() item
+  ff_arch="$(gnu_arch "$MAC_ARCH")"
   min="$(min_macos)"
   for item in "${FFMPEG_DECODERS[@]}"; do args+=("--enable-decoder=$item"); done
   for item in "${FFMPEG_PARSERS[@]}"; do args+=("--enable-parser=$item"); done
   for item in "${FFMPEG_FILTERS[@]}"; do args+=("--enable-filter=$item"); done
-  ./configure --prefix="$PFX" --enable-cross-compile --arch=x86_64 --target-os=darwin --cc="clang -arch x86_64" \
+  ./configure --prefix="$PFX" --enable-cross-compile --arch="$ff_arch" --target-os=darwin --cc="clang -arch $MAC_ARCH" \
     --x86asmexe=nasm --install-name-dir=@rpath --disable-everything --disable-autodetect --disable-programs \
     --disable-doc --disable-debug --disable-static --enable-shared --disable-network --disable-swscale \
     --extra-cflags="-mmacosx-version-min=$min" \
@@ -161,24 +162,24 @@ build_gst_libav() {
   meson_build -Dtests=disabled -Ddoc=disabled
 }
 
-# write_cross_file: the meson description of the x86_64 target. GStreamer's build tools (glib-mkenums, ...) and
-# configure-time tests run under Rosetta, so no exe wrapper is needed. pkg-config sees only the prefix.
+# write_cross_file: the meson description of the variant's MAC_ARCH. pkg-config sees only the prefix.
 write_cross_file() {
-  local min="$1"
+  local min="$1" meson_cpu
+  meson_cpu="$(gnu_arch "$MAC_ARCH")"
   cat >"$CROSS_FILE" <<EOF
 [binaries]
-c = ['clang', '-arch', 'x86_64']
-cpp = ['clang++', '-arch', 'x86_64']
-objc = ['clang', '-arch', 'x86_64']
-objcpp = ['clang++', '-arch', 'x86_64']
+c = ['clang', '-arch', '$MAC_ARCH']
+cpp = ['clang++', '-arch', '$MAC_ARCH']
+objc = ['clang', '-arch', '$MAC_ARCH']
+objcpp = ['clang++', '-arch', '$MAC_ARCH']
 ar = 'ar'
 strip = 'strip'
 pkg-config = 'pkg-config'
 
 [host_machine]
 system = 'darwin'
-cpu_family = 'x86_64'
-cpu = 'x86_64'
+cpu_family = '$meson_cpu'
+cpu = '$meson_cpu'
 endian = 'little'
 subsystem = 'macos'
 
@@ -196,8 +197,8 @@ pkg_config_path = ['$PFX/lib/pkgconfig']
 EOF
 }
 
-# Everything is x86_64 and relocatable: libraries and plugins carry @loader_path rpaths, and pkg-config sees only the
-# prefix (Homebrew's arm64 libraries must not be found).
+# Everything is built for MAC_ARCH and relocatable: libraries and plugins carry @loader_path rpaths, and pkg-config
+# sees only the prefix (Homebrew's libraries must not be found).
 configure_build_environment() {
   write_cross_file "$(min_macos)"
   export_toolchain "-Wl,-rpath,@loader_path"

@@ -9,7 +9,7 @@ final class LauncherTests: XCTestCase {
     func testVerbsAndUsage() {
         let c = makeContext(tmp)
         var out: [String] = []
-        let ops = Ops(dryRun: true, stderr: { out.append($0) })
+        let ops = testOps(dryRun: true, stderr: { out.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon"], ctx: c, ops: ops), 2)
         XCTAssertTrue(out.last!.contains("waitforexitandrun"))
         XCTAssertEqual(Launcher.main(argv: ["gluon", "frobnicate", "a"], ctx: c, ops: ops), 2)
@@ -21,12 +21,12 @@ final class LauncherTests: XCTestCase {
     func testDryRunNeverTouchesTheFilesystem() {
         let prefix = FileSystem.join(tmp, "cd/pfx")
         let c = makeContext(tmp, ["SteamAppId": "5", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         let rc = Launcher.main(argv: ["gluon", "run", "/nonexistent.exe"], ctx: c, ops: ops)
         XCTAssertEqual(rc, 0)
         XCTAssertFalse(FileSystem.exists(prefix))
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "home")))
-        XCTAssertTrue(ops.actions.contains { $0.hasPrefix("mkdir -p") && $0.hasSuffix("cd/pfx") })
+        XCTAssertTrue(ops.actions.contains { $0.hasPrefix("rename") && $0.hasSuffix("cd/pfx.new \(prefix)") })
         XCTAssertTrue(ops.actions.contains { $0.contains("wineboot -u") })
     }
 
@@ -39,24 +39,29 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(Verb.run.isPathQuery)
     }
 
-    func testWineCommandWrapsRosettaAndReappliesDyld() {
-        let env = ["DYLD_FALLBACK_LIBRARY_PATH": "/l:", "OTHER": "x"]
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: nil),
-                       ["/usr/bin/arch", "-x86_64", "/usr/bin/env", "DYLD_FALLBACK_LIBRARY_PATH=/l:", "/rt/bin/wine"])
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: "rosetta").count, 5)
-        XCTAssertEqual(WineCommand.wine(root: "/rt", env: env, arch: "fex"), ["/rt/bin/wine"])
+    func testTheBridgeIsLookedUpAmongTheVariantsOwn64BitFiles() {
+        for variant in WineVariant.allCases {
+            let c = makeContext(tmp, variant: variant)
+            XCTAssertNil(Launcher.bridge(ctx: c), "no bridge shipped")
+            for folder in ["x86_64-windows", "aarch64-windows"] {
+                write(FileSystem.join(c.lib, "wine", folder, "gluon_bridge.exe"))
+            }
+            XCTAssertEqual(Launcher.bridge(ctx: c),
+                           FileSystem.join(c.lib, "wine", variant.windows64Folder, "gluon_bridge.exe"))
+            try? FileManager.default.removeItem(atPath: FileSystem.join(c.lib, "wine"))
+        }
+        XCTAssertEqual(WineVariant.cx.windows64Folder, "x86_64-windows")
+        XCTAssertEqual(WineVariant.arm64.windows64Folder, "aarch64-windows")
     }
 
-    func testBridgedCommandOnlyWhenTheBridgeExists() {
-        XCTAssertEqual(WineCommand.bridged(wine: ["w"], bridge: "b.exe", args: ["g.exe", "-x"]),
-                       ["w", "b.exe", "g.exe", "-x"])
-        XCTAssertEqual(WineCommand.bridged(wine: ["w"], bridge: nil, args: ["g.exe"]), ["w", "g.exe"])
-    }
-
-    func testDryRunReportShowsOnlyRelevantKeysInByteOrder() {
-        let text = DryRunReport.render(env: ["WINEPREFIX": "/p", "HOME": "/h", "GLUON_LOG": "1", "VK_X": "v"],
-                                       cmd: ["wine", "a b"], cwd: nil, log: nil, actions: ["mkdir -p /p"])
+    func testDryRunReportShowsTheRuntimeAndOnlyRelevantKeysInByteOrder() {
+        let ctx = Context(root: "/rt", env: [:], variant: .arm64, variantSource: .quirk, gptk: "/g", login: "t")
+        let text = DryRunReport(ctx: ctx, env: ["WINEPREFIX": "/p", "HOME": "/h", "GLUON_LOG": "1", "VK_X": "v"],
+                                cmd: ["wine", "a b"], actions: ["mkdir -p /p"]).text
         XCTAssertEqual(text, """
+            == runtime ==
+            arm64 (the game's quirk)
+            /rt
             == env ==
             GLUON_LOG=1
             VK_X=v
@@ -72,15 +77,17 @@ final class LauncherTests: XCTestCase {
             mkdir -p /p
 
             """)
-        let withCwd = DryRunReport.render(env: [:], cmd: [], cwd: "/w", log: "/l", actions: [])
-        XCTAssertTrue(withCwd.contains("== cwd ==\n/w\n"))
+        var withCwd = DryRunReport(ctx: ctx, env: [:], cmd: [], actions: [])
+        withCwd.cwd = "/w"
+        withCwd.log = "/l"
+        XCTAssertTrue(withCwd.text.contains("== cwd ==\n/w\n== log ==\n/l\n"))
     }
 
     func testLastRunLogHonorsGluonAppSupport() {
         let sup = FileSystem.join(tmp, "custom-support")
         let c = makeContext(tmp, ["GLUON_APP_SUPPORT": sup])
         var actions: [String] = []
-        let ops = Ops(dryRun: true, stderr: { _ in })
+        let ops = testOps(dryRun: true, stderr: { _ in })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"], ctx: c, ops: ops), 0)
         actions = ops.actions
         XCTAssertTrue(actions.contains { $0 == "mkdir -p \(sup)" })
@@ -101,7 +108,7 @@ final class LauncherTests: XCTestCase {
         state.useLowerDirectX = true
         state.exe = FileSystem.absolutePath(game)
         state.exeMtime = FileSystem.mtime(game) ?? 0
-        try! state.save(appSupport: ctx.appSupportDir, appId: "292030", ops: Ops(stderr: { _ in }))
+        try! state.save(appSupport: ctx.appSupportDir, appId: "292030", ops: testOps(stderr: { _ in }))
         return launcher
     }
 
@@ -109,7 +116,7 @@ final class LauncherTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
         let launcher = installReplacedGame(in: c)
         var console: [String] = []
-        let ops = Ops(stderr: { console.append($0) })
+        let ops = testOps(stderr: { console.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", launcher], ctx: c, ops: ops), 0)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
@@ -130,10 +137,25 @@ final class LauncherTests: XCTestCase {
         let c = makeContext(tmp, ["SteamAppId": "292030", "GLUON_D3D9": "dxvk"])
         let launcher = installReplacedGame(in: c)
         var console: [String] = []
-        let ops = Ops(stderr: { console.append($0) })
+        let ops = testOps(stderr: { console.append($0) })
         XCTAssertEqual(Launcher.main(argv: ["gluon", "run", launcher], ctx: c, ops: ops), 0)
         XCTAssertTrue(console.contains { $0.hasPrefix("gluon: exe_replace ") })
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "last-run.log")))
+    }
+
+    func testAGameDoesNotStartWhileGluonAppReplacesItsRuntimeAndReleasesTheRuntimeWhenItEnds() throws {
+        let c = makeContext(tmp, ["SteamAppId": "292030"])
+        let launcher = installReplacedGame(in: c)
+        var console: [String] = []
+        let ops = testOps(stderr: { console.append($0) })
+        var update: RuntimeLock? = try RuntimeLock(runtime: c.root, mode: .exclusive)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", launcher], ctx: c, ops: ops), 1)
+        XCTAssertEqual(console, ["gluon: Gluon.app is installing or removing the cx runtime; start the game again when "
+                                 + "it has finished\n"])
+        withExtendedLifetime(update) {}
+        update = nil
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", launcher], ctx: c, ops: ops), 0)
+        XCTAssertNoThrow(try RuntimeLock(runtime: c.root, mode: .exclusive), "the run let go of the runtime")
     }
 
     // MARK: Failed runs
@@ -153,14 +175,14 @@ final class LauncherTests: XCTestCase {
     func testAnEarlyFailedRunOfAGameWithALowerPathRecordsTheOffer() {
         let c = makeContext(tmp, ["SteamAppId": "7670"])
         let exe = installGame(in: c)
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
-        XCTAssertTrue(savedGame(c).suggestionPending)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
+        XCTAssertEqual(savedGame(c).pendingSuggestion, .lowerDirectX(.d3d9))
     }
 
     func testAFailedRunWithQuirksOffDescribesNoGame() {
         let c = makeContext(tmp, ["SteamAppId": "7670", "GLUON_NO_QUIRKS": "1"])
         let exe = installGame(in: c)
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "games")))
     }
 
@@ -174,8 +196,8 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         chmod(library, 0o555)
         defer { chmod(library, 0o755) }
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: Ops(stderr: { _ in })), 1)
-        XCTAssertFalse(savedGame(c).suggestionPending)
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c, ops: testOps(stderr: { _ in })), 1)
+        XCTAssertNil(savedGame(c).pendingSuggestion)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
         XCTAssertTrue(log.contains("gluon: could not place Steam.dll"), log)
@@ -188,7 +210,7 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         var console: [String] = []
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
-                                     ops: Ops(stderr: { console.append($0) })), 1)
+                                     ops: testOps(stderr: { console.append($0) })), 1)
         let log = String(decoding: FileSystem.readBytes(FileSystem.join(c.appSupportDir, "last-run.log")) ?? [],
                          as: UTF8.self)
         XCTAssertEqual(console.count, 1)
@@ -201,7 +223,133 @@ final class LauncherTests: XCTestCase {
         let exe = installGame(in: c)
         var console: [String] = []
         XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], ctx: c,
-                                     ops: Ops(stderr: { console.append($0) })), 1)
+                                     ops: testOps(stderr: { console.append($0) })), 1)
         XCTAssertEqual(console.count, 1)
+    }
+
+    // MARK: The runtime
+
+    private var support: String { FileSystem.join(tmp, "support") }
+    private func launchEnv(_ extra: [String: String]) -> [String: String] {
+        ["HOME": FileSystem.join(tmp, "home"), "GLUON_APP_SUPPORT": support].merging(extra) { _, new in new }
+    }
+
+    func testALaunchOnAMissingRuntimeRecordsItForTheGameAndOpensGluonApp() {
+        var commands: [[String]] = []
+        var console: [String] = []
+        let ops = testOps(stderr: { console.append($0) }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        let rc = Launcher.main(argv: ["gluon", "waitforexitandrun", "/game.exe"],
+                               env: launchEnv(["SteamAppId": "312660"]), ops: ops)
+        XCTAssertEqual(rc, 1)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "312660").pendingRuntime,
+                       RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertEqual(commands, [["/usr/bin/open", "-b", GluonApp.bundleIdentifier]])
+        XCTAssertEqual(console, [PendingRuntime.message(.init(variant: .arm64, source: .quirk,
+                                                              runtime: FileSystem.join(support, "runtimes/arm64"),
+                                                              isInstalled: false))])
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "last-run.log")), "nothing was started")
+    }
+
+    /// A game whose install holds Direct3D 12 files, as `D3D12Detector` reads them.
+    private func installD3D12Game() -> String {
+        let exe = FileSystem.join(tmp, "steam/steamapps/common/G/g.exe")
+        write(exe)
+        write(FileSystem.join(tmp, "steam/steamapps/common/G/Engine/d3d12core.dll"))
+        return exe
+    }
+
+    func testAGameThatNeedsD3D12OnTheArmDefaultWaitsForCxAndSaysWhy() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        var console: [String] = []
+        let ops = testOps(stderr: { console.append($0) }, runner: { _, _, _ in 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx12"],
+                                     env: launchEnv(["SteamAppId": "7"]), ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .cx, reason: .needsD3D12))
+        XCTAssertEqual(state.requirement, .direct3D12, "Gluon.app learns it from the game's launch argument")
+        XCTAssertEqual(console.count, 1)
+        XCTAssertTrue(console[0].contains("the cx runtime (chosen by the game's need for Direct3D 12, in place of the "
+                                          + "default variant in settings.json) is not installed"), console[0])
+    }
+
+    func testAnExplicitArmChoiceKeepsAGameThatNeedsD3D12OnArm() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx12"],
+                                     env: launchEnv(["SteamAppId": "7", "GLUON_VARIANT": "arm64"]), ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertEqual(state.requirement, .direct3D12)
+    }
+
+    func testDirect3D12FilesAloneKeepTheArmDefault() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe], env: launchEnv(["SteamAppId": "7"]),
+                                     ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .arm64, reason: .variantChosen))
+        XCTAssertEqual(state.requirement, RuntimeRequirement.none, "the install may also run another Direct3D version")
+    }
+
+    func testAGameSetToD3DMetalOnTheArmDefaultWaitsForCxNamingD3DMetal() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        let exe = installD3D12Game()
+        var console: [String] = []
+        let ops = testOps(stderr: { console.append($0) })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", exe],
+                                     env: launchEnv(["SteamAppId": "7", "GLUON_D3D11": "d3dmetal"]), ops: ops), 1)
+        let state = GameState.load(appSupport: support, appId: "7")
+        XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .cx, reason: .needsD3DMetal))
+        XCTAssertEqual(state.requirement, .d3dMetal)
+        XCTAssertTrue(console[0].contains("the game's need for D3DMetal"), console[0])
+    }
+
+    func testOnlyTheGameItselfRecordsWhatItRequires() {
+        let exe = installD3D12Game()
+        let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
+        _ = Launcher.main(argv: ["gluon", "run", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]), ops: ops)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, RuntimeRequirement.none,
+                       "an installer or tool is no game")
+        _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]),
+                          ops: ops)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, .direct3D12)
+        _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx11"], env: launchEnv(["SteamAppId": "7"]),
+                          ops: ops)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, RuntimeRequirement.none,
+                       "the launch option decides")
+    }
+
+    func testAStartOnTheInstalledRuntimeEndsAnEarlierRequestAndRunsItsWineWithoutRosetta() {
+        let runtime = FileSystem.join(support, "runtimes/arm64")
+        write(FileSystem.join(runtime, "share/gluon/variant"), "arm64\n")
+        let wine = FileSystem.join(runtime, "bin/wine")
+        write(wine, "#!/bin/sh\n[ \"$1\" = /tool.exe ]\n")
+        chmod(wine, 0o755)
+        var state = GameState()
+        state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .variantChosen)
+        try! state.save(appSupport: support, appId: "312660", ops: testOps(stderr: { _ in }))
+        let rc = Launcher.main(argv: ["gluon", "run", "/tool.exe"], env: launchEnv(["SteamAppId": "312660"]),
+                               ops: testOps(stderr: { _ in }))
+        XCTAssertEqual(rc, 0, "bin/wine ran directly with the program as its first argument")
+        XCTAssertNil(GameState.load(appSupport: support, appId: "312660").pendingRuntime)
+    }
+
+    func testARuntimeRootThatIsNoRuntimeStopsTheLaunch() {
+        var console: [String] = []
+        let rc = Launcher.main(argv: ["gluon", "run", "/x.exe"], env: launchEnv(["GLUON_RUNTIME_ROOT": tmp]),
+                               ops: testOps(stderr: { console.append($0) }))
+        XCTAssertEqual(rc, 1)
+        XCTAssertEqual(console, ["gluon: \(VariantResolver.Failure.notARuntime(tmp))\n"])
+    }
+
+    func testPathQueriesNeedNoRuntime() {
+        var commands: [[String]] = []
+        let ops = testOps(stderr: { _ in }, runner: { cmd, _, _ in commands.append(cmd); return 0 })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "getcompatpath", "/x"], env: launchEnv([:]), ops: ops), 0)
+        XCTAssertEqual(commands, [])
     }
 }

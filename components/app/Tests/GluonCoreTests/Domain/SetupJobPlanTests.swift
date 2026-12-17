@@ -2,11 +2,31 @@ import XCTest
 @testable import GluonCore
 
 final class SetupJobPlanTests: XCTestCase {
-    func testInstallStepsOptionallyIncludeTheDefaultRow() {
+    func testInstallGetsTheRuntimeBeforeQuittingSteamAndOptionallySetsTheDefault() {
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: false),
-                       ["quit", "legacycompat", "register", "enabler", "reopen"])
+                       ["runtime", "quit", "legacycompat", "register", "enabler", "reopen"])
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .install, setDefault: true),
-                       ["quit", "legacycompat", "register", "enabler", "default", "reopen"])
+                       ["runtime", "quit", "legacycompat", "register", "enabler", "default", "reopen"])
+    }
+
+    func testTryOutGetsTheRuntimeThenOpensSteamWithGluon() {
+        XCTAssertEqual(SetupJobPlan.stepIDs(for: .tryOut, setDefault: true), ["runtime", "quit", "open"],
+                       "Steam.app is not changed; the default goes with the launch")
+    }
+
+    func testTheFirstSteamStepFollowsTheRuntimeAndQuit() {
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .install), "legacycompat")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .tryOut), "open")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .restore), "remove")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .uninstall), "remove")
+    }
+
+    func testOnlyAnInstallOffersRestoreInsteadOfBackAfterAFailure() {
+        XCTAssertNil(SetupJobPlan.exitAfterFailure(for: .install))
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .tryOut), .connect)
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .restore), .home)
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .uninstall), .home)
+        XCTAssertEqual(SetupJobPlan.uninterruptibleSteps, ["enabler", "open"])
     }
 
     func testRemovalStepsDependOnTheKind() {
@@ -19,7 +39,21 @@ final class SetupJobPlanTests: XCTestCase {
 
     func testRemovalFlag() {
         XCTAssertFalse(JobKind.install.isRemoval)
+        XCTAssertFalse(JobKind.tryOut.isRemoval)
+        XCTAssertTrue(JobKind.tryOut.isSetup)
         XCTAssertTrue(JobKind.restore.isRemoval)
         XCTAssertTrue(JobKind.uninstall.isRemoval)
+    }
+
+    func testCancellingUndoesOnlyAnInstallThatReachedSteam() {
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: false), .connect,
+                       "cancelled during the download: Steam was not touched")
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: true), .undoThenConnect)
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .tryOut, steamTouched: true), .connect,
+                       "a try-out never changes Steam.app")
+        for kind in [JobKind.restore, .uninstall] {
+            XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: true), .home)
+            XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: false), .home)
+        }
     }
 }

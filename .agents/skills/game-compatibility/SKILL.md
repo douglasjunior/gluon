@@ -6,7 +6,7 @@ description: How to debug a Windows game under Gluon and change what the Swift l
 # Game compatibility
 
 Owning docs: [CONFIGURATION.md](../../../docs/CONFIGURATION.md) (variables, settings, launch options),
-[ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) ("Graphics backends", "Wine variants", "Per-game quirks"),
+[ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) ("Graphics backends", "Tool and runtimes", "Per-game quirks"),
 [GAMES.md](../../../docs/GAMES.md), CONTRIBUTING.md ("Adding a per-game quirk"), ADRs 0006, 0012 and 0014. The pipeline
 order is `EnvBuilder.build` in `components/launcher/Sources/GluonKit/Environment/EnvBuilder.swift`; read it rather
 than a summary.
@@ -37,11 +37,11 @@ Follow CONTRIBUTING.md ("Adding a per-game quirk"). What it does not say:
 - A game fix is data in `Quirks.table`; never compare an app id in `EnvBuilder` or `Launcher`. If env defaults and
   `exeReplace` cannot express it, add a data field to `AppQuirk` and one generic applier in `Quirks`, with tests.
 - `EnvBuilder.tune` runs before `Quirks.applyDefaults` and quirk entries only fill unset keys, so a quirk cannot change what
-  tuning already set (`WINEDEBUG`, `WINEMSYNC` on the default variant, `DXMT_LOG_LEVEL`, `DXMT_SHADER_CACHE_PATH`).
+  tuning already set (`WINEDEBUG`, `WINEMSYNC` on `cx`, `DXMT_LOG_LEVEL`, `DXMT_SHADER_CACHE_PATH`).
   Backend selectors and overlay switches are read later and can be set by a quirk.
 - A pattern shared by many games belongs in `Detection/D3D12Detector.swift`, not in the table. Acting on a detection
   is `D3D12Routing` (`Detection/D3D12Routing.swift`), a step after the table, not part of `Quirks`; its outcome, not a
-  Bool, is what `FailedRunSuggestion` takes as an `OtherCause`.
+  Bool, is what `RunSuggestionPolicy` takes as an `OtherCause`.
 - A D3D12 title needs `GLUON_D3D11=d3dmetal` because DXMT's and D3DMetal's `dxgi.dll` cannot share a process
   (STATUS.md, "D3D12 on The Witcher 3 and Hogwarts Legacy").
 

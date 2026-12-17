@@ -20,8 +20,8 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
 4. One behavior per patch. A bug in an earlier Gluon patch is fixed in that patch, not by a follow-up patch. A new
    patch takes the next free number: `NNNN-macos-<behavior>.patch`.
 5. macOS-only code in files shared with other platforms goes under `#ifdef __APPLE__` (see 0003, 0007).
-6. `./scripts/prepare-lsteamclient.sh` must apply the whole series with `--fuzz=0`; then `./scripts/build.sh` (`components/lsteamclient/Makefile` rebuilds
-   `lsteamclient.so` from what changed), `./scripts/smoke.sh` (its
+6. `./scripts/prepare-lsteamclient.sh` must apply the whole series with `--fuzz=0`; then `./scripts/build.sh --variant=<variant>` (`components/lsteamclient/Makefile` rebuilds
+   `lsteamclient.so` from what changed), `./scripts/smoke.sh --variant=<variant>` (its
    `steamclient` items) and `./scripts/lint.sh`.
 7. Validate through Steam any change to loading, callbacks or interface wrappers; update the spec when a required
    behavior changes.

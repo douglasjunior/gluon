@@ -19,7 +19,7 @@ final class GameStateStoreTests: XCTestCase {
     private func game(pending: Bool = false) -> GameState {
         var state = GameState()
         state.directX = [.d3d9, .d3d10]
-        state.suggestionPending = pending
+        state.pendingSuggestion = pending ? .lowerDirectX(.d3d9) : nil
         return state
     }
 
@@ -50,19 +50,19 @@ final class GameStateStoreTests: XCTestCase {
         try store.setUseLowerDirectX(true, appId: "7670")
         let state = load("7670")
         XCTAssertTrue(state.useLowerDirectX)
-        XCTAssertFalse(state.suggestionPending)
+        XCTAssertNil(state.pendingSuggestion)
         XCTAssertEqual(state.directX, [.d3d9, .d3d10])
         try store.setUseLowerDirectX(false, appId: "7670")
         XCTAssertFalse(load("7670").useLowerDirectX)
-        XCTAssertFalse(load("7670").suggestionDismissed)
+        XCTAssertEqual(load("7670").dismissedSuggestions, [])
     }
 
     func testDismissingWithdrawsTheOfferForGood() throws {
         try save(game(pending: true), appId: "7670")
-        try store.dismissOffer(appId: "7670")
+        try store.dismiss(.lowerDirectX(.d3d9), appId: "7670")
         let state = load("7670")
-        XCTAssertFalse(state.suggestionPending)
-        XCTAssertTrue(state.suggestionDismissed)
+        XCTAssertNil(state.pendingSuggestion)
+        XCTAssertEqual(state.dismissedSuggestions, [.lowerDirectX(.d3d9)])
         XCTAssertFalse(state.useLowerDirectX)
     }
 
@@ -81,7 +81,52 @@ final class GameStateStoreTests: XCTestCase {
         try save(game(pending: true), appId: "100")
         try save(game(pending: false), appId: "5")
         let offers = store.pendingOffers { $0 == "7670" ? "BioShock" : nil }
-        XCTAssertEqual(offers.map(\.id), ["100", "7670"])
+        XCTAssertEqual(offers.map(\.appId), ["100", "7670"])
         XCTAssertEqual(offers.last?.gameName, "BioShock")
+    }
+
+    func testTheRuntimeChoiceKeepsTheOtherFields() throws {
+        try save(game(pending: true), appId: "7670")
+        try store.setVariant(.arm64, appId: "7670")
+        XCTAssertEqual(load("7670").variant, .arm64)
+        XCTAssertEqual(load("7670").directX, [.d3d9, .d3d10])
+        XCTAssertEqual(load("7670").pendingSuggestion, .lowerDirectX(.d3d9), "a suggestion of another remedy waits")
+        try store.setVariant(nil, appId: "7670")
+        XCTAssertNil(load("7670").variant)
+        // A game that never ran gets its file from the choice.
+        try store.setVariant(.cx, appId: "42")
+        XCTAssertEqual(load("42").variant, .cx)
+    }
+
+    func testClearingAPendingRuntimeClearsOnlyThatRuntime() throws {
+        var waitsForArm = game()
+        waitsForArm.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .variantChosen)
+        var waitsForCx = game()
+        waitsForCx.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
+        try save(waitsForArm, appId: "1")
+        try save(waitsForArm, appId: "2")
+        try save(waitsForCx, appId: "3")
+        try store.clearPendingRuntime(.arm64)
+        XCTAssertNil(load("1").pendingRuntime)
+        XCTAssertNil(load("2").pendingRuntime)
+        XCTAssertEqual(load("3").pendingRuntime?.variant, .cx)
+        XCTAssertEqual(load("1").directX, [.d3d9, .d3d10])
+    }
+
+    func testNotNowToARuntimeOfferClearsThatGameAndChangesNothingElse() throws {
+        var waiting = game(pending: true)
+        waiting.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
+        waiting.requirement = .direct3D12
+        waiting.variant = .arm64
+        try save(waiting, appId: "1")
+        try save(waiting, appId: "2")
+        try store.clearPendingRuntime(appId: "1")
+        var expected = waiting
+        expected.pendingRuntime = nil
+        XCTAssertEqual(load("1"), expected, "the need persists, so the next launch asks again")
+        XCTAssertNotNil(load("2").pendingRuntime)
+        XCTAssertEqual(store.pendingOffers { _ in "G" }.map(\.appId), ["1", "2", "2"])
+        try store.clearPendingRuntime(appId: "9")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gamesDir.appendingPathComponent("9.json").path))
     }
 }

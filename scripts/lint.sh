@@ -147,21 +147,44 @@ check_format() {
   fi
 }
 
-# Code injected into Steam and games must not export symbols that could collide with the host's.
+# Code injected into Steam and games must not export symbols that could collide with the host's: the enabler of the
+# tool, and the overlay libraries of every runtime that is built.
 check_dylib_exports() {
-  local lib=dist/gluon/lib shim_exports
-  if [[ ! -f "$lib/libgluon_enabler.dylib" ]]; then
-    printf 'SKIP dylib-exports: dist/gluon is not built\n'
-    return
+  local lib shim_exports checked=0 ok=1
+  if [[ -f "$TOOL_DIST/lib/libgluon_enabler.dylib" ]]; then
+    [[ -z "$(nm -gU -arch arm64 "$TOOL_DIST/lib/libgluon_enabler.dylib")" ]] || ok=0
+    checked=1
   fi
-  shim_exports="$(nm -gU -arch arm64 "$lib/libgluon_overlay_shim.dylib" | awk '{print $NF}' | sort | xargs)"
-  if [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_enabler.dylib")" ]] ||
-     [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_glfix.dylib")" ]] ||
-     [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_loader.dylib")" ]] ||
-     [[ "$shim_exports" != "_gluon_overlay_shim_install _gluon_overlay_shim_set_active" ]]; then
-    fail "dylib-exports" "a dylib exports more than its declared entry points"
-  else
+  for lib in dist/runtimes/*/lib; do
+    [[ -f "$lib/libgluon_overlay_shim.dylib" ]] || continue
+    shim_exports="$(nm -gU -arch arm64 "$lib/libgluon_overlay_shim.dylib" | awk '{print $NF}' | sort | xargs)"
+    if [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_glfix.dylib")" ]] ||
+       [[ -n "$(nm -gU -arch arm64 "$lib/libgluon_overlay_loader.dylib")" ]] ||
+       [[ "$shim_exports" != "_gluon_overlay_shim_install _gluon_overlay_shim_set_active" ]]; then
+      ok=0
+    fi
+    checked=1
+  done
+  if [[ "$checked" == 0 ]]; then
+    printf 'SKIP dylib-exports: neither dist/tool nor a runtime is built\n'
+  elif [[ "$ok" == 1 ]]; then
     pass "dylib-exports"
+  else
+    fail "dylib-exports" "a dylib exports more than its declared entry points"
+  fi
+}
+
+# The runtime format has one owner per side, and the two must agree: a runtime the catalog publishes with the shell
+# side's number is installed only by an app with the same Swift number (ADR 0057).
+check_runtime_format() {
+  local shell_side swift_side
+  shell_side="$(scripts/runtime-hash.sh --format)"
+  swift_side="$(sed -n 's/^ *public static let format = \([0-9][0-9]*\)$/\1/p' \
+    components/launcher/Sources/GluonKit/Runtime/RuntimeMarker.swift)"
+  if [[ -n "$shell_side" && "$shell_side" == "$swift_side" ]]; then
+    pass "runtime-format"
+  else
+    fail "runtime-format" "RUNTIME_FORMAT in scripts/runtime-hash.sh ($shell_side) is not RuntimeMarker.format ($swift_side)"
   fi
 }
 
@@ -197,6 +220,7 @@ main() {
     check_native
     check_format
     check_dylib_exports
+    check_runtime_format
     check_swift
   fi
   exit "$FAILED"

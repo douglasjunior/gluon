@@ -23,7 +23,7 @@ Paths: `STEAM_DIR="$HOME/Library/Application Support/Steam"`,
 2. **Quit Steam:** `"$STEAM" -shutdown`, then wait until `pgrep -x steam_osx` prints nothing.
 3. **Start Steam with the enabler.** Installed mode: the user runs `./scripts/install-steam.sh` (AGENTS.md, STATUS.md
    "User actions"). Try-out mode does what `SteamSetup.launchCompat` does: tool link and anchors in place, then
-   `open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/gluon/lib/libgluon_enabler.dylib`. It only
+   `open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/tool/lib/libgluon_enabler.dylib`. It only
    works when `steam_osx` is not signed with the Hardened Runtime (`canTryOut`).
 4. **Check the enabler:** the status file gets a `start` record and one line per feature (spec, "Status file"). All
    `ok`, or `webpatch` `pending` when Steam served its UI from cache.
@@ -41,7 +41,7 @@ Paths: `STEAM_DIR="$HOME/Library/Application Support/Steam"`,
    plateau is not.
 9. **Clean up:** quit the game, end leftovers until the spec's `ps` check prints nothing, remove the launch options
    you added (edit `localconfig.vdf` only while Steam is shut down), quit Steam.
-10. **Restore and compare** with the snapshot. `install-steam.sh --uninstall-enabler` also clears Gluon from
+10. **Restore and compare** with the snapshot. `gluon-setup uninstall` also clears Gluon from
     `CompatToolMapping`; with Steam shut down, copy the snapshot's `config.vdf` back.
 
 ## Degradation check

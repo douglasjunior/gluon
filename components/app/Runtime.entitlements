@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Hardened-runtime exceptions for every Mach-O file of the bundled runtime (Wine, wineserver, the launcher, DXMT and
-     the Steam glue) when Gluon.app is signed with a Developer ID. Wine maps Windows code as writable and executable
-     memory, the launcher passes DYLD_* variables to Wine, and Wine loads libraries of other teams (Valve's overlay,
-     Apple's D3DMetal imported by the user). See docs/adr/0023-developer-id-signed-and-notarized.md. -->
+<!-- Hardened-runtime exceptions for the Wine loader executables of a runtime (bin/wine and lib/wine/*-unix/wine; the
+     arm64 wine.app has its own, from the patched Wine source), signed by scripts/sign-runtime.sh with a Developer ID.
+     Every other file of the runtime is signed without entitlements: wineserver runs no guest code, and a library takes
+     the hardened-runtime state of the process that loads it.
+     - disable-executable-page-protection: the loader maps and runs Windows code as writable and executable memory,
+       with or without MAP_JIT; it also covers allow-jit and allow-unsigned-executable-memory, which are left out.
+     - disable-library-validation: Wine loads libraries of other teams (Valve's overlay, Apple's D3DMetal imported by
+       the user).
+     - allow-dyld-environment-variables: the launcher passes DYLD_* variables to Wine.
+     See docs/adr/0057-downloaded-runtimes-and-per-game-variant.md. -->
 <plist version="1.0">
 <dict>
-  <key>com.apple.security.cs.allow-jit</key><true/>
-  <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
   <key>com.apple.security.cs.disable-executable-page-protection</key><true/>
   <key>com.apple.security.cs.disable-library-validation</key><true/>
   <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>

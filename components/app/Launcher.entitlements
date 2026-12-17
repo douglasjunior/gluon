@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime exceptions for the tool's launcher (Contents/Resources/tool/gluon, signed by build-app.sh with a
+     Developer ID). Steam starts it with its overlay libraries injected through DYLD_*, which the launcher hands on to
+     Wine; it maps no executable memory itself, so it gets none of the memory exceptions of Runtime.entitlements.
+     - allow-dyld-environment-variables: keeps the DYLD_* variables Steam sets.
+     - disable-library-validation: lets Valve's overlay libraries load into it. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+</dict>
+</plist>

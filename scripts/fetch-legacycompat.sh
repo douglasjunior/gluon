@@ -5,9 +5,6 @@
 # Usage: ./scripts/fetch-legacycompat.sh [--dry-run]
 # Env: GLUON_APP_SUPPORT overrides the destination folder. Gluon.app does this during setup; nothing Valve provides is
 # committed or shipped.
-#
-# Self-contained on purpose: this script is copied into the staged runtime (see stage-runtime.sh), where scripts/lib
-# does not exist.
 set -euo pipefail
 
 main() {

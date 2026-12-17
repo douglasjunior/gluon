@@ -5,15 +5,9 @@ import GluonCore
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
 
-    /// Position in the stepper, `nil` on the screens that do not show it.
-    private var stepIndex: Int? {
-        switch model.route {
-        case .check: return 0
-        case .directx: return 1
-        case .connect, .preview, .progress: return model.previewMode == .install ? 2 : nil
-        default: return nil
-        }
-    }
+    /// The one size every screen and dialog is laid out for (docs/design/app-ui.md §1.1): the window's content under
+    /// the hidden title bar's strip, which macOS adds above it. Not resizable.
+    static let windowSize = CGSize(width: 960, height: 600)
 
     /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.
     private var showsCredit: Bool { model.route == .welcome || model.route == .home }
@@ -23,17 +17,17 @@ struct ContentView: View {
             Theme.bgWindow.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar()
-                if let step = stepIndex { Stepper(current: step).padding(.bottom, 12) }
-                Group {
-                    if model.moveNeeded { MoveView() } else { screen }
-                }.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
-                if showsCredit && !model.moveNeeded { CreditFooter() }
+                if let step = model.setupStep(of: model.route) {
+                    Stepper(routes: model.setupRoutes, current: step).padding(.bottom, 12)
+                }
+                screen.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if showsCredit { CreditFooter() }
             }
             .disabled(model.modalOpen)   // keeps Return / Esc from reaching the screen behind an open dialog
             overlays
             WindowConfigurator().frame(width: 0, height: 0)
         }
-        .frame(minWidth: 900, idealWidth: 960, minHeight: 560, idealHeight: 600)
+        .frame(width: Self.windowSize.width, height: Self.windowSize.height)
         .preferredColorScheme(.dark)
         // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale
         // info.
@@ -48,6 +42,7 @@ struct ContentView: View {
     @ViewBuilder private var screen: some View {
         switch model.route {
         case .welcome: WelcomeView()
+        case .variant: VariantView()
         case .check: CheckView()
         case .directx: DirectXView()
         case .connect: ConnectView()
@@ -80,7 +75,9 @@ struct ContentView: View {
         if model.presented == .removeConfirm { removeDialog }
         if model.presented == .settings { SettingsView() }
         if model.presented == .appManagement { AppManagementDialog() }
-        if case .directXOffer(let offer) = model.presented { DirectXOfferDialog(offer: offer) }
+        if case .runSuggestion(let offer) = model.presented { RunSuggestionDialog(offer: offer) }
+        if case .runtimeOffer(let offer) = model.presented { RuntimeOfferDialog(offer: offer) }
+        if case .variantChange(let change) = model.presented { VariantChangeDialog(change: change) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {
@@ -119,7 +116,8 @@ struct ContentView: View {
                 """
                 : """
                 Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the \
-                DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted.
+                downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and \
+                saves are not deleted.
                 """,
             confirm: restoring ? "Restore Steam" : "Uninstall Gluon", destructive: true,
             onConfirm: { model.presented = nil; model.startJob() },

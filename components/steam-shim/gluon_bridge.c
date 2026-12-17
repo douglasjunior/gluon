@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <windows.h>
+#include <winternl.h>
 
 /* Wine turns a variable named "__CX_UNIX_<NAME>" in the environment of a process it starts into <NAME> in that
  * process's Unix environment, and only there (dlls/ntdll/unix/process.c, "Promote specially prefixed PE variables"):
@@ -123,6 +124,45 @@ static void insert_libraries_into_game(void) {
     free(libraries);
 }
 
+/* ProcessWineMakeProcessSystem, Wine's value of the information class (include/winternl.h of Wine; mingw does not name
+ * it). It is part of Wine's ABI, not Windows', so 1000 is not a number to look up elsewhere. */
+#define PROCESS_WINE_MAKE_PROCESS_SYSTEM ((PROCESSINFOCLASS)1000)
+
+/* Makes this process a system process, which Wine leaves out of "the processes that keep the session alive", and
+ * returns the event wineserver signals when the session ends, or NULL when Wine refuses.
+ *
+ * steam_api checks that the process ActiveProcess\pid names is alive (SteamAPI_IsSteamRunning), and many games start
+ * through a launcher that starts the game and exits. Waiting only for the launcher would end this process, and with
+ * it the pid, before the game starts. Proton's steam.exe does the same (steam_helper/steam.c). Proton's restart event
+ * (PROTON_STEAM_EXE_RESTART_APP) is not part of this: nothing in Gluon signals it. What the event means, when it is
+ * signalled and what it needs from wineserver: ADR 0054. */
+static HANDLE make_process_system(void) {
+    HANDLE session_over = NULL;
+    NTSTATUS status = NtSetInformationProcess(GetCurrentProcess(), PROCESS_WINE_MAKE_PROCESS_SYSTEM, &session_over,
+                                              sizeof(session_over));
+    if (!NT_SUCCESS(status)) {
+        fprintf(stderr, "gluon_bridge: cannot wait for the game's other processes (%08lx)\n", (unsigned long)status);
+        return NULL;
+    }
+    return session_over;
+}
+
+/* Waits until the game is over: every other process of the prefix has exited, or only `child` has when Wine cannot
+ * say (it is reported on stderr). */
+static void wait_for_game(HANDLE child) {
+    HANDLE session_over = make_process_system();
+    if (session_over != NULL) {
+        if (WaitForSingleObject(session_over, INFINITE) != WAIT_FAILED) {
+            CloseHandle(session_over);
+            return;
+        }
+        fprintf(stderr, "gluon_bridge: waiting for the game's other processes failed (%lu)\n", GetLastError());
+        CloseHandle(session_over);
+    }
+    fprintf(stderr, "gluon_bridge: waiting for the process it started only\n");
+    WaitForSingleObject(child, INFINITE);
+}
+
 int wmain(int argc, wchar_t **argv) {
     if (argc < 2) return 2;
     write_active_process();
@@ -140,7 +180,7 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "gluon_bridge: CreateProcessW failed (%lu)\n", GetLastError());
         return 1;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    wait_for_game(pi.hProcess);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);

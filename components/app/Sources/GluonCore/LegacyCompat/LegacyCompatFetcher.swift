@@ -12,7 +12,9 @@ public struct LegacyCompatFetcher {
 
     public var paths: Paths
     /// Downloads a URL into a file; injectable so tests need no network.
-    public var download: (_ url: URL, _ file: URL) async throws -> Void = Self.downloadFromValve
+    public var download: (_ url: URL, _ file: URL) async throws -> Void = {
+        try await FileDownloader.download($0, to: $1)
+    }
 
     public init(paths: Paths = Paths()) { self.paths = paths }
 
@@ -105,18 +107,5 @@ public struct LegacyCompatFetcher {
         // fetches again; the launcher places nothing from a missing folder.
         if paths.legacyCompatDir.entryExists { try fileManager.removeItem(at: paths.legacyCompatDir) }
         try fileManager.moveItem(at: staged, to: paths.legacyCompatDir)
-    }
-
-    // MARK: Network
-
-    /// The real download: Valve's CDN answers 200 with the file.
-    public static func downloadFromValve(_ url: URL, to file: URL) async throws {
-        let (temporary, response) = try await URLSession.shared.download(from: url)
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
-            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status)"])
-        }
-        try? FileManager.default.removeItem(at: file)
-        try FileManager.default.moveItem(at: temporary, to: file)
     }
 }

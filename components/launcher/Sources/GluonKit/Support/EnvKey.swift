@@ -5,7 +5,8 @@ public enum EnvKey {
     public static let d3d11 = "GLUON_D3D11"
     public static let d3d12 = "GLUON_D3D12"
     public static let resolvedBackends = "GLUON_RESOLVED"
-    public static let arch = "GLUON_ARCH"
+    public static let runtimeRoot = "GLUON_RUNTIME_ROOT"
+    public static let variant = "GLUON_VARIANT"
     public static let log = "GLUON_LOG"
     public static let logFile = "GLUON_LOG_FILE"
     public static let msync = "GLUON_MSYNC"
@@ -47,6 +48,10 @@ public enum EnvKey {
     // macOS loader
     static let dyldFallbackLibraryPath = "DYLD_FALLBACK_LIBRARY_PATH"
     static let dyldFallbackFrameworkPath = "DYLD_FALLBACK_FRAMEWORK_PATH"
+
+    // FEX-darwin: whether the emulated EFLAGS bits beyond NZCV and TF (PF, AF, DF) are reloaded from Wine's thread
+    // context on every context sync (`WineVariant.environmentDefaults` sets it)
+    static let fexCarryExtraEflags = "LMISXH_AKMOCL_EFLAGS"
 
     // Steam
     static let steamAppId = "SteamAppId"

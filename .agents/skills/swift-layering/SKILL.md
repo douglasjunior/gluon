@@ -39,6 +39,8 @@ from effects", "One place per fact", "Localization"), ADRs 0022 and 0024. Lint l
 | Automatic D3D12 routing and its outcome | `GluonKit/Detection/D3D12Routing.swift` (never in `Quirks`) |
 | A game's `games/<appid>.json`: reading, writing, detection refresh | `GluonKit/Environment/GameState.swift` and `GameState+Files.swift` (`GameStateStore` only lists and answers) |
 | SHA-256 | `GluonKit/Support/Hashing.swift` |
+| The runtime format the app and launcher run (shell side: `RUNTIME_FORMAT`) | `GluonKit/Runtime/RuntimeMarker.swift` (`format`) |
+| The runtime catalog's public key, URL and trust rules | `GluonCore/Domain/CatalogPublicKey.swift`, `System/RuntimeCatalogLoader.swift`, `Domain/SignedCatalog.swift` |
 | Is Steam running | `GluonKit/Steam/SteamProcess.swift` |
 | `config.vdf` editing | `GluonKit/Steam/SteamCompatMap.swift` |
 | File checks on `URL` | `GluonCore/System/URL+FileChecks.swift` (over GluonKit's `FileSystem`) |

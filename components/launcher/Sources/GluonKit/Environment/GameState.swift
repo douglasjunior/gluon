@@ -1,8 +1,9 @@
 import Foundation
 
 /// What Gluon keeps about one game, saved as `games/<appid>.json` in Gluon's app-support folder. The launcher writes
-/// what it detects and records a suggestion after a failed run; Gluon.app writes the user's choice. Unlike the scan
-/// caches under `~/Library/Caches/gluon`, the choice and the dismissal are preferences and must survive a cache wipe.
+/// what it detects and records a suggestion after a failed run; Gluon.app writes the user's choices and answers. Unlike
+/// the scan caches under `~/Library/Caches/gluon`, the choices and the declined suggestions are preferences and must
+/// survive a cache wipe.
 /// This type is the only reader and writer of those files (`GameState+Files.swift`).
 public struct GameState: Codable, Equatable {
 
@@ -12,15 +13,23 @@ public struct GameState: Codable, Equatable {
     public var exeMtime = 0.0
     /// The user asked for the game's lower Direct3D path (`lower`).
     public var useLowerDirectX = false
-    /// The last run looked like a failure on the higher path: Gluon.app should offer the lower one.
-    public var suggestionPending = false
-    /// The user declined the offer; it is not made again.
-    public var suggestionDismissed = false
+    /// What the last run's early failure calls for: Gluon.app offers it and clears it once the user answers.
+    public var pendingSuggestion: RunSuggestion?
+    /// The suggestions the user declined; none is made again.
+    public var dismissedSuggestions = Set<RunSuggestion>()
+    /// The runtime the user chose for this game in Gluon.app; nil follows the quirk and the default (ADR 0057).
+    public var variant: WineVariant?
+    /// The launcher stopped because this runtime is not installed: Gluon.app should offer its download.
+    public var pendingRuntime: RuntimeRequest?
+    /// What the game's last launch required of its runtime (`D3D12Routing`), which Gluon.app cannot tell without
+    /// starting the game and needs to offer the runtimes the launcher would pick.
+    public var requirement = RuntimeRequirement.none
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case directX, exe, exeMtime, useLowerDirectX, suggestionPending, suggestionDismissed
+        case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
+             requirement
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -35,8 +44,27 @@ public struct GameState: Codable, Equatable {
         exe = value(.exe, defaults.exe)
         exeMtime = value(.exeMtime, defaults.exeMtime)
         useLowerDirectX = value(.useLowerDirectX, defaults.useLowerDirectX)
-        suggestionPending = value(.suggestionPending, defaults.suggestionPending)
-        suggestionDismissed = value(.suggestionDismissed, defaults.suggestionDismissed)
+        // A suggestion that names no remedy is dropped alone, so one damaged entry never loses the others.
+        pendingSuggestion = RunSuggestion(token: value(.pendingSuggestion, ""))
+        let dismissed: [String] = value(.dismissedSuggestions, [])
+        dismissedSuggestions = Set(dismissed.compactMap(RunSuggestion.init(token:)))
+        variant = value(.variant, defaults.variant)
+        pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
+        requirement = value(.requirement, defaults.requirement)
+    }
+
+    /// Writes `dismissedSuggestions` sorted, so a file does not change when nothing did.
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(directX, forKey: .directX)
+        try values.encode(exe, forKey: .exe)
+        try values.encode(exeMtime, forKey: .exeMtime)
+        try values.encode(useLowerDirectX, forKey: .useLowerDirectX)
+        try values.encodeIfPresent(pendingSuggestion, forKey: .pendingSuggestion)
+        try values.encode(dismissedSuggestions.map(\.token).sorted(), forKey: .dismissedSuggestions)
+        try values.encodeIfPresent(variant, forKey: .variant)
+        try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
+        try values.encode(requirement, forKey: .requirement)
     }
 
     // MARK: Derived
@@ -50,16 +78,34 @@ public struct GameState: Codable, Equatable {
     /// The generation it falls back to when the preferred one is hidden.
     public var lower: DirectXVersion? { directX.dropLast().last }
 
-    /// The user's choice of the lower path; making it ends any pending offer.
-    public mutating func chooseLowerDirectX(_ on: Bool) {
-        useLowerDirectX = on
-        suggestionPending = false
+    // MARK: Answers
+
+    /// Takes the fields the launcher writes from `other` and keeps the rest, which are Gluon.app's.
+    mutating func takeLauncherFields(from other: GameState) {
+        directX = other.directX
+        exe = other.exe
+        exeMtime = other.exeMtime
+        pendingSuggestion = other.pendingSuggestion
+        pendingRuntime = other.pendingRuntime
+        requirement = other.requirement
     }
 
-    /// "Not now": the offer is withdrawn and not made again.
-    public mutating func dismissOffer() {
-        suggestionPending = false
-        suggestionDismissed = true
+    /// The user's choice of the lower path; making it ends a pending suggestion of it.
+    public mutating func chooseLowerDirectX(_ on: Bool) {
+        useLowerDirectX = on
+        if case .lowerDirectX? = pendingSuggestion { pendingSuggestion = nil }
+    }
+
+    /// The user's runtime for the game (nil follows the default); making it ends a pending suggestion of a runtime.
+    public mutating func chooseVariant(_ variant: WineVariant?) {
+        self.variant = variant
+        if case .variant? = pendingSuggestion { pendingSuggestion = nil }
+    }
+
+    /// "Not now": the suggestion is withdrawn and not made again.
+    public mutating func dismiss(_ suggestion: RunSuggestion) {
+        dismissedSuggestions.insert(suggestion)
+        pendingSuggestion = nil
     }
 
     /// The generation whose DLLs the launcher hides: the preferred one, when the user chose the lower path.

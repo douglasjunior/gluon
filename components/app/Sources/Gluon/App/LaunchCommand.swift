@@ -21,7 +21,9 @@ enum LaunchCommand: Equatable {
       --icon <png>       Hidden: render the 1024 px app icon to <png>, then exit.
       -h, --help         Show this text and exit.
 
-    Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_APP_RUNTIME, GLUON_GPTK_DIR redirect Gluon's folders.
+    Environment: GLUON_APP_SUPPORT, GLUON_STEAM_SUPPORT, GLUON_GPTK_DIR redirect Gluon's folders;
+    GLUON_APP_TOOL stands in for the tool inside Gluon.app; GLUON_RUNTIME_CATALOG names a local runtime
+    catalog (its .sig next to it), checked with GLUON_RUNTIME_CATALOG_KEY when set.
     """
 
     private static let knownOptions: Set<String> = {

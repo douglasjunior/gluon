@@ -60,15 +60,15 @@
     },
     {
       "type": "framework",
-      "bom-ref": "wine-upstream",
-      "name": "wine-upstream",
-      "version": "11.0",
-      "description": "Upstream WineHQ wine-11.0 (tag commit db11d0fe6a169c457e23d007e20404643d067aa8); optional variant, build.sh --wine=upstream",
-      "purl": "pkg:generic/wine-upstream@11.0?download_url=https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz",
+      "bom-ref": "wine-arm64",
+      "name": "wine-arm64",
+      "version": "12.0-rc2",
+      "description": "WineHQ wine-12.0-rc2, built as ARM64EC for the arm64 variant (build.sh --variant=arm64)",
+      "purl": "pkg:generic/wine-arm64@12.0-rc2?download_url=https://dl.winehq.org/wine/source/12.0/wine-12.0-rc2.tar.xz",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701"
+          "content": "0e4c8123a2ba8566712be857b0167d746fcb2a9c41d350163edb07f6d515f278"
         }
       ],
       "licenses": [
@@ -81,7 +81,300 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz"
+          "url": "https://dl.winehq.org/wine/source/12.0/wine-12.0-rc2.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "llvm-mingw",
+      "name": "llvm-mingw",
+      "version": "20261202",
+      "description": "LLVM/Clang MinGW-w64 cross-compiler toolchain (arm64ec, aarch64, i686, x86_64) for native ARM64 Wine and FEX-darwin",
+      "purl": "pkg:generic/llvm-mingw@20261202?download_url=https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-macos-universal.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cbf33e0d169989c45f250c01e22f6db85471def1c53474a9b408419de2f2e4fa"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "ISC AND Apache-2.0 WITH LLVM-exception AND ZPL-2.1"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-macos-universal.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-darwin",
+      "name": "fex-darwin",
+      "version": "08348006f2362249d5d4957c955bfc3a9e76e0fd",
+      "description": "FEX-darwin patch queue and build recipes for FEX-Emu on macOS ARM64EC/WoW64",
+      "purl": "pkg:github/dbc-hbin/FEX-darwin@08348006f2362249d5d4957c955bfc3a9e76e0fd",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6ce570945136b119b8c6d8f82ddec1401afda5554cab7e86db068ea6d0a1977e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/dbc-hbin/FEX-darwin/tar.gz/08348006f2362249d5d4957c955bfc3a9e76e0fd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "fex",
+      "name": "fex",
+      "version": "e3b30dda25342362588ed1096494bea019cde4cd",
+      "description": "FEX-Emu x86 and x86-64 emulator, tag FEX-2611: the upstream commit the FEX-darwin patch queue applies to (Darwin/provenance.json)",
+      "purl": "pkg:github/FEX-Emu/FEX@e3b30dda25342362588ed1096494bea019cde4cd",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "80316828df9b56604d0bc8c17bd2fa9b8e32af8e77bb25b1cd247d3d7593dcc2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/FEX-Emu/FEX/tar.gz/e3b30dda25342362588ed1096494bea019cde4cd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-fmt",
+      "name": "fex-fmt",
+      "version": "c07e2aa4b130b4fd359a1c6455a5201b17af01fa",
+      "description": "{fmt} 12.2.1, FEX's External/fmt submodule, linked statically into FEX",
+      "purl": "pkg:github/fmtlib/fmt@c07e2aa4b130b4fd359a1c6455a5201b17af01fa",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e0099a9035521b29523915fae2e5f1b38229df896191e4a046f7b0d55a45c7d2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/c07e2aa4b130b4fd359a1c6455a5201b17af01fa"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-range-v3",
+      "name": "fex-range-v3",
+      "version": "ca1388fb9da8e69314dda222dc7b139ca84e092f",
+      "description": "range-v3 0.12.0, FEX's External/range-v3 submodule (header-only, compiled into FEX)",
+      "purl": "pkg:github/ericniebler/range-v3@ca1388fb9da8e69314dda222dc7b139ca84e092f",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "57a6fca5d60a85b84e8efecc62f0ca064e6b1f89b97b513284fe7f5bd43d49eb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSL-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/ericniebler/range-v3/tar.gz/ca1388fb9da8e69314dda222dc7b139ca84e092f"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-rpmalloc",
+      "name": "fex-rpmalloc",
+      "version": "ed227446afce6ff505b312bae1e10a3daaeeea39",
+      "description": "FEX's fork of rpmalloc, its External/rpmalloc submodule, linked statically into FEX",
+      "purl": "pkg:github/FEX-Emu/rpmalloc@ed227446afce6ff505b312bae1e10a3daaeeea39",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f14761cc0c8976aed669475087021661f269699ef8297885b665eed4b764b087"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Unlicense OR 0BSD"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/FEX-Emu/rpmalloc/tar.gz/ed227446afce6ff505b312bae1e10a3daaeeea39"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-unordered-dense",
+      "name": "fex-unordered-dense",
+      "version": "3234af2c03549bc85656bfd3a86993bf1cd8aef1",
+      "description": "unordered_dense 4.8.1, FEX's External/unordered_dense submodule (header-only, compiled into FEX)",
+      "purl": "pkg:github/martinus/unordered_dense@3234af2c03549bc85656bfd3a86993bf1cd8aef1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aa68d77ef88475db710bf647017f5ccb13ceec6f55f3defa37e995b043eb990b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/martinus/unordered_dense/tar.gz/3234af2c03549bc85656bfd3a86993bf1cd8aef1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-xxhash",
+      "name": "fex-xxhash",
+      "version": "e626a72bc2321cd320e953a0ccf1584cad60f363",
+      "description": "xxHash 0.8.3 library, FEX's External/xxhash submodule, linked statically into FEX",
+      "purl": "pkg:github/Cyan4973/xxHash@e626a72bc2321cd320e953a0ccf1584cad60f363",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "34e71c085636fbc1726482996d92719d0a16e6a6097970ecf2990a27b3821162"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/Cyan4973/xxHash/tar.gz/e626a72bc2321cd320e953a0ccf1584cad60f363"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fex-cpp-optparse",
+      "name": "fex-cpp-optparse",
+      "version": "9f94388a339fcbb0bc95c17768eb786c85988f6e",
+      "description": "cpp-optparse, FEX's Source/Common/cpp-optparse submodule, linked statically into FEX",
+      "purl": "pkg:github/Sonicadvance1/cpp-optparse@9f94388a339fcbb0bc95c17768eb786c85988f6e",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "68e6b500890270517d226abbc3610135de1600ddde29f44c9b68cca5e2a17f60"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://codeload.github.com/Sonicadvance1/cpp-optparse/tar.gz/9f94388a339fcbb0bc95c17768eb786c85988f6e"
         }
       ],
       "properties": [
@@ -95,13 +388,13 @@
       "type": "library",
       "bom-ref": "dxmt",
       "name": "dxmt",
-      "version": "0.80",
+      "version": "0.81",
       "description": "DXMT prebuilt release (Direct3D 10/11 to Metal)",
-      "purl": "pkg:generic/dxmt@0.80?download_url=https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz",
+      "purl": "pkg:generic/dxmt@0.81?download_url=https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d"
+          "content": "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3"
         }
       ],
       "licenses": [
@@ -114,7 +407,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz"
+          "url": "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz"
         }
       ],
       "properties": [
@@ -398,6 +691,140 @@
         {
           "type": "distribution",
           "url": "https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-mono-arm64",
+      "name": "wine-mono-arm64",
+      "version": "11.3.0",
+      "description": "Wine Mono prebuilt release, arm64+x86_64+x86 (.NET Framework replacement; the version Wine 12 arm64 expects), staged as a shared install in share/wine/mono",
+      "purl": "pkg:generic/wine-mono-arm64@11.3.0?download_url=https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-arm64.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "227cbeef943c71d9bbcbd9d00ea026decbc4ecfb758346f13d2a34a7fd8ecfcf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        },
+        {
+          "license": {
+            "name": "LGPL (parts of Mono; the VB.NET compiler is LGPL-2.0)"
+          }
+        },
+        {
+          "license": {
+            "id": "MS-PL"
+          }
+        },
+        {
+          "license": {
+            "id": "Zlib"
+          }
+        },
+        {
+          "license": {
+            "name": "BSD (mcs/jay)"
+          }
+        },
+        {
+          "license": {
+            "name": "GPL with exception (ICSharpCode.SharpZipLib)"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-arm64.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-gecko-x86",
+      "name": "wine-gecko-x86",
+      "version": "2.47.4",
+      "description": "Wine Gecko prebuilt release, x86 (the browser engine behind mshtml), staged as a shared install in share/wine/gecko",
+      "purl": "pkg:generic/wine-gecko-x86@2.47.4?download_url=https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        },
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gluon:kind",
+          "value": "archive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wine-gecko-x86_64",
+      "name": "wine-gecko-x86_64",
+      "version": "2.47.4",
+      "description": "Wine Gecko prebuilt release, x86_64 (the browser engine behind mshtml), staged as a shared install in share/wine/gecko",
+      "purl": "pkg:generic/wine-gecko-x86_64@2.47.4?download_url=https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        },
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz"
         }
       ],
       "properties": [

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the x86_64 libraries Wine loads at run time into build/wine-libs-x86_64 and stages them in <dist>/lib, where
+# Builds the libraries Wine loads at run time, for the variant's Unix side, into build/wine-libs-<arch> and stages them in <dist>/lib, where
 # the launcher's DYLD_FALLBACK_LIBRARY_PATH finds them:
 #   - GnuTLS (+ nettle with mini-gmp): Wine's schannel/bcrypt TLS, which games and DRM wrappers use for HTTPS.
 #   - FreeType: Wine's font engine. Without it Wine has no fonts, so dialog units, text metrics and every Win32 dialog
@@ -7,7 +7,7 @@
 # Each library is built minimal, without optional codecs. No host packages are installed. build.sh puts the prefix on
 # PKG_CONFIG_PATH so Wine's configure finds the headers and the sonames it will dlopen.
 #
-# Usage: scripts/build-wine-libs.sh        (environment: DIST selects the runtime tree, default dist/gluon)
+# Usage: scripts/build-wine-libs.sh        (environment: VARIANT selects the runtime variant, default cx)
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -29,14 +29,14 @@ configure_build_environment() {
 }
 
 build_nettle() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --enable-mini-gmp --disable-documentation \
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --enable-mini-gmp --disable-documentation \
     --disable-assembler --disable-static
   make -j"$JOBS"
   make install
 }
 
 build_gnutls() {
-  PKG_CONFIG_PATH="$PFX/lib/pkgconfig" ./configure --host=x86_64-apple-darwin --prefix="$PFX" \
+  PKG_CONFIG_PATH="$PFX/lib/pkgconfig" ./configure --host="$(darwin_host_triple)" --prefix="$PFX" \
     --with-nettle-mini --with-included-libtasn1 --with-included-unistring --without-p11-kit --without-zstd \
     --without-brotli --without-idn --without-tpm --without-tpm2 \
     --disable-guile --disable-doc --disable-tests --disable-tools --disable-cxx --disable-libdane --disable-nls \
@@ -48,7 +48,7 @@ build_gnutls() {
 # Wine only needs outlines and glyph bitmaps from TrueType, OpenType and bitmap fonts: no PNG, zlib, bzip2, brotli or
 # HarfBuzz, so the library depends on libSystem alone.
 build_freetype() {
-  ./configure --host=x86_64-apple-darwin --prefix="$PFX" --disable-static \
+  ./configure --host="$(darwin_host_triple)" --prefix="$PFX" --disable-static \
     --with-zlib=no --with-bzip2=no --with-png=no --with-brotli=no --with-harfbuzz=no
   make -j"$JOBS"
   make install

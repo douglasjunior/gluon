@@ -1,16 +1,17 @@
 #!/bin/bash
-# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) from pinned releases into dist/gluon/lib/.
+# Stages the graphics backends (DXMT, DXVK, vkd3d-proton) from pinned releases into the variant's runtime,
+# dist/runtimes/<variant>/lib/.
 # Releases are downloaded into build/dl/ and verified against the SHA-256 pins in sbom.cdx.json (via scripts/deps.sh).
 # KosmicKrisp is staged only if lib/vulkan/ is already populated; see docs/STATUS.md.
 #
-# Usage: scripts/stage-graphics.sh        (environment: DIST selects the runtime tree, default dist/gluon)
+# Usage: scripts/stage-graphics.sh        (environment: VARIANT selects the runtime variant, default cx)
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly DL="$ROOT/build/dl"
-readonly LIB="${DIST:-$ROOT/dist/gluon}/lib"
+readonly LIB="$DIST/lib"
 readonly DEPS="$ROOT/scripts/deps.sh"
 
 # fetch_component <component>: prints the downloaded, sha256-verified file (pins live in sbom.cdx.json).
@@ -24,7 +25,8 @@ fetch_component() {
 # is the same for every backend and none ships one, so it stays where every routing finds it.
 move_wined3d_dlls() {
   local arch dll
-  for arch in x86_64-windows i386-windows; do
+  for arch in x86_64-windows aarch64-windows i386-windows; do
+    [[ -d "$LIB/wine/$arch" ]] || continue
     mkdir -p "$LIB/wined3d/$arch"
     for dll in d3d11.dll d3d10core.dll dxgi.dll d3d12.dll d3d12core.dll; do
       if [[ -f "$LIB/wine/$arch/$dll" ]]; then
@@ -35,7 +37,7 @@ move_wined3d_dlls() {
 }
 
 stage_dxmt() {
-  local archive
+  local archive moved=0
   log "DXMT $("$DEPS" get dxmt version)"
   archive="$(fetch_component dxmt)"
   rm -rf "$LIB/dxmt"
@@ -43,8 +45,13 @@ stage_dxmt() {
   tar xzf "$archive" -C "$LIB/dxmt" --strip-components=1
   if [[ -d "$LIB/wine/x86_64-unix" ]]; then
     cp -f "$LIB/dxmt/x86_64-unix/winemetal.so" "$LIB/wine/x86_64-unix/winemetal.so"
-    move_wined3d_dlls
+    moved=1
   fi
+  if [[ -d "$LIB/wine/aarch64-unix" ]]; then
+    cp -f "$LIB/dxmt/aarch64-unix/winemetal.so" "$LIB/wine/aarch64-unix/winemetal.so"
+    moved=1
+  fi
+  [[ "$moved" == 0 ]] || move_wined3d_dlls
 }
 
 stage_dxvk() {

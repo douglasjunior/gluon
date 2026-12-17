@@ -4,5 +4,7 @@ Gluon launcher, adapted from Valve's `proton` script for macOS.
 
 Usage: gluon <verb> <program> [args...]
 Verbs: waitforexitandrun, run, runinprefix, getcompatpath, getnativepath.
+Runtime: GLUON_RUNTIME_ROOT, else runtimes/<variant> in Gluon's data folder, the variant coming from GLUON_VARIANT,
+the game's choice in Gluon.app, its quirk or the default variant.
 Settings come from GLUON_* environment variables and Gluon.app's Settings; see docs/CONFIGURATION.md.
 """#

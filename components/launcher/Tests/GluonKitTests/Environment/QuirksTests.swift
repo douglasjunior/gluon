@@ -11,11 +11,11 @@ final class QuirksTests: XCTestCase {
         write(FileSystem.join(g, "REDprelauncher.exe")); write(FileSystem.join(g, "bin/x64_dx12/witcher3.exe"))
         var msg = ""
         let launcher = FileSystem.join(g, "REDprelauncher.exe")
-        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], ops: Ops(stderr: { msg += $0 }))!
+        let r = Quirks.replaceExe(env: ["SteamAppId": "292030"], args: [launcher, "-a", "b c"], ops: testOps(stderr: { msg += $0 }))!
         XCTAssertEqual(r.args, [FileSystem.join(g, "bin/x64_dx12/witcher3.exe"), "-a", "b c"])
         XCTAssertEqual(r.cwd, FileSystem.join(g, "bin/x64_dx12"))
         XCTAssertTrue(msg.hasPrefix("gluon: exe_replace "))
-        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], ops: Ops(stderr: { _ in })))
+        XCTAssertNil(Quirks.replaceExe(env: ["SteamAppId": "1"], args: [launcher], ops: testOps(stderr: { _ in })))
     }
 
     func testReplacementCandidatesAreRelativeToTheProgramAndCaseInsensitive() {
@@ -29,6 +29,8 @@ final class QuirksTests: XCTestCase {
     func testEnvDefaultsSkipExportedVariablesAndUnknownApps() {
         XCTAssertEqual(Quirks.envDefaults(for: "292030", env: [:]), ["GLUON_D3D11": "d3dmetal"])
         XCTAssertEqual(Quirks.envDefaults(for: "292030", env: ["GLUON_D3D11": "dxmt"]), [:])
+        // Gotham Knights is D3D12-only, with no D3D12 file name or loose UE config for detection to see.
+        XCTAssertEqual(Quirks.envDefaults(for: "1496790", env: [:]), ["GLUON_D3D11": "d3dmetal"])
         XCTAssertEqual(Quirks.envDefaults(for: "424242", env: [:]), [:])
     }
 
@@ -49,5 +51,11 @@ final class QuirksTests: XCTestCase {
         var off = ["SteamAppId": "292030", "GLUON_NO_QUIRKS": "1"]
         Quirks.applyDefaults(env: &off)
         XCTAssertNil(off["GLUON_D3D11"])
+    }
+
+    func testSniperElite4RunsOnArm64UnlessQuirksAreOff() {
+        XCTAssertEqual(Quirks.variant(for: "312660", env: [:]), .arm64)
+        XCTAssertNil(Quirks.variant(for: "312660", env: ["GLUON_NO_QUIRKS": "1"]))
+        XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
     }
 }

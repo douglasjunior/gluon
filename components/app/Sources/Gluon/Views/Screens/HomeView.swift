@@ -47,22 +47,16 @@ struct HomeView: View {
 
     // MARK: Left column: status cards and the main action
 
+    /// The title and the main actions stay in place; the cards between them scroll when they outgrow the window (a
+    /// compatibility notice, a pending default, a larger text size).
     private var left: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Gluon").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.text1)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: status).font(.system(size: 13)).foregroundColor(Theme.text2)
-            actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
-                                       warn: !model.gptkImported,
-                                       button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
-            actionCard(ActionCardModel(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
-                                       warn: model.tryOutBroken, button: nil)) {
-                model.choice = .install
-                model.go(.connect)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) { statusCards }
             }
-            if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
-            if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
-            Spacer(minLength: 0)
             mainActions
             if model.steamChecked && !model.steamAvailable {
                 WarningLabel(text: Text("Steam was not found on this Mac. Install Steam, then reopen Gluon."))
@@ -71,6 +65,19 @@ struct HomeView: View {
                     .font(.system(size: 11)).foregroundColor(Theme.text3)
             }
         }.padding(.bottom, 24)
+    }
+
+    @ViewBuilder private var statusCards: some View {
+        actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
+                                   warn: !model.gptkImported,
+                                   button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
+        actionCard(ActionCardModel(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
+                                   warn: model.tryOutBroken, button: nil)) {
+            model.choice = .install
+            model.go(.connect)
+        }
+        if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
+        if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
     }
 
     @ViewBuilder private var mainActions: some View {
@@ -134,7 +141,7 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: notice.localizedDetail).font(.system(size: 12)).foregroundColor(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
+                    Button("Check for updates") { model.checkForUpdates() }
                         .buttonStyle(TextAction())
                 }
                 Spacer(minLength: 0)
@@ -185,12 +192,16 @@ struct HomeView: View {
                 Button { model.syncHome() } label: { Label("Refresh list", systemImage: "arrow.clockwise") }
                     .buttonStyle(TextAction())
             }
-            if model.games.isEmpty {
-                emptyGames
-            } else {
-                ScrollView { VStack(spacing: 10) { ForEach(model.games) { game in gameCard(game) } } }
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(model.pendingRuntimes) { PendingRuntimeCard(pending: $0) }
+                    if model.games.isEmpty {
+                        emptyGames
+                    } else {
+                        ForEach(model.games) { game in GameCard(game: game, tag: gameTag) }
+                    }
+                }
             }
-            Spacer(minLength: 0)
             footer
         }
     }
@@ -214,47 +225,14 @@ struct HomeView: View {
                                                                                 countStyle: .file)))
                 Text(verbatim: "·")
             }
-            Button("Check for updates") { NSWorkspace.shared.open(AppLinks.releases) }
+            Button("Check for updates") { model.checkForUpdates() }
                 .buttonStyle(TextAction(size: 11))
         }.font(.system(size: 11)).foregroundColor(Theme.text3).padding(.bottom, 24)
     }
 
-    private func gameCard(_ game: GameEntry) -> some View {
-        Card {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
-                    Text(verbatim: Self.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
-                    if let tag = gameTag { Badge(text: tag, icon: "checkmark.circle") }
-                    if let state = model.gameStates[game.id], let lower = state.lower {
-                        lowerDirectXRow(game, state: state, lower: lower)
-                    }
-                }
-                Spacer()
-            }
-        }
-    }
-
-    /// Only for games whose executable names more than one Direct3D generation.
-    private func lowerDirectXRow(_ game: GameEntry, state: GameState, lower: DirectXVersion) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: DirectXOffer.switchTitle(lower: lower))
-                    .font(.system(size: 13)).foregroundColor(Theme.text1)
-                Text("Try it if the game closes early or misbehaves. It applies the next time the game starts.")
-                    .font(.system(size: 11)).foregroundColor(Theme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Toggle(isOn: Binding(get: { state.useLowerDirectX },
-                                 set: { model.setLowerDirectX($0, for: game) })) { Text(verbatim: game.name) }
-                .labelsHidden().toggleStyle(.switch).tint(Theme.blue)
-        }.padding(.top, 6)
-    }
-
     // MARK: Formatting
 
-    private static func subtitle(_ game: GameEntry) -> String {
+    static func subtitle(_ game: GameEntry) -> String {
         var parts: [String] = []
         if let played = game.lastPlayed { parts.append(L("Last played %@", relative(played))) }
         if let size = game.sizeOnDisk {
@@ -263,7 +241,7 @@ struct HomeView: View {
         return parts.joined(separator: " · ")
     }
 
-    private static func relative(_ date: Date) -> String {
+    static func relative(_ date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.dateTimeStyle = .named

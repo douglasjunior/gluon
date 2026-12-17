@@ -1,8 +1,9 @@
 #!/bin/bash
-# Builds Wine from CodeWeavers' public LGPL source (x86_64, run under Rosetta 2), stages the graphics backends, the
-# Steam integration and the test samples into dist/gluon/.
+# Builds one runtime variant from source into dist/runtimes/<variant>/: Wine, the libraries it loads, the graphics
+# backends, Wine Mono and Gecko, the Steam integration (lsteamclient, the bridge, the overlay libraries) and, for
+# arm64, FEX. Also builds the test samples smoke.sh runs. The Steam tool itself is scripts/build-tool.sh.
 #
-# Usage: ./scripts/build.sh [--wine=cx|upstream] [--clean] [--help]
+# Usage: ./scripts/build.sh [--variant=cx|arm64] [--clean] [--help]
 #
 # This script never installs host packages. If a tool is missing it prints what is needed and exits.
 set -euo pipefail
@@ -16,45 +17,41 @@ readonly DEPS="$ROOT/scripts/deps.sh"
 JOBS="$(cpu_count)"
 readonly JOBS
 
-# FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
-# fonts or without a media backend.
-#
-# The prefix is a placeholder, the same in every checkout, so the build tree does not name the checkout and another
-# worktree can reuse it; `make install prefix=<dist>` installs into the real one. Wine finds its files relative to its
-# own binaries, so the placeholder only ends up in fallback paths, as it does on every Mac the runtime is installed on.
-readonly WINE_CONFIGURE_ARGS=(
-  --prefix=/nonexistent/gluon "--enable-archs=i386,x86_64" --with-mingw --host=x86_64-apple-darwin --with-freetype
-  --with-gstreamer --without-x --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane
-  --without-udev --without-usb --without-v4l2 --without-wayland --disable-tests
-)
 # The pkg-config modules Wine's configure asks for to link winegstreamer, and the rpath winegstreamer.so needs to find
 # the GStreamer libraries staged in lib/, two directories above it (build-gstreamer.sh gives them @rpath install names).
 # Only winegstreamer.so links them, so only its link line gets the rpath, through configure's GSTREAMER_LIBS: an rpath
 # in LDFLAGS would reach every module, and dyld lists every rpath it tried in the message of a failed dlopen.
 readonly GSTREAMER_PC_MODULES=(gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0)
 readonly GSTREAMER_RPATH="@loader_path/../.."
-# Compiler flags for Wine's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far more
-# slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
+# Compiler flags for the cx variant's Windows (PE) code, as Proton builds it. Rosetta translates x87 floating point far
+# more slowly than SSE, and i686 defaults to x87: FAudio's mixer then ran slower than real time and games crackled.
 # -mstackrealign keeps SSE spills safe in 32-bit code called with Windows' 4-byte stack alignment.
 readonly PE_CFLAGS_I386="-g -O2 -mstackrealign -march=nocona -mtune=core-avx2 -mfpmath=sse"
 readonly PE_CFLAGS_X86_64="-g -O2 -march=nocona -mtune=core-avx2 -mfpmath=sse"
 
-VARIANT=cx
 CLEAN=0
 # Set by select_variant.
-DIST="" WINE_SRC="" WINE_BUILD="" PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" TOOL_VDF="" WINE_TARBALL_SHA="" WINE_STAMP=""
+PATCH_DIR="" WINE_DEP="" WINE_TARBALL="" WINE_TARBALL_SHA="" WINE_STAMP=""
+WINE_CONFIGURE_ARGS=()
 # wine_stamp, set by main once the libraries Wine is built against are.
 WINE_TREE_STAMP=""
 
 usage() {
   comment_block <<'EOF'
-Gluon build script. Builds Wine from CodeWeavers' public LGPL source (x86_64, run under Rosetta 2), stages graphics backends,
-Steam integration and test samples into dist/gluon/.
+Builds one runtime variant from source into dist/runtimes/<variant>/: Wine, the libraries it loads, the graphics
+backends, Wine Mono and Gecko, the Steam integration (lsteamclient, the bridge, the overlay libraries) and, for
+arm64, FEX. Also builds the test samples smoke.sh runs. The Steam tool itself is scripts/build-tool.sh.
 
-Usage: ./scripts/build.sh [--wine=cx|upstream] [--clean] [--help]
-  --wine=cx        (default) CodeWeavers LGPL Wine 26.3.0 -> dist/gluon ("Gluon")
-  --wine=upstream  upstream WineHQ wine-11.0 (+ patches/wine-upstream) -> dist/gluon-wine11 ("Gluon (Wine 11)")
-  --clean          remove the selected variant's build dir and dist before building
+Usage: ./scripts/build.sh [--variant=cx|arm64] [--clean] [--help]
+  --variant=cx     (default) CodeWeavers' LGPL Wine, x86_64 under Rosetta 2
+  --variant=arm64  WineHQ Wine as ARM64EC, with FEX for x86 code
+  --clean          remove the variant's Wine build, its runtime and the native components' builds first
+
+The arm64 wine.app starts only when it is signed with a Developer ID identity and its provisioning profile
+(docs/BUILDING.md, "Signing the arm64 wine.app"):
+  GLUON_SIGN_IDENTITY or APPLE_TEAM_ID  the Developer ID Application identity
+  GLUON_PROVISIONING_PROFILE            the Developer ID provisioning profile of io.github.douglasjunior.gluon.wine
+  GLUON_ALLOW_ADHOC_SIGN=1              build without them (ad hoc): compiles, but wine.app does not start
 
 This script never installs host packages. If a tool is missing it prints what is needed and exits.
 EOF
@@ -65,47 +62,86 @@ parse_args() {
   for arg in "$@"; do
     case "$arg" in
       --help | -h) usage; exit 0 ;;
-      --wine=cx) VARIANT=cx ;;
-      --wine=upstream) VARIANT=upstream ;;
+      --variant=*) use_variant "${arg#--variant=}" ;;
       --clean) CLEAN=1 ;;
       *) unknown_argument "$arg" ;;
     esac
   done
 }
 
-# Sets the per-variant paths; DIST, WINE_SRC and WINE_BUILD are consumed by build-wine-libs.sh, stage-graphics.sh,
-# stage-mono.sh and build-steam.sh, which is why they are exported.
+# Sets the Wine source pins and the configure arguments of the variant. Configure gets no signing arguments: Wine
+# signs wine.app ad hoc and sign_installed_wine_app signs the installed copy, so the build tree depends on neither the
+# identity nor the profile and other worktrees can reuse it.
+#
+# FreeType and GStreamer are required, so a configure that does not find them fails instead of building a Wine without
+# fonts or without a media backend.
+#
+# The prefix is a placeholder, the same in every checkout, so the build tree does not name the checkout and another
+# worktree can reuse it; `make install prefix=<dist>` installs into the real one. Wine finds its files relative to its
+# own binaries, so the placeholder only ends up in fallback paths, as it does on every Mac the runtime is installed on.
 select_variant() {
-  if [[ "$VARIANT" == cx ]]; then
-    DIST="$ROOT/dist/gluon"
-    WINE_SRC="$ROOT/third_party/wine-cx"
-    WINE_BUILD="$BUILD/wine-cx"
-    PATCH_DIR="$ROOT/patches/wine-cx"
-    WINE_DEP=wine-cx
-    WINE_TARBALL="$BUILD/dl/wine-cx-$("$DEPS" get wine-cx version).tar.gz"
-    TOOL_VDF="$ROOT/manifests/compatibilitytool.vdf"
-  else
-    DIST="$ROOT/dist/gluon-wine11"
-    WINE_SRC="$ROOT/third_party/wine"
-    WINE_BUILD="$BUILD/wine-upstream"
-    PATCH_DIR="$ROOT/patches/wine-upstream"
-    WINE_DEP=wine-upstream
-    WINE_TARBALL="$BUILD/dl/wine-$("$DEPS" get wine-upstream version).tar.xz"
-    TOOL_VDF="$ROOT/manifests/compatibilitytool-wine11.vdf"
-  fi
+  PATCH_DIR="$ROOT/patches/wine-$VARIANT"
+  WINE_DEP="wine-$VARIANT"
+  WINE_TARBALL="$BUILD/dl/$("$DEPS" get "$WINE_DEP" file)"
   WINE_TARBALL_SHA="$("$DEPS" get "$WINE_DEP" sha256)"
   WINE_STAMP="$DIST/.gluon-wine-stamp"
-  export DIST WINE_SRC WINE_BUILD VARIANT
+  WINE_CONFIGURE_ARGS=(
+    --prefix=/nonexistent/gluon --host="$(darwin_host_triple)" --with-freetype --with-gstreamer --without-x
+    --without-dbus --without-krb5 --without-netapi --without-pulse --without-sane --without-udev --without-usb
+    --without-v4l2 --without-wayland --disable-tests CC="clang -arch $MAC_ARCH" CXX="clang++ -arch $MAC_ARCH"
+  )
+  if [[ "$VARIANT" == arm64 ]]; then
+    WINE_CONFIGURE_ARGS+=("--enable-archs=arm64ec,aarch64,i386" --with-mingw=llvm-mingw)
+  else
+    WINE_CONFIGURE_ARGS+=("--enable-archs=i386,x86_64" --with-mingw
+      i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64")
+  fi
 }
 
-check_prerequisites() {
+# check_tools <tool>...: dies naming every tool that is not on PATH.
+check_tools() {
   local missing="" tool
-  for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc bison flex pkg-config make clang meson ninja nasm; do
+  for tool in "$@"; do
     command -v "$tool" >/dev/null || missing="$missing $tool"
   done
   [[ -z "$missing" ]] || die "missing tools:$missing (ask the user to approve installing them; see docs/STATUS.md)"
-  arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is not available"
-  require_tool patch "missing tool: patch"
+}
+
+# The arm64 wine.app starts only with its provisioning profile, which needs a Developer ID identity; without them the
+# build is only good for compiling, which GLUON_ALLOW_ADHOC_SIGN=1 says is the intent.
+check_wine_app_signing() {
+  [[ "$VARIANT" == arm64 && "${GLUON_ALLOW_ADHOC_SIGN:-0}" != 1 ]] || return 0
+  [[ -n "$(codesign_identity)" ]] ||
+    die "the arm64 wine.app needs a Developer ID identity (GLUON_SIGN_IDENTITY or APPLE_TEAM_ID); GLUON_ALLOW_ADHOC_SIGN=1 builds without it"
+  [[ -f "${GLUON_PROVISIONING_PROFILE:-}" ]] ||
+    die "the arm64 wine.app needs GLUON_PROVISIONING_PROFILE (the profile of $WINE_APP_BUNDLE_ID); GLUON_ALLOW_ADHOC_SIGN=1 builds without it"
+}
+
+# The host tools. The arm64 cross compilers come from the pinned llvm-mingw (use_llvm_mingw).
+check_prerequisites() {
+  check_tools bison flex pkg-config make clang meson ninja nasm patch
+  if [[ "$VARIANT" == arm64 ]]; then
+    check_tools cmake python3
+  else
+    check_tools x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc
+    arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is not available"
+  fi
+  check_wine_app_signing
+}
+
+# Puts llvm-mingw's target-prefixed cross tools first on PATH, ahead of Homebrew's GNU mingw-w64 binutils, without
+# shadowing the macOS host tools (clang, clang++, strip). GNU i686-w64-mingw32-dlltool writes long-format import
+# libraries that lld cannot delay-load, which breaks the init order of 32-bit DLLs.
+use_llvm_mingw() {
+  local bin="$BUILD/llvm-mingw-cross-bin" tool
+  ensure_llvm_mingw
+  rm -rf "$bin"
+  mkdir -p "$bin"
+  for tool in "$LLVM_MINGW/bin"/*-w64-mingw32-*; do
+    ln -s "$tool" "$bin/$(basename "$tool")"
+  done
+  export PATH="$bin:$PATH"
+  check_tools arm64ec-w64-mingw32-clang aarch64-w64-mingw32-clang i686-w64-mingw32-clang
 }
 
 # Stamps hash file contents by relative path, so they do not change when the checkout moves.
@@ -123,11 +159,12 @@ lsteamclient_source_stamp() {
 }
 
 # Everything that decides what Wine is configured and built from. A Wine built for another macOS, with other configure
-# arguments, other PE compiler flags or against other x86_64 libraries is rebuilt from a fresh tree.
+# arguments, another cross toolchain or against other libraries is rebuilt from a fresh tree.
 wine_stamp() {
   local configured
   configured="$({
-    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$PE_CFLAGS_I386" "$PE_CFLAGS_X86_64" "$GSTREAMER_RPATH"
+    printf '%s\n' "${WINE_CONFIGURE_ARGS[@]}" "$GSTREAMER_RPATH"
+    if [[ "$VARIANT" == arm64 ]]; then "$DEPS" get llvm-mingw sha256; fi
     cat "$WINE_LIBS_PREFIX/.gluon-stamp" "$GSTREAMER_PREFIX/.gluon-stamp"
   } | shasum -a 256 | cut -d' ' -f1)"
   source_stamp "$VARIANT+macos$MACOSX_DEPLOYMENT_TARGET+$configured" "$WINE_TARBALL_SHA" "$PATCH_DIR"
@@ -142,24 +179,24 @@ drop_lsteamclient_unix_objects() {
 
 sync_lsteamclient_source() {
   [[ -d "$WINE_SRC" ]] || return 0
-  local stamp stamp_file
+  local stamp arch
   stamp="$(lsteamclient_source_stamp)"
-  stamp_file="$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
   if stamp_matches "$WINE_SRC/dlls/lsteamclient" "$stamp"; then
     return 0
   fi
   run_logged "$LOGS/lsteamclient-prepare.log" \
     "lsteamclient prepare failed, see build/logs/lsteamclient-prepare.log" \
     "$ROOT/scripts/prepare-lsteamclient.sh"
-  printf '%s\n' "$stamp" >"$stamp_file"
+  printf '%s\n' "$stamp" >"$WINE_SRC/dlls/lsteamclient/.gluon-stamp"
   drop_lsteamclient_unix_objects
-  rm -f "$WINE_BUILD/dlls/lsteamclient/i386-windows/lsteamclient.dll" \
-        "$WINE_BUILD/dlls/lsteamclient/x86_64-windows/lsteamclient.dll"
+  for arch in i386 x86_64 aarch64; do
+    rm -f "$WINE_BUILD/dlls/lsteamclient/$arch-windows/lsteamclient.dll"
+  done
 }
 
 # Extracts the pinned Wine source and applies the patches, unless the tree already matches the pins.
 # The CodeWeavers tarball is the CrossOver source drop: only its sources/wine tree is used and no CrossOver product
-# binaries are ever downloaded. The upstream one is the plain WineHQ release tarball.
+# binaries are ever downloaded. The arm64 one is the plain WineHQ release tarball.
 prepare_wine_source() {
   local stamp="$1" p
   if stamp_matches "$WINE_SRC" "$stamp"; then
@@ -181,12 +218,12 @@ prepare_wine_source() {
   printf '%s\n' "$stamp" >"$WINE_SRC/.gluon-stamp"
 }
 
-# The x86_64 libraries Wine dlopens (TLS, fonts) and the GStreamer media backend winegstreamer links against;
+# The libraries Wine dlopens (TLS, fonts) and the GStreamer media backend winegstreamer links against;
 # configure_wine points pkg-config at them.
 build_wine_libs() {
-  log "Building the x86_64 libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
+  log "Building the $MAC_ARCH libraries Wine loads (logs: build/logs/{nettle,gnutls,freetype}.log)"
   "$ROOT/scripts/build-wine-libs.sh" >/dev/null || die "wine libraries build failed, see build/logs/"
-  log "Building GStreamer (logs: build/logs/{glib,gstreamer,gst-*,ffmpeg}.log)"
+  log "Building GStreamer ($MAC_ARCH, logs: build/logs/{glib,gstreamer,gst-*,ffmpeg}.log)"
   "$ROOT/scripts/build-gstreamer.sh" >/dev/null || die "GStreamer build failed, see build/logs/"
 }
 
@@ -208,8 +245,7 @@ configure_wine() {
   run_logged "$LOGS/wine-$VARIANT-configure.log" \
     "configure failed, see build/logs/wine-$VARIANT-configure.log" \
     env PKG_CONFIG_PATH="$pc" "$(from_wine_build "$WINE_SRC")/configure" "${WINE_CONFIGURE_ARGS[@]}" \
-    CC="clang -arch x86_64" CXX="clang++ -arch x86_64" \
-    i386_CFLAGS="$PE_CFLAGS_I386" x86_64_CFLAGS="$PE_CFLAGS_X86_64" GSTREAMER_LIBS="$gstreamer_libs"
+    GSTREAMER_LIBS="$gstreamer_libs"
 }
 
 # Another worktree may copy the build tree, so nothing in it may name this checkout. Checked on every build, not only
@@ -262,25 +298,39 @@ build_wine() {
   cd "$ROOT"
 }
 
-# Graphics backends, Wine Mono, Steam integration and the test samples.
+# Wine's `make install` copies wine.app's files one by one and leaves the bundle signed ad hoc without its profile, so
+# the installed bundle is signed again on every build: with the Developer ID identity and the provisioning profile, or
+# ad hoc when GLUON_ALLOW_ADHOC_SIGN=1 allowed building without them.
+sign_installed_wine_app() {
+  local identity
+  identity="$(codesign_identity)"
+  if [[ -z "$identity" ]]; then
+    warn "signing wine.app ad hoc: it compiles, but does not start on an unmodified macOS"
+    sign_wine_app "$DIST/lib/wine/aarch64-unix/wine.app" -
+  else
+    sign_wine_app "$DIST/lib/wine/aarch64-unix/wine.app" "$identity" "${GLUON_PROVISIONING_PROFILE:-}"
+  fi
+}
+
+# Graphics backends, Wine Mono and Gecko, Steam integration and the test samples.
 stage_components() {
+  if [[ "$VARIANT" == arm64 ]]; then
+    "$ROOT/scripts/build-fex.sh"
+  fi
   "$ROOT/scripts/stage-graphics.sh"
-  "$ROOT/scripts/stage-mono.sh"
+  "$ROOT/scripts/stage-wine-addons.sh"
   "$ROOT/scripts/build-steam.sh"
   "$ROOT/scripts/build-samples.sh"
 }
 
-# The Swift launcher is built from source on every run: it is not part of the prebuilt-runtime hash.
-install_launcher_and_manifests() {
-  "$ROOT/scripts/install-launcher.sh" "$DIST" # dist/gluon/gluon + scripts/gluon-setup
-  install -m 644 "$TOOL_VDF" "$DIST/compatibilitytool.vdf"
-  install -m 644 "$ROOT/manifests/toolmanifest.vdf" "$DIST/toolmanifest.vdf"
+# share/gluon/variant names the variant of the runtime; the launcher reads it.
+write_variant_marker() {
   mkdir -p "$DIST/share/gluon"
   echo "$VARIANT" >"$DIST/share/gluon/variant"
 }
 
-# Removes the selected variant's Wine build, its dist and what the native components built (one build/<component>
-# directory per component with a Makefile, and the lsteamclient objects of this variant).
+# Removes the variant's Wine build, its runtime and what the native components built (one build/<component> directory
+# per component with a Makefile, and the lsteamclient objects of this variant).
 clean_variant() {
   local makefile
   rm -rf "$WINE_BUILD" "$DIST" "$BUILD"/lsteamclient-unix-"$(basename "$WINE_BUILD")"
@@ -297,19 +347,21 @@ main() {
   mkdir -p "$LOGS" "$DIST" "$BUILD/dl"
   use_homebrew_bison_flex
   check_prerequisites
+  if [[ "$VARIANT" == arm64 ]]; then use_llvm_mingw; fi
   use_compiler_cache
-  # Everything built below, Wine included, targets Gluon's minimum macOS (components/native.mk).
+  # Everything built below, Wine included, targets the variant's minimum macOS (min_macos in lib/common.sh).
   MACOSX_DEPLOYMENT_TARGET="$(min_macos)"
   export MACOSX_DEPLOYMENT_TARGET
   build_wine_libs
   WINE_TREE_STAMP="$(wine_stamp)"
   unmark_wine_tree
   build_wine
+  if [[ "$VARIANT" == arm64 ]]; then sign_installed_wine_app; fi
   sync_lsteamclient_source
   stage_components
   mark_wine_tree_complete
-  install_launcher_and_manifests
-  log "Done: $DIST (wine variant: $VARIANT)"
+  write_variant_marker
+  log "Done: $DIST (variant $VARIANT)"
 }
 
 main "$@"

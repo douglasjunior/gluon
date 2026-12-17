@@ -6,14 +6,14 @@ final class EnvBuilderTests: XCTestCase {
     override func setUp() { tmp = makeTemp() }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
-    private func quietOps() -> Ops { Ops(dryRun: true, stderr: { _ in }) }
+    private func quietOps() -> Ops { testOps(dryRun: true, stderr: { _ in }) }
 
-    private func build(_ env: [String: String], variant: WineVariant = .codeWeavers) -> EnvBuilder.Result {
+    private func build(_ env: [String: String], variant: WineVariant = .cx) -> EnvBuilder.Result {
         let c = makeContext(tmp, env, variant: variant)
-        return EnvBuilder.build(ctx: c, env: c.env, args: [], ops: quietOps())
+        return EnvBuilder.build(ctx: c, env: c.env, ops: quietOps())
     }
 
-    private func envFor(_ extra: [String: String], variant: WineVariant = .codeWeavers) -> [String: String] {
+    private func envFor(_ extra: [String: String], variant: WineVariant = .cx) -> [String: String] {
         build(["SteamAppId": "845070"].merging(extra) { a, _ in a }, variant: variant).env
     }
 
@@ -50,14 +50,29 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(env([:])["WINEDEBUG"], "-all")
     }
 
-    func testUpstreamVariantFallsBackAndHasNoMsync() {
+    func testTheArm64VariantFallsBackFromD3DMetalAndHasNoMsync() {
         var msgs: [String] = []
-        let c = makeContext(tmp, ["SteamAppId": "292030"], variant: .upstream)
-        let r = EnvBuilder.build(ctx: c, env: c.env, args: [], ops: Ops(dryRun: true, stderr: { msgs.append($0) }))
+        let c = makeContext(tmp, ["SteamAppId": "292030"], variant: .arm64)
+        let r = EnvBuilder.build(ctx: c, env: c.env, ops: testOps(dryRun: true, stderr: { msgs.append($0) }))
         XCTAssertNil(r.env["WINEMSYNC"])
         XCTAssertEqual(r.backends.d3d11, .dxmt)
         XCTAssertEqual(r.backends.d3d12, .wined3d)
         XCTAssertEqual(msgs.count, 2)
+    }
+
+    func testD3D11OnD3DMetalGivesThirtyTwoBitProcessesDxmtOnCx() {
+        let gptkWine = FileSystem.join(tmp, "gptk", "wine")
+        let dxmt = FileSystem.join(tmp, "rt", "lib", "dxmt")
+        let e = envFor(["GLUON_D3D11": "d3dmetal", "GLUON_D3D12": "d3dmetal"])
+        XCTAssertEqual(e["GLUON_RESOLVED"], "wined3d,d3dmetal,d3dmetal")
+        // the GPTK has no i386 directory: 64-bit processes find D3DMetal first, 32-bit ones fall through to DXMT
+        XCTAssertEqual(e["WINEDLLPATH"], [gptkWine, dxmt].joined(separator: ":"))
+        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;dxgi=b;d3d10core=b;winemetal=b"))
+    }
+
+    func testTheArm64VariantNeverPutsTheGPTKOnTheDllPath() {
+        let e = envFor(["GLUON_D3D11": "d3dmetal", "GLUON_D3D12": "d3dmetal"], variant: .arm64)
+        XCTAssertEqual(e["WINEDLLPATH"], FileSystem.join(tmp, "rt", "lib", "dxmt"))
     }
 
     func testBackendSelectionBuildsDllOverridesAndPaths() {
@@ -66,9 +81,9 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertTrue(e["GLUON_RESOLVED"]!.hasPrefix("wined3d,dxmt,"))
         XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("d3d11=b;d3d10core=b;dxgi=b;winemetal=b"))
         XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("winedbg"), "a crash must reach Wine's debugger")
-        // Wine Mono ships in every runtime, so mscoree stays enabled; Gecko does not, so mshtml is disabled.
+        // Every runtime ships Wine Mono and Wine Gecko, so no add-on DLL (mscoree, mshtml) is disabled.
         XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("mscoree"))
-        XCTAssertTrue(e["WINEDLLOVERRIDES"]!.contains("mshtml="))
+        XCTAssertFalse(e["WINEDLLOVERRIDES"]!.contains("mshtml"))
         XCTAssertTrue(e["WINEDLLPATH"]!.contains(FileSystem.join(rt, "lib", "dxmt")))
         XCTAssertTrue(e["DYLD_FALLBACK_LIBRARY_PATH"]!.hasPrefix(FileSystem.join(rt, "lib")))
         // DXVK and vkd3d-proton need the KosmicKrisp Vulkan driver in the runtime.
@@ -155,6 +170,13 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertEqual(envFor(["GLUON_STEAM_STATUS_FILE": custom])["GLUON_STEAM_STATUS_FILE"], custom)
     }
 
+    func testTheDxmtShaderCacheIsKeptPerVariantAndApp() {
+        let caches = FileSystem.join(tmp, "home/Library/Caches/gluon/dxmt")
+        XCTAssertEqual(envFor([:])["DXMT_SHADER_CACHE_PATH"], FileSystem.join(caches, "cx/845070"))
+        XCTAssertEqual(envFor([:], variant: .arm64)["DXMT_SHADER_CACHE_PATH"], FileSystem.join(caches, "arm64/845070"))
+        XCTAssertEqual(envFor(["DXMT_SHADER_CACHE_PATH": "/c"])["DXMT_SHADER_CACHE_PATH"], "/c")
+    }
+
     func testGStreamerLoadsOnlyTheShippedPluginsAndKeepsItsRegistryInTheCompatData() {
         let plugins = FileSystem.join(tmp, "rt/lib/gstreamer-1.0")
         mkdir(plugins)
@@ -163,13 +185,15 @@ final class EnvBuilderTests: XCTestCase {
         let host = "/opt/homebrew/lib/gstreamer-1.0"
         let e = envFor(["STEAM_COMPAT_DATA_PATH": compat, "GST_PLUGIN_SYSTEM_PATH_1_0": host])
         XCTAssertEqual(e["GST_PLUGIN_SYSTEM_PATH_1_0"], plugins)
-        XCTAssertEqual(e["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.bin"))
+        XCTAssertEqual(e["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.cx.bin"))
+        let arm64 = envFor(["STEAM_COMPAT_DATA_PATH": compat], variant: .arm64)
+        XCTAssertEqual(arm64["GST_REGISTRY_1_0"], FileSystem.join(compat, "gstreamer-1.0", "registry.arm64.bin"))
     }
 
     func testGStreamerRegistryFallsBackToTheCacheOutsideSteam() {
         mkdir(FileSystem.join(tmp, "rt/lib/gstreamer-1.0"))
         XCTAssertEqual(envFor([:])["GST_REGISTRY_1_0"],
-                       FileSystem.join(tmp, "home/Library/Caches/gluon/gstreamer-1.0/registry.bin"))
+                       FileSystem.join(tmp, "home/Library/Caches/gluon/gstreamer-1.0/registry.cx.bin"))
     }
 
     func testGStreamerIsLeftAloneWhenTheRuntimeHasNoPlugins() {

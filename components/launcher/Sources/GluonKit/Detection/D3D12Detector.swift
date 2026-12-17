@@ -51,28 +51,54 @@ enum D3D12Detector {
 
     // MARK: Decision
 
-    /// Why this run is D3D12, or "" when it is not. The game's own arguments decide when they name a version (the same
-    /// app id can run either per Steam launch option, so that answer is never cached, and the program need not exist
-    /// on disk); otherwise the install's files decide, through the cache.
-    static func reason(ctx: Context, env: [String: String], program: String, arguments: ArraySlice<String>,
-                       ops: Ops) -> String {
+    /// Why a run looks like Direct3D 12.
+    enum Finding: Equatable {
+        /// The run asks for Direct3D 12 with this switch: it cannot run without it.
+        case launchArgument(String)
+        /// The install has this Direct3D 12 file or setting: the game uses Direct3D 12, but may also run another
+        /// version (a launcher that offers DX11 and DX12, an engine with both renderers).
+        case installFile(String)
+
+        /// What the detector saw, for the launcher's notice.
+        var reason: String {
+            switch self {
+            case .launchArgument(let argument): return "launch argument \(argument)"
+            case .installFile(let file): return file
+            }
+        }
+
+        /// Whether the run cannot go without a Direct3D 12 backend.
+        var requiresDirect3D12: Bool {
+            if case .launchArgument = self { return true }
+            return false
+        }
+    }
+
+    /// Why this run is D3D12, or nil when it is not. The game's own arguments decide when they name a version (the
+    /// same app id can run either per Steam launch option, so that answer is never cached, and the program need not
+    /// exist on disk); otherwise the install's files decide, through the cache.
+    static func finding(cacheDir: String, env: [String: String], program: String, arguments: ArraySlice<String>,
+                        ops: Ops) -> Finding? {
         switch rendererRequest(in: arguments) {
-        case .direct3D12(let argument): return "launch argument \(argument)"
-        case .direct3D11: return ""
-        case nil: return FileSystem.isFile(program) ? detect(ctx: ctx, env: env, exe: program, ops: ops) : ""
+        case .direct3D12(let argument): return .launchArgument(argument)
+        case .direct3D11: return nil
+        case nil:
+            guard FileSystem.isFile(program) else { return nil }
+            let reason = detect(cacheDir: cacheDir, env: env, exe: program, ops: ops)
+            return reason.isEmpty ? nil : .installFile(reason)
         }
     }
 
     // MARK: Cached detection
 
     /// Cached file scan: keyed on the exe path and the mtimes of the install root and the exe.
-    static func detect(ctx: Context, env: [String: String], exe: String, ops: Ops) -> String {
+    static func detect(cacheDir: String, env: [String: String], exe: String, ops: Ops) -> String {
         let appId = Context.appId(env)
         let root = gameRoot(exe)
         guard let rootMtime = FileSystem.mtime(root), let exeMtime = FileSystem.mtime(exe) else { return "" }
         let absoluteExe = FileSystem.absolutePath(exe)
         var entry = CacheEntry(exe: absoluteExe, rootMtime: rootMtime, exeMtime: exeMtime, reason: "")
-        let cache = FileSystem.join(ctx.cacheDir, "d3d12", (appId.isEmpty ? "default" : appId) + ".json")
+        let cache = FileSystem.join(cacheDir, "d3d12", (appId.isEmpty ? "default" : appId) + ".json")
         if let reason = readCache(cache, matching: entry) { return reason }
         entry.reason = scan(exe: exe)
         if ops.dryRun {

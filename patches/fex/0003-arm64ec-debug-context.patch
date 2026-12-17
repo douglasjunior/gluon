@@ -1,0 +1,208 @@
+What: lets Wine's ARM64EC context functions read and set a thread's Dr0-Dr7 and EFLAGS.RF through
+ResetToConsistentState and the private exception code STATUS_FEX_DEBUG_CONTEXT, for the current thread or a suspended
+thread of the process, and reports the debug registers in the context of a guest exception.
+Why: an x64 process on ARM64EC keeps those registers only in the emulator, which the ARM64 context cannot carry. The
+Wine side is patches/wine-arm64/ntdll-arm64ec-debug-registers.patch. Applies on 0002-eflags-resume-flag.patch.
+
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index ef42baf..c436924 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -431,6 +431,90 @@ static void SetDebugRegisters(FEXCore::Core::InternalThreadState* Thread, const
+   FEX::Windows::DebugRegisters::Set(*CTX, *InvalidationTracker, State, New);
+ }
+ 
++static void StoreDebugRegistersToECContext(const FEXCore::Core::CPUState& State, CONTEXT& Context) {
++  Context.Dr0 = State.Dr[0];
++  Context.Dr1 = State.Dr[1];
++  Context.Dr2 = State.Dr[2];
++  Context.Dr3 = State.Dr[3];
++  Context.Dr6 = State.Dr6;
++  Context.Dr7 = State.Dr7;
++  Context.ContextFlags |= CONTEXT_DEBUG_REGISTERS;
++}
++
++// Handles STATUS_FEX_DEBUG_CONTEXT: Wine's context functions read or set the debug registers and EFLAGS.RF of a thread
++// of this process, which only the emulator holds. Another thread must be suspended, as Windows requires for a
++// consistent context.
++static NTSTATUS TransferDebugContext(HANDLE Handle, ULONG_PTR OpFlags, CONTEXT& Context) {
++  const bool IsSet = OpFlags & FEX::Windows::FEX_DEBUG_CTX_SET;
++  const bool HasDr = OpFlags & FEX::Windows::FEX_DEBUG_CTX_DR;
++  const bool HasRF = OpFlags & FEX::Windows::FEX_DEBUG_CTX_RF;
++  constexpr uint32_t RFBit = 1U << FEXCore::X86State::RFLAG_RF_LOC;
++
++  auto Transfer = [&](FEXCore::Core::InternalThreadState* Thread) {
++    auto& State = Thread->CurrentFrame->State;
++    if (IsSet) {
++      if (HasDr) {
++        SetDebugRegisters(Thread, {.Dr = {Context.Dr0, Context.Dr1, Context.Dr2, Context.Dr3}, .Dr6 = Context.Dr6, .Dr7 = Context.Dr7});
++      }
++      if (HasRF) {
++        State.flags[FEXCore::X86State::RFLAG_RF_LOC] = (Context.EFlags & RFBit) ? 1 : 0;
++      }
++    } else {
++      if (HasDr) {
++        StoreDebugRegistersToECContext(State, Context);
++      }
++      if (HasRF) {
++        Context.EFlags = (Context.EFlags & ~RFBit) | (State.flags[FEXCore::X86State::RFLAG_RF_LOC] ? RFBit : 0);
++      }
++    }
++  };
++
++  // The current thread's state is its own: no lock, unless SetDebugRegisters needs one.
++  if (Handle == NtCurrentThread()) {
++    auto* Thread = GetCPUArea().ThreadState();
++    if (!Thread) {
++      return STATUS_NOT_SUPPORTED;
++    }
++    Transfer(Thread);
++    return STATUS_SUCCESS;
++  }
++
++  THREAD_BASIC_INFORMATION Info {};
++  NTSTATUS Status = NtQueryInformationThread(Handle, ThreadBasicInformation, &Info, sizeof(Info), nullptr);
++  if (Status == STATUS_ACCESS_DENIED) {
++    // Wine has already checked GET/SET_CONTEXT. Like ThreadTerm, acquire our own query handle rather than requiring
++    // callers to request query rights.
++    if (auto QueryHandle = FEX::Windows::DupHandle(Handle, THREAD_QUERY_LIMITED_INFORMATION)) {
++      Status = NtQueryInformationThread(*QueryHandle, ThreadBasicInformation, &Info, sizeof(Info), nullptr);
++    }
++  }
++  if (Status != STATUS_SUCCESS) {
++    return Status;
++  }
++  // A remote process's emulator state is not addressable from here.
++  if (HandleToULong(Info.ClientId.UniqueProcess) != GetCurrentProcessId()) {
++    return STATUS_NOT_SUPPORTED;
++  }
++  const auto TID = HandleToULong(Info.ClientId.UniqueThread);
++  if (TID == GetCurrentThreadId()) {
++    auto* Thread = GetCPUArea().ThreadState();
++    if (!Thread) {
++      return STATUS_NOT_SUPPORTED;
++    }
++    Transfer(Thread);
++    return STATUS_SUCCESS;
++  }
++
++  ScopedCallbackDisable guard;
++  std::scoped_lock Lock(ThreadCreationMutex);
++  const auto Entry = Threads.find(TID);
++  if (Entry == Threads.end()) {
++    return STATUS_NOT_SUPPORTED;
++  }
++  Transfer(Entry->second);
++  return STATUS_SUCCESS;
++}
++
+ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, CONTEXT& Context) {
+   auto& State = Thread->CurrentFrame->State;
+ 
+@@ -1016,6 +1100,16 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+     Status = STATUS_SUCCESS;
+     return STATUS_SUCCESS;
+   }
++  if (!NativeContext && Exception->ExceptionCode == FEX::Windows::STATUS_FEX_DEBUG_CONTEXT) {
++    auto& Status = Exception->ExceptionInformation[2];
++    if (Exception->NumberParameters != 3 || !GuestContext) {
++      Status = STATUS_INVALID_PARAMETER;
++      return STATUS_SUCCESS;
++    }
++    Status = Exception::TransferDebugContext(reinterpret_cast<HANDLE>(Exception->ExceptionInformation[0]),
++                                             Exception->ExceptionInformation[1], *GuestContext);
++    return STATUS_SUCCESS;
++  }
+   bool Cont {};
+   if (Exception->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+     const auto FaultAddress = static_cast<uint64_t>(Exception->ExceptionInformation[1]);
+@@ -1045,68 +1139,9 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+     NtContinueNative(NativeContext, false);
+   }
+ 
+-  // TODO: These are super incorrect for debug registers.
+-  if constexpr (false) {
+-    auto Thread = CPUArea.ThreadState();
+-    auto& State = Thread->CurrentFrame->State;
+-
+-    if ((GuestContext->ContextFlags & CONTEXT_DEBUG_REGISTERS) == CONTEXT_DEBUG_REGISTERS) {
+-      // If any of the debug register state changed then we need to invalidate.
+-      const bool Dr0Changed = (GuestContext->Dr0 != State.Dr[0]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 16) | (0b11 << 0)));
+-      const bool Dr1Changed = (GuestContext->Dr1 != State.Dr[1]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 20) | (0b11 << 2)));
+-      const bool Dr2Changed = (GuestContext->Dr2 != State.Dr[2]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 24) | (0b11 << 4)));
+-      const bool Dr3Changed = (GuestContext->Dr3 != State.Dr[3]) || ((GuestContext->Dr7 ^ State.Dr7) & ((0b1111 << 28) | (0b11 << 6)));
+-
+-      if (Dr0Changed || Dr1Changed || Dr2Changed || Dr3Changed) {
+-        std::scoped_lock Lock(ThreadCreationMutex);
+-        // Need to clear both context and state addresses if changed.
+-        // Only if the BP type was instruction class.
+-        if (Dr0Changed) {
+-          if (GuestContext->Dr0 && ((GuestContext->Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr0, 8, false);
+-          }
+-
+-          if (State.Dr[0] && ((State.Dr7 >> 16) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[0], 8, false);
+-          }
+-        }
+-        if (Dr1Changed) {
+-          if (GuestContext->Dr1 && ((GuestContext->Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr1, 8, false);
+-          }
+-
+-          if (State.Dr[1] && ((State.Dr7 >> 20) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[1], 8, false);
+-          }
+-        }
+-        if (Dr2Changed) {
+-          if (GuestContext->Dr2 && ((GuestContext->Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr2, 8, false);
+-          }
+-
+-          if (State.Dr[2] && ((State.Dr7 >> 24) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[2], 8, false);
+-          }
+-        }
+-        if (Dr3Changed) {
+-          if (GuestContext->Dr3 && ((GuestContext->Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(GuestContext->Dr3, 8, false);
+-          }
+-
+-          if (State.Dr[3] && ((State.Dr7 >> 28) & 0b11) == 0) {
+-            InvalidationTracker->InvalidateAlignedInterval(State.Dr[3], 8, false);
+-          }
+-        }
+-      }
+-
+-      // Update context now that we have invalidated.
+-      State.Dr[0] = GuestContext->Dr0;
+-      State.Dr[1] = GuestContext->Dr1;
+-      State.Dr[2] = GuestContext->Dr2;
+-      State.Dr[3] = GuestContext->Dr3;
+-      State.Dr6 = GuestContext->Dr6;
+-      State.Dr7 = GuestContext->Dr7;
+-    }
++  // The exception context reports the debug registers, Dr6 above all, which the debug exception has just set.
++  if (GuestContext) {
++    Exception::StoreDebugRegistersToECContext(CPUArea.ThreadState()->CurrentFrame->State, *GuestContext);
+   }
+ 
+   CPUArea.Area->InSimulation = false;
+diff --git a/Source/Windows/Common/Exception.h b/Source/Windows/Common/Exception.h
+index 3e5df82..6018725 100644
+--- a/Source/Windows/Common/Exception.h
++++ b/Source/Windows/Common/Exception.h
+@@ -11,6 +11,13 @@
+ namespace FEX::Windows {
+ // Private Wine hook: ExceptionInformation carries thread handle, get/set, and NTSTATUS result.
+ constexpr NTSTATUS STATUS_FEX_XSTATE_CONTEXT = static_cast<NTSTATUS>(0xe0424658);
++// Private Wine hook: ExceptionInformation carries the thread handle, the op flags below and the NTSTATUS result. The
++// context's Dr0-Dr7 and EFlags.RF are read (no FEX_DEBUG_CTX_SET) or set; Wine's side is
++// patches/wine-arm64/ntdll-arm64ec-debug-registers.patch in Gluon.
++constexpr NTSTATUS STATUS_FEX_DEBUG_CONTEXT = static_cast<NTSTATUS>(0xe0424659);
++constexpr ULONG_PTR FEX_DEBUG_CTX_SET = 1U << 0; // Set the thread's registers from the context, instead of reading them.
++constexpr ULONG_PTR FEX_DEBUG_CTX_DR = 1U << 1;  // Dr0-Dr3, Dr6 and Dr7.
++constexpr ULONG_PTR FEX_DEBUG_CTX_RF = 1U << 2;  // EFlags.RF.
+ 
+ template<typename TReg>
+ static inline EXCEPTION_RECORD HandleGuestException(FEXCore::Core::CpuStateFrame::SynchronousFaultDataStruct& Fault,

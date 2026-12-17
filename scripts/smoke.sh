@@ -1,7 +1,11 @@
 #!/bin/bash
 # Gluon smoke test. Prints PASS/FAIL/SKIP per item. Exit code 1 only if a required item fails.
 #
-# Usage: ./scripts/smoke.sh   (GLUON_DIST=dist/gluon-wine11 ./scripts/smoke.sh tests the upstream Wine 11 variant)
+# Usage: ./scripts/smoke.sh [--variant=cx|arm64]
+#
+# Runs the tool's launcher (dist/tool/gluon, scripts/build-tool.sh) on one runtime, dist/runtimes/<variant> (default
+# cx), which it names to the launcher in GLUON_RUNTIME_ROOT. Setting GLUON_RUNTIME_ROOT tests another runtime
+# directory, a staged or fetched one for example.
 #
 # No `set -e` on purpose: a failing check must be reported and the run must go on with the next one.
 #
@@ -12,16 +16,22 @@ set -uo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-DIST="$(absolute_path "${GLUON_DIST:-$ROOT/dist/gluon}" "$ROOT")"
-readonly DIST
+for arg in "$@"; do
+  case "$arg" in
+    --variant=*) use_variant "${arg#--variant=}" ;;
+    *) bad_usage "usage: ./scripts/smoke.sh [--variant=cx|arm64]" ;;
+  esac
+done
+GLUON_RUNTIME_ROOT="$(absolute_path "${GLUON_RUNTIME_ROOT:-$DIST}" "$PWD")"
+export GLUON_RUNTIME_ROOT
+# The runtime under test, and its variant as its marker names it.
+readonly RUNTIME="$GLUON_RUNTIME_ROOT"
+RUNTIME_VARIANT="$(cat "$RUNTIME/share/gluon/variant" 2>/dev/null || true)"
+readonly RUNTIME_VARIANT
+readonly LAUNCHER="$TOOL_DIST/gluon"
 readonly SAMPLES="$ROOT/tests/samples/bin"
 readonly SAMPLE_MEDIA="$ROOT/tests/samples/media"
-if [[ "$(basename "$DIST")" == gluon ]]; then
-  PFX="$ROOT/build/smoke-prefix"
-else
-  PFX="$ROOT/build/smoke-prefix-$(basename "$DIST")"
-fi
-readonly PFX
+readonly PFX="$ROOT/build/smoke-prefix-$RUNTIME_VARIANT"
 # A second prefix, created under DXMT's routing: wineboot copies the builtins it can find into a new prefix, so a
 # prefix created under another routing would mask a DLL that DXMT's routing cannot reach.
 readonly PFX_DXMT="$PFX-dxmt"
@@ -57,7 +67,7 @@ run_check() {
 # gluon <verb> <compat data path> <d3d9 backend> <d3d11 backend> <d3d12 backend> <arguments of the verb...>
 gluon() {
   local verb="$1" compat_data="$2"
-  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$DIST/gluon" "$verb" "${@:6}"
+  GLUON_D3D9="$3" GLUON_D3D11="$4" GLUON_D3D12="$5" STEAM_COMPAT_DATA_PATH="$compat_data" "$LAUNCHER" "$verb" "${@:6}"
 }
 
 # gluon_wined3d <arguments of `gluon run`...>: runs in the shared prefix with wined3d for every Direct3D version, which
@@ -87,7 +97,7 @@ with_timeout() {
       sleep 1
     done
     touch "$timed_out"
-    WINEPREFIX="$compat_data/pfx" "$DIST/bin/wineserver" -k
+    WINEPREFIX="$compat_data/pfx" "$RUNTIME/bin/wineserver" -k
   ) &
   watchdog=$!
   wait "$pid" && status=0 || status=$?
@@ -98,27 +108,27 @@ with_timeout() {
 }
 
 # The *_skip helpers print the reason a check cannot run, or nothing when it can.
-# D3DMetal needs the imported toolkit and the CodeWeavers variant; the launcher's own dry run says whether it
+# D3DMetal needs the imported toolkit and a variant that supports it; the launcher's own dry run says whether it
 # would use it, so this script does not repeat its rules.
 d3dmetal_skip() {
   local resolved
-  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$DIST/gluon" run /usr/bin/true 2>&1 |
+  resolved="$(GLUON_DRY_RUN=1 GLUON_D3D12=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX" "$LAUNCHER" run /usr/bin/true 2>&1 |
     sed -n 's/^GLUON_RESOLVED=//p')"
   if [[ -z "$resolved" ]]; then
-    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $DIST/gluon run /usr/bin/true)"
+    echo "the launcher's dry run failed (run: GLUON_DRY_RUN=1 $LAUNCHER run /usr/bin/true)"
   elif [[ "$resolved" != *,d3dmetal ]]; then
-    echo "the launcher would not use D3DMetal (GPTK not imported, or the Wine 11 variant)"
+    echo "the launcher would not use D3DMetal (GPTK not imported, or the $RUNTIME_VARIANT variant has no D3DMetal)"
   fi
 }
 
-# has <path under dist> <skip reason>
+# has <path under the runtime> <skip reason>
 has() {
-  if [[ -e "$DIST/$1" ]]; then echo ""; else echo "$2"; fi
+  if [[ -e "$RUNTIME/$1" ]]; then echo ""; else echo "$2"; fi
 }
 
 # Vulkan driver: KosmicKrisp ICD or MoltenVK (winevulkan loads lib/libMoltenVK.dylib directly).
 vk_skip() {
-  if [[ -e "$DIST/lib/vulkan/kosmickrisp_icd.json" || -e "$DIST/lib/libMoltenVK.dylib" ]]; then
+  if [[ -e "$RUNTIME/lib/vulkan/kosmickrisp_icd.json" || -e "$RUNTIME/lib/libMoltenVK.dylib" ]]; then
     echo ""
   else
     echo "no Vulkan driver staged (KosmicKrisp/MoltenVK)"
@@ -129,10 +139,63 @@ vk_skip() {
 # behind real time (FAudio's mixer did, and games crackled). xaudio2_7.dll stands for all of Wine's 32-bit PE code:
 # it is built with the same flags and is mostly float math, so an x87 build shows no scalar SSE at all.
 check_pe_sse_math() {
-  local dll="$DIST/lib/wine/i386-windows/xaudio2_7.dll" sse
+  local dll="$RUNTIME/lib/wine/i386-windows/xaudio2_7.dll" sse
   [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
   sse="$(i686-w64-mingw32-objdump -d "$dll" | grep -c -E '[[:space:]](mulss|addss|subss|movss)[[:space:]]' || true)"
   [[ "$sse" -gt 0 ]] || { echo "no scalar SSE instructions in i386 xaudio2_7.dll (built for x87)"; return 1; }
+}
+
+# 32-bit ucrtbase must keep advapi32/user32 as delay-imports: when an import library is in the format lld cannot
+# delay-load (GNU dlltool's long format), lld turns them into static imports, and they then initialise before the heap
+# does, in a circle with ntdll and mpr. Read from objdump's private headers, which GNU and LLVM objdump print alike:
+# the DLL names of the import table, and the size of the delay import directory in the data directory.
+check_pe_delay_imports() {
+  local dll="$RUNTIME/lib/wine/i386-windows/ucrtbase.dll" info imports delay_size
+  [[ -f "$dll" ]] || { echo "$dll missing"; return 1; }
+  info="$(i686-w64-mingw32-objdump -p "$dll")" || return 1
+  imports="$(awk '/^The Import Tables/ { in_imp = 1; next } in_imp && /^The / { exit } in_imp && /DLL Name:/ { print $NF }' <<<"$info")"
+  if grep -Eqi '^(advapi32|user32)\.dll$' <<<"$imports"; then
+    echo "32-bit ucrtbase statically imports advapi32/user32: $(xargs <<<"$imports")"
+    return 1
+  fi
+  delay_size="$(awk '$1 == "Entry" && /Delay Import Directory/ { print $4; exit }' <<<"$info")"
+  [[ "$delay_size" =~ ^[0-9a-fA-F]+$ ]] || { echo "objdump printed no delay import directory entry"; return 1; }
+  [[ $((16#$delay_size)) -gt 0 ]] || { echo "32-bit ucrtbase has an empty delay import directory"; return 1; }
+}
+
+# Only the arm64 variant builds its PE code with llvm-mingw and lld, whose delay-loading this check guards.
+delay_imports_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo ""
+  else
+    echo "cx builds PE code with mingw-w64, which has no delay imports to keep"
+  fi
+}
+
+# Wine Gecko archives (32-bit and 64-bit) are staged in share/wine/gecko/ so mshtml works without an installer prompt.
+check_wine_gecko() {
+  local release
+  for release in "$(gecko_release x86)" "$(gecko_release x86_64)"; do
+    [[ -d "$RUNTIME/share/wine/gecko/$release" ]] || { echo "$release not staged"; return 1; }
+  done
+}
+
+# D3DMetal is x86_64 only, so the arm64 variant never routes to it (ADR 0056) and has no D3DMetal routing to check.
+d3dmetal_routing_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo "the arm64 variant has no D3DMetal"
+  else
+    has lib/dxmt 'DXMT not staged'
+  fi
+}
+
+# Hardware debug registers (Dr0-Dr7, EFLAGS.RF) require x86 breakpoint emulation (arm64+FEX runtime).
+debug_registers_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo ""
+  else
+    echo "Rosetta 2 does not emulate x86 hardware debug registers"
+  fi
 }
 
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
@@ -174,6 +237,40 @@ check_steamclient() {
     rc=1
   fi
   return "$rc"
+}
+
+# A launcher that starts the game and exits, run the way Steam runs a game: the pid ActiveProcess names, which
+# steam_api checks, must still be a running process when the game checks it after the launcher has exited, because the
+# bridge stays until every game process has exited (ADR 0054). The game reports in a file, as the run's exit code is
+# the launcher's (the bridge returns the code of the process it started): the sample's launcher exits with 42.
+check_launcher_chain() {
+  local out="$ROOT/build/smoke-launcher-chain" result reported code=0
+  result="$out/result"
+  rm -rf "$out"
+  mkdir -p "$out"
+  gluon waitforexitandrun "$PFX" wined3d wined3d wined3d "$SAMPLES/steam_launcher_chain_test.exe" \
+    "$(windows_path "$result")" || code=$?
+  [[ "$code" == 42 ]] || { echo "the run's exit code is $code, expected the launcher's 42"; return 1; }
+  [[ -f "$result" ]] || { echo "the run ended before the game reported"; return 1; }
+  reported="$(tr -d '\r' <"$result")"
+  [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
+}
+
+# D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory
+# and DXMT follows it on the DLL path (ADR 0042). A stand-in GPTK folder (the x86_64-windows directory, no D3DMetal
+# files) makes the launcher route to D3DMetal without the imported toolkit. winemetal.dll exists only in DXMT, so the
+# sample loading it, and drawing, shows that the 32-bit process was routed to DXMT. The sample runs in the DXMT prefix.
+check_d3dmetal_routing_32bit() {
+  local gptk="$ROOT/build/smoke-gptk-standin" log="$ROOT/build/smoke-gptk-routing.log" resolved
+  rm -rf "$gptk"
+  mkdir -p "$gptk/wine/x86_64-windows"
+  resolved="$(GLUON_GPTK_DIR="$gptk" GLUON_DRY_RUN=1 GLUON_D3D11=d3dmetal STEAM_COMPAT_DATA_PATH="$PFX_DXMT" \
+    "$LAUNCHER" run /usr/bin/true 2>&1 | sed -n 's/^GLUON_RESOLVED=//p')"
+  [[ "$resolved" == *,d3dmetal,* ]] || { echo "the launcher would not route D3D11 to D3DMetal ($resolved)"; rm -rf "$gptk"; return 1; }
+  GLUON_GPTK_DIR="$gptk" WINEDEBUG=+loaddll gluon run "$PFX_DXMT" dxvk d3dmetal vkd3d "$SAMPLES/d3d10_test32.exe" >"$log" 2>&1 ||
+    { tail -n 3 "$log"; rm -rf "$gptk"; return 1; }
+  rm -rf "$gptk"
+  grep -q 'Loaded L"[^"]*winemetal.dll"' "$log" || { echo "the 32-bit process did not load DXMT's winemetal.dll"; return 1; }
 }
 
 # A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
@@ -243,12 +340,13 @@ crash_with_debugger() {
 # directory is the install directory Steam would pass.
 # check_overlay_loading <sample exe> [VAR=value...]
 check_overlay_loading() {
-  local sample="$1" out="$ROOT/build/smoke-overlay" marker rc=0 pids loads event assignment
+  local sample="$1" out="$ROOT/build/smoke-overlay" arch=x86_64 rc=0 pids loads event assignment
+  local marker="$out/marker"
   shift
-  marker="$out/marker"
+  [[ "$RUNTIME_VARIANT" != arm64 ]] || arch=arm64
   rm -rf "$out"
   mkdir -p "$out/support"
-  make -s -C "$ROOT/components/overlay-loader" standins ARCH=x86_64 BUILD_DIR="$out/bin" || return 1
+  make -s -C "$ROOT/components/overlay-loader" standins ARCH="$arch" BUILD_DIR="$out/bin" || return 1
   (
     for assignment in "$@"; do declare -x "$assignment"; done
     export STEAM_COMPAT_INSTALL_PATH="$SAMPLES" GLUON_STANDIN_MARKER="$marker" GLUON_APP_SUPPORT="$out/support" \
@@ -275,7 +373,7 @@ check_overlay_loading() {
 # mscoree enabled, an installer prompt that never returns).
 check_managed_exe() {
   local mono printed out="$ROOT/build/smoke-managed"
-  mono="$DIST/share/wine/mono/wine-mono-$("$ROOT/scripts/deps.sh" get wine-mono version)"
+  mono="$RUNTIME/share/wine/mono/$(mono_release "$RUNTIME_VARIANT")"
   [[ -f "$mono/lib/mono/4.5/mcs.exe" ]] || { echo "Wine Mono is not staged in $mono"; return 1; }
   rm -rf "$out"
   mkdir -p "$out"
@@ -324,8 +422,12 @@ cleanup_smoke_run() {
 main() {
   lock_smoke_run
   rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
-  if [[ ! -x "$DIST/bin/wine" ]]; then
-    echo "$DIST not built; run ./scripts/build.sh [--wine=upstream]"
+  if [[ ! -x "$RUNTIME/bin/wine" || -z "$RUNTIME_VARIANT" ]]; then
+    echo "$RUNTIME is not a built runtime; run ./scripts/build.sh --variant=${VARIANT}"
+    exit 1
+  fi
+  if [[ ! -x "$LAUNCHER" ]]; then
+    echo "$LAUNCHER is not built; run ./scripts/build-tool.sh"
     exit 1
   fi
   mkdir -p "$PFX" "$PFX_DXMT"
@@ -344,6 +446,8 @@ main() {
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
+  run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(d3dmetal_routing_skip)" \
+    check_d3dmetal_routing_32bit
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
@@ -355,14 +459,27 @@ main() {
   run_check "D3D12 via D3DMetal" 0 "$(d3dmetal_skip)" \
     gluon run "$PFX" dxvk d3dmetal d3dmetal "$SAMPLES/d3d12_test.exe"
   run_check "32-bit Windows code uses SSE math" 1 "" check_pe_sse_math
+  run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "$(delay_imports_skip)" check_pe_delay_imports
+  run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
+    gluon_wined3d "$SAMPLES/debug_registers_test.exe"
+  run_check "x87 instructions keep callee-saved registers" 1 "" \
+    gluon_wined3d "$SAMPLES/x87_callee_saved_test.exe"
+  run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/x87_callee_saved_test32.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
+  run_check "Wine Gecko is staged (32-bit and 64-bit)" 1 "" check_wine_gecko
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
+  run_check "Wine Gecko hosts an HTML document (64-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test.exe"
+  run_check "Wine Gecko hosts an HTML document (32-bit)" 1 "" \
+    gluon_wined3d "$SAMPLES/mshtml_test32.exe"
   run_check "Valve's steamclient64.dll is the module and runs lsteamclient (64-bit)" 1 "" check_steamclient 64 valve
   run_check "Valve's steamclient.dll is the module and runs lsteamclient (32-bit)" 1 "" check_steamclient 32 valve
   run_check "without Valve's files ActiveProcess names lsteamclient (64-bit)" 1 "" check_steamclient 64 fallback
   run_check "without Valve's files ActiveProcess names lsteamclient (32-bit)" 1 "" check_steamclient 32 fallback
+  run_check "ActiveProcess's pid lives until the game started by a launcher exits" 1 "" check_launcher_chain
   run_check "Steam overlay loads in a game without Steamworks" 1 "" \
     check_overlay_loading "$SAMPLES/text_metrics_test.exe"
   run_check "Steam overlay loads once in a game with Steamworks" 1 "" \

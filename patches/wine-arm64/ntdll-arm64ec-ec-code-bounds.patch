@@ -1,0 +1,29 @@
+What: RtlIsEcCode returns FALSE for an address above the user space limit, which the EC code bitmap ends at, and
+before the bitmap exists. The limit is the HighestUserAddress the Unix side reports, read once.
+Why: the bitmap only covers the address space below the limit (is_emulated_code in unix/virtual.c makes the same
+check); querying a higher address read past its end.
+
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -1516,8 +1516,21 @@ __ASM_GLOBAL_FUNC( "#KiUserCallbackDispatcher",
+  */
+ BOOLEAN WINAPI RtlIsEcCode( ULONG_PTR ptr )
+ {
++    /* The bitmap ends at the user space limit, as is_emulated_code in unix/virtual.c assumes; the Unix side reports
++     * the limit as HighestUserAddress. Nothing is EC code before the bitmap exists. */
++    static ULONG_PTR highest_user_address;
+     const UINT64 *map = (const UINT64 *)NtCurrentTeb()->Peb->EcCodeBitMap;
+     ULONG_PTR page = ptr / page_size;
++
++    if (!map) return FALSE;
++    if (!highest_user_address)
++    {
++        SYSTEM_BASIC_INFORMATION info;
++
++        if (NtQuerySystemInformation( SystemBasicInformation, &info, sizeof(info), NULL )) return FALSE;
++        highest_user_address = (ULONG_PTR)info.HighestUserAddress;
++    }
++    if (ptr > highest_user_address) return FALSE;
+     return (map[page / 64] >> (page & 63)) & 1;
+ }
+ 

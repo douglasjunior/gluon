@@ -1,42 +1,58 @@
 import Foundation
 import GluonCore
+import GluonKit
 
 extension AppModel {
     /// How long the finished progress screen stays up before the app moves on.
     private static let finishPause: UInt64 = 700_000_000
 
-    var enablerRunning: Bool { progress.rows.first { $0.id == JobStepID.enabler }?.status == .running }
+    /// A step that cannot stop half way is running (`SetupJobPlan.uninterruptibleSteps`): Cancel waits.
+    var uninterruptibleStepRunning: Bool {
+        progress.rows.contains { SetupJobPlan.uninterruptibleSteps.contains($0.id) && $0.status == .running }
+    }
 
     func requestInstall() {
         confirmSteamClosed(.install) { [weak self] in self?.startJob() }
     }
 
     func startJob() {
+        // Continue waits for a runtime choice, so a setup always has one; removals do not use it.
+        guard let request = JobRequest(kind: previewMode, variant: setupVariant) else { return }
         presented = nil
         progress.failed = false
         logLines = []
         progress.title = SetupJobPlan.title(for: previewMode)
-        progress.rows = SetupJobPlan.steps(for: previewMode, setDefault: setDefault)
+        progress.rows = SetupJobPlan.steps(for: previewMode, setDefault: setDefault,
+                                           variant: setupVariant ?? WineVariant.fallback)
             .map { TaskRow(id: $0.id, title: $0.title, detail: $0.detail) }
         route = .progress
-        job = Task { await runJob() }
+        job = Task { await runJob(request) }
+    }
+
+    /// Back from a failed job: nothing to undo, so it only leaves the progress screen.
+    func leaveFailedJob(to exit: SetupJobPlan.CancelOutcome) {
+        go(exit == .home ? .home : .connect)
     }
 
     func cancelJob() {
         presented = nil
         job?.cancel()
-        guard previewMode == .install, let runtime else {
+        let steamTouched = progress.rows.first(where: { $0.id == JobStepID.quit })?.status != .waiting
+        switch SetupJobPlan.cancelOutcome(for: previewMode, steamTouched: steamTouched) {
+        case .home:
             route = .home
-            return
-        }
-        let setup = makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp)
-        Task {
-            do {
-                try await SetupFlow(setup).uninstall(onLine: logSink())
-            } catch {
-                add("Undoing the cancelled install: \(error)")
-            }
+        case .connect:
             route = .connect
+        case .undoThenConnect:
+            let setup = makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp)
+            Task {
+                do {
+                    try await SetupFlow(setup).uninstall(onLine: logSink())
+                } catch {
+                    add("Undoing the cancelled install: \(error)")
+                }
+                route = .connect
+            }
         }
     }
 
@@ -69,42 +85,102 @@ extension AppModel {
 
     // MARK: The job itself
 
-    private func runJob() async {
-        guard let runtime else {
-            fail(JobStepID.quit, Self.missingRuntimeMessage)
-            return
-        }
-        let removing = previewMode.isRemoval
-        guard await quitSteam() else { return }
-
-        let flow = SetupFlow(makeSetup(runtime: runtime, app: knownSteamApp ?? SteamSetup.defaultSteamApp))
-        let firstStep = removing ? JobStepID.remove : JobStepID.legacyCompat
-        progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Downloading from Valve…"))
-        do {
-            if removing {
-                try await flow.uninstall(onLine: logSink())
-            } else {
-                try await flow.install(skipGptk: true, setDefault: setDefault,
-                                       onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
-                                       onLine: logSink())
-            }
-            if Task.isCancelled { return }
-        } catch {
-            if Task.isCancelled { return }
-            reportFailure(error, defaultRow: firstStep)
-            return
-        }
+    private func runJob(_ request: JobRequest) async {
+        let flow = SetupFlow(makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp))
+        if let variant = request.variant, !(await provideRuntime(flow, variant: variant)) { return }
+        guard await quitSteam(), await runSteamSteps(flow, request) else { return }
 
         completePendingRows()
-        switch previewMode {
-        case .install: await finishInstall()
+        switch request {
+        case .install:
+            await reopenSteamRow(app: steamPath)
+            recordSetup(mode: .installed, variant: request.variant)
+        case .tryOut: recordSetup(mode: .compatibility, variant: request.variant)
         case .restore: await finishRestore()
-        case .uninstall: finishUninstall()
+        case .uninstall: await finishUninstall()
         }
         saveState()
         try? await Task.sleep(nanoseconds: Self.finishPause)
-        route = previewMode == .uninstall && !dryRun ? .welcome : .home
+        route = request.kind == .uninstall && !dryRun ? .welcome : .home
         refreshHome()
+    }
+
+    /// The job's work on Steam once Steam is closed. Returns false when it failed (its row says why) or was cancelled.
+    private func runSteamSteps(_ flow: SetupFlow, _ request: JobRequest) async -> Bool {
+        let firstStep = SetupJobPlan.firstSteamStep(for: request.kind)
+        progress.rows.begin(firstStep, Self.firstStepDetail(request.kind))
+        do {
+            switch request {
+            case .install(let variant):
+                try await flow.install(defaultVariant: variant, skipGptk: true, setDefault: setDefault,
+                                       onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
+                                       onLine: logSink())
+            case .tryOut(let variant):
+                let result = try await flow.tryOut(defaultVariant: variant, setDefault: setDefault, onLine: logSink())
+                if !result.launched {
+                    fail(firstStep, Self.tryOutFailure(result))
+                    return false
+                }
+            case .restore, .uninstall:
+                try await flow.uninstall(onLine: logSink())
+            }
+            return !Task.isCancelled
+        } catch {
+            if !Task.isCancelled { reportFailure(error, defaultRow: firstStep) }
+            return false
+        }
+    }
+
+    private static func firstStepDetail(_ kind: JobKind) -> String {
+        switch kind {
+        case .install: return L("Downloading from Valve…")
+        case .tryOut: return L("Opening Steam…")
+        case .restore, .uninstall: return L("Undoing the changes…")
+        }
+    }
+
+    private static func tryOutFailure(_ result: CompatLaunchResult) -> String {
+        result.failure != nil
+            ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
+                + "reason; you can also go back and choose Install into Steam.")
+            : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
+    }
+
+    /// A setup's first row: the chosen runtime, downloaded while Steam is still open. Returns false (row failed) when
+    /// it cannot be installed.
+    private func provideRuntime(_ flow: SetupFlow, variant: WineVariant) async -> Bool {
+        progress.rows.begin(JobStepID.runtime, L("Checking…"))
+        if catalog == nil { await refreshCatalog() }
+        let release: RuntimeRelease
+        switch runtimeRelease(variant) {
+        case .success(let listed): release = listed
+        case .failure(let refusal):
+            // An installed runtime serves when none can be downloaded: a development link, or the runtime a newer
+            // one that needs the latest Gluon would have replaced.
+            if runtimeStore.installed(variant) != nil {
+                finish(JobStepID.runtime, L("Already installed"))
+                return true
+            }
+            add("\(refusal)")
+            fail(JobStepID.runtime, refusal.message)
+            return false
+        }
+        do {
+            try await flow.provideRuntime(.download(variant, release), onPhase: { [weak self] phase in
+                Task { @MainActor in self?.progress.rows.update(JobStepID.runtime, phase.detail) }
+            }, onLine: logSink())
+        } catch let failure as RuntimeInstallFailure {
+            add("\(failure)")
+            fail(JobStepID.runtime, failure.message)
+            return false
+        } catch {
+            if !Task.isCancelled { reportFailure(error, defaultRow: JobStepID.runtime) }
+            return false
+        }
+        if Task.isCancelled { return false }
+        finish(JobStepID.runtime)
+        refreshRuntimes()
+        return true
     }
 
     /// First row: closes Steam. Returns false (row progress.failed) when Steam would not quit.
@@ -140,12 +216,14 @@ extension AppModel {
         }
     }
 
-    private func finishInstall() async {
-        await reopenSteamRow(app: steamPath)
+    /// Saves a finished setup: how Gluon is attached to Steam and the choices it was set up with.
+    private func recordSetup(mode: SteamMode, variant: WineVariant?) {
         state.setupComplete = true
-        state.steamMode = .installed
+        state.steamMode = mode
         state.defaultForWindowsGames = setDefault
         state.steamAppPath = steamPath
+        settings = GluonSettings.load(paths)
+        if dryRun, let variant { settings.defaultVariant = variant }
     }
 
     private func finishRestore() async {
@@ -154,18 +232,23 @@ extension AppModel {
         state.defaultForWindowsGames = false
     }
 
-    private func finishUninstall() {
+    private func finishUninstall() async {
         progress.rows.begin(JobStepID.files, L("Removing…"))
         if dryRun {
-            let names = Paths.userDataNames
+            let names = paths.userData.map(\.lastPathComponent)
             let list = names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
             add("[dry-run] would remove \(list) from \(paths.appSupport.path)")
         } else {
-            paths.removeUserData()
+            let paths = paths
+            // The runtimes are large; deleting them must not stall the window.
+            await Task.detached(priority: .userInitiated) { paths.removeUserData() }.value
         }
         finish(JobStepID.files)
         state = SetupState()
+        setDefault = state.defaultForWindowsGames
+        settings = GluonSettings()
         gptkImported = false
+        refreshRuntimes()
     }
 
     private func reopenSteamRow(app: String?) async {

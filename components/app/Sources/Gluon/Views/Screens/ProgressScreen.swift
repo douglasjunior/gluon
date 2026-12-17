@@ -46,7 +46,9 @@ struct ProgressScreen: View {
 
     private var failedActions: some View {
         HStack {
-            if model.previewMode == .install {
+            if let exit = SetupJobPlan.exitAfterFailure(for: model.previewMode) {
+                Button("Back") { model.leaveFailedJob(to: exit) }.buttonStyle(OutlineButton())
+            } else {
                 Button("Restore Steam") {
                     model.previewMode = .restore
                     model.go(.preview)
@@ -57,8 +59,8 @@ struct ProgressScreen: View {
     }
 
     private var cancelButton: some View {
-        Button(model.enablerRunning ? "Please wait…" : "Cancel") { model.presented = .cancel }
-            .buttonStyle(OutlineButton()).disabled(model.enablerRunning).keyboardShortcut(.cancelAction)
+        Button(model.uninterruptibleStepRunning ? "Please wait…" : "Cancel") { model.presented = .cancel }
+            .buttonStyle(OutlineButton()).disabled(model.uninterruptibleStepRunning).keyboardShortcut(.cancelAction)
     }
 
     private static func kind(_ status: TaskStatus) -> StatusKind {

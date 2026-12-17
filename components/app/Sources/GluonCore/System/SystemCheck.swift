@@ -7,7 +7,10 @@ public struct SystemCheck {
     public var paths: Paths
     public var applicationDirs: [String]
     public var useSpotlight: Bool
+    /// Free space setup needs: the chosen runtime's download and unpacked size, or this floor when it is unknown.
     public var requiredBytes: Int64 = 2 * SystemCheck.bytesPerGB
+    /// Rosetta runs the `cx` runtime; a Mac that only uses `arm64` does not need it.
+    public var rosettaRequired = true
 
     public init(paths: Paths = Paths(), applicationDirs: [String] = ["/Applications"], useSpotlight: Bool = true) {
         self.paths = paths
@@ -39,8 +42,11 @@ public struct SystemCheck {
 
     public func rosetta() async -> CheckItem {
         let ok = await Rosetta.isInstalled()
-        let detail = ok ? L("Installed.") : L("Not installed yet. Gluon needs it to run Windows games.")
-        return CheckItem(id: .rosetta, status: ok ? .ok : .needsAction, detail: detail)
+        let missing = rosettaRequired
+            ? L("Not installed yet. Gluon needs it to run Windows games.")
+            : L("Not installed, and not needed: ARM native (FEX) runs without it.")
+        return CheckItem(id: .rosetta, status: ok ? .ok : .needsAction, detail: ok ? L("Installed.") : missing,
+                         required: rosettaRequired)
     }
 
     public func space(at url: URL? = nil) -> CheckItem {
@@ -48,7 +54,7 @@ public struct SystemCheck {
         let free = (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage ?? 0
         let freeGB = free / Self.bytesPerGB
-        let neededGB = requiredBytes / Self.bytesPerGB
+        let neededGB = requiredBytes / Self.bytesPerGB + (requiredBytes % Self.bytesPerGB == 0 ? 0 : 1)
         if free >= requiredBytes {
             return CheckItem(id: .space, status: .ok,
                              detail: L("%lld GB free (about %lld GB needed).", freeGB, neededGB))

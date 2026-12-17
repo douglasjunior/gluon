@@ -1,6 +1,6 @@
 # 0009 — CodeWeavers' LGPL Wine source as the default Wine base
 
-- Status: Accepted (supersedes [0002](0002-upstream-wine-11-as-wine-base.md))
+- Status: Amended by [0056](0056-native-arm64-variant-with-fex.md) (supersedes [0002](0002-upstream-wine-11-as-wine-base.md))
 - Date: 2026-11-29
 
 ## Context and Problem Statement

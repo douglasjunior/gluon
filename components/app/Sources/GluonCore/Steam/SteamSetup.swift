@@ -16,14 +16,15 @@ public struct CompatLaunchResult {
 public struct SteamSetup {
     public static let defaultSteamApp = "/Applications/Steam.app"
     public static let toolID = "gluon_proton"
-    public static let wine11ToolID = "gluon_proton_wine11"
+    private static let launcherInTool = "gluon"
+    private static let enablerInTool = "lib/libgluon_enabler.dylib"
 
-    public var runtime: URL
+    /// The tool to install: Gluon.app's `Contents/Resources/tool`, or a development build; nil for a copy of Gluon.app
+    /// that holds none, which can still take Gluon out of Steam but not install it.
+    public var toolSource: URL?
     public var paths: Paths
     public var steamApp: String
     public var dryRun: Bool
-    /// Optional "Gluon (Wine 11)" runtime (dist/gluon-wine11).
-    public var wine11Runtime: URL?
     /// `codesign -f -s - <app>`; injectable so tests never sign anything.
     public var codesign: (String) async throws -> Void
     /// Steam must not run while config.vdf is edited (it rewrites the file on exit).
@@ -34,13 +35,12 @@ public struct SteamSetup {
     /// Fetches Valve's legacycompat files (network); injectable so tests never reach Valve.
     public var fetchLegacyCompat: (_ onLine: @escaping (String) -> Void) async throws -> LegacyCompatFetcher.Outcome
 
-    public init(runtime: URL, paths: Paths = Paths(), steamApp: String = SteamSetup.defaultSteamApp,
-                dryRun: Bool = false, wine11Runtime: URL? = nil) {
-        self.runtime = runtime
+    public init(toolSource: URL?, paths: Paths = Paths(), steamApp: String = SteamSetup.defaultSteamApp,
+                dryRun: Bool = false) {
+        self.toolSource = toolSource
         self.paths = paths
         self.steamApp = steamApp
         self.dryRun = dryRun
-        self.wine11Runtime = wine11Runtime
         codesign = { app in
             let result = try await ProcessRunner.run("/usr/bin/codesign", ["-f", "-s", "-", app], timeout: 120)
             if !result.ok {
@@ -76,42 +76,66 @@ public struct SteamSetup {
     public var plist: URL { appURL.appendingPathComponent("Contents/Info.plist") }
     public var plistBackup: URL { paths.appSupport.appendingPathComponent("Info.plist.before-gluon") }
     public var enablerDestination: URL { appURL.appendingPathComponent("Contents/MacOS/libgluon_enabler.dylib") }
-    public var enablerSource: URL { runtime.appendingPathComponent("lib/libgluon_enabler.dylib") }
-    public func link(_ id: String) -> URL { toolsDir.appendingPathComponent(id) }
+    /// The enabler of the installed tool, which Steam loads.
+    public var enablerSource: URL { paths.toolDir.appendingPathComponent(Self.enablerInTool) }
+    public var toolLink: URL { toolsDir.appendingPathComponent(Self.toolID) }
 
-    // MARK: Step: register the tool (compatibilitytools.d link)
+    /// The tool source has the launcher Steam runs.
+    public var toolSourceIsComplete: Bool {
+        guard let launcher = toolSource?.appendingPathComponent(Self.launcherInTool) else { return false }
+        return FileManager.default.isExecutableFile(atPath: launcher.path)
+    }
 
-    /// `ln -sfn runtime compatibilitytools.d/<id>`.
-    public func registerTool(id: String = toolID, target: URL? = nil) throws {
+    /// Why the tool cannot be installed, for the error of a step that needs it.
+    var missingToolMessage: String {
+        guard let toolSource else { return "this copy of Gluon holds no tool to install; download Gluon again" }
+        return "no Gluon tool at \(toolSource.path) (its launcher, \(Self.launcherInTool), is missing)"
+    }
+
+    // MARK: Step: install the tool and register it (compatibilitytools.d link)
+
+    /// Copies the tool source into `Paths.toolDir`, replacing the installed tool in one step (ADR 0057). Nothing to
+    /// do when the source is the installed tool itself. Work folders an earlier install left behind go first.
+    public func installTool() throws {
+        guard let toolSource, toolSourceIsComplete else { throw SetupError(missingToolMessage) }
+        let destination = paths.toolDir
+        guard toolSource.resolvingSymlinksInPath() != destination.resolvingSymlinksInPath() else { return }
+        let staged = paths.newToolWorkDir()
+        defer { try? FileManager.default.removeItem(at: staged) }
+        do {
+            for stale in paths.toolWorkDirs() { try FileManager.default.removeItem(at: stale) }
+            try FileManager.default.createDirectory(at: paths.appSupport, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: toolSource, to: staged)
+        } catch { throw SetupError(wrapping: error) }
+        try DirectoryReplacement.replace(destination, with: staged)
+    }
+
+    /// `ln -sfn <tool dir> compatibilitytools.d/gluon_proton`.
+    public func registerTool() throws {
         let fileManager = FileManager.default
-        let destination = target ?? runtime
+        let destination = paths.toolDir
         do {
             try fileManager.createDirectory(at: toolsDir, withIntermediateDirectories: true)
-            if link(id).symlinkDestination != destination.path {
-                if link(id).entryExists { try fileManager.removeItem(at: link(id)) }
-                try fileManager.createSymbolicLink(atPath: link(id).path, withDestinationPath: destination.path)
+            if toolLink.symlinkDestination != destination.path {
+                if toolLink.entryExists { try fileManager.removeItem(at: toolLink) }
+                try fileManager.createSymbolicLink(atPath: toolLink.path, withDestinationPath: destination.path)
             }
         } catch { throw SetupError(wrapping: error) }
     }
 
-    public func registerWine11Tool() throws {
-        guard let wine11 = wine11Runtime else { throw SetupError("no Wine 11 runtime") }
-        try registerTool(id: Self.wine11ToolID, target: wine11)
-    }
-
-    /// Removes the given tool links (only symlinks; whatever else sits there is left alone).
-    public func removeToolLinks(_ ids: [String]) throws {
+    /// Removes the tool link when it is a symlink; whatever else sits there is left alone.
+    public func removeToolLink() throws {
         do {
-            for id in ids where link(id).isSymlink { try FileManager.default.removeItem(at: link(id)) }
+            if toolLink.isSymlink { try FileManager.default.removeItem(at: toolLink) }
         } catch { throw SetupError(wrapping: error) }
     }
 
     // MARK: Step: enabler anchor database
 
+    /// Syncs the installed tool's anchor files into the folder the enabler reads.
     public func copyAnchors() throws {
-        let source = Paths.runtimeAnchorsDir(runtime)
         do {
-            try AnchorSync.sync(from: source, to: anchorsDestination)
+            try AnchorSync.sync(from: Paths.anchorsDir(inTool: paths.toolDir), to: anchorsDestination)
         } catch { throw SetupError(wrapping: error) }
     }
 
@@ -122,19 +146,20 @@ public struct SteamSetup {
     /// accepts the injection, so a stock or freshly updated Steam.app cannot be tried out and must be installed into.
     public func canTryOut() async -> Bool { !(await hardenedRuntime(steamApp)) }
 
-    /// Registers the tool, copies the enabler anchors, optionally makes Gluon the global default (config.vdf; only
+    /// Installs and registers the tool, copies the enabler anchors, optionally makes Gluon the global default (config.vdf; only
     /// possible while Steam is closed, otherwise reported as `.skippedSteamRunning`) and starts Steam with the enabler
     /// injected via DYLD_INSERT_LIBRARIES. Steam.app is not modified. The caller closes Steam first (`SteamControl`).
     /// Does nothing (`launched == false`) when `canTryOut()` is false, instead of opening a Steam that ignores Gluon.
     public func launchCompat(setDefault: Bool) async -> CompatLaunchResult {
         var mapping = MapOutcome.unchanged
-        guard enablerSource.isRegularFile, await canTryOut() else {
+        guard toolSource?.appendingPathComponent(Self.enablerInTool).isRegularFile == true, await canTryOut() else {
             return .init(launched: false, mapping: mapping)
         }
         if dryRun { return .init(launched: true, mapping: mapping) }
         // Steam scans compatibilitytools.d at startup, so everything is in place before it starts; without the tool
         // link or the anchors, Steam would open without Gluon.
         do {
+            try installTool()
             try registerTool()
             try copyAnchors()
         } catch {

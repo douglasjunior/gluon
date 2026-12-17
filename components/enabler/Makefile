@@ -1,6 +1,6 @@
 include ../native.mk
 
-DIST ?= $(ROOT)/dist/gluon
+DIST ?= $(ROOT)/dist/tool
 OUT ?= $(DIST)/lib
 BUILD_DIR ?= $(ROOT)/build/enabler
 DOBBY_LIB ?= $(ROOT)/build/dobby-arm64/libdobby.a

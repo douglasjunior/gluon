@@ -7,6 +7,8 @@ import GluonKit
 /// asked.
 public struct SetupFlow {
     public var setup: SteamSetup
+    /// Installs runtimes from the catalog; injectable so tests need no network.
+    public var runtimes: RuntimeInstaller
     /// `--yes`: every question is answered yes.
     public var autoYes: Bool
     public var confirm: (String) -> Bool
@@ -14,8 +16,11 @@ public struct SetupFlow {
     public var openGptkPage: () async -> Void
 
     public init(_ setup: SteamSetup, autoYes: Bool = true, confirm: @escaping (String) -> Bool = { _ in false },
-                openGptkPage: @escaping () async -> Void = {}) {
+                openGptkPage: @escaping () async -> Void = {},
+                macOS: OperatingSystemVersion = SystemCheck.macOSVersion()) {
         self.setup = setup
+        runtimes = RuntimeInstaller(paths: setup.paths)
+        runtimes.macOS = macOS
         self.autoYes = autoYes
         self.confirm = confirm
         self.openGptkPage = openGptkPage
@@ -45,25 +50,11 @@ public struct SetupFlow {
 
     // MARK: Uninstall
 
-    public func uninstallWine11(onLine: ((String) -> Void)? = nil) async throws {
-        let out = Output(log: { onLine?($0) })
-        let ids = [SteamSetup.wine11ToolID]
-        out.heading("Removing the Gluon (Wine 11) tool link")
-        guard ids.contains(where: { setup.link($0).isSymlink }) else {
-            out.log("   Nothing to remove.")
-            return
-        }
-        try await perform("remove \(setup.link(SteamSetup.wine11ToolID).path)", out) {
-            try setup.removeToolLinks(ids)
-        }
-    }
-
     public func uninstall(onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
-        let ids = [SteamSetup.toolID, SteamSetup.wine11ToolID]
-        out.heading("Removing the Gluon tool links")
-        try await perform("remove the Gluon links from \(setup.toolsDir.path)", out) {
-            try setup.removeToolLinks(ids)
+        out.heading("Removing the Gluon tool link")
+        try await perform("remove \(setup.toolLink.path)", out) {
+            try setup.removeToolLink()
         }
         out.heading("Removing the Valve files Gluon placed in your Steam libraries")
         let record = setup.legacyCompatPlacements.path
@@ -113,21 +104,52 @@ public struct SetupFlow {
         }
     }
 
+    // MARK: Runtimes
+
+    /// Gets the runtimes setup needs. Separate from `install` so the app can download before it quits Steam.
+    public func provideRuntime(_ provision: RuntimeProvision,
+                               onPhase: @escaping @Sendable (RuntimeInstallPhase) -> Void = { _ in },
+                               onLine: ((String) -> Void)? = nil) async throws {
+        let out = Output(log: { onLine?($0) })
+        switch provision {
+        case .download(let variant, let release):
+            out.heading("Getting the \(variant.rawValue) runtime")
+            try runtimes.requireSupported(variant)
+            if RuntimeStatus.of(runtimes.store.installed(variant), release: release).isUpToDate {
+                out.log("   It is installed and up to date.")
+                return
+            }
+            let target = setup.paths.runtimeDir(variant).path
+            try await perform("download \(release.url.absoluteString) (\(release.size / 1_000_000) MB) into \(target)",
+                              out) {
+                try await runtimes.install(variant, release: release, onPhase: onPhase)
+            }
+        case .link(let dirs):
+            for (variant, dir) in dirs.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                out.heading("Linking the \(variant.rawValue) runtime")
+                try await perform("link \(setup.paths.runtimeDir(variant).path) to \(dir.path)", out) {
+                    try runtimes.store.link(variant, to: dir)
+                }
+            }
+        }
+    }
+
     // MARK: Install
 
-    public func install(skipGptk: Bool = false, withWine11: Bool = false, setDefault: Bool = false,
+    /// Attaches Gluon to Steam with `defaultVariant` as the runtime of games that choose none. That runtime must be
+    /// installed first (`provideRuntime`).
+    public func install(defaultVariant: WineVariant, skipGptk: Bool = false, setDefault: Bool = false,
                         onStep: ((InstallStep) -> Void)? = nil, onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
-        guard FileManager.default.isExecutableFile(atPath: setup.runtime.appendingPathComponent("gluon").path) else {
-            throw SetupError("no Gluon runtime at \(setup.runtime.path) (its launcher, gluon, is missing)")
-        }
+        guard setup.toolSourceIsComplete else { throw SetupError(setup.missingToolMessage) }
+        try requireInstalled(defaultVariant)
 
-        if !skipGptk { await checkGptk(out) }
+        try await saveDefaultVariant(defaultVariant, out)
+        if !skipGptk, defaultVariant.supportsD3DMetal { await checkGptk(out) }
         onStep?(.legacyCompat)
         try await fetchLegacyCompatIfPossible(out)
         onStep?(.register)
         try await registerGluon(out)
-        if withWine11 { try await registerWine11(out) }
         onStep?(.enabler)
         try await installEnabler(out)
         if setDefault {
@@ -136,9 +158,51 @@ public struct SetupFlow {
         }
     }
 
+    // MARK: Try-out
+
+    /// Sets Gluon up for a try-out, with `defaultVariant` as the runtime of games that choose none, and opens Steam
+    /// with it. Like `install`, that runtime must be installed first (`provideRuntime`).
+    public func tryOut(defaultVariant: WineVariant, setDefault: Bool,
+                       onLine: ((String) -> Void)? = nil) async throws -> CompatLaunchResult {
+        try requireInstalled(defaultVariant)
+        try await saveDefaultVariant(defaultVariant, Output(log: { onLine?($0) }))
+        return await openSteamWithGluon(setDefault: setDefault, onLine: onLine)
+    }
+
+    /// Opens Steam with Gluon without changing Steam.app (`SteamSetup.launchCompat`): the try-out's launch, from setup
+    /// and from Home. Steam must be closed.
+    public func openSteamWithGluon(setDefault: Bool, onLine: ((String) -> Void)? = nil) async -> CompatLaunchResult {
+        let out = Output(log: { onLine?($0) })
+        out.heading("Opening Steam with Gluon (Steam.app is not changed)")
+        if setup.dryRun {
+            out.log("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam")
+        }
+        let result = await setup.launchCompat(setDefault: setDefault)
+        if let failure = result.failure { out.log("   Steam setup: \(failure)") }
+        if case .failed(let why) = result.mapping { out.log("   config.vdf: \(why)") }
+        return result
+    }
+
+    private func requireInstalled(_ variant: WineVariant) throws {
+        try runtimes.requireSupported(variant)
+        guard setup.dryRun || runtimes.store.installed(variant) != nil else {
+            throw SetupError("the \(variant.rawValue) runtime is not installed in "
+                + setup.paths.runtimeDir(variant).path)
+        }
+    }
+
+    private func saveDefaultVariant(_ variant: WineVariant, _ out: Output) async throws {
+        out.heading("Choosing the runtime for games that have none of their own")
+        try await perform("set defaultVariant to \(variant.rawValue) in \(setup.paths.settingsFile.path)", out) {
+            var settings = GluonSettings.load(setup.paths)
+            settings.defaultVariant = variant
+            do { try settings.save(setup.paths) } catch { throw SetupError(wrapping: error) }
+        }
+    }
+
     private func checkGptk(_ out: Output) async {
         out.heading("Checking DirectX 12 (the Game Porting Toolkit)")
-        if GptkImporter(runtime: setup.runtime, paths: setup.paths).isImported() {
+        if GptkImporter(paths: setup.paths).isImported() {
             out.log("   It is imported.")
             return
         }
@@ -147,22 +211,11 @@ public struct SetupFlow {
     }
 
     private func registerGluon(_ out: Output) async throws {
-        let target = setup.link(SteamSetup.toolID)
         out.heading("Registering Gluon in Steam's compatibility tools")
-        try await perform("link \(target.path) to \(setup.runtime.path)", out) {
+        try await perform("copy \(setup.toolSource?.path ?? "-") to \(setup.paths.toolDir.path) and link "
+                          + "\(setup.toolLink.path) to it", out) {
+            try setup.installTool()
             try setup.registerTool()
-        }
-    }
-
-    private func registerWine11(_ out: Output) async throws {
-        out.heading("Registering Gluon (Wine 11)")
-        guard let runtime = setup.wine11Runtime,
-              FileManager.default.isExecutableFile(atPath: runtime.appendingPathComponent("gluon").path) else {
-            out.log("   The Wine 11 runtime is not built; skipped.")
-            return
-        }
-        try await perform("link \(setup.link(SteamSetup.wine11ToolID).path) to \(runtime.path)", out) {
-            try setup.registerWine11Tool()
         }
     }
 

@@ -12,14 +12,37 @@ final class AppModel: ObservableObject {
 
     let paths = Paths()
     let log = AppLog()
-    let runtime: URL? = Paths.runtimeDir()
+    /// The tool setup installs; nil in a copy of Gluon.app that holds none, which then cannot install (`SteamSetup`).
+    let toolSource: URL? = Paths.bundledTool()
     let dryRun: Bool = CommandLine.arguments.contains("--dry-run") || AppEnvKey.isDryRun()
 
     // MARK: Navigation and persisted state
 
-    @Published var route: Route = .welcome
+    @Published var route: Route = .welcome {
+        didSet { watchGameFiles(route == .home) }
+    }
     @Published var state = SetupState()
     @Published var settings = GluonSettings()
+
+    // MARK: Runtimes
+
+    /// The verified runtime catalog (`RuntimeCatalogLoader`): fetched at launch and on "Check for updates", else the
+    /// cached one; nil until one is at hand.
+    @Published var catalog: RuntimeCatalog?
+    /// Why the last load found no catalog; nil while a catalog is at hand or none was asked for yet.
+    @Published var catalogFailure: CatalogFailure?
+    @Published var catalogRefreshing = false
+    /// The Apple team downloaded runtimes must be signed by (`RuntimeSignatureVerifier.appTeamID`); nil in a
+    /// development copy signed ad hoc. Replaced in snapshot scenes.
+    var runtimeSigningTeam = RuntimeSignatureVerifier.appTeamID()
+    /// The runtime chosen in the setup wizard; it becomes `settings.defaultVariant` when the install finishes.
+    /// Nil until the user picks one on a first install; Continue waits for it.
+    @Published var setupVariant: WineVariant?
+    /// The macOS this Mac runs, which decides the runtimes it can use; replaced in snapshot scenes.
+    var macOS = SystemCheck.macOSVersion()
+    @Published var runtimeStatus: [WineVariant: RuntimeStatus] = [:]
+    @Published var runtimeSizes: [WineVariant: Int64] = [:]
+    @Published var runtimeDownloads = RuntimeDownloads()
 
     // MARK: Check your Mac
 
@@ -38,9 +61,8 @@ final class AppModel: ObservableObject {
     // MARK: Connect / preview
 
     @Published var choice: Choice = .install
-    @Published var setDefault = false
+    @Published var setDefault = SetupState().defaultForWindowsGames
     @Published var previewMode: JobKind = .install
-    @Published var compatNote: String?
     /// Whether "try it without changing Steam" can work with the Steam.app on this Mac (nil until checked; treated as
     /// yes).
     @Published var tryOutAvailable: Bool?
@@ -59,11 +81,6 @@ final class AppModel: ObservableObject {
     @Published var showDirectXDetails = false
     @Published var showPreviewDetails = false
 
-    // MARK: Move to Applications
-
-    @Published var moveNeeded = AppLocation.isUnstable()
-    @Published var moveFailed = false
-
     // MARK: Home
 
     /// True while the "Use Gluon for all Windows games" change is being applied (the toggle is disabled meanwhile).
@@ -81,11 +98,15 @@ final class AppModel: ObservableObject {
     /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
     @Published var gameStates: [String: GameState] = [:]
     /// Offers that wait for the open dialog to close, oldest first.
-    @Published var offerQueue: [DirectXOffer] = []
+    @Published var offerQueue: [GameOffer] = []
 
     // State of the `AppModel+*` extensions (stored properties cannot live in extensions).
     var job: Task<Void, Never>?
-    lazy var offerPresenter = makeOfferPresenter()
+    var runtimeTasks: [WineVariant: Task<Bool, Never>] = [:]
+    var catalogTask: Task<Void, Never>?
+    lazy var suggestionPresenter = makeSuggestionPresenter()
+    /// See `watchGameFiles`.
+    var gameFilesWatcher: DirectoryWatcher?
     var afterQuitConfirm: (() -> Void)?
 
     // MARK: Derived state
@@ -118,7 +139,11 @@ final class AppModel: ObservableObject {
         state = SetupState.load(paths)
         settings = GluonSettings.load(paths)
         setDefault = state.defaultForWindowsGames
-        gptkImported = runtime.map { GptkImporter(runtime: $0, paths: paths).isImported() } ?? false
+        setupVariant = settings.defaultVariant.flatMap { isSupported($0) ? $0 : nil }
+        loadCachedCatalog()
+        refreshRuntimes()
+        Task { await refreshCatalog() }
+        gptkImported = GptkImporter(paths: paths).isImported()
         route = state.setupComplete ? .home : .welcome
         if route == .home { syncHome() }
         startOffers()
@@ -150,9 +175,9 @@ final class AppModel: ObservableObject {
         { [weak self] line in Task { @MainActor in self?.add(line) } }
     }
 
-    /// The setup steps for this runtime and Steam.app, in a dry run when the app is in one.
-    func makeSetup(runtime: URL, app: String) -> SteamSetup {
-        SteamSetup(runtime: runtime, paths: paths, steamApp: app, dryRun: dryRun)
+    /// The setup steps for this Steam.app, in a dry run when the app is in one.
+    func makeSetup(app: String) -> SteamSetup {
+        SteamSetup(toolSource: toolSource, paths: paths, steamApp: app, dryRun: dryRun)
     }
 
     // MARK: Settings and app lifecycle
@@ -166,11 +191,5 @@ final class AppModel: ObservableObject {
     func saveState() {
         guard !dryRun else { return }
         do { try state.save(paths) } catch { add("Could not save the setup state: \(error)") }
-    }
-
-    func moveToApplications() {
-        Task {
-            if await AppLocation.moveToApplications() { NSApp.terminate(nil) } else { moveFailed = true }
-        }
     }
 }

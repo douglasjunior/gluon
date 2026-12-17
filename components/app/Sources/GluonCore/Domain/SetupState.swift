@@ -5,7 +5,9 @@ public struct SetupState: Codable, Equatable {
     public var setupComplete = false
     public var gptkPostponed = false
     public var steamMode: SteamMode?
-    public var defaultForWindowsGames = false
+    /// "Use Gluon for all Windows games": on until the user turns it off, so a first setup keeps Gluon as Steam's
+    /// default for Windows games.
+    public var defaultForWindowsGames = true
     public var steamAppPath: String?
     public var lastCheck: Date?
 

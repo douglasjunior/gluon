@@ -8,15 +8,22 @@ History lives in git; the reasons behind decisions live in [docs/adr](adr/README
 Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attached to each GitHub Release by
 `release.yml`, Developer ID signed and notarized when the signing secrets exist
 ([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup wizard
-in English and pt-BR with the runtime bundled ([0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md)). It requires
+in English and pt-BR. It embeds no runtime: setup downloads the Wine variant the user picks as default, and the app
+downloads another when a game is switched to it ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). It requires
 macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-and-repository-checks.md)); only macOS
 27.2 has been tested.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
   text ([0038](adr/0038-ship-freetype-and-wine-fonts.md)).
-- **.NET:** Wine Mono 10.4.1 is shipped as a shared install in `share/wine/mono/`, so managed and mixed-mode games start
-  without a download ([0037](adr/0037-ship-wine-mono.md)). Gecko is not shipped and `mshtml` stays disabled.
+- **Wine variants:** `cx` (CodeWeavers' Wine under Rosetta 2, with D3DMetal for D3D12) and `arm64` (WineHQ ARM64EC
+  with FEX, no Rosetta, no D3D12 backend yet, macOS 26 or later, [0056](adr/0056-native-arm64-variant-with-fex.md)). The variant is
+  chosen per game in Gluon.app; Steam always runs the one "Gluon" tool
+  ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)).
+- **Wine add-ons:** every runtime ships the Wine Mono release its Wine expects and Wine Gecko (32-bit and 64-bit) as
+  shared installs in `share/wine/mono/` and `share/wine/gecko/` (versions in `sbom.cdx.json`), so managed and
+  mixed-mode games and programs with an embedded HTML view start without a download ([0037](adr/0037-ship-wine-mono.md),
+  [0043](adr/0043-ship-wine-gecko.md)). Neither `mscoree` nor `mshtml` is disabled.
 - **Media:** GStreamer with an LGPL FFmpeg is shipped as the backend of Wine's `winegstreamer`, for movies played
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
@@ -46,7 +53,6 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   running Gluon.app and bringing it to the front, and the early-exit threshold (to refine from measured start-up times
   of failing games) against real failing starts. Open: hiding `d3d11` or `d3d10core` may break a game that loads them
   for other work.
-- **Optional:** a dev-only "Gluon (Wine 11)" variant (`dist/gluon-wine11`, not shipped): no msync, no D3DMetal.
 
 Verified through Steam on one machine (Apple M5, macOS 27.2): Guacamelee (D3D9), Captain Spirit and Little Nightmares
 (D3D11), The Witcher 3 and Hogwarts Legacy (D3D12), with Steam Cloud and the Steam overlay; native macOS games (Tomb
@@ -63,7 +69,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Heavy D3D12 titles are slow.** The Witcher 3 reaches about 45 fps on Low at 1080p with FSR Quality; Hogwarts Legacy
   about 30 to 45 fps on Low with FSR 3, and its first launch compiles Metal pipelines for minutes on a black screen.
 - **A title that uses both D3D11 and D3D12** cannot get DXMT and D3DMetal's `dxgi.dll` at the same time
-  ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)).
+  ([0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md)). The 32-bit launcher of such a title (Sniper
+  Elite 4) gets DXMT and its 64-bit processes D3DMetal
+  ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
+  stand-in toolkit folder and no real GPTK.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
@@ -98,6 +107,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **`GLUON_MSYNC=0` as a Steam launch option can be refused:** when Steam runs the game's install script first, that
   step's wineserver still runs with msync and the game process fails with `msync_init ... Server is running with
   WINEMSYNC but this process is not`. The Gluon.app setting (`msync` in `settings.json`) applies to both and works.
+- **One `arm64` `smoke.sh` run hung once:** a 32-bit `rundll32 setupapi,InstallHinfSection Wow64Install` in a new
+  prefix stayed alive for over an hour during the steamclient item, so the bridge kept waiting; the next two runs passed
+  every item. Cause not found; a hang there would also stall a game's first start.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 
 ## Roadmap and backlog
@@ -111,14 +123,26 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   x86_64 Vulkan loader, and vkd3d-proton 3.1 needs Vulkan 1.3 features KosmicKrisp must expose.
 - **DXVK for D3D9** on MoltenVK or KosmicKrisp, to replace OpenGL. The prototype passes the offscreen smoke test but
   renders grayscale; ideas: a D3D9 colour-readback test, shader dumps, DXVK-Sarek's `d3d9.splitSamplerSlots`.
-- **Native arm64 + FEX-Emu** (Rosetta-free): `arm64ec` Wine, FEX, native arm64 DXMT and KosmicKrisp. Not
-  production-ready.
+- **`arm64` for every game:** a D3D12 backend (vkd3d-proton on a native Vulkan driver), the games of
+  [GAMES.md](GAMES.md) tested on it, and FEX's cost measured against Rosetta 2, before it can become the default.
+- **x86 debug registers through the ARM64EC context** (own PR): Wine and FEX exchange `Dr0`-`Dr7` and `EFLAGS.RF`
+  through a private exception code today (`patches/wine-arm64/ntdll-arm64ec-debug-registers.patch`,
+  `patches/fex/0003-arm64ec-debug-context.patch`), and `NtContinue` makes a round trip into FEX for every control context.
+  The ARM64EC convention carries x64 registers inside the ARM64 context: FEX's `ARM64EC/Module.cpp` already maps
+  `Dr0`-`Dr3` to `Bvr[0..3]`, `Dr6` to `Bcr[0]` and `Dr7` to `Bcr[1]`, disabled as incorrect. Confirm the mapping Windows
+  uses (Microsoft's ARM64EC ABI), carry it in Wine's `context_x64_to_arm`/`context_arm_to_x64` and the Unix side, enable
+  it in FEX, retest Sniper Elite 4, then offer the FEX part to FEX-Emu and the Wine integration to FEX-darwin.
 - Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake
   ([PERFORMANCE.md](PERFORMANCE.md)).
 
+- **Turn FEX's `preserve_all` back on** once an llvm-mingw release carries the Clang fix for
+  [llvm-project#242966](https://github.com/llvm/llvm-project/issues/242966): drop `patches/fex/0004-mingw-no-preserve-all.patch`
+  and check that the "x87 instructions keep callee-saved registers" smoke items still pass. Until then FEX spills every
+  static register around its interpreter fallbacks, which costs some speed on x87-heavy code (not measured).
+
 ## Open decisions
 
-- Whether to ship the "Gluon (Wine 11)" variant in the app (today dev-only).
+- When `arm64` becomes the default variant at setup instead of a choice with no preselection.
 
 ## Diagnoses worth keeping
 
@@ -180,15 +204,27 @@ launcher places `Steam.dll` at the root of the game's Steam library, an ancestor
 prefix, as Proton has it, did not help, and the same file in a folder above the game (or next to the exe) lets the
 game start.
 
+### Sniper Elite 4 exits under Rosetta 2 (x86 debug registers)
+
+On `cx`, through Steam, the launcher renders (DXMT, with Wine Gecko for its news page) and PLAY starts
+`SniperElite4_DX11.exe`; Steam's API starts (no `S_API FAIL`, `ActiveProcess\pid` alive), then the game exits about
+8 s after its launcher with `ExitProcess(0x8850000A)`, before any window, D3D device or network connection, with
+`GLUON_D3D11=dxmt` too. Its DRM sets hardware breakpoints in `Dr0`-`Dr7` and resumes with `EFLAGS.RF`, which Rosetta 2
+does not emulate. The `arm64` variant implements them in FEX and Wine's ARM64EC context functions (`patches/fex`,
+`patches/wine-arm64/ntdll-arm64ec-debug-registers.patch`, checked by `debug_registers_test.c` in `smoke.sh`), and the
+game plays there through Steam; its quirk selects `arm64`. Two more causes surfaced on the way: Apple Clang's ARM64EC
+varargs exit thunks break `secur32`'s TLS handshake (Wine for `arm64` is built with llvm-mingw), and Steam saw the game
+as closed while its 32-bit launcher handed over to the 64-bit game, which the bridge's wait for every game process
+fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
+
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
 
-- **Enable Steam Play in `Steam.app` from a source build:** quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in
-  your own Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with
-  `./scripts/install-steam.sh --uninstall-enabler`. With `Gluon.app` this is the "Install into Steam" button.
-- **Optional "Gluon (Wine 11)" in the Steam picker:** `./scripts/build.sh --wine=upstream`, then
-  `./scripts/install-steam.sh --with-wine11 --skip-gptk` (undo with `--uninstall-wine11`).
+- **Enable Steam Play in `Steam.app` from a source build:** build with `./scripts/build-tool.sh` and
+  `./scripts/build.sh --variant=<variant>`, quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
+  Terminal (macOS App Management blocks background agents from modifying `/Applications/Steam.app`). Undo with
+  `./scripts/gluon-setup.sh uninstall`. With `Gluon.app` this is the "Install into Steam" button.
 - **SteamStub and CEG games (BioShock, Mirror's Edge, Just Cause 2):** run `./scripts/fetch-legacycompat.sh` in your
   own Terminal (it writes only `~/Library/Application Support/gluon/legacycompat`; `--dry-run` shows the download
   first), then start the game through Steam; the launcher puts `Steam.dll` in your Steam library root (listed in
@@ -200,3 +236,8 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
 - **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.
+- **Runtime catalog key:** generate the key pair with `./scripts/sign-catalog.sh keygen <seed file>`, put the printed
+  public key into `CatalogPublicKey.embedded` (`components/app/Sources/GluonCore/Domain/CatalogPublicKey.swift`), and
+  store the seed as the repository secret `GLUON_CATALOG_SIGNING_KEY` ([RELEASING.md](RELEASING.md#the-runtime-catalog-key)).
+  Until then the embedded key is empty, Gluon.app trusts no catalog, and the catalog job of `runtime.yml` fails its
+  check against the app's key.

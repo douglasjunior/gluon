@@ -8,18 +8,15 @@ enum EnvBuilder {
     struct Result {
         var env: [String: String]
         var backends: Backends
-        /// What automatic D3D12 routing did.
-        var routing: D3D12Routing.Outcome
     }
 
-    /// tune + quirks + D3D12 routing + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
+    /// tune + quirks + the D3D12 routing the context carries + backend selection + dll overrides + library paths. `hiding` is the Direct3D generation the user
     /// asked to hide for this game (`LowerDirectX`).
-    static func build(ctx: Context, env input: [String: String], args: [String], hiding: DirectXVersion? = nil,
-                      ops: Ops) -> Result {
+    static func build(ctx: Context, env input: [String: String], hiding: DirectXVersion? = nil, ops: Ops) -> Result {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.applyDefaults(env: &env)
-        let d3d12 = D3D12Routing.apply(ctx: ctx, env: &env, args: args, ops: ops)
+        D3D12Routing.apply(ctx.routing, variant: ctx.variant, env: &env, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
         var routing = DllRouting.make(backends: backends, lib: ctx.lib, gptk: ctx.gptk)
@@ -39,7 +36,7 @@ enum EnvBuilder {
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
             env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
         }
-        return Result(env: env, backends: backends, routing: d3d12)
+        return Result(env: env, backends: backends)
     }
 
     // MARK: Tuning
@@ -53,11 +50,12 @@ enum EnvBuilder {
         Tuning.applyDefaults(variant: ctx.variant, to: &env)
     }
 
-    /// Persistent DXMT shader cache outside the prefix, one directory per app id.
+    /// Persistent DXMT shader cache outside the prefix, one directory per variant and app id: each variant ships its
+    /// own DXMT build.
     private static func ensureShaderCache(ctx: Context, env: inout [String: String], ops: Ops) {
         guard env[EnvKey.dxmtShaderCachePath] == nil else { return }
         let appId = Context.appId(env)
-        let cache = FileSystem.join(ctx.cacheDir, "dxmt", appId.isEmpty ? "default" : appId)
+        let cache = FileSystem.join(ctx.cacheDir, "dxmt", ctx.variant.rawValue, appId.isEmpty ? "default" : appId)
         do {
             try ops.createDirectories(cache)
             env[EnvKey.dxmtShaderCachePath] = cache
@@ -78,7 +76,7 @@ enum EnvBuilder {
             variant: ctx.variant,
             hasKosmicKrispICD: hasICD,
             hasVulkanDriver: hasICD || FileSystem.exists(FileSystem.join(ctx.lib, "libMoltenVK.dylib")),
-            hasGPTK: FileSystem.isDir(ctx.gptk))
+            hasGPTK: GptkLocation.isImported(at: ctx.gptk))
         let requested = Backends.requested(env: env)
         let outcome = BackendSelection.resolve(requested: requested.backends, capabilities: capabilities)
         (requested.notices + outcome.notices).forEach(ops.notice)
@@ -95,9 +93,6 @@ enum EnvBuilder {
             env[EnvKey.wineDllPath] = search.joined(separator: ":")
         }
         overrides += ["lsteamclient=b"]
-        // Wine Mono ships in the runtime (scripts/stage-mono.sh) but Gecko does not: disabling mshtml keeps prefix
-        // creation from waiting on Gecko's installer prompt.
-        overrides += ["mshtml="]
         env[EnvKey.wineDllOverrides] = overrides.joined(separator: ";") + ";" + (env[EnvKey.wineDllOverrides] ?? "")
     }
 
@@ -142,15 +137,16 @@ enum EnvBuilder {
     // MARK: GStreamer
 
     /// The media backend of winegstreamer: only the plugins the runtime ships (a GStreamer installed on the Mac is
-    /// arm64 and must never be searched), and a registry beside the game's prefix, so scanning the plugins costs
-    /// the first start only and nothing is written to ~/.cache. GStreamer creates the registry's directory when it
-    /// writes the file. A runtime without plugins is left alone.
+    /// arm64 and must never be searched), and a registry per variant beside the game's prefix, so scanning the plugins
+    /// costs the first start only and nothing is written to ~/.cache. GStreamer creates the registry's directory when
+    /// it writes the file. A runtime without plugins is left alone.
     private static func applyGStreamer(ctx: Context, env: inout [String: String]) {
         let plugins = FileSystem.join(ctx.lib, GStreamerEnvironment.pluginDirectoryName)
         guard FileSystem.isDir(plugins) else { return }
         let base = env.nonEmpty(EnvKey.steamCompatDataPath) ?? ctx.cacheDir
         let registryDir = FileSystem.join(base, GStreamerEnvironment.registryDirectoryName)
-        let variables = GStreamerEnvironment.variables(pluginDirectory: plugins, registryDirectory: registryDir)
+        let variables = GStreamerEnvironment.variables(pluginDirectory: plugins, registryDirectory: registryDir,
+                                                       variant: ctx.variant)
         env.merge(variables) { _, new in new }
     }
 

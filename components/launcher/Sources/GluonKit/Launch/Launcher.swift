@@ -4,12 +4,19 @@ import Foundation
 public enum Launcher {
     private static let lastRunLogName = "last-run.log"
 
-    /// Resolves the runtime root from the executable's own path (symlinks resolved), like realpath of the executable
-    /// path.
-    public static func runtimeRoot(executable: String) -> String { FileSystem.dirname(FileSystem.realpath(executable)) }
+    /// Runs one verb and returns the process exit code. The runtime comes from `VariantResolver`, not from where the
+    /// executable is: Steam runs the launcher from the tool folder, and the runtimes are installed beside it.
+    public static func main(argv: [String], env: [String: String], ops: Ops) -> Int32 {
+        run(argv: argv, ops: ops) { context(verb: $0, args: $1, env: env, ops: ops) }
+    }
 
-    /// Runs one verb and returns the process exit code.
-    public static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {
+    /// `main` on a context made by the caller.
+    static func main(argv: [String], ctx: Context, ops: Ops) -> Int32 {
+        run(argv: argv, ops: ops) { _, _ in ctx }
+    }
+
+    /// Verbs that only answer a query need no runtime, so `context` runs only for a launch.
+    private static func run(argv: [String], ops: Ops, context: (Verb, [String]) -> Context?) -> Int32 {
         guard argv.count >= 2 else {
             ops.notice(launcherUsage + "\n")
             return 2
@@ -23,7 +30,34 @@ public enum Launcher {
             writeStdout((args.first ?? "") + "\n")
             return 0
         }
+        guard let ctx = context(verb, args) else { return 1 }
         return launch(verb, args: args, ctx: ctx, ops: ops)
+    }
+
+    /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
+    /// What the game requires of its runtime is decided first, since it takes part in the choice; for the game itself
+    /// it is also recorded, which is how Gluon.app knows it.
+    private static func context(verb: Verb, args: [String], env: [String: String], ops: Ops) -> Context? {
+        let appSupport = Context.appSupportDir(env: env)
+        let appId = Context.appId(env)
+        let routing = D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
+        if verb == .waitForExitAndRun {
+            GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.requirement = routing.requirement }
+        }
+        let resolution: VariantResolver.Resolution
+        do {
+            resolution = try VariantResolver.resolve(env: env, appSupport: appSupport,
+                                                     requirement: routing.requirement, ops: ops)
+        } catch {
+            ops.fatal("gluon: \(error)\n")
+            return nil
+        }
+        guard resolution.isInstalled else {
+            PendingRuntime.stop(resolution, appSupport: appSupport, appId: appId, ops: ops)
+            return nil
+        }
+        PendingRuntime.clear(appSupport: appSupport, appId: appId, ops: ops)
+        return Context(resolution: resolution, env: env, routing: routing)
     }
 
     // MARK: Launch
@@ -38,8 +72,10 @@ public enum Launcher {
         var env: [String: String]
         /// The game as this run starts it; nil unless this is the game itself and Gluon can describe it.
         var game: GameState?
-        /// The launcher knows a reason besides DirectX why this run may fail (`FailedRunSuggestion`).
-        var otherCauses: [FailedRunSuggestion.OtherCause]
+        /// The launcher knows a reason besides DirectX why this run may fail (`RunSuggestionPolicy`).
+        var otherCauses: [RunSuggestionPolicy.OtherCause]
+        /// What the game requires of its runtime (`D3D12Routing`).
+        var requirement: RuntimeRequirement
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
@@ -47,11 +83,14 @@ public enum Launcher {
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
             guard verb == .waitForExitAndRun else {
-                return runDirect(prepared.wine + prepared.args, env: prepared.env, ops: ops)
+                return runDirect(prepared.wine + prepared.args, env: prepared.env, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
-            return report(env: prepared.env, cmd: gameCommand(prepared, ctx: ctx), cwd: prepared.replacedExeFolder,
-                          log: logPath(ctx: ctx), ops: ops)
+            var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: gameCommand(prepared, ctx: ctx),
+                                      actions: ops.actions)
+            dryRun.cwd = prepared.replacedExeFolder
+            dryRun.log = logPath(ctx: ctx)
+            return report(dryRun)
         } catch {
             ops.fatal("gluon: \(error)\n")
             return 1
@@ -59,7 +98,7 @@ public enum Launcher {
     }
 
     /// `waitforexitandrun` for real: the log opens before anything else, so that every notice of this launch lands in
-    /// it ahead of the game's output.
+    /// it ahead of the game's output. The runtime stays locked against Gluon.app's updates until the game ends.
     private static func launchLogged(args: [String], ctx: Context, ops: Ops) -> Int32 {
         let path = logPath(ctx: ctx)
         let log: FileHandle
@@ -70,6 +109,19 @@ public enum Launcher {
             return 1
         }
         let logged = ops.logging(to: log)
+        let lock: RuntimeLock?
+        do {
+            lock = try RuntimeLock(runtime: ctx.root, mode: .shared)
+        } catch RuntimeLock.Failure.busy {
+            logged.fatal("gluon: Gluon.app is installing or removing the \(ctx.variant.rawValue) runtime; start the "
+                         + "game again when it has finished\n")
+            return 1
+        } catch {
+            // A runtime Gluon cannot write to (a read-only development build) cannot be updated either.
+            logged.notice("gluon: the runtime is not locked against updates: \(error)\n")
+            lock = nil
+        }
+        defer { withExtendedLifetime(lock) {} }
         do {
             let prepared = try prepare(.waitForExitAndRun, args: args, ctx: ctx, ops: logged)
             return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
@@ -84,11 +136,10 @@ public enum Launcher {
         let args = replaced?.args ?? originalArgs
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
-        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, args: args, hiding: game?.hidden, ops: ops)
+        let built = EnvBuilder.build(ctx: ctx, env: ctx.env, hiding: game?.hidden, ops: ops)
         var env = built.env
-        let wine = WineCommand.wine(root: ctx.root, env: env, arch: ctx.env.nonEmpty(EnvKey.arch))
-        var otherCauses: [FailedRunSuggestion.OtherCause] = []
-        if case .routed(let reason) = built.routing { otherCauses.append(.d3d12Routed(reason: reason)) }
+        let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
+        var otherCauses: [RunSuggestionPolicy.OtherCause] = []
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
                 PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
@@ -98,7 +149,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
-                        otherCauses: otherCauses)
+                        otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch
@@ -110,8 +161,8 @@ public enum Launcher {
     }
 
     /// `run` / `runinprefix`: Wine inherits the launcher's output.
-    private static func runDirect(_ cmd: [String], env: [String: String], ops: Ops) -> Int32 {
-        if ops.dryRun { return report(env: env, cmd: cmd, cwd: nil, log: nil, ops: ops) }
+    private static func runDirect(_ cmd: [String], env: [String: String], ctx: Context, ops: Ops) -> Int32 {
+        if ops.dryRun { return report(DryRunReport(ctx: ctx, env: env, cmd: cmd, actions: ops.actions)) }
         return Spawn.run(cmd, env: env)
     }
 
@@ -129,9 +180,13 @@ public enum Launcher {
 
     /// The game goes through the bridge when the runtime ships it.
     private static func gameCommand(_ prepared: Prepared, ctx: Context) -> [String] {
-        let bridge = FileSystem.join(ctx.lib, "wine", "x86_64-windows", "gluon_bridge.exe")
-        return WineCommand.bridged(wine: prepared.wine, bridge: FileSystem.exists(bridge) ? bridge : nil,
-                                   args: prepared.args)
+        WineCommand.bridged(wine: prepared.wine, bridge: bridge(ctx: ctx), args: prepared.args)
+    }
+
+    /// `gluon_bridge.exe` among the runtime's 64-bit PE files, or nil when the runtime has none.
+    static func bridge(ctx: Context) -> String? {
+        let bridge = FileSystem.join(ctx.lib, "wine", ctx.variant.windows64Folder, "gluon_bridge.exe")
+        return FileSystem.exists(bridge) ? bridge : nil
     }
 
     /// `waitforexitandrun`: the game's output follows the launcher's notices in `log`.
@@ -141,15 +196,16 @@ public enum Launcher {
         let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
                                cwd: prepared.replacedExeFolder)
         if let game = prepared.game {
-            let start = FailedRunSuggestion.Start(game: game, otherCauses: prepared.otherCauses, logPath: logPath)
-            FailedRunSuggestion.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
+            let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses,
+                                                   requirement: prepared.requirement, logPath: logPath)
+            RunSuggestionRecorder.afterRun(start, elapsed: ProcessInfo.processInfo.systemUptime - started,
                                          status: status, ctx: ctx, ops: ops)
         }
         return status
     }
 
-    private static func report(env: [String: String], cmd: [String], cwd: String?, log: String?, ops: Ops) -> Int32 {
-        writeStdout(DryRunReport.render(env: env, cmd: cmd, cwd: cwd, log: log, actions: ops.actions))
+    private static func report(_ dryRun: DryRunReport) -> Int32 {
+        writeStdout(dryRun.text)
         return 0
     }
 }

@@ -1,0 +1,194 @@
+What: EFLAGS.RF suppresses the instruction breakpoint of the next instruction only. With RF set, the dispatcher compiles
+that instruction alone, without its breakpoint check, and clears RF; the code is not added to the lookup caches. POPF
+leaves RF alone, IRET sets it from the popped image, and PUSHF pushes it clear, as on x86.
+Why: an exception handler sets RF in the context it resumes so the breakpoint it just took does not fire again; without
+it, an armed breakpoint traps forever. Applies on 0001-debug-exceptions-per-thread.patch.
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 256f0a8..a5e310f 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -433,7 +433,9 @@ public:
+     bool NeedsAddGuestCodeRanges;
+   };
+   [[nodiscard]]
+-  GenerateIRResult GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, bool ExtendedDebugInfo, uint64_t MaxInst);
++  // SuppressEntryBreakpoint leaves out the instruction breakpoint check of the instruction at GuestRIP (EFLAGS.RF).
++  GenerateIRResult GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, bool ExtendedDebugInfo, uint64_t MaxInst,
++                              bool SuppressEntryBreakpoint = false);
+ 
+   struct CompileCodeResult {
+     CPU::CPUBackend::CompiledCode CompiledCode;
+@@ -443,7 +445,8 @@ public:
+     bool NeedsAddGuestCodeRanges;
+   };
+   [[nodiscard]]
+-  CompileCodeResult CompileCode(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, uint64_t MaxInst = 0);
++  CompileCodeResult
++  CompileCode(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, uint64_t MaxInst = 0, bool SuppressEntryBreakpoint = false);
+   uintptr_t CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_t GuestRIP, uint64_t MaxInst = 0);
+   uintptr_t CompileSingleStep(FEXCore::Core::CpuStateFrame* Frame, uint64_t GuestRIP);
+ 
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index b2ac11c..d3c81a1 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -519,7 +519,8 @@ bool ContextImpl::CheckIfBlockIsCacheable(FEXCore::Core::InternalThreadState& Th
+ }
+ 
+ ContextImpl::GenerateIRResult
+-ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, bool ExtendedDebugInfo, uint64_t MaxInst) {
++ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, bool ExtendedDebugInfo, uint64_t MaxInst,
++                        bool SuppressEntryBreakpoint) {
+   FEXCORE_PROFILE_SCOPED("GenerateIR");
+ 
+   Thread->OpDispatcher->ResetWorkingList();
+@@ -634,7 +635,7 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+         }
+ 
+         // An instruction breakpoint faults before the instruction runs, ahead of any fault the instruction raises.
+-        if (IsInstructionBreakpointArmed(InstAddress)) [[unlikely]] {
++        if (IsInstructionBreakpointArmed(InstAddress) && !(SuppressEntryBreakpoint && InstAddress == GuestRIP)) [[unlikely]] {
+           Thread->OpDispatcher->InstructionBreakpointCheck(DecodedInfo);
+         }
+ 
+@@ -785,7 +786,8 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+   };
+ }
+ 
+-ContextImpl::CompileCodeResult ContextImpl::CompileCode(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, uint64_t MaxInst) {
++ContextImpl::CompileCodeResult
++ContextImpl::CompileCode(FEXCore::Core::InternalThreadState* Thread, uint64_t GuestRIP, uint64_t MaxInst, bool SuppressEntryBreakpoint) {
+   if (SourcecodeResolver && Config.GDBSymbols()) {
+     auto MappedSection = SyscallHandler->LookupExecutableFileSection(Thread, GuestRIP);
+     if (MappedSection) {
+@@ -796,7 +798,7 @@ ContextImpl::CompileCodeResult ContextImpl::CompileCode(FEXCore::Core::InternalT
+ 
+   // Generate IR + Meta Info
+   auto [IRView, TotalInstructions, TotalInstructionsLength, StartAddr, Length, NeedsAddGuestCodeRanges] =
+-    GenerateIR(Thread, GuestRIP, Config.GDBSymbols(), MaxInst);
++    GenerateIR(Thread, GuestRIP, Config.GDBSymbols(), MaxInst, SuppressEntryBreakpoint);
+   if (!IRView) {
+     Thread->FrontendDecoder->ValidateDisownedOrFree();
+     Thread->OpDispatcher->ValidateDisownedOrFree();
+@@ -1035,8 +1037,14 @@ uintptr_t ContextImpl::CompileSingleStep(FEXCore::Core::CpuStateFrame* Frame, ui
+   // Invalidate might take a unique lock on this, to guarantee that during invalidation no code gets compiled
+   auto lk = GuardSignalDeferringSection<std::shared_lock>(CodeInvalidationMutex, Thread);
+ 
++  // EFLAGS.RF suppresses the instruction breakpoint of this one instruction and is clear once it runs. The code is not
++  // added to the lookup caches, so leaving the check out only affects this thread and this run.
++  auto& RF = Thread->CurrentFrame->State.flags[X86State::RFLAG_RF_LOC];
++  const bool SuppressEntryBreakpoint = RF != 0;
++  RF = 0;
++
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, 1);
+-  auto [CompiledCode, DebugData, StartAddr, Length, _] = CompileCode(Thread, GuestRIP, 1);
++  auto [CompiledCode, DebugData, StartAddr, Length, _] = CompileCode(Thread, GuestRIP, 1, SuppressEntryBreakpoint);
+   auto CodePtr = CompiledCode.EntryPoints[GuestRIP];
+   if (CodePtr == nullptr) {
+     return 0;
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index b02cd25..8ccb44a 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -173,6 +173,9 @@ void Dispatcher::EmitDispatcher() {
+ 
+   ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_TF_RAW_LOC]));
+   (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &CompileSingleStep);
++  // EFLAGS.RF suppresses the instruction breakpoint of the next instruction only, so that instruction runs alone.
++  ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_RF_LOC]));
++  (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &CompileSingleStep);
+ 
+   ARMEmitter::ForwardLabel NoBlock;
+ 
+@@ -549,6 +552,8 @@ void Dispatcher::EmitDispatcher() {
+     // later. The loop top checks TF and compiles single-step blocks.
+     ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_TF_RAW_LOC]));
+     (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &LoopTop);
++    ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_RF_LOC]));
++    (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &LoopTop);
+ 
+     ldp<ARMEmitter::IndexType::OFFSET>(TMP1, TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, State.L1Pointer));
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 3270f5a..f72ac20 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -541,12 +541,13 @@ static void IndirectBlockDelinker(FEXCore::Context::ExitFunctionLinkData* Record
+ 
+ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEXCore::Context::ExitFunctionLinkData* Record) {
+   auto Thread = Frame->Thread;
+-  bool TFSet = Thread->CurrentFrame->State.flags[X86State::RFLAG_TF_RAW_LOC];
++  // A set RF also goes through the dispatcher, which runs the next instruction alone.
++  bool SingleStep = Thread->CurrentFrame->State.flags[X86State::RFLAG_TF_RAW_LOC] || Thread->CurrentFrame->State.flags[X86State::RFLAG_RF_LOC];
+   uintptr_t HostCode {};
+   auto GuestRip = Record->GuestRIP;
+ 
+-  if (TFSet) {
+-    // If TF is set, the cache must be skipped as different code needs to be generated.
++  if (SingleStep) {
++    // If TF or RF is set, the cache must be skipped as different code needs to be generated.
+     Frame->State.rip = GuestRip;
+     return Frame->Pointers.DispatcherLoopTop;
+   } else {
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index b805ff6..f571bf3 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -147,7 +147,7 @@ void OpDispatchBuilder::IRETOp(OpcodeArgs) {
+   UpdatePrefixFromSegment(NewSegmentCS, FEXCore::X86Tables::DecodeFlags::FLAG_CS_PREFIX);
+ 
+   // eflags (lower 16 used)
+-  SetPackedRFLAG(false, Pop(GPRSize, SP));
++  SetPackedRFLAG(false, Pop(GPRSize, SP), true);
+ 
+   if (Is64BitMode) {
+     // RSP and SS only happen in 64-bit mode or if this is a CPL mode jump!
+@@ -3761,7 +3761,8 @@ void OpDispatchBuilder::BSWAPOp(OpcodeArgs) {
+ void OpDispatchBuilder::PUSHFOp(OpcodeArgs) {
+   const auto Size = OpSizeFromSrc(Op);
+ 
+-  Push(Size, GetPackedRFLAG());
++  // The flags image PUSHF stores has RF clear.
++  Push(Size, GetPackedRFLAG(~(1U << X86State::RFLAG_RF_LOC)));
+ }
+ 
+ void OpDispatchBuilder::POPFOp(OpcodeArgs) {
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+index 419920f..3fda397 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+@@ -1151,7 +1151,8 @@ public:
+   void InvalidOp(OpcodeArgs);
+   void NoExecOrPartialOp(OpcodeArgs);
+ 
+-  void SetPackedRFLAG(bool Lower8, Ref Src);
++  // SetsRF: whether the instruction can set EFLAGS.RF from Src. IRET can, POPF cannot.
++  void SetPackedRFLAG(bool Lower8, Ref Src, bool SetsRF = false);
+   Ref GetPackedRFLAG(uint32_t FlagsMask = ~0U);
+ 
+   void SetMultiblock(bool _Multiblock) {
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Flags.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Flags.cpp
+index 858e7a4..ca0bbf6 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Flags.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Flags.cpp
+@@ -32,7 +32,7 @@ void OpDispatchBuilder::ZeroPF_AF() {
+   SetAF(0);
+ }
+ 
+-void OpDispatchBuilder::SetPackedRFLAG(bool Lower8, Ref Src) {
++void OpDispatchBuilder::SetPackedRFLAG(bool Lower8, Ref Src, bool SetsRF) {
+   size_t NumFlags = FlagOffsets.size();
+   if (Lower8) {
+     // Calculate flags early.
+@@ -47,6 +47,10 @@ void OpDispatchBuilder::SetPackedRFLAG(bool Lower8, Ref Src) {
+   for (size_t i = 0; i < NumFlags; ++i) {
+     const auto FlagOffset = FlagOffsets[i];
+ 
++    if (FlagOffset == FEXCore::X86State::RFLAG_RF_LOC && !SetsRF) {
++      continue;
++    }
++
+     if (FlagOffset == FEXCore::X86State::RFLAG_AF_RAW_LOC) {
+       // AF is in bit 4 architecturally, and we need to store it to bit 4 of our
+       // AF register, with garbage in the other bits. The extract is deferred.

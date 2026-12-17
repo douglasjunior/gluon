@@ -33,7 +33,6 @@ struct ConnectView: View {
                             text: Text("Steam was not found on this Mac. Go back, install Steam, then check again.")
                         )
                     }
-                    if let note = model.compatNote { WarningLabel(text: Text(verbatim: note)) }
                 }.padding(2)
             }
             Spacer(minLength: 0)
@@ -43,7 +42,8 @@ struct ConnectView: View {
                 }
             } trailing: {
                 HStack {
-                    Button("Back") { model.go(.directx) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Back") { model.goToPreviousSetupStep(before: .connect) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button { model.continueFromConnect() } label: {
                         Text(model.choice == .install ? "Install into Steam" : "Open Steam")
                     }

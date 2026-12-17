@@ -1,24 +1,36 @@
 #!/bin/bash
-# Installer for Gluon in macOS Steam: registers the Gluon tool in Steam, optionally installs the reversible Steam Play
-# enabler into Steam.app, edits config.vdf, and undoes all of it. Thin shim: the logic is native Swift (GluonCore's
-# SteamSetup, ADR 0022) behind the `gluon-setup` executable. Never modifies Steam.app or Steam's data without consent.
+# Registers this checkout's Gluon in macOS Steam: installs the tool (dist/tool, scripts/build-tool.sh) and links the
+# built runtimes (dist/runtimes/<variant>, scripts/build.sh) into Gluon's data folder, optionally installs the
+# reversible Steam Play enabler into Steam.app and edits config.vdf. Thin shim over `gluon-setup install` (GluonCore's
+# SetupFlow, ADR 0022), which asks before it changes Steam.app or Steam's data.
 #
-# Usage: ./scripts/install-steam.sh [--runtime <dir>] [--dry-run] [--skip-gptk] [--yes] [--set-default]
-#                                   [--with-wine11] [--uninstall-enabler] [--uninstall-wine11]
-#   --runtime <dir>     the Gluon runtime to register (default: the runtime this script lives in when run from a
-#                       staged runtime's scripts/ dir, else $GLUON_RUNTIME, else dist/gluon).
-#   --with-wine11       also link dist/gluon-wine11 as the optional "Gluon (Wine 11)" tool
-#                       (./scripts/build.sh --wine=upstream)
-#   --set-default       also edit Steam's config.vdf (Steam must be quit; backed up first): Gluon
-#                       becomes the global Steam Play default (only for titles without a macOS build)
-#   --uninstall-wine11  remove only the Wine 11 symlinks;  --uninstall-enabler  undo everything (restore Steam.app)
-#
-# Self-contained on purpose: this script is copied into the staged runtime (see stage-runtime.sh), where scripts/lib
-# does not exist.
+# Usage: ./scripts/install-steam.sh [gluon-setup install options...]
+#   Without --tool or --runtime it passes --tool dist/tool and one --runtime <variant>=dist/runtimes/<variant> for
+#   each runtime that is built. Run `scripts/gluon-setup.sh install --help` for the options.
 set -euo pipefail
 
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+# Prints the default --tool and --runtime arguments, one per line.
+default_sources() {
+  local runtime
+  [[ -x "$TOOL_DIST/gluon" ]] || die "$TOOL_DIST is not built; run ./scripts/build-tool.sh"
+  printf '%s\n' --tool "$TOOL_DIST"
+  for runtime in "$ROOT"/dist/runtimes/*; do
+    [[ -x "$runtime/bin/wine" ]] || continue
+    printf '%s\n' --runtime "$(basename "$runtime")=$runtime"
+  done
+}
+
 main() {
-  exec "$(dirname "${BASH_SOURCE[0]}")/gluon-setup.sh" install-steam "$@"
+  local arg
+  local -a sources=()
+  for arg in "$@"; do
+    case "$arg" in --tool | --tool=* | --runtime | --runtime=*) exec "$ROOT/scripts/gluon-setup.sh" install "$@" ;; esac
+  done
+  while IFS= read -r arg; do sources+=("$arg"); done < <(default_sources)
+  exec "$ROOT/scripts/gluon-setup.sh" install "${sources[@]}" "$@"
 }
 
 main "$@"

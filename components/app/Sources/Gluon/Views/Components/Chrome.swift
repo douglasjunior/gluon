@@ -43,22 +43,24 @@ struct TopBar: View {
     }
 }
 
-/// The four wizard steps shown above the check, DirectX and connect screens.
+/// The wizard steps shown above the runtime, check, DirectX and connect screens.
 struct Stepper: View {
-    private static let names: [LocalizedStringKey] = ["Your Mac", "DirectX 12", "Steam", "Done"]
+    /// The setup screens in order (`AppModel.setupRoutes`); the stepper ends with Done.
+    var routes: [Route]
+    var current: Int   // index into `routes`
 
-    var current: Int   // 0...3
+    private var names: [LocalizedStringKey] { routes.compactMap(\.setupStepName) + ["Done"] }
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(0..<Self.names.count, id: \.self) { index in
+            ForEach(0..<names.count, id: \.self) { index in
                 HStack(spacing: 6) {
                     if index < current {
                         Image(systemName: "checkmark")
                     } else {
                         Text(verbatim: "\(index + 1)").fontWeight(.bold)
                     }
-                    Text(Self.names[index])
+                    Text(names[index])
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(index < current ? Theme.green : (index == current ? .white : Theme.text3))
@@ -67,7 +69,7 @@ struct Stepper: View {
                 .overlay(Capsule().strokeBorder(border(forStep: index), lineWidth: 1))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(accessibilityLabel(forStep: index))
-                if index < Self.names.count - 1 {
+                if index < names.count - 1 {
                     Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(Theme.text3)
                 }
             }
@@ -80,7 +82,8 @@ struct Stepper: View {
     }
 
     private func accessibilityLabel(forStep index: Int) -> Text {
-        Text(verbatim: L("Step %lld of 4", index + 1)) + Text(verbatim: ", ") + Text(Self.names[index])
+        Text(verbatim: L("Step %lld of %lld", index + 1, names.count)) + Text(verbatim: ", ")
+            + Text(names[index])
             + Text(verbatim: index == current ? ", " + L("current") : "")
     }
 }

@@ -1,10 +1,12 @@
 # Builds Gluon-<version>.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release.
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
-# release notes; this workflow builds the DMG and uploads both assets to that Release. The slow runtime (Wine & co.)
-# comes from a content-addressed pre-release (runtime.yml); it is only rebuilt when its inputs changed.
+# release notes; this workflow builds the DMG and uploads both assets to that Release. The app embeds the Steam tool and
+# downloads the runtimes through the signed runtime catalog that runtime.yml publishes from main (ADR 0057); the
+# runtime job below makes sure the runtimes of the released commit exist, and a runtime is only rebuilt when its inputs
+# changed.
 #
 # Signing is optional. With the repository secrets below, the app and DMG are signed with a Developer ID and the DMG is
-# notarized and stapled (see docs/RELEASING.md); without them the build is ad hoc signed, as before:
+# notarized and stapled (see docs/RELEASING.md); without them the build is ad hoc signed:
 #   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID Application certificate (.p12, base64) and its password
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  credentials for xcrun notarytool
 
@@ -16,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes nothing; the DMG is a workflow artifact.
+        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact. Runtimes it has to build are still published, by their input hash, when the signing secrets exist.
         required: true
 
 permissions:
@@ -27,13 +29,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Content-addressed prebuilt runtime (see docs/adr/0021-content-addressed-prebuilt-runtime.md): reuses the release `runtime-<hash12>` when the
-  # runtime inputs are unchanged (skipped build, minutes) and builds + publishes it first when they are not (~45 min).
+  # Content-addressed runtimes (docs/adr/0021-content-addressed-prebuilt-runtime.md, docs/adr/0057-downloaded-runtimes-and-per-game-variant.md):
+  # reuses the release `runtime-<variant>-<hash12>` of each variant whose inputs are unchanged and builds, signs and
+  # publishes the others first. The `release` job needs it, so it does not run either for a runtime pre-release.
   runtime:
-    name: Prebuilt runtime
-    # The runtime pre-releases themselves (tag runtime-<hash12>) are not app releases.
+    name: Runtimes
+    # The runtime pre-releases themselves (tags runtime-<variant>-<hash12> and runtime-catalog) are not app releases.
+    # The ones runtime.yml creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
     if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
     uses: ./.github/workflows/runtime.yml
+    with:
+      publish: true
     secrets: inherit
 
   release:
@@ -42,12 +48,12 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 75 # notarization can take a while
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SIGN: ${{ secrets.CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Check pinned dependencies
         run: ./scripts/deps.sh check
@@ -65,22 +71,10 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      # Only the app is built here: no Rosetta and no bison/flex/cmake (those are for the runtime build).
-      # zstd unpacks the runtime; mingw-w64 provides the PE `strip` that stage-runtime.sh uses to shrink the DLLs.
-      - name: Install tools to unpack and stage the runtime
-        run: |
-          brew install zstd mingw-w64
-          ./scripts/check-build-tools.sh
-
       - name: Run Swift unit tests
         run: |
           (cd components/launcher && swift test)
           (cd components/app && swift test)
-
-      - name: Download the prebuilt runtime
-        env:
-          RUNTIME_HASH: ${{ needs.runtime.outputs.hash }}
-        run: ./scripts/runtime-artifact.sh fetch "$RUNTIME_HASH" dist/gluon
 
       # The signing secrets reach only this step and the next one (never the other steps).
       - name: Import the signing certificate
@@ -88,17 +82,7 @@ jobs:
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password="$(uuidgen)"
-          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$CSC_KEY_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
-          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          rm "$RUNNER_TEMP/certificate.p12"
+        run: ./scripts/ci-signing.sh import-certificate
 
       # Signing and notarization are used only when the secrets exist; a real release with a certificate must not fall back to ad hoc.
       - name: Build and verify Gluon DMG
@@ -107,11 +91,12 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           GLUON_REQUIRE_SIGNING: ${{ github.event_name == 'release' && secrets.CSC_LINK != '' && '1' || '' }}
-        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}" --skip-build
+        run: ./scripts/package-app.sh --version "${{ steps.version.outputs.version }}"
 
       - name: Upload DMG to Release
         if: github.event_name == 'release'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" --clobber
@@ -119,6 +104,7 @@ jobs:
       - name: Note in the release that it is not signed
         if: github.event_name == 'release' && env.SIGN != 'true'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           note="> This release is not signed with a Developer ID nor notarized. macOS asks you to choose Open Anyway on first launch."
@@ -137,6 +123,6 @@ jobs:
             dist/Gluon-${{ steps.version.outputs.version }}.dmg
             dist/Gluon-${{ steps.version.outputs.version }}.dmg.sha256
 
-      - name: Delete the temporary signing keychain
+      - name: Delete the signing material
         if: always() && env.SIGN == 'true'
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+        run: ./scripts/ci-signing.sh cleanup

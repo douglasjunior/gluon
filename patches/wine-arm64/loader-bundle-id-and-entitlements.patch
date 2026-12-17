@@ -1,0 +1,47 @@
+What: gives wine.app its own bundle id, the hardened-runtime entitlements FEX and Wine need, and an rpath to the
+runtime's lib/ folder.
+Why: Developer ID signing with the provisioning profile for io.github.douglasjunior.gluon.wine is what grants
+com.apple.developer.cross-architecture-support, which FEX needs for 4 KB pages; FEX's JIT and Wine's PE loader map
+writable and executable memory, which disable-executable-page-protection allows (it covers allow-jit and
+allow-unsigned-executable-memory, which are left out); Wine loads libraries of other teams, so no library
+validation; the launcher passes DYLD variables. wine.app sits in
+lib/wine/aarch64-unix/wine.app/Contents/MacOS, five levels below lib/, where the runtime's own dylibs are.
+
+--- a/loader/wine_info.plist.in
++++ b/loader/wine_info.plist.in
+@@ -9,7 +9,7 @@
+     <key>CFBundleExecutable</key>
+     <string>wine</string>
+     <key>CFBundleIdentifier</key>
+-    <string>org.winehq.wine</string>
++    <string>io.github.douglasjunior.gluon.wine</string>
+     <key>CFBundleInfoDictionaryVersion</key>
+     <string>6.0</string>
+     <key>CFBundleName</key>
+--- a/loader/wine_arm64_entitlements.plist
++++ b/loader/wine_arm64_entitlements.plist
+@@ -2,7 +2,13 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
+ 	<key>com.apple.developer.cross-architecture-support</key>
+ 	<true/>
++	<key>com.apple.security.cs.disable-executable-page-protection</key>
++	<true/>
++	<key>com.apple.security.cs.disable-library-validation</key>
++	<true/>
++	<key>com.apple.security.cs.allow-dyld-environment-variables</key>
++	<true/>
+ </dict>
+ </plist>
+--- a/loader/Makefile.in
++++ b/loader/Makefile.in
+@@ -18,7 +18,7 @@
+ 
+ wine_app_OBJS = main.o
+ wine_app_DEPS = wine_arm64_entitlements.plist
+-wine_app_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS)
++wine_app_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS) -Wl,-rpath,@executable_path/../../../../..
+ wine_app_INFO_PLIST = wine_info.plist
+ wine_app_CODESIGN_FLAGS = -s "$(CODESIGN_IDENTITY)" -f --entitlements $(srcdir)/wine_arm64_entitlements.plist
+ 
