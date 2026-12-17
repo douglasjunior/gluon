@@ -60,6 +60,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |
+| [0047](0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md) | Keep DXMT's placed memory out of Wine's executable pages (DXMT built from source with patches) | Accepted | 2026-12-12 |
 | [0048](0048-directx-fallback-for-multi-api-games.md) | Lower DirectX path for games that ship more than one | Amended by 0057 | 2026-12-12 |
 | [0049](0049-no-wine-crash-dialog.md) | Do not open Wine's crash dialog, and keep winedbg's backtrace | Accepted | 2026-12-12 |
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |

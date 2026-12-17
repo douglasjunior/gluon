@@ -28,8 +28,8 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
   decodes an MPEG-1 and a WMV clip with it ([0046](adr/0046-ship-gstreamer-media-backend.md)).
-- **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
-  ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
+- **Graphics:** DXMT for D3D10/11 (built from the pinned v0.81 source with `patches/dxmt/`), D3DMetal from a
+  user-imported GPTK for D3D12, wined3d for D3D9 ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
@@ -76,6 +76,35 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Elite 4) gets DXMT and its 64-bit processes D3DMetal
   ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
   stand-in toolkit folder and no real GPTK.
+- **32-bit D3D10/11 games stalled for about a second under DXMT** (BioShock, Steam 7670: a freeze about once per
+  second and black Bink videos; fine with `-dx9`). The tree carries the fix described in
+  [0047](adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md); the smoke items "DXMT placed memory in a
+  32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a 32-bit
+  process" prove it (its evidence table has the numbers). Validated through Steam on `cx` (v0.80): BioShock in D3D10
+  shows no one-second freezes in the menu or in gameplay, and so does Batman: Arkham Origins (Steam 209000).
+- **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
+  ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
+  water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of
+  fixes, each with a smoke item:
+  - Wine's shader compiler: `vkd3d-hlsl-sm4-half`, `vkd3d-hlsl-sample-cmp-offset`,
+    `vkd3d-hlsl-unroll-one-loop-at-a-time`, `vkd3d-sv-clip-distance` and `d3dcompiler-d3d10-reflection` in
+    `patches/wine-cx/`, plus `vkd3d-hlsl-sample-cmp-offset` in `patches/wine-arm64/` (the other four are already in
+    Wine 12.0-rc2). Without them the game crashed with a NULL read after the intro videos, with every backend, or hung
+    at the level load. Validated through Steam on `cx`: New Game loads the level in D3D10.
+  - DXMT's placed memory (the item above).
+  - DXMT draws without a vertex shader: `patches/dxmt/0002` drops them, as Direct3D does. Validated through Steam on
+    `cx`: the water-surface scene no longer crashes in D3D10.
+
+  Open, seen in Steam runs, cause not proven:
+  - **A manual save in D3D10 takes a long time** but completes. The log shows repeated
+    `RtlpWaitForCriticalSection ... wait timed out ... blocked by <thread>` while one game thread sits at about 99 %
+    CPU; lock contention is suspected, not proven. A save in D3D9 was not tested.
+  - **Sound effects crackle lightly** in D3D10 and D3D9 (music in the menu is fine). Ruled out: Wine's dsound math (an
+    x87 build of dsound also crackles), 48 kHz resampling (it also crackles at 44.1 kHz) and CoreAudio underruns (no
+    overload messages). The cause is unknown.
+  - **Not validated:** long play sessions, Steam Cloud, shadow shaders that sample with `tex2DOffset` on a generic
+    `sampler`, which still fail to compile (`E5005`, as in upstream), so shadows may be missing, and re-running BioShock
+    / Batman on DXMT v0.81 and `arm64`.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
