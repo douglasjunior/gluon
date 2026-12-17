@@ -296,7 +296,7 @@
 "Games set to Default on the Home screen use it." = "Os jogos marcados como Padrão na tela inicial usam este.";
 "Update" = "Atualizar";
 "Choose another default first." = "Escolha outro padrão antes.";
-"Steam will close and open again. Gluon is taken out of Steam, and Gluon's files, including the downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted." = "O Steam vai fechar e abrir de novo. O Gluon sai do Steam e os arquivos do Gluon, inclusive os runtimes baixados e o toolkit de DirectX 12 que você adicionou, são apagados deste Mac. Seus jogos e seus saves não são apagados.";
+"Steam will close. Gluon is taken out of Steam, and Gluon's files, including the downloaded runtimes and the DirectX 12 toolkit you added, are deleted from this Mac. Your games and saves are not deleted." = "O Steam vai fechar. O Gluon sai do Steam e os arquivos do Gluon, inclusive os runtimes baixados e o toolkit de DirectX 12 que você adicionou, são apagados deste Mac. Seus jogos e seus saves não são apagados.";
 "Getting ready…" = "Preparando…";
 "Close the game running with %@ first." = "Feche antes o jogo que está rodando com %@.";
 "Not enough free space: the runtime needs about %@ and %@ is free. Free up some space and try again." = "Não há espaço livre suficiente: o runtime precisa de cerca de %@ e há %@ livres. Libere espaço e tente de novo.";
