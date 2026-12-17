@@ -1,6 +1,6 @@
 import Foundation
 
-/// The game drive (ADR 0053), Proton's `gamedrive`: `S:` in the prefix is the game's Steam library (`SteamLibrary`), so
+/// The game drive (ADR 0053), Proton's `gamedrive`: `S:` in the prefix is the game's Steam library (`GameLibrary`), so
 /// a game installed under `~/Library/Application Support/Steam/steamapps/common/...` runs from
 /// `S:\steamapps\common\...` and not from `Z:\Users\...`. Wine names a file through the deepest drive that contains
 /// it (`find_drive_nt_root`), so nothing else has to change.
@@ -21,7 +21,7 @@ enum GameDrive {
 
     /// The drive for the game's library, unless `GLUON_GAME_DRIVE=0`. A launch that names no game keeps the drive, as
     /// it says nothing about the library and the prefix is the game's (compatdata is per app); Proton removes it then.
-    static func target(library: SteamLibrary.Lookup, env: [String: String]) -> Target {
+    static func target(library: GameLibrary.Lookup, env: [String: String]) -> Target {
         guard env.isOn(EnvKey.gameDrive, default: true) else { return .remove }
         switch library {
         case .found(let library): return .link(library.root)
@@ -35,7 +35,7 @@ enum GameDrive {
     /// Makes `dosdevices/s:` of the prefix what `target(library:env:)` says. Done on every launch because a prefix
     /// outlives what set it up: the library may have moved, or `GLUON_GAME_DRIVE=0` may be set now. Only a link is
     /// ever replaced or removed. A failure is a notice and the game starts without the drive.
-    static func sync(library: SteamLibrary.Lookup, env: [String: String], prefix: String, ops: Ops) {
+    static func sync(library: GameLibrary.Lookup, env: [String: String], prefix: String, ops: Ops) {
         let target = target(library: library, env: env)
         guard target != .keep else { return }
         let path = FileSystem.join(prefix, "dosdevices", drive)

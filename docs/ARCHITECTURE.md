@@ -176,7 +176,7 @@ card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the fil
 ## Game drive
 Every launch makes `S:` in the prefix (`dosdevices/s:`) the folder that holds the game's Steam library, as Proton does,
 so a game in a deep install path runs from `S:\steamapps\common\...` and not from `Z:\Users\...`: `GameDrive`, called
-by `PrefixSetup.prepare` ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). `SteamLibrary` finds that library from
+by `PrefixSetup.prepare` ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). `GameLibrary` finds that library from
 `STEAM_COMPAT_INSTALL_PATH` and checks it, for the drive and for `LegacyCompat.place`.
 
 ## Steam overlay and Steam Cloud

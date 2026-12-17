@@ -21,7 +21,7 @@ final class LegacyCompatTests: XCTestCase {
 
     @discardableResult
     private func place(_ ops: Ops? = nil) -> LegacyCompat.Placement {
-        LegacyCompat.place(appSupport: appSupport, library: .found(SteamLibrary(root: library)),
+        LegacyCompat.place(appSupport: appSupport, library: .found(GameLibrary(root: library)),
                            ops: ops ?? testOps(stderr: { _ in }))
     }
 
@@ -49,7 +49,7 @@ final class LegacyCompatTests: XCTestCase {
         place()
         XCTAssertFalse(FileSystem.entryExists(placed))
         write(fetched, "valve")
-        for outside in [SteamLibrary.Lookup.noGame, .noLibrary] {
+        for outside in [GameLibrary.Lookup.noGame, .noLibrary] {
             XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, library: outside, ops: testOps(stderr: { _ in })),
                            .complete)
         }

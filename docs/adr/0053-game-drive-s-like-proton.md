@@ -28,7 +28,7 @@ Chosen option: "The game drive". Proton's `gamedrive` option is on for every gam
 (`try_get_game_library_dir`, `get_validated_steamapps_parent`: the first entry of `STEAM_COMPAT_LIBRARY_PATHS` found in
 `STEAM_COMPAT_INSTALL_PATH`, resolved, named `steamapps`, parent writable and on the same device). The link is
 created, replaced or removed on every launch (`setup_dir_drive`). Gluon does the same from `PrefixSetup.prepare`:
-`SteamLibrary` finds and checks the game's library, `GameDrive` decides what the link becomes (`target`) and makes it so
+`GameLibrary` finds and checks the game's library, `GameDrive` decides what the link becomes (`target`) and makes it so
 (`sync`), through `Ops`, so it appears in a dry run.
 
 No change is needed in Wine. Wine turns a Unix path into a Windows one in `find_drive_nt_root` (`dlls/ntdll/unix/file.c`,
@@ -36,7 +36,7 @@ reached from `unix_to_nt_file_name`): it starts at the full path, walks up one c
 directory whose device and inode equal a drive's (`get_drives_info`, which stats each `dosdevices` link). The deepest
 drive wins, so the game's path becomes `S:\steamapps\common\<game>` while `Z:` still covers everything else.
 
-`SteamLibrary` is the one owner of "the Steam library that holds the game": the drive points at it and `LegacyCompat`
+`GameLibrary` is the one owner of "the Steam library that holds the game": the drive points at it and `LegacyCompat`
 puts `Steam.dll` at its root ([0039](0039-valve-legacycompat-files-fetched-from-valve.md)). It reads only
 `STEAM_COMPAT_INSTALL_PATH` ([spec](../STEAM-INTEGRATION-SPEC.md#environment-steam-passes-to-gluon)): the library is the
 folder that holds the last `steamapps` component followed by `common` in that path, normalized, then checked as Proton

@@ -6,7 +6,7 @@ import Foundation
 /// It comes from `STEAM_COMPAT_INSTALL_PATH` alone, which every launch of a game has, the `run` steps the enabler
 /// starts for a CEG game included; Proton's `STEAM_COMPAT_LIBRARY_PATHS` would only name the same ancestor of that
 /// path (ADR 0053). The folder is checked as Proton's `get_validated_steamapps_parent` checks it.
-struct SteamLibrary: Equatable {
+struct GameLibrary: Equatable {
     /// The library folder, the parent of its `steamapps` folder, with symlinks resolved.
     let root: String
 
@@ -19,7 +19,7 @@ struct SteamLibrary: Equatable {
         case noLibrary
         /// The game is in the library at `root`, which fails the checks.
         case unusable(root: String)
-        case found(SteamLibrary)
+        case found(GameLibrary)
     }
 
     // MARK: Pure: where
@@ -52,6 +52,6 @@ struct SteamLibrary: Equatable {
         guard FileSystem.basename(steamapps) == "steamapps", FileSystem.isWritable(root),
               let inner = FileSystem.statInfo(steamapps), let outer = FileSystem.statInfo(root),
               inner.st_dev == outer.st_dev else { return .unusable(root: root) }
-        return .found(SteamLibrary(root: root))
+        return .found(GameLibrary(root: root))
     }
 }

@@ -85,7 +85,7 @@ enum PrefixSetup {
         layout.ensureRealShellDirs(req.prefix)
         layout.ensureLegacyUserPaths(req.prefix)
         slots.carryPending(layout: layout)
-        let lookup = SteamLibrary.lookup(env: req.env)
+        let lookup = GameLibrary.lookup(env: req.env)
         GameDrive.sync(library: lookup, env: req.env, prefix: req.prefix, ops: ops)
 
         let variant = req.ctx.variant

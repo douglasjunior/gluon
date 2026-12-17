@@ -33,7 +33,7 @@ described in [CONFIGURATION.md](CONFIGURATION.md) and [ARCHITECTURE.md](ARCHITEC
 | `STEAM_DYLD_INSERT_LIBRARIES` | `steamloader.dylib` and `gameoverlayrenderer.dylib` | The overlay libraries the overlay loader loads into the game's process |
 | `STEAM_COMPAT_DATA_PATH` | `.../steamapps/compatdata/<appid>` | The Wine prefix (`<path>/pfx`) |
 | `STEAM_COMPAT_APP_ID`, `SteamAppId`, `SteamGameId` | `<appid>` | The game being launched |
-| `STEAM_COMPAT_INSTALL_PATH` | `.../steamapps/common/<game>` | The game folder (D3D12 detection) and the Steam library that holds it (game drive `S:`, `Steam.dll`; `SteamLibrary`) |
+| `STEAM_COMPAT_INSTALL_PATH` | `.../steamapps/common/<game>` | The game folder (D3D12 detection) and the Steam library that holds it (game drive `S:`, `Steam.dll`; `GameLibrary`) |
 | `STEAM_COMPAT_TOOL_PATHS`, `STEAM_EXTRA_COMPAT_TOOLS_PATHS` | `compatibilitytools.d` paths | Steam's compatibility-tool contract |
 | `Steam3Master`, `SteamUser`, `SteamClientLaunch`, `SteamEnv` | Client connection data | Steamworks inside the game |
 | `DYLD_FALLBACK_LIBRARY_PATH` | Game, Steam client and system folders | The launcher prepends Gluon's own libraries |

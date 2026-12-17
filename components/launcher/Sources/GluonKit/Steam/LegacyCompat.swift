@@ -3,7 +3,7 @@ import Foundation
 /// Valve's `legacycompat` files: the Windows files games with Steam DRM load at start-up. Linux Steam fills a
 /// `legacycompat` folder with them for Proton; macOS Steam has none, so setup fetches them from Valve into Gluon's
 /// app-support folder (ADR 0039). SteamStub looks for `Steam.dll` only in the folders above the game's own, so the
-/// launcher puts it at the root of the Steam library that holds the game (`SteamLibrary`), and records every file it
+/// launcher puts it at the root of the Steam library that holds the game (`GameLibrary`), and records every file it
 /// wrote with the hash of what it wrote, so that uninstalling removes exactly those files and only while they are still
 /// Gluon's.
 /// Valve's `steamclient.dll` and `steamclient64.dll` belong to the prefix's Steam folder (`PrefixSetup` places them,
@@ -95,12 +95,12 @@ public enum LegacyCompat {
         case failed
     }
 
-    /// Puts the fetched files at the root of the game's Steam library (`SteamLibrary`) when one is missing, or
+    /// Puts the fetched files at the root of the game's Steam library (`GameLibrary`) when one is missing, or
     /// differs and is one Gluon wrote earlier and nobody changed. A file that is already there and not Gluon's is left
     /// alone and not recorded. Nothing happens for a file that was not fetched or a game outside a library. Placing
     /// is a convenience for the game, never a reason to stop the launch: a failure, a library that fails the checks
     /// included, is a notice and `.failed`.
-    static func place(appSupport: String, library: SteamLibrary.Lookup, ops: Ops) -> Placement {
+    static func place(appSupport: String, library: GameLibrary.Lookup, ops: Ops) -> Placement {
         let names = files.filter { $0.home == .steamLibrary }.map(\.name)
         let root: String
         switch library {

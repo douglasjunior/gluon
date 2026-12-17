@@ -29,7 +29,7 @@ final class GameDriveTests: XCTestCase {
     @discardableResult
     private func sync(_ env: [String: String], dryRun: Bool = false) -> Ops {
         let ops = Ops(dryRun: dryRun, stderr: { _ in })
-        GameDrive.sync(library: SteamLibrary.lookup(env: env), env: env, prefix: prefix, ops: ops)
+        GameDrive.sync(library: GameLibrary.lookup(env: env), env: env, prefix: prefix, ops: ops)
         return ops
     }
 
@@ -44,7 +44,7 @@ final class GameDriveTests: XCTestCase {
     // MARK: Pure: what to do
 
     func testTheDriveIsTheGamesLibrary() {
-        XCTAssertEqual(GameDrive.target(library: .found(SteamLibrary(root: library)), env: [:]), .link(library))
+        XCTAssertEqual(GameDrive.target(library: .found(GameLibrary(root: library)), env: [:]), .link(library))
     }
 
     func testAGameWithoutAUsableLibraryHasNoDrive() {
@@ -57,7 +57,7 @@ final class GameDriveTests: XCTestCase {
     }
 
     func testTheSwitchTurnsTheDriveOff() {
-        let found = SteamLibrary.Lookup.found(SteamLibrary(root: library))
+        let found = GameLibrary.Lookup.found(GameLibrary(root: library))
         XCTAssertEqual(GameDrive.target(library: found, env: ["GLUON_GAME_DRIVE": "0"]), .remove)
         XCTAssertEqual(GameDrive.target(library: .noGame, env: ["GLUON_GAME_DRIVE": "0"]), .remove)
         XCTAssertEqual(GameDrive.target(library: found, env: ["GLUON_GAME_DRIVE": "1"]), .link(library))
@@ -134,7 +134,7 @@ final class GameDriveTests: XCTestCase {
     func testARealFolderNamedLikeTheDriveIsKeptAndReported() {
         mkdir(drive)
         var notices: [String] = []
-        GameDrive.sync(library: SteamLibrary.lookup(env: steamEnv()), env: steamEnv(), prefix: prefix,
+        GameDrive.sync(library: GameLibrary.lookup(env: steamEnv()), env: steamEnv(), prefix: prefix,
                        ops: Ops(stderr: { notices.append($0) }))
         XCTAssertTrue(FileSystem.isDir(drive) && !FileSystem.isLink(drive))
         XCTAssertEqual(notices.count, 1)
