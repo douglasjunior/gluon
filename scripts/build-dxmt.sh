@@ -100,7 +100,7 @@ build() {
   local llvm="$1" stamp="$2" arch64
   arch64="$(pe64_arch)"
   prepare_source
-  rm -rf "$WORK/$arch64" "$WORK/win32" "$STAGE"
+  rm -rf "${WORK:?}/$arch64" "${WORK:?}/win32" "$STAGE"
   build_arch "$arch64" "$llvm"
   build_arch win32 "$llvm"
   printf '%s\n' "$stamp" >"$STAGE/.gluon-stamp"
