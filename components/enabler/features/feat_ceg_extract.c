@@ -17,7 +17,8 @@ enum { CEG_GUIDS_MAX_BYTES = 4096 };
 /* Hook state (see enabler_hooks.h). */
 static struct {
     void (*orig_extract)(void *job);
-    CegExtractAnchor layout;
+    CegExtractAnchor anchor; /* the download flags */
+    CegExtractLoc loc;       /* the offsets in the job */
 } g_ceg;
 
 /* What Steam for Linux does in this step: run Valve's steamservice.exe with /extractguids on the executable under
@@ -44,19 +45,19 @@ static bool extract_with_steamservice(const CegGame *game, CegGuids *out) {
 
 static void hook_extract(void *job) {
     uint8_t *base = job;
-    const char *exe = *(const char **)(base + g_ceg.layout.path_offset);
-    uint32_t appid = *(const uint32_t *)(base + g_ceg.layout.appid_offset);
+    const char *exe = *(const char **)(base + g_ceg.loc.path_offset);
+    uint32_t appid = *(const uint32_t *)(base + g_ceg.loc.appid_offset);
     if (exe) {
         ceg_game_set(appid, exe);
         CegGame game;
         CegGuids guids;
         if (ceg_game_get(&game) && extract_with_steamservice(&game, &guids)) {
-            memcpy(base + g_ceg.layout.guid_drm_offset, guids.drm, CEG_GUID_BYTES);
-            memcpy(base + g_ceg.layout.guid_split_offset, guids.split, CEG_GUID_BYTES);
-            memcpy(base + g_ceg.layout.guid_merge_offset, guids.merge, CEG_GUID_BYTES);
+            memcpy(base + g_ceg.loc.guid_drm_offset, guids.drm, CEG_GUID_BYTES);
+            memcpy(base + g_ceg.loc.guid_split_offset, guids.split, CEG_GUID_BYTES);
+            memcpy(base + g_ceg.loc.guid_merge_offset, guids.merge, CEG_GUID_BYTES);
             /* The request then carries the flags Steam gives a compatibility-tool launch on SteamOS and Linux. */
-            uint32_t *flags = (uint32_t *)(base + g_ceg.layout.flags_offset);
-            *flags = (*flags & ~g_ceg.layout.native_flags) | g_ceg.layout.compat_flags;
+            uint32_t *flags = (uint32_t *)(base + g_ceg.loc.flags_offset);
+            *flags = (*flags & ~g_ceg.anchor.native_flags) | g_ceg.anchor.compat_flags;
             gluon_log_info("ceg_extract: app %u: GUIDs extracted, Steam requests the custom executable (flags 0x%x)",
                            appid, *flags);
             return;
@@ -72,7 +73,8 @@ static const char *not_located(const SteamclientCtx *ctx) {
 
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
     if (!ceg_run_init(cfg, detail, detail_cap)) return false;
-    g_ceg.layout = ctx->db->ceg_extract;
+    g_ceg.anchor = ctx->db->ceg_extract;
+    g_ceg.loc = ctx->ceg_extract;
     uint64_t stub_vm = ctx->ceg_extract.stub_vm;
     const EnablerHookSpec specs[] = {
         {macho_image_ptr(&ctx->sc, stub_vm), (void *)hook_extract, (void **)&g_ceg.orig_extract,

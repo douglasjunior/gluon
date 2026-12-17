@@ -49,6 +49,10 @@ bool macho_decode_cmp_w_imm(uint32_t insn, uint8_t *out_rn, uint32_t *out_imm);
 /* TBNZ Rt, #bit, label: the register and the bit tested. */
 bool macho_decode_tbnz(uint32_t insn, uint8_t *out_rt, uint32_t *out_bit);
 bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm);
+/* ADD Xd, Xn, Xm (shifted register, no shift). */
+bool macho_decode_add_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint8_t *out_rm);
+/* MOV Xd, Xm (ORR Xd, XZR, Xm). */
+bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
 bool macho_is_ret(uint32_t insn);
 bool macho_is_cmp_w0_zero(uint32_t insn);

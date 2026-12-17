@@ -12,28 +12,65 @@ enum {
     DISPATCH_REQUIRED_HELPER_CALLS = 4,
     VEC_SET_COUNT_BL_LOOKAHEAD = 16,
     SMALL_XREF_CAP = 2,
+    GUID_COUNT = 3,
+    GUID_BYTES = 16,
+    GUID_CALL_LOOKAHEAD = 4,
+    CTOR_STORE_CAP = 16,
+    TOOL_XREF_CAP = 16,
+    TOOL_FIELD_ADD_LOOKAHEAD = 4,
+    TOOL_FIELD_ADD_RD = 2,
+    /* x0..x18: what a call may overwrite. */
+    CALLER_SAVED_MASK = (1 << 19) - 1,
 };
 
-/* Whether the function loads its enabled flag (`ldrb` from a callee-saved register) at the anchor's offset. */
-static bool reads_flag_at_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
-                                 const CompatEnableAnchor *anchor) {
-    if (xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= sc->text_vmaddr + sc->text_size) {
-        return false;
-    }
-    uint64_t limit = xref_pc + anchor->flag_scan_window;
-    if (limit > sc->text_vmaddr + sc->text_size) limit = sc->text_vmaddr + sc->text_size;
+/* The values a scan reads for one field: the field is known only when every read gives the same value. */
+typedef struct {
+    uint32_t value;
+    unsigned distinct; /* 0, 1 or 2 (two or more different values) */
+} Reading;
 
+static void reading_add(Reading *r, uint32_t value) {
+    if (r->distinct == 0) {
+        r->value = value;
+        r->distinct = 1;
+    } else if (r->value != value) {
+        r->distinct = 2;
+    }
+}
+
+/* NULL and *out set when the scan read exactly one distinct value, else the reason it did not. */
+static const char *reading_result(const Reading *r, uint32_t *out, const char *none, const char *ambiguous) {
+    if (r->distinct == 0) return none;
+    if (r->distinct > 1) return ambiguous;
+    *out = r->value;
+    return NULL;
+}
+
+static bool is_callee_saved(uint8_t reg) {
+    return reg >= ARM64_CALLEE_SAVED_FIRST && reg <= ARM64_CALLEE_SAVED_LAST;
+}
+
+static uint64_t text_end(const MachoImage *sc) {
+    return sc->text_vmaddr + sc->text_size;
+}
+
+/* The offset of the enabled flag: the function loads it (`ldrb` from a callee-saved register) after it names itself. */
+static const char *read_flag_offset(const MachoImage *sc, uint64_t func_vm, uint64_t xref_pc,
+                                    const CompatEnableAnchor *anchor, uint32_t *out) {
+    const char *none = "flag load not found";
+    if (xref_pc < func_vm || xref_pc < sc->text_vmaddr || xref_pc >= text_end(sc)) return none;
+    uint64_t limit = xref_pc + anchor->flag_scan_window;
+    if (limit > text_end(sc)) limit = text_end(sc);
+
+    Reading flag = {0};
     for (uint64_t pc = xref_pc; pc < limit; pc += ARM64_INSN_BYTES) {
         uint32_t insn = macho_read_u32_vm(sc, pc);
         if (macho_is_ret(insn)) break;
-        uint8_t rt = 0, rn = 0;
+        uint8_t rn = 0;
         uint32_t imm = 0;
-        if (macho_decode_ldrb_imm(insn, &rt, &rn, &imm) && rn >= ARM64_CALLEE_SAVED_FIRST &&
-            rn <= ARM64_CALLEE_SAVED_LAST && imm == anchor->flag_offset) {
-            return true;
-        }
+        if (macho_decode_ldrb_imm(insn, NULL, &rn, &imm) && is_callee_saved(rn)) reading_add(&flag, imm);
     }
-    return false;
+    return reading_result(&flag, out, none, "flag load is ambiguous");
 }
 
 static bool find_ctor_cset_site(const MachoImage *sc, uint64_t func_vm, uint32_t flag_offset, uint32_t ctor_scan_back,
@@ -76,10 +113,13 @@ const char *steamclient_locate_compat_enable(const MachoImage *sc, const CompatE
     uint64_t func_vm = macho_image_find_func_by_string(sc, anchor->string, anchor->prologue_scan_back, &xref_pc);
     if (!func_vm) return "anchor not found";
 
-    if (!reads_flag_at_offset(sc, func_vm, xref_pc, anchor)) return "flag offset mismatch";
+    uint32_t flag_offset = 0;
+    const char *failure = read_flag_offset(sc, func_vm, xref_pc, anchor, &flag_offset);
+    if (failure) return failure;
 
     out->func_vm = func_vm;
-    (void)find_ctor_cset_site(sc, func_vm, anchor->flag_offset, anchor->ctor_scan_back, &out->ctor_cset_vm,
+    out->flag_offset = flag_offset;
+    (void)find_ctor_cset_site(sc, func_vm, flag_offset, anchor->ctor_scan_back, &out->ctor_cset_vm,
                               &out->ctor_cset_reg);
     return NULL;
 }
@@ -192,24 +232,135 @@ static bool resolve_vec_set_count(const MachoImage *sc, const CompatWebuiAnchor 
     return false;
 }
 
-/* Whether the code that names field_str addresses it at the expected offset (`add x0, <callee-saved>, #offset`). */
-static bool field_at_offset(const MachoImage *sc, const char *field_str, uint32_t expected) {
+/* The offset of the field the code that names field_str addresses: `add x0, <callee-saved>, #offset` right after the
+ * string's address is formed. */
+static bool read_field_offset(const MachoImage *sc, const char *field_str, uint32_t *out) {
     uint64_t str_vm = macho_image_find_string(sc, field_str);
     if (!str_vm) return false;
     uint64_t pcs[SMALL_XREF_CAP];
     if (macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, SMALL_XREF_CAP) == 0) {
         return false;
     }
-    if (pcs[0] + (ARM64_INSN_BYTES * 2) > sc->text_vmaddr + sc->text_size) return false;
+    if (pcs[0] + (ARM64_INSN_BYTES * 2) > text_end(sc)) return false;
 
     uint32_t insn = macho_read_u32_vm(sc, pcs[0] + ARM64_INSN_BYTES);
     uint8_t rd = 0, rn = 0;
-    uint32_t imm = 0;
-    if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd == 0 && rn >= ARM64_CALLEE_SAVED_FIRST &&
-        rn <= ARM64_CALLEE_SAVED_LAST && imm == expected) {
-        return true;
+    return macho_decode_add_imm(insn, &rd, &rn, out) && rd == 0 && is_callee_saved(rn);
+}
+
+static size_t string_xrefs(const MachoImage *sc, const char *str, uint64_t *pcs, size_t cap) {
+    uint64_t str_vm = macho_image_find_string(sc, str);
+    if (!str_vm) return 0;
+    return macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, str_vm, pcs, cap);
+}
+
+/* The first of the references pcs that lies in the function starting at fn, or 0. */
+static uint64_t xref_in_function(const MachoImage *sc, const uint64_t *pcs, size_t count, uint64_t fn,
+                                 uint32_t scan_back) {
+    for (size_t i = 0; i < count; i++) {
+        if (macho_find_prologue_back(sc->text, sc->text_size, sc->text_vmaddr, pcs[i], scan_back) == fn) return pcs[i];
+    }
+    return 0;
+}
+
+/* Steam's validator of one element of the tool vector names each field next to its offset; the function that names
+ * both fields is it. A field name alone is also used by other validators. */
+static const char *find_tool_validator(const MachoImage *sc, const CompatWebuiAnchor *w, uint64_t *out_fn,
+                                       uint64_t *out_name_xref, uint64_t *out_display_xref) {
+    uint64_t name_pcs[TOOL_XREF_CAP], display_pcs[TOOL_XREF_CAP];
+    size_t names = string_xrefs(sc, w->tool_name_field, name_pcs, TOOL_XREF_CAP);
+    size_t displays = string_xrefs(sc, w->tool_display_name_field, display_pcs, TOOL_XREF_CAP);
+    uint64_t found = 0;
+    for (size_t i = 0; i < names; i++) {
+        uint64_t fn = macho_find_prologue_back(sc->text, sc->text_size, sc->text_vmaddr, name_pcs[i],
+                                               w->tool_validator_scan_back);
+        uint64_t display = fn ? xref_in_function(sc, display_pcs, displays, fn, w->tool_validator_scan_back) : 0;
+        if (!display || fn == found) continue;
+        if (found) return "tool validator is ambiguous";
+        found = fn;
+        *out_name_xref = name_pcs[i];
+        *out_display_xref = display;
+    }
+    if (!found) return "tool validator not found";
+    *out_fn = found;
+    return NULL;
+}
+
+/* The offset a validator passes with the field name: `add x2, <callee-saved>, #offset` just after the name's address
+ * is formed at xref_pc. */
+static bool read_validator_field(const MachoImage *sc, uint64_t xref_pc, uint32_t *out) {
+    for (unsigned k = 1; k <= TOOL_FIELD_ADD_LOOKAHEAD; k++) {
+        uint8_t rd = 0, rn = 0;
+        uint32_t imm = 0;
+        if (macho_decode_add_imm(macho_read_u32_vm(sc, xref_pc + k * ARM64_INSN_BYTES), &rd, &rn, &imm) &&
+            rd == TOOL_FIELD_ADD_RD && is_callee_saved(rn)) {
+            *out = imm;
+            return true;
+        }
     }
     return false;
+}
+
+/* The one `bl` to fn in the image: the loop that validates the elements one by one. */
+static const char *find_validator_call(const MachoImage *sc, uint64_t fn, uint64_t *out_call) {
+    size_t calls = 0;
+    for (uint64_t pc = sc->text_vmaddr; pc + ARM64_INSN_BYTES <= text_end(sc); pc += ARM64_INSN_BYTES) {
+        uint64_t target = 0;
+        if (macho_decode_bl(macho_read_u32_vm(sc, pc), pc, &target) && target == fn) {
+            *out_call = pc;
+            calls++;
+        }
+    }
+    if (calls == 0) return "tool validator call not found";
+    return calls > 1 ? "tool validator call is ambiguous" : NULL;
+}
+
+/* The loop passes the validator the address of element i, `add x0, <base>, <offset>`, and steps the offset register
+ * by the entry size (`add <offset>, <offset>, #stride`) around the call. */
+static const char *read_tool_stride(const MachoImage *sc, uint64_t call_pc, uint32_t window, uint32_t *out) {
+    uint64_t lo = call_pc > sc->text_vmaddr + window ? call_pc - window : sc->text_vmaddr;
+    uint64_t hi = call_pc + window < text_end(sc) ? call_pc + window : text_end(sc);
+
+    uint32_t element_regs = 0; /* the operands of the last `add x0, xN, xM` before the call */
+    for (uint64_t pc = lo; pc < call_pc; pc += ARM64_INSN_BYTES) {
+        uint8_t rd = 0, rn = 0, rm = 0;
+        if (macho_decode_add_reg(macho_read_u32_vm(sc, pc), &rd, &rn, &rm) && rd == 0) {
+            element_regs = (1u << rn) | (1u << rm);
+        }
+    }
+    if (element_regs == 0) return "tool element address not found";
+
+    Reading stride = {0};
+    for (uint64_t pc = lo; pc < hi; pc += ARM64_INSN_BYTES) {
+        uint8_t rd = 0, rn = 0;
+        uint32_t imm = 0;
+        if (macho_decode_add_imm(macho_read_u32_vm(sc, pc), &rd, &rn, &imm) && rd == rn && (element_regs >> rd) & 1u) {
+            reading_add(&stride, imm);
+        }
+    }
+    return reading_result(&stride, out, "tool stride not found", "tool stride is ambiguous");
+}
+
+/* The layout of one tool entry, from the validator of the elements and the loop that calls it. */
+static const char *locate_tool_layout(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
+    uint64_t validator = 0, name_xref = 0, display_xref = 0, call_pc = 0;
+    const char *failure = find_tool_validator(sc, w, &validator, &name_xref, &display_xref);
+    if (failure) return failure;
+    if (!read_validator_field(sc, name_xref, &out->tool_name_offset) ||
+        !read_validator_field(sc, display_xref, &out->tool_display_name_offset)) {
+        return "tool field offset not found";
+    }
+    failure = find_validator_call(sc, validator, &call_pc);
+    if (!failure) failure = read_tool_stride(sc, call_pc, w->tool_stride_scan_window, &out->tool_entry_stride);
+    if (failure) return failure;
+
+    /* Each field is a pointer inside the entry. */
+    uint64_t ptr = sizeof(void *);
+    if (out->tool_entry_stride > ANCHOR_MAX_STRIDE || out->tool_name_offset + ptr > out->tool_entry_stride ||
+        out->tool_display_name_offset + ptr > out->tool_entry_stride) {
+        return "tool entry layout is inconsistent";
+    }
+    return NULL;
 }
 
 const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
@@ -226,11 +377,11 @@ const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWe
         return "anchor not found";
     }
 
-    if (!field_at_offset(sc, w->tools_vec_string, w->tools_vec_offset) ||
-        !field_at_offset(sc, w->mappings_map_string, w->mappings_map_offset)) {
-        return "field offset mismatch";
+    if (!read_field_offset(sc, w->tools_vec_string, &out->tools_vec_offset) ||
+        !read_field_offset(sc, w->mappings_map_string, &out->mappings_map_offset)) {
+        return "field offset not found";
     }
-    return NULL;
+    return locate_tool_layout(sc, w, out);
 }
 
 static uint64_t find_terminate_branch_in_action(const MachoImage *sc, uint64_t action_fn, const TerminateAnchor *anchor,
@@ -279,87 +430,173 @@ const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAn
     return "kill branch not found";
 }
 
-typedef bool (*LdrDecoder)(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+static bool is_call(uint32_t insn) {
+    return macho_decode_bl(insn, 0, NULL) || (insn & 0xfffffc1fu) == 0xd63f0000u;
+}
 
-static bool reads_offset(const MachoImage *sc, uint64_t from, uint64_t to, LdrDecoder decode, uint32_t offset) {
-    uint64_t text_end = sc->text_vmaddr + sc->text_size;
-    for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
-        uint32_t found = 0;
-        if (decode(macho_read_u32_vm(sc, pc), NULL, NULL, &found) && found == offset) return true;
+/* One step of the walk through the stub: which registers still hold the job object after insn, and the loads from it.
+ * The object enters in x0; `mov xN, x0` copies it; a call or a load into the register ends it. */
+static uint32_t stub_step(uint32_t insn, uint32_t regs, Reading *path, Reading *appid) {
+    uint8_t rt = 0, rn = 0, rm = 0;
+    uint32_t offset = 0;
+    if (is_call(insn)) return regs & ~CALLER_SAVED_MASK;
+    if (macho_decode_mov_reg(insn, &rt, &rm)) {
+        bool copies_object = ((regs >> rm) & 1u) != 0 && rt < ARM64_REG_SP;
+        return copies_object ? regs | (1u << rt) : regs;
+    }
+    if (macho_decode_ldr_x_imm(insn, &rt, &rn, &offset)) {
+        if ((regs >> rn) & 1u) reading_add(path, offset);
+        return regs & ~(1u << rt);
+    }
+    if (macho_decode_ldr_w_imm(insn, &rt, &rn, &offset)) {
+        if ((regs >> rn) & 1u) reading_add(appid, offset);
+        return regs & ~(1u << rt);
+    }
+    return regs;
+}
+
+/* The path and app id offsets the stub reads from the job it is called with. */
+static const char *read_stub_fields(const MachoImage *sc, uint64_t stub, uint64_t stub_end, CegExtractLoc *out) {
+    Reading path = {0}, appid = {0};
+    uint32_t regs = 1u << 0;
+    for (uint64_t pc = stub; pc < stub_end && pc + ARM64_INSN_BYTES <= text_end(sc); pc += ARM64_INSN_BYTES) {
+        regs = stub_step(macho_read_u32_vm(sc, pc), regs, &path, &appid);
+    }
+    const char *failure =
+        reading_result(&path, &out->path_offset, "stub path load not found", "stub path load is ambiguous");
+    if (failure) return failure;
+    return reading_result(&appid, &out->appid_offset, "stub app id load not found", "stub app id load is ambiguous");
+}
+
+/* The job runs the stub as its threaded step: it takes the stub's address before it names the step. */
+static bool job_runs_stub(const MachoImage *sc, uint64_t job_xref, uint32_t job_scan_window, uint64_t stub) {
+    uint64_t window_start = job_xref > sc->text_vmaddr + job_scan_window ? job_xref - job_scan_window : sc->text_vmaddr;
+    uint64_t stub_ref = 0;
+    size_t window_off = (size_t)(window_start - sc->text_vmaddr);
+    return macho_find_adrp_add_xrefs(sc->text + window_off, (size_t)(job_xref - window_start), window_start, stub,
+                                     &stub_ref, 1) != 0;
+}
+
+/* Whether a `bl` follows the instruction at pc closely enough to be its call; sets its target. */
+static bool call_follows(const MachoImage *sc, uint64_t pc, uint64_t *target) {
+    for (unsigned k = 1; k <= GUID_CALL_LOOKAHEAD; k++) {
+        uint64_t bl_pc = pc + k * ARM64_INSN_BYTES;
+        if (macho_decode_bl(macho_read_u32_vm(sc, bl_pc), bl_pc, target)) return true;
     }
     return false;
 }
 
-static bool adds_offset(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t offset) {
-    uint64_t text_end = sc->text_vmaddr + sc->text_size;
-    for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
-        uint32_t found = 0;
-        if (macho_decode_add_imm(macho_read_u32_vm(sc, pc), NULL, NULL, &found) && found == offset) return true;
+/* The job converts its three GUIDs to text: `add x0, <callee-saved>, #offset` and a call, three times, to one function
+ * and over three consecutive 16-byte fields. */
+static const char *read_guid_offsets(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t offsets[GUID_COUNT]) {
+    size_t count = 0;
+    uint64_t callee = 0;
+    for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end(sc); pc += ARM64_INSN_BYTES) {
+        uint8_t rd = 0, rn = 0;
+        uint32_t imm = 0;
+        if (!macho_decode_add_imm(macho_read_u32_vm(sc, pc), &rd, &rn, &imm) || rd != 0 || !is_callee_saved(rn)) {
+            continue;
+        }
+        uint64_t target = 0;
+        if (!call_follows(sc, pc, &target)) return "job GUID address is not passed to a call";
+        if (count == 0) callee = target;
+        if (count < GUID_COUNT) offsets[count] = imm;
+        if (target != callee) return "job GUID conversions call different functions";
+        count++;
     }
-    return false;
+    if (count != GUID_COUNT) return "job does not convert exactly three GUIDs";
+    if (offsets[1] != offsets[0] + GUID_BYTES || offsets[2] != offsets[1] + GUID_BYTES) {
+        return "job GUID offsets are not 16 bytes apart";
+    }
+    return NULL;
 }
 
-/* `mov wR, #value` followed by `str wR, [xN, #offset]` somewhere in [from, to). */
-static bool stores_constant(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t value, uint32_t offset) {
-    uint64_t text_end = sc->text_vmaddr + sc->text_size;
-    for (uint64_t pc = from; pc < to && pc + 2 * ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
+/* The offsets stored with `mov wR, #value` and `str wR, [xN, #offset]` in [from, to); the count may exceed cap. */
+static size_t constant_store_offsets(const MachoImage *sc, uint64_t from, uint64_t to, uint32_t value,
+                                     uint32_t offsets[CTOR_STORE_CAP]) {
+    size_t count = 0;
+    for (uint64_t pc = from; pc < to && pc + 2 * ARM64_INSN_BYTES <= text_end(sc); pc += ARM64_INSN_BYTES) {
         uint8_t mov_rd = 0, str_rt = 0;
-        uint32_t imm = 0, found = 0;
+        uint32_t imm = 0, offset = 0;
         if (macho_decode_mov_imm16(macho_read_u32_vm(sc, pc), &mov_rd, &imm) && imm == value &&
-            macho_decode_str_w_imm(macho_read_u32_vm(sc, pc + ARM64_INSN_BYTES), &str_rt, NULL, &found) &&
-            str_rt == mov_rd && found == offset) {
-            return true;
+            macho_decode_str_w_imm(macho_read_u32_vm(sc, pc + ARM64_INSN_BYTES), &str_rt, NULL, &offset) &&
+            str_rt == mov_rd) {
+            if (count < CTOR_STORE_CAP) offsets[count] = offset;
+            count++;
         }
     }
-    return false;
+    return count;
 }
 
-/* The stub is the function that logs the failure line; the job proves it is the right one by running it as its
- * threaded GUID-extraction step (it takes the stub's address next to the step's name) and by addressing the GUIDs. */
-const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out) {
-    memset(out, 0, sizeof(*out));
+/* The constructor sets the download flags with the native constant on one path and the compatibility-tool constant on
+ * the other; the field is the offset both are stored at. */
+static const char *read_flags_offset(const MachoImage *sc, uint64_t from, uint64_t to, const CegExtractAnchor *anchor,
+                                     uint32_t *out) {
+    uint32_t native[CTOR_STORE_CAP], compat[CTOR_STORE_CAP];
+    size_t native_count = constant_store_offsets(sc, from, to, anchor->native_flags, native);
+    size_t compat_count = constant_store_offsets(sc, from, to, anchor->compat_flags, compat);
+    const char *none = "constructor flag store not found";
+    if (native_count > CTOR_STORE_CAP || compat_count > CTOR_STORE_CAP) return "constructor flag store is ambiguous";
 
-    uint64_t stub = macho_image_find_func_by_string(sc, anchor->stub_string, anchor->stub_scan_back, NULL);
-    if (!stub) return "stub anchor not found";
-    uint64_t stub_end = stub + anchor->stub_scan_window;
-    if (!reads_offset(sc, stub, stub_end, macho_decode_ldr_x_imm, anchor->path_offset)) {
-        return "stub does not read the path offset";
+    Reading flags = {0};
+    for (size_t i = 0; i < native_count; i++) {
+        for (size_t j = 0; j < compat_count; j++) {
+            if (native[i] == compat[j]) reading_add(&flags, native[i]);
+        }
     }
-    if (!reads_offset(sc, stub, stub_end, macho_decode_ldr_w_imm, anchor->appid_offset)) {
-        return "stub does not read the app id offset";
-    }
+    return reading_result(&flags, out, none, "constructor flag store is ambiguous");
+}
 
+static bool fits_in_job(uint32_t offset, uint64_t size) {
+    return (uint64_t)offset + size <= ANCHOR_MAX_STRUCT_OFFSET;
+}
+
+/* The CEG hook reads the path and app id and writes the GUIDs and the flags at these offsets of Steam's job object. */
+static bool job_offsets_in_range(const CegExtractLoc *loc) {
+    return fits_in_job(loc->path_offset, sizeof(void *)) && fits_in_job(loc->appid_offset, sizeof(uint32_t)) &&
+           fits_in_job(loc->guid_drm_offset, GUID_BYTES) && fits_in_job(loc->guid_split_offset, GUID_BYTES) &&
+           fits_in_job(loc->guid_merge_offset, GUID_BYTES) && fits_in_job(loc->flags_offset, sizeof(uint32_t));
+}
+
+static const char *locate_job(const MachoImage *sc, const CegExtractAnchor *anchor, uint64_t stub, CegExtractLoc *out) {
     uint64_t job_str = macho_image_find_string(sc, anchor->job_string);
     uint64_t job_xref = 0;
     if (!job_str || macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, job_str, &job_xref, 1) == 0) {
         return "job anchor not found";
     }
-    uint64_t window_start =
-        job_xref > sc->text_vmaddr + anchor->job_scan_window ? job_xref - anchor->job_scan_window : sc->text_vmaddr;
-    uint64_t stub_ref = 0;
-    size_t window_off = (size_t)(window_start - sc->text_vmaddr);
-    if (macho_find_adrp_add_xrefs(sc->text + window_off, (size_t)(job_xref - window_start), window_start, stub,
-                                  &stub_ref, 1) == 0) {
-        return "job does not run the stub";
-    }
-    uint64_t job_end = job_xref + anchor->job_scan_window;
-    if (!adds_offset(sc, job_xref, job_end, anchor->guid_drm_offset) ||
-        !adds_offset(sc, job_xref, job_end, anchor->guid_split_offset) ||
-        !adds_offset(sc, job_xref, job_end, anchor->guid_merge_offset)) {
-        return "job does not address the GUID offsets";
-    }
+    if (!job_runs_stub(sc, job_xref, anchor->job_scan_window, stub)) return "job does not run the stub";
+    uint32_t guids[GUID_COUNT] = {0};
+    const char *failure = read_guid_offsets(sc, job_xref, job_xref + anchor->job_scan_window, guids);
+    if (failure) return failure;
+    out->guid_drm_offset = guids[0];
+    out->guid_split_offset = guids[1];
+    out->guid_merge_offset = guids[2];
+    return NULL;
+}
 
+static const char *locate_constructor(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out) {
     uint64_t ctor_str = macho_image_find_string(sc, anchor->ctor_string);
     uint64_t ctor_xref = 0;
     if (!ctor_str ||
         macho_find_adrp_add_xrefs(sc->text, sc->text_size, sc->text_vmaddr, ctor_str, &ctor_xref, 1) == 0) {
         return "constructor anchor not found";
     }
-    uint64_t ctor_end = ctor_xref + anchor->ctor_scan_window;
-    if (!stores_constant(sc, ctor_xref, ctor_end, anchor->native_flags, anchor->flags_offset) ||
-        !stores_constant(sc, ctor_xref, ctor_end, anchor->compat_flags, anchor->flags_offset)) {
-        return "constructor does not set the download flags";
-    }
+    return read_flags_offset(sc, ctor_xref, ctor_xref + anchor->ctor_scan_window, anchor, &out->flags_offset);
+}
+
+/* The stub is the function that logs the failure line; the job proves it is the right one by running it as its
+ * threaded GUID-extraction step (it takes the stub's address next to the step's name). The job fields come from the
+ * stub (path, app id), the job (GUIDs) and its constructor (flags). */
+const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out) {
+    memset(out, 0, sizeof(*out));
+
+    uint64_t stub = macho_image_find_func_by_string(sc, anchor->stub_string, anchor->stub_scan_back, NULL);
+    if (!stub) return "stub anchor not found";
+    const char *failure = read_stub_fields(sc, stub, stub + anchor->stub_scan_window, out);
+    if (!failure) failure = locate_job(sc, anchor, stub, out);
+    if (!failure) failure = locate_constructor(sc, anchor, out);
+    if (failure) return failure;
+    if (!job_offsets_in_range(out)) return "job offset out of range";
     out->stub_vm = stub;
     return NULL;
 }

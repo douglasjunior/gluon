@@ -12,13 +12,22 @@
  * an aligned user-space address, which turns NULL and small or garbage values from a wrong offset into empty
  * results; they cannot tell whether the address is mapped, so the offsets must come from a validated anchor file. */
 
+/* Where the tools are in the compatibility manager and how a tool entry is laid out; the locator reads all of it from
+ * Steam's code. */
+typedef struct {
+    uint32_t vec_offset; /* m_vecCompatTools */
+    uint32_t entry_stride;
+    uint32_t name_offset;
+    uint32_t display_name_offset;
+} CompatToolsLayout;
+
 /* Name of the tool mapped to appid (0 = the global default), or "" when there is none. */
 void compat_webui_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_map_offset,
                                      const CompatWebuiUnverifiedLayout *layout, uint32_t appid, char *out,
                                      size_t out_size);
 
 /* Fills entries with the registered compatibility tools, marking the default and the active one. */
-size_t compat_webui_layout_tools(const void *compat_mgr, uint32_t tools_vec_offset,
+size_t compat_webui_layout_tools(const void *compat_mgr, const CompatToolsLayout *tools,
                                  const CompatWebuiUnverifiedLayout *layout, const char *default_tool,
                                  const char *selected_tool, CompatToolEntry *entries, size_t max_entries);
 

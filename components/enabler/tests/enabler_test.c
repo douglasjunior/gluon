@@ -78,6 +78,46 @@ static uint32_t insn_b(uint64_t pc, uint64_t target) {
     return 0x14000000u | ((uint32_t)off & 0x03ffffffu);
 }
 
+static uint32_t insn_ldrb(uint8_t rt, uint8_t rn, uint32_t offset) {
+    return 0x39400000u | ((offset & 0xfffu) << 10) | ((rn & 31u) << 5) | (rt & 31u);
+}
+
+/* LDR Xt / Wt, [Xn, #offset] with the offset a multiple of the access size. */
+static uint32_t insn_ldr(bool wide, uint8_t rt, uint8_t rn, uint32_t offset) {
+    uint32_t size = wide ? 8 : 4;
+    return (wide ? 0xf9400000u : 0xb9400000u) | (((offset / size) & 0xfffu) << 10) | ((rn & 31u) << 5) | (rt & 31u);
+}
+
+static uint32_t insn_str_w(uint8_t rt, uint8_t rn, uint32_t offset) {
+    return 0xb9000000u | (((offset / 4) & 0xfffu) << 10) | ((rn & 31u) << 5) | (rt & 31u);
+}
+
+/* Points the adrp/add pair at code[at] at target (the register is the pair's own). */
+static void reencode_adrp_add(uint32_t *code, uint64_t text_vm, size_t at, uint64_t target) {
+    uint64_t pc = text_vm + at * 4;
+    uint8_t rd = (uint8_t)(code[at] & 31u);
+    code[at] = insn_adrp(rd, pc, target & ~0xfffULL);
+    code[at + 1] = insn_add_imm(rd, rd, (uint32_t)(target & 0xfff));
+}
+
+static void test_encodings_match_the_decoders(void) {
+    uint8_t rt = 0, rn = 0, rm = 0;
+    uint32_t offset = 0;
+    GLUON_ASSERT(macho_decode_ldrb_imm(insn_ldrb(9, 20, 0x818), &rt, &rn, &offset));
+    GLUON_ASSERT(rt == 9 && rn == 20 && offset == 0x818);
+    GLUON_ASSERT(macho_decode_ldr_x_imm(insn_ldr(true, 9, 19, 0x1e8), &rt, &rn, &offset));
+    GLUON_ASSERT(rt == 9 && rn == 19 && offset == 0x1e8);
+    GLUON_ASSERT(macho_decode_ldr_w_imm(insn_ldr(false, 9, 19, 0x178), &rt, &rn, &offset));
+    GLUON_ASSERT(rt == 9 && rn == 19 && offset == 0x178);
+    GLUON_ASSERT(macho_decode_str_w_imm(insn_str_w(8, 19, 0x194), &rt, &rn, &offset));
+    GLUON_ASSERT(rt == 8 && rn == 19 && offset == 0x194);
+    /* mov x19, x0 and add x0, x8, x22 as the assembler wrote them. */
+    GLUON_ASSERT(macho_decode_mov_reg(0xaa0003f3u, &rt, &rm) && rt == 19 && rm == 0);
+    GLUON_ASSERT(!macho_decode_mov_reg(0x910083fdu, &rt, &rm));
+    GLUON_ASSERT(macho_decode_add_reg(0x8b160100u, &rt, &rn, &rm) && rt == 0 && rn == 8 && rm == 22);
+    GLUON_ASSERT(!macho_decode_add_reg(0x910083fdu, &rt, &rn, &rm));
+}
+
 static void test_macho_cstring_lookup(void) {
     const uint8_t cstrings[] = "hello\0CCompatManager::BIsCompatibilityToolEnabled\0tail\0";
     GLUON_ASSERT(macho_find_cstring(cstrings, sizeof(cstrings) - 1, 0x20000, "BIsCompatibilityToolEnabled") == 0);
@@ -179,9 +219,11 @@ static void test_anchor_db_valid_load(void) {
     GLUON_ASSERT(strcmp(uuid_text, SHIPPED_STEAMCLIENT_UUID) == 0);
     GLUON_ASSERT(strcmp(db.steam_build, "1797451042") == 0);
     GLUON_ASSERT(strcmp(db.compat_enable.string, "CCompatManager::BIsCompatibilityToolEnabled") == 0);
-    GLUON_ASSERT(db.compat_enable.flag_offset == 2064);
-    GLUON_ASSERT(db.compat_webui.tools_vec_offset == 800);
-    GLUON_ASSERT(db.compat_webui.mappings_map_offset == 1016);
+    GLUON_ASSERT(db.compat_enable.prologue_scan_back == 256);
+    GLUON_ASSERT(strcmp(db.compat_webui.tool_name_field, "sName") == 0);
+    GLUON_ASSERT(strcmp(db.compat_webui.tool_display_name_field, "sDisplayName") == 0);
+    GLUON_ASSERT(db.compat_webui.tool_validator_scan_back == 512);
+    GLUON_ASSERT(db.compat_webui.tool_stride_scan_window == 64);
     GLUON_ASSERT(db.compat_webui.reply_msg_type == 147);
     GLUON_ASSERT(db.compat_webui.unverified_layout.hdr_flags_mask == 96);
     GLUON_ASSERT(db.terminate_fallback.kill_timeout_ms == 2000);
@@ -212,6 +254,10 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     assert_missing_key_fails(json, "specify_priority");
     assert_missing_key_fails(json, "cpp_string_sso_flag_offset");
     assert_missing_key_fails(json, "replacement");
+    assert_missing_key_fails(json, "tool_name_field");
+    assert_missing_key_fails(json, "tool_display_name_field");
+    assert_missing_key_fails(json, "tool_validator_scan_back");
+    assert_missing_key_fails(json, "tool_stride_scan_window");
 
     char *bad_arch = strdup(json);
     GLUON_ASSERT(bad_arch != NULL);
@@ -235,11 +281,11 @@ static void test_anchor_db_error_messages_and_max_anchors(void) {
 
     char *bad_val = strdup(json);
     GLUON_ASSERT(bad_val != NULL);
-    char *flag_hit = strstr(bad_val, "\"flag_offset\": 2064");
-    GLUON_ASSERT(flag_hit != NULL);
-    memcpy(flag_hit, "\"flag_offset\":    0", 19);
+    char *scan_hit = strstr(bad_val, "\"prologue_scan_back\": 256");
+    GLUON_ASSERT(scan_hit != NULL);
+    memcpy(scan_hit, "\"prologue_scan_back\":   0", 25);
     GLUON_ASSERT(!anchor_db_parse_json(bad_val, &bad, err, sizeof(err)));
-    GLUON_ASSERT(strcmp(err, "invalid value for 'anchors.compat_enable.flag_offset'") == 0);
+    GLUON_ASSERT(strcmp(err, "invalid value for 'anchors.compat_enable.prologue_scan_back'") == 0);
     free(bad_val);
 
     char *bad_syntax = strdup(json);
@@ -280,17 +326,11 @@ static void test_anchor_db_unverified_layout_bounds(void) {
     assert_key_value_rejected(json, "msg_body_vec_offset", "92");
     /* offset 80 + 32 bytes overruns the 96-byte reply allocation. */
     assert_key_value_rejected(json, "msg_body_vec_bytes", "32");
-    assert_key_value_rejected(json, "tool_entry_stride", "4");
-    assert_key_value_rejected(json, "tool_name_offset", "316");
     assert_key_value_rejected(json, "map_node_stride", "4");
     assert_key_value_rejected(json, "map_node_val_offset", "20");
     assert_key_value_rejected(json, "vtable_type_name_slot", "16");
     assert_key_value_rejected(json, "vtable_serialize_slot", "2");
     assert_key_value_rejected(json, "cpp_string_sso_flag_offset", "64");
-    /* The CEG hook reads and writes inside Steam's job object. */
-    assert_key_value_rejected(json, "path_offset", "4090");
-    assert_key_value_rejected(json, "guid_merge_offset", "4081");
-    assert_key_value_rejected(json, "flags_offset", "4093");
 
     free(json);
 }
@@ -320,7 +360,7 @@ static void test_large_anchor_json(void) {
     char err[192];
     GLUON_ASSERT(anchor_db_find(tmp_dir, &shipped, &db, err, sizeof(err)));
     GLUON_ASSERT(db.validated);
-    GLUON_ASSERT(db.compat_enable.flag_offset == 2064);
+    GLUON_ASSERT(db.compat_enable.prologue_scan_back == 256);
 
     GLUON_ASSERT(!anchor_db_find(tmp_dir, &other, &db, err, sizeof(err)));
     GLUON_ASSERT(!db.validated);
@@ -334,9 +374,56 @@ static void test_large_anchor_json(void) {
 typedef struct {
     AnchorDB db;
     MachoImage image;
+    uint8_t *text; /* the image's code, writable for tests that change an instruction */
     uint64_t compat_enable_vm, constructor_flag_vm, oslist_vm;
     uint64_t dispatch_vm, recvpkt_vm, broadcast_vm, specify_vm, async_send_vm, terminate_vm;
+    uint64_t flag_load_vm, flag_spare_vm; /* the ldrb of the flag, and a nop after it */
+    uint64_t tools_vec_add_vm;            /* the add that addresses m_vecCompatTools */
+    uint64_t tool_validator_vm, tool_decoy_vm,
+        tool_loop_vm;       /* the element validator, a validator of sName only, the loop */
+    uint64_t tool_spare_vm; /* a nop outside every function */
 } SyntheticSteamclient;
+
+enum {
+    SYNTH_TEXT_VM = 0x10000,
+    SYNTH_CSTRING_VM = 0x20000,
+    SYNTH_DECOY_INDEX = 270,
+    SYNTH_VALIDATOR_INDEX = 300,
+    SYNTH_LOOP_INDEX = 330,
+    SYNTH_SPARE_INDEX = 400
+};
+
+static void patch_insn(const SyntheticSteamclient *s, uint64_t vm, uint32_t insn) {
+    put_u32_le(s->text + (vm - SYNTH_TEXT_VM), insn);
+}
+
+/* Points an adrp/add pair at vm at target, into register rd. */
+static void patch_string_ref(const SyntheticSteamclient *s, uint64_t vm, uint8_t rd, uint64_t target) {
+    patch_insn(s, vm, insn_adrp(rd, vm, target & ~0xfffULL));
+    patch_insn(s, vm + 4, insn_add_imm(rd, rd, (uint32_t)(target & 0xfff)));
+}
+
+/* The tool vector's element validator with both field names, a decoy that names only the first, and the loop. */
+static void build_tool_code(uint32_t *code, uint64_t name_str, uint64_t display_str, SyntheticSteamclient *s) {
+    const uint64_t base = SYNTH_TEXT_VM;
+    size_t validator = SYNTH_VALIDATOR_INDEX;
+    memcpy(code + validator, k_tool_validator_insns, sizeof(k_tool_validator_insns));
+    reencode_adrp_add(code, base, validator + TOOL_VALIDATOR_NAME_ADRP, name_str);
+    reencode_adrp_add(code, base, validator + TOOL_VALIDATOR_DISPLAY_ADRP, display_str);
+    s->tool_validator_vm = base + validator * 4;
+
+    size_t decoy = SYNTH_DECOY_INDEX;
+    memcpy(code + decoy, k_tool_validator_insns, 11 * sizeof(uint32_t));
+    reencode_adrp_add(code, base, decoy + TOOL_VALIDATOR_NAME_ADRP, name_str);
+    code[decoy + 11] = 0xd65f03c0u;
+    s->tool_decoy_vm = base + decoy * 4;
+
+    size_t loop = SYNTH_LOOP_INDEX;
+    memcpy(code + loop, k_tool_loop_insns, sizeof(k_tool_loop_insns));
+    code[loop + TOOL_LOOP_VALIDATOR_BL] = insn_bl(base + (loop + TOOL_LOOP_VALIDATOR_BL) * 4, s->tool_validator_vm);
+    s->tool_loop_vm = base + loop * 4;
+    s->tool_spare_vm = base + SYNTH_SPARE_INDEX * 4;
+}
 
 static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     AnchorDB db;
@@ -347,20 +434,22 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     memset(cstr, 0, sizeof(cstr));
     size_t coff = 1;
     const char *strs[] = {
-        db.compat_enable.string,               /* 0 */
-        db.oslist_override.string,             /* 1 */
-        db.compat_webui.dispatch_string,       /* 2 */
-        db.compat_webui.recvpkt_string,        /* 3 */
-        db.compat_webui.broadcast_string,      /* 4 */
-        db.compat_webui.specify_string,        /* 5 */
-        db.compat_webui.async_send_string,     /* 6 */
-        db.compat_webui.serialize_body_string, /* 7 */
-        db.compat_webui.tools_vec_string,      /* 8 */
-        db.compat_webui.mappings_map_string,   /* 9 */
-        db.terminate_fallback.string,          /* 10 */
+        db.compat_enable.string,                 /* 0 */
+        db.oslist_override.string,               /* 1 */
+        db.compat_webui.dispatch_string,         /* 2 */
+        db.compat_webui.recvpkt_string,          /* 3 */
+        db.compat_webui.broadcast_string,        /* 4 */
+        db.compat_webui.specify_string,          /* 5 */
+        db.compat_webui.async_send_string,       /* 6 */
+        db.compat_webui.serialize_body_string,   /* 7 */
+        db.compat_webui.tools_vec_string,        /* 8 */
+        db.compat_webui.mappings_map_string,     /* 9 */
+        db.terminate_fallback.string,            /* 10 */
+        db.compat_webui.tool_name_field,         /* 11 */
+        db.compat_webui.tool_display_name_field, /* 12 */
     };
-    uint64_t svm[11];
-    for (size_t i = 0; i < 11; i++) {
+    uint64_t svm[13];
+    for (size_t i = 0; i < 13; i++) {
         svm[i] = 0x20000 + coff;
         size_t slen = strlen(strs[i]) + 1;
         memcpy(cstr + coff, strs[i], slen);
@@ -369,7 +458,7 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
 
     uint32_t code[512];
     for (size_t i = 0; i < 512; i++) code[i] = 0xd503201fu; /* nop */
-    const uint64_t base = 0x10000;
+    const uint64_t base = SYNTH_TEXT_VM;
     size_t idx = 0;
 
     /* 1. CCompatManager ctor at 0x10000 (idx 0): bl + cmp w0,#0 + cset w8,eq + strb w8,[x19,#0x810] */
@@ -407,7 +496,10 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     idx++;
     code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[0] & 0xfff));
     idx++;
+    uint64_t flag_load_vm = base + idx * 4;
     code[idx++] = 0x39604268u; /* ldrb w8, [x19, #0x810] */
+    uint64_t flag_spare_vm = base + idx * 4;
+    code[idx++] = 0xd503201fu; /* nop: room for a second load in a test */
     code[idx] = insn_bl(base + idx * 4, oslist_vm);
     idx++;
     code[idx++] = 0xd65f03c0u;
@@ -484,6 +576,7 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     idx++;
     code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[8] & 0xfff));
     idx++;
+    uint64_t tools_vec_add_vm = base + idx * 4;
     code[idx++] = insn_add_imm(0, 19, 800);
     code[idx] = insn_adrp(0, base + idx * 4, svm[9]);
     idx++;
@@ -516,6 +609,9 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     code[idx++] = 0xa9014ff4u;
     code[idx++] = 0xd65f03c0u;
 
+    SyntheticSteamclient tools;
+    build_tool_code(code, svm[11], svm[12], &tools);
+
     static uint8_t text_buf[sizeof(code)];
     encode_insns(code, sizeof(code) / 4, text_buf);
     *s = (SyntheticSteamclient){
@@ -526,6 +622,14 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
                   .cstring = cstr,
                   .cstring_size = sizeof(cstr),
                   .cstring_vmaddr = 0x20000},
+        .text = text_buf,
+        .flag_load_vm = flag_load_vm,
+        .flag_spare_vm = flag_spare_vm,
+        .tools_vec_add_vm = tools_vec_add_vm,
+        .tool_validator_vm = tools.tool_validator_vm,
+        .tool_decoy_vm = tools.tool_decoy_vm,
+        .tool_loop_vm = tools.tool_loop_vm,
+        .tool_spare_vm = tools.tool_spare_vm,
         .compat_enable_vm = compat_enable_vm,
         .constructor_flag_vm = expected_cset_vm,
         .oslist_vm = oslist_vm,
@@ -548,7 +652,35 @@ static void test_locate_compat_enable_finds_function_flag_and_constructor(void) 
     CompatEnableLoc loc;
     GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc) == NULL);
     GLUON_ASSERT(loc.func_vm == s.compat_enable_vm);
+    /* The flag's offset is the one the function loads, not a value from the anchor file. */
+    GLUON_ASSERT(loc.flag_offset == 2064);
     GLUON_ASSERT(loc.ctor_cset_vm == s.constructor_flag_vm && loc.ctor_cset_reg == 8);
+}
+
+static void test_locate_compat_enable_rejects_a_flag_load_that_is_missing_or_ambiguous(void) {
+    SyntheticSteamclient s;
+    CompatEnableLoc loc;
+
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.flag_load_vm, 0xd503201fu);
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc), "flag load not found"));
+    GLUON_ASSERT(loc.func_vm == 0 && loc.flag_offset == 0);
+
+    /* A load of another field from another callee-saved register is a second candidate. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.flag_spare_vm, insn_ldrb(9, 20, 0x818));
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc), "flag load is ambiguous"));
+
+    /* The same offset read twice is still one field; loads from other registers are not the flag. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.flag_spare_vm, insn_ldrb(9, 20, 0x810));
+    GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc) == NULL);
+    GLUON_ASSERT(loc.flag_offset == 2064);
+    patch_insn(&s, s.flag_spare_vm, insn_ldrb(9, 8, 0x818));
+    GLUON_ASSERT(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &loc) == NULL);
+    GLUON_ASSERT(loc.flag_offset == 2064);
 }
 
 static void test_locate_oslist_override_requires_call_from_compat_enable(void) {
@@ -571,6 +703,82 @@ static void test_locate_compat_webui_finds_routes_and_offsets(void) {
     GLUON_ASSERT(loc.async_send_vm == s.async_send_vm);
     /* Found by the reply type, the reply size and the body vector offset the anchor file states. */
     GLUON_ASSERT(loc.msg_ctor_reply_vm != 0 && loc.op_new_vm != 0 && loc.vec_set_count_vm != 0);
+    /* Read from the code that names each field and from the validator of the tool entries and its loop. */
+    GLUON_ASSERT(loc.tools_vec_offset == 800 && loc.mappings_map_offset == 1016);
+    GLUON_ASSERT(loc.tool_entry_stride == 320 && loc.tool_name_offset == 72 && loc.tool_display_name_offset == 88);
+}
+
+static void test_locate_compat_webui_rejects_fields_it_cannot_read(void) {
+    SyntheticSteamclient s;
+    CompatWebuiLoc loc;
+
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tools_vec_add_vm, 0xd503201fu);
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc), "field offset not found"));
+}
+
+static void test_locate_compat_webui_finds_the_validator_that_names_both_fields(void) {
+    SyntheticSteamclient s;
+    CompatWebuiLoc loc;
+
+    /* A validator that names only one of the two fields is not the element validator (sName has one before it). */
+    build_synthetic_steamclient(&s);
+    snprintf(s.db.compat_webui.tool_display_name_field, sizeof(s.db.compat_webui.tool_display_name_field), "%s",
+             s.db.compat_webui.tools_vec_string);
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc), "tool validator not found"));
+
+    /* Two validators that name both fields cannot be told apart. */
+    build_synthetic_steamclient(&s);
+    uint64_t display = macho_image_find_string(&s.image, s.db.compat_webui.tool_display_name_field);
+    patch_string_ref(&s, s.tool_decoy_vm + 11 * 4, 3, display);
+    patch_insn(&s, s.tool_decoy_vm + 13 * 4, 0xd65f03c0u);
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool validator is ambiguous"));
+}
+
+static void test_locate_compat_webui_rejects_tool_layouts_it_cannot_read(void) {
+    SyntheticSteamclient s;
+    CompatWebuiLoc loc;
+    const uint64_t name_add = 10 * 4, stride_add = 9 * 4, index_add = 7 * 4;
+
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_validator_vm + name_add, 0xd503201fu);
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool field offset not found"));
+
+    /* A field that does not fit in the entry. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_validator_vm + name_add, insn_add_imm(2, 20, 0x140));
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool entry layout is inconsistent"));
+
+    /* The loop that calls the validator is missing, or there are two of them. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_loop_vm + TOOL_LOOP_VALIDATOR_BL * 4, 0xd503201fu);
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool validator call not found"));
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_spare_vm, insn_bl(s.tool_spare_vm, s.tool_validator_vm));
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool validator call is ambiguous"));
+
+    /* No step of the offset register, or two different ones. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_loop_vm + stride_add, 0xd503201fu);
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc), "tool stride not found"));
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_loop_vm + index_add, insn_add_imm(22, 22, 0x150));
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc), "tool stride is ambiguous"));
+
+    /* A loop that does not form the element's address from an offset register. */
+    build_synthetic_steamclient(&s);
+    patch_insn(&s, s.tool_loop_vm + 3 * 4, 0xd503201fu);
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "tool element address not found"));
 }
 
 static void test_locate_terminate_finds_kill_function(void) {
@@ -594,10 +802,6 @@ static void test_locate_all_fills_every_feature(void) {
 static void test_locate_rejects_code_that_differs_from_the_anchor_file(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
-    CompatEnableLoc compat_enable;
-    s.db.compat_enable.flag_offset = 0x999;
-    GLUON_ASSERT(failed_with(steamclient_locate_compat_enable(&s.image, &s.db.compat_enable, &compat_enable),
-                             "flag offset mismatch"));
     TerminateLoc terminate;
     s.db.terminate_fallback.kill_timeout_ms = 5000;
     GLUON_ASSERT(steamclient_locate_terminate(&s.image, &s.db.terminate_fallback, &terminate) != NULL);
@@ -760,13 +964,15 @@ static void test_compat_layout_reads_tools_and_mappings(void) {
     const CompatWebuiAnchor *w = &db.compat_webui;
     const CompatWebuiUnverifiedLayout *l = &w->unverified_layout;
     static uint64_t manager[1024], tools[256], nodes[64], mapping_default[8], mapping_game[8];
+    const CompatToolsLayout tl = {.vec_offset = 800, .entry_stride = 320, .name_offset = 72, .display_name_offset = 88};
+    const uint32_t mappings_map_offset = 1016;
 
     uint8_t *tool0 = (uint8_t *)tools;
-    uint8_t *tool1 = tool0 + l->tool_entry_stride;
-    *(const char **)(tool0 + l->tool_name_offset) = "gluon_proton";
-    *(const char **)(tool0 + l->tool_display_name_offset) = "Gluon";
-    *(const char **)(tool1 + l->tool_name_offset) = "proton_9";
-    uint8_t *vec = (uint8_t *)manager + w->tools_vec_offset;
+    uint8_t *tool1 = tool0 + tl.entry_stride;
+    *(const char **)(tool0 + tl.name_offset) = "gluon_proton";
+    *(const char **)(tool0 + tl.display_name_offset) = "Gluon";
+    *(const char **)(tool1 + tl.name_offset) = "proton_9";
+    uint8_t *vec = (uint8_t *)manager + tl.vec_offset;
     *(void **)(vec + l->tools_vec_elems_offset) = tools;
     *(int32_t *)(vec + l->tools_vec_count_offset) = 2;
 
@@ -778,21 +984,20 @@ static void test_compat_layout_reads_tools_and_mappings(void) {
     *(void **)(node0 + l->map_node_val_offset) = mapping_default;
     *(uint32_t *)(node1 + l->map_node_key_offset) = 292030;
     *(void **)(node1 + l->map_node_val_offset) = mapping_game;
-    uint8_t *map = (uint8_t *)manager + w->mappings_map_offset;
+    uint8_t *map = (uint8_t *)manager + mappings_map_offset;
     *(void **)(map + l->map_nodes_offset) = nodes;
     *(int32_t *)(map + l->map_count_offset) = 2;
 
     char name[64];
-    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 0, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "gluon_proton") == 0);
-    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 292030, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 292030, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "proton_9") == 0);
-    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, l, 1, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 1, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
 
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_webui_layout_tools(manager, w->tools_vec_offset, l, "gluon_proton", "proton_9", entries, 4) ==
-                 2);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, l, "gluon_proton", "proton_9", entries, 4) == 2);
     GLUON_ASSERT(entries[0].is_default && !entries[0].is_active && strcmp(entries[0].display_name, "Gluon") == 0);
     GLUON_ASSERT(!entries[1].is_default && entries[1].is_active && strcmp(entries[1].display_name, "proton_9") == 0);
 }
@@ -802,14 +1007,14 @@ static void test_compat_layout_survives_bad_pointers(void) {
     load_shipped_anchors(&db);
     const CompatWebuiAnchor *w = &db.compat_webui;
     static uint64_t manager[1024]; /* every pointer inside is NULL */
+    const CompatToolsLayout tl = {.vec_offset = 800, .entry_stride = 320, .name_offset = 72, .display_name_offset = 88};
     char name[64];
-    compat_webui_layout_mapped_tool(NULL, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(NULL, 1016, &w->unverified_layout, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
-    compat_webui_layout_mapped_tool(manager, w->mappings_map_offset, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, 1016, &w->unverified_layout, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_webui_layout_tools(manager, w->tools_vec_offset, &w->unverified_layout, "", "", entries, 4) ==
-                 0);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, &w->unverified_layout, "", "", entries, 4) == 0);
 }
 
 static void test_compat_layout_reads_short_and_long_tagged_strings(void) {
@@ -1276,13 +1481,21 @@ typedef struct {
     uint8_t cstr[256];
 } CegImage;
 
-enum { CEG_TEXT_VM = 0x10000, CEG_CSTRING_VM = 0x20000, CEG_JOB_INDEX = 24, CEG_CTOR_INDEX = 48 };
+enum {
+    CEG_TEXT_VM = 0x10000,
+    CEG_CSTRING_VM = 0x20000,
+    CEG_JOB_INDEX = 24,
+    CEG_CTOR_INDEX = 48,
+    CEG_HELPER_INDEX = 62
+};
 
 static void ceg_reencode(uint32_t *code, size_t at, uint64_t target) {
-    uint64_t pc = CEG_TEXT_VM + at * 4;
-    uint8_t rd = (uint8_t)(code[at] & 31u);
-    code[at] = insn_adrp(rd, pc, target & ~0xfffULL);
-    code[at + 1] = insn_add_imm(rd, rd, (uint32_t)(target & 0xfff));
+    reencode_adrp_add(code, CEG_TEXT_VM, at, target);
+}
+
+/* Re-encodes the fixture words after a test changed code[]. */
+static void ceg_encode_text(CegImage *c) {
+    encode_insns(c->code, 64, c->text);
 }
 
 static void build_ceg_image(CegImage *c, uint64_t job_stub_target) {
@@ -1306,10 +1519,17 @@ static void build_ceg_image(CegImage *c, uint64_t job_stub_target) {
     c->stub_vm = CEG_TEXT_VM;
     ceg_reencode(c->code, CEG_JOB_INDEX + CEG_JOB_STUB_ADRP, job_stub_target ? job_stub_target : c->stub_vm);
     ceg_reencode(c->code, CEG_JOB_INDEX + CEG_JOB_STRING_ADRP, job_str);
+    /* The calls go to functions elsewhere in the image: the stub's error lookup and the GUID converter. */
+    uint64_t helper_vm = CEG_TEXT_VM + CEG_HELPER_INDEX * 4;
+    const size_t calls[] = {CEG_STUB_CALL, CEG_JOB_INDEX + CEG_JOB_DRM_BL, CEG_JOB_INDEX + CEG_JOB_SPLIT_BL,
+                            CEG_JOB_INDEX + CEG_JOB_MERGE_BL};
+    for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        c->code[calls[i]] = insn_bl(CEG_TEXT_VM + calls[i] * 4, helper_vm);
+    }
     memcpy(c->code + CEG_CTOR_INDEX, k_ceg_ctor_insns, sizeof(k_ceg_ctor_insns));
     ceg_reencode(c->code, CEG_CTOR_INDEX + CEG_CTOR_STRING_ADRP, ctor_str);
 
-    encode_insns(c->code, 64, c->text);
+    ceg_encode_text(c);
     c->image = (MachoImage){.text = c->text,
                             .text_size = sizeof(c->text),
                             .text_vmaddr = CEG_TEXT_VM,
@@ -1324,40 +1544,134 @@ static void test_locate_ceg_extract_finds_the_stub_the_job_runs(void) {
     CegExtractLoc loc;
     GLUON_ASSERT(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc) == NULL);
     GLUON_ASSERT(loc.stub_vm == c.stub_vm);
+    /* Every offset is read from the code: the stub, the job and its constructor. */
+    GLUON_ASSERT(loc.path_offset == 480 && loc.appid_offset == 372);
+    GLUON_ASSERT(loc.guid_drm_offset == 432 && loc.guid_split_offset == 448 && loc.guid_merge_offset == 464);
+    GLUON_ASSERT(loc.flags_offset == 400);
+}
+
+/* Runs the locator on the image after code[at] was replaced by insn. */
+static const char *locate_ceg_with(CegImage *c, size_t at, uint32_t insn, CegExtractLoc *loc) {
+    build_ceg_image(c, 0);
+    c->code[at] = insn;
+    ceg_encode_text(c);
+    return steamclient_locate_ceg_extract(&c->image, &c->anchor, loc);
+}
+
+static void test_locate_ceg_extract_rejects_ambiguous_or_missing_stub_loads(void) {
+    static CegImage c;
+    CegExtractLoc loc;
+    /* Words of the stub fixture: before its first call (7, 9), the two loads, and a spare after its return. */
+    const size_t path_load = 8, appid_load = 10, before_call = 9, before_call_2 = 7, spare = 18;
+
+    /* Two different path loads from the object, one through a copy of it. */
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, before_call, insn_ldr(true, 9, 19, 0x1e8), &loc),
+                             "stub path load is ambiguous"));
+    GLUON_ASSERT(loc.stub_vm == 0);
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, before_call_2, insn_ldr(false, 9, 0, 0x178), &loc),
+                             "stub app id load is ambiguous"));
+    /* The same offset twice is one field. */
+    GLUON_ASSERT(locate_ceg_with(&c, before_call, insn_ldr(true, 9, 19, 0x1e0), &loc) == NULL);
+    GLUON_ASSERT(loc.path_offset == 480);
+
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, path_load, 0xd503201fu, &loc), "stub path load not found"));
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, appid_load, 0xd503201fu, &loc), "stub app id load not found"));
+    /* A load from a register that never held the object. */
+    GLUON_ASSERT(
+        failed_with(locate_ceg_with(&c, path_load, insn_ldr(true, 8, 9, 0x1e0), &loc), "stub path load not found"));
+    /* After a call x0 holds something else, and so does a register a load overwrote. */
+    GLUON_ASSERT(locate_ceg_with(&c, spare, insn_ldr(false, 8, 0, 0x7c), &loc) == NULL);
+    GLUON_ASSERT(locate_ceg_with(&c, spare, insn_ldr(false, 8, 19, 0x7c), &loc) == NULL);
+    /* A byte load is not a field read. */
+    GLUON_ASSERT(locate_ceg_with(&c, before_call, insn_ldrb(9, 19, 0x1e8), &loc) == NULL);
+}
+
+static void test_locate_ceg_extract_rejects_guid_offsets_that_are_not_three_in_a_row(void) {
+    static CegImage c;
+    CegExtractLoc loc;
+    const size_t job = CEG_JOB_INDEX;
+
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, job + CEG_JOB_SPLIT_ADD, insn_add_imm(0, 19, 0x1c8), &loc),
+                             "job GUID offsets are not 16 bytes apart"));
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, job + CEG_JOB_MERGE_ADD, insn_add_imm(0, 19, 0x1d0 - 16), &loc),
+                             "job GUID offsets are not 16 bytes apart"));
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, job + CEG_JOB_MERGE_ADD, 0xd503201fu, &loc),
+                             "job does not convert exactly three GUIDs"));
+    /* An address no call follows, and a fourth conversion. */
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, job + 22, insn_add_imm(0, 19, 0x1e0), &loc),
+                             "job GUID address is not passed to a call"));
+    build_ceg_image(&c, 0);
+    c.code[job + 22] = insn_add_imm(0, 19, 0x1e0);
+    c.code[job + 23] = insn_bl(CEG_TEXT_VM + (job + 23) * 4, CEG_TEXT_VM + CEG_HELPER_INDEX * 4);
+    ceg_encode_text(&c);
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
+                             "job does not convert exactly three GUIDs"));
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, job + CEG_JOB_DRM_BL, 0xd503201fu, &loc),
+                             "job GUID address is not passed to a call"));
+    GLUON_ASSERT(
+        failed_with(locate_ceg_with(&c, job + CEG_JOB_MERGE_BL,
+                                    insn_bl(CEG_TEXT_VM + (job + CEG_JOB_MERGE_BL) * 4, CEG_TEXT_VM + 0x40), &loc),
+                    "job GUID conversions call different functions"));
+    /* The GUIDs need not sit at the offsets of this build, only three in a row. */
+    build_ceg_image(&c, 0);
+    c.code[job + CEG_JOB_DRM_ADD] = insn_add_imm(0, 20, 0x2b0);
+    c.code[job + CEG_JOB_SPLIT_ADD] = insn_add_imm(0, 20, 0x2c0);
+    c.code[job + CEG_JOB_MERGE_ADD] = insn_add_imm(0, 20, 0x2d0);
+    ceg_encode_text(&c);
+    GLUON_ASSERT(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc) == NULL);
+    GLUON_ASSERT(loc.guid_drm_offset == 0x2b0 && loc.guid_split_offset == 0x2c0 && loc.guid_merge_offset == 0x2d0);
+}
+
+static void test_locate_ceg_extract_rejects_flag_stores_that_are_not_one_field(void) {
+    static CegImage c;
+    CegExtractLoc loc;
+    const size_t compat_store = CEG_CTOR_INDEX + CEG_CTOR_COMPAT_STORE;
+
+    /* The two constants stored at different offsets share no field. */
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, compat_store, insn_str_w(8, 19, 0x194), &loc),
+                             "constructor flag store not found"));
+    /* Both constants stored at two offsets: the field cannot be told. */
+    build_ceg_image(&c, 0);
+    c.code[58] = 0x52801188u; /* mov w8, #0x8c */
+    c.code[59] = insn_str_w(8, 19, 0x194);
+    c.code[60] = 0x52800148u; /* mov w8, #0xa */
+    c.code[61] = insn_str_w(8, 19, 0x194);
+    ceg_encode_text(&c);
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "constructor flag store is ambiguous"));
+
+    build_ceg_image(&c, 0);
+    c.anchor.compat_flags = 0x80;
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "constructor flag store not found"));
+    /* A constant the constructor never stores. */
+    build_ceg_image(&c, 0);
+    c.anchor.native_flags = 0x7e;
+    GLUON_ASSERT(
+        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "constructor flag store not found"));
+}
+
+static void test_locate_ceg_extract_rejects_offsets_outside_the_job_object(void) {
+    static CegImage c;
+    CegExtractLoc loc;
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, 8, insn_ldr(true, 8, 19, 32760), &loc), "job offset out of range"));
+
+    /* Three GUIDs in a row, the last of them past the end of the allowed object. */
+    build_ceg_image(&c, 0);
+    c.code[CEG_JOB_INDEX + CEG_JOB_DRM_ADD] = insn_add_imm(0, 19, 0xfdf);
+    c.code[CEG_JOB_INDEX + CEG_JOB_SPLIT_ADD] = insn_add_imm(0, 19, 0xfef);
+    c.code[CEG_JOB_INDEX + CEG_JOB_MERGE_ADD] = insn_add_imm(0, 19, 0xfff);
+    ceg_encode_text(&c);
+    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "job offset out of range"));
 }
 
 static void test_locate_ceg_extract_rejects_code_that_differs_from_the_anchor_file(void) {
     static CegImage c;
     CegExtractLoc loc;
 
-    build_ceg_image(&c, 0);
-    c.anchor.path_offset += 8;
-    GLUON_ASSERT(
-        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "stub does not read the path offset"));
-    GLUON_ASSERT(loc.stub_vm == 0);
-
-    build_ceg_image(&c, 0);
-    c.anchor.appid_offset += 4;
-    GLUON_ASSERT(
-        failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "stub does not read the app id offset"));
-
-    build_ceg_image(&c, 0);
-    c.anchor.guid_split_offset += 8;
-    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
-                             "job does not address the GUID offsets"));
-
     /* A job that runs some other function is not the one whose step is the stub. */
     build_ceg_image(&c, CEG_TEXT_VM + 0x40);
     GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc), "job does not run the stub"));
-
-    build_ceg_image(&c, 0);
-    c.anchor.compat_flags = 0x80;
-    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
-                             "constructor does not set the download flags"));
-    build_ceg_image(&c, 0);
-    c.anchor.flags_offset += 4;
-    GLUON_ASSERT(failed_with(steamclient_locate_ceg_extract(&c.image, &c.anchor, &loc),
-                             "constructor does not set the download flags"));
 }
 
 static void test_ceg_guids_parse_needs_drm_and_split(void) {
@@ -1652,13 +1966,22 @@ int main(void) {
     GLUON_RUN_TEST(test_anchor_db_error_messages_and_max_anchors);
     GLUON_RUN_TEST(test_anchor_db_unverified_layout_bounds);
     GLUON_RUN_TEST(test_large_anchor_json);
+    GLUON_RUN_TEST(test_encodings_match_the_decoders);
     GLUON_RUN_TEST(test_locate_compat_enable_finds_function_flag_and_constructor);
+    GLUON_RUN_TEST(test_locate_compat_enable_rejects_a_flag_load_that_is_missing_or_ambiguous);
     GLUON_RUN_TEST(test_locate_oslist_override_requires_call_from_compat_enable);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);
+    GLUON_RUN_TEST(test_locate_compat_webui_rejects_fields_it_cannot_read);
+    GLUON_RUN_TEST(test_locate_compat_webui_finds_the_validator_that_names_both_fields);
+    GLUON_RUN_TEST(test_locate_compat_webui_rejects_tool_layouts_it_cannot_read);
     GLUON_RUN_TEST(test_locate_terminate_finds_kill_function);
     GLUON_RUN_TEST(test_locate_all_fills_every_feature);
     GLUON_RUN_TEST(test_locate_rejects_code_that_differs_from_the_anchor_file);
     GLUON_RUN_TEST(test_locate_ceg_extract_finds_the_stub_the_job_runs);
+    GLUON_RUN_TEST(test_locate_ceg_extract_rejects_ambiguous_or_missing_stub_loads);
+    GLUON_RUN_TEST(test_locate_ceg_extract_rejects_guid_offsets_that_are_not_three_in_a_row);
+    GLUON_RUN_TEST(test_locate_ceg_extract_rejects_flag_stores_that_are_not_one_field);
+    GLUON_RUN_TEST(test_locate_ceg_extract_rejects_offsets_outside_the_job_object);
     GLUON_RUN_TEST(test_locate_ceg_extract_rejects_code_that_differs_from_the_anchor_file);
     GLUON_RUN_TEST(test_ceg_guids_parse_needs_drm_and_split);
     GLUON_RUN_TEST(test_ceg_paths);

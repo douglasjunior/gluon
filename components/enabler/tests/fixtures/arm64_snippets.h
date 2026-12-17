@@ -34,16 +34,18 @@ static const uint32_t k_ceg_stub_insns[] = {
     0xf940f268u, /* ldr x8, [x19, #0x1e0]: the executable's path */
     0xf100011fu, /* cmp x8, #0 */
     0xb9417673u, /* ldr w19, [x19, #0x174]: the app id */
+    0x94000000u, /* bl ___error, re-encoded */
+    0xb9400008u, /* ldr w8, [x0]: errno, not a field of the job */
     0xa900a3f3u, /* stp x19, x8, [sp, #0x8] */
     0xf90003f4u, /* str x20, [sp] */
     0xb0007c21u, /* adrp x1, (the failure line), re-encoded */
     0x913cc421u, /* add x1, x1, (the failure line), re-encoded */
     0xd65f03c0u, /* ret (the real stub logs and returns) */
 };
-enum { CEG_STUB_STRING_ADRP = 13 };
+enum { CEG_STUB_CALL = 11, CEG_STUB_STRING_ADRP = 15 };
 
-/* The job : it takes the stub's address for the threaded step named by the job string, then
- * converts the three GUIDs at x19 + 0x1b0, 0x1c0 and 0x1d0 to text. */
+/* The job: it takes the stub's address for the threaded step named by the job string, then converts the three GUIDs
+ * at x19 + 0x1b0, 0x1c0 and 0x1d0 to text with one function. */
 static const uint32_t k_ceg_job_insns[] = {
     0xb0000008u, /* adrp x8, (the stub), re-encoded */
     0x9126c108u, /* add x8, x8, (the stub), re-encoded */
@@ -52,16 +54,33 @@ static const uint32_t k_ceg_job_insns[] = {
     0xd0007c20u, /* adrp x0, (the job string), re-encoded */
     0x913a2c00u, /* add x0, x0, (the job string), re-encoded */
     0x910383e1u, /* add x1, sp, #0xe0 */
-    0xd2800002u, /* mov x2, #0 */
-    0xd2800003u, /* mov x3, #0 */
-    0x9106c276u, /* add x22, x19, #0x1b0: drm GUID */
-    0xaa1603e0u, /* mov x0, x22 */
-    0x91070275u, /* add x21, x19, #0x1c0: split GUID */
-    0xaa1503e0u, /* mov x0, x21 */
-    0x91074274u, /* add x20, x19, #0x1d0: merge GUID */
+    0x9106c260u, /* add x0, x19, #0x1b0: drm GUID */
+    0xd10283a2u, /* sub x2, x29, #0xa0 */
+    0x52800001u, /* mov w1, #0 */
+    0x52800503u, /* mov w3, #0x28 */
+    0x94000000u, /* bl V_ConvertUUIDToString, re-encoded */
+    0x91070260u, /* add x0, x19, #0x1c0: split GUID */
+    0xd10343a2u, /* sub x2, x29, #0xd0 */
+    0x52800001u, /* mov w1, #0 */
+    0x52800503u, /* mov w3, #0x28 */
+    0x94000000u, /* bl V_ConvertUUIDToString, re-encoded */
+    0x91074260u, /* add x0, x19, #0x1d0: merge GUID */
+    0xd10403a2u, /* sub x2, x29, #0x100 */
+    0x52800001u, /* mov w1, #0 */
+    0x52800503u, /* mov w3, #0x28 */
+    0x94000000u, /* bl V_ConvertUUIDToString, re-encoded */
     0xd65f03c0u, /* ret */
 };
-enum { CEG_JOB_STUB_ADRP = 0, CEG_JOB_STRING_ADRP = 4 };
+enum {
+    CEG_JOB_STUB_ADRP = 0,
+    CEG_JOB_STRING_ADRP = 4,
+    CEG_JOB_DRM_ADD = 7,
+    CEG_JOB_SPLIT_ADD = 12,
+    CEG_JOB_MERGE_ADD = 17,
+    CEG_JOB_DRM_BL = 11,
+    CEG_JOB_SPLIT_BL = 16,
+    CEG_JOB_MERGE_BL = 21,
+};
 
 /* The job's constructor: after naming the job it stores the download flags, 0x8c when
  * Plat_IsSteamOS() (a compatibility-tool launch) and 0xa otherwise. */
@@ -77,7 +96,7 @@ static const uint32_t k_ceg_ctor_insns[] = {
     0xb9019268u, /* str w8, [x19, #0x190] */
     0xd65f03c0u, /* ret */
 };
-enum { CEG_CTOR_STRING_ADRP = 0 };
+enum { CEG_CTOR_STRING_ADRP = 0, CEG_CTOR_COMPAT_STORE = 5 };
 
 /* steamservice.dylib of the same build: CClientModuleManagerBase::AddModule up to its "invalid module"
  * assert. */
@@ -137,5 +156,48 @@ static const uint32_t k_svc_work_insns[] = {
     0xd65f03c0u, /* ret */
 };
 enum { SVC_WORK_STRING_ADRP = 0, SVC_WORK_CALL_BL = 10 };
+
+/* The validator of one element of the compatibility manager's tool vector: it names each field of the element next to
+ * its address (`add x2, x20, #offset`), and the loop that calls it for every element steps the byte offset of the
+ * element by the entry size. The adrp/add pairs and the call are re-encoded by the tests. */
+static const uint32_t k_tool_validator_insns[] = {
+    0xa9bd57f6u, /* stp x22, x21, [sp, #-0x30]! */
+    0xa9014ff4u, /* stp x20, x19, [sp, #0x10] */
+    0xa9027bfdu, /* stp x29, x30, [sp, #0x20] */
+    0x910083fdu, /* add x29, sp, #0x20 */
+    0xaa0103f3u, /* mov x19, x1 */
+    0xaa0003f4u, /* mov x20, x0 */
+    0xaa0203f5u, /* mov x21, x2 */
+    0x90000103u, /* adrp x3, (the name field), re-encoded */
+    0x91004063u, /* add x3, x3, (the name field), re-encoded */
+    0x9240faa1u, /* and x1, x21, #0x7fffffffffffffff */
+    0x91012282u, /* add x2, x20, #0x48: the name */
+    0xaa1303e0u, /* mov x0, x19 */
+    0x94000000u, /* bl CValidator::Push, re-encoded */
+    0x90000103u, /* adrp x3, (the display name field), re-encoded */
+    0x91008063u, /* add x3, x3, (the display name field), re-encoded */
+    0x91016282u, /* add x2, x20, #0x58: the display name */
+    0xd65f03c0u, /* ret */
+};
+enum { TOOL_VALIDATOR_NAME_ADRP = 7, TOOL_VALIDATOR_DISPLAY_ADRP = 13, TOOL_VALIDATOR_PUSH_BL = 12 };
+
+/* The loop: element i is at the vector's elements + the offset in x22, which grows by the entry size (0x140) next to
+ * the index in x23, which grows by 1. */
+static const uint32_t k_tool_loop_insns[] = {
+    0xd2800016u, /* mov x22, #0 */
+    0xd2800017u, /* mov x23, #0 */
+    0xf9400288u, /* ldr x8, [x20] */
+    0x8b160100u, /* add x0, x8, x22 */
+    0xaa1303e1u, /* mov x1, x19 */
+    0xaa1503e2u, /* mov x2, x21 */
+    0x94000000u, /* bl (the validator), re-encoded */
+    0x910006f7u, /* add x23, x23, #0x1 */
+    0xb9801288u, /* ldrsw x8, [x20, #0x10] */
+    0x910502d6u, /* add x22, x22, #0x140: the entry size */
+    0xeb0802ffu, /* cmp x23, x8 */
+    0x54fffeebu, /* b.lt (the loop) */
+    0xd65f03c0u, /* ret */
+};
+enum { TOOL_LOOP_VALIDATOR_BL = 6, TOOL_LOOP_INDEX_ADD = 7, TOOL_LOOP_STRIDE_ADD = 9 };
 
 #endif

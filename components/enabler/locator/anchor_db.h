@@ -28,7 +28,6 @@ enum {
 
 typedef struct {
     char string[ANCHOR_STR_MAX];
-    uint32_t flag_offset;
     uint32_t prologue_scan_back;
     uint32_t flag_scan_window;
     uint32_t ctor_scan_back;
@@ -55,9 +54,6 @@ typedef struct {
 
     uint32_t tools_vec_elems_offset;
     uint32_t tools_vec_count_offset;
-    uint32_t tool_entry_stride;
-    uint32_t tool_name_offset;
-    uint32_t tool_display_name_offset;
 
     uint32_t map_nodes_offset;
     uint32_t map_count_offset;
@@ -82,6 +78,9 @@ typedef struct {
     char serialize_body_string[ANCHOR_STR_MAX];
     char tools_vec_string[ANCHOR_STR_MAX];
     char mappings_map_string[ANCHOR_STR_MAX];
+    /* The element validator of the tool vector names each field next to its offset. */
+    char tool_name_field[ANCHOR_STR_MAX];
+    char tool_display_name_field[ANCHOR_STR_MAX];
 
     uint32_t dispatch_scan_back;
     uint32_t recvpkt_scan_back;
@@ -89,14 +88,14 @@ typedef struct {
     uint32_t specify_scan_back;
     uint32_t async_send_scan_back;
     uint32_t serialize_body_scan_back;
+    uint32_t tool_validator_scan_back; /* bytes back from a field name to the validator's first instruction */
+    uint32_t tool_stride_scan_window;  /* bytes on each side of the call to the validator, for the loop's stride */
 
     uint32_t dispatch_helper_window;
     uint32_t dispatch_stack_offset;
     uint32_t reply_msg_type;
     uint32_t reply_alloc_size;
     uint32_t msg_body_vec_offset;
-    uint32_t tools_vec_offset;
-    uint32_t mappings_map_offset;
 
     CompatWebuiUnverifiedLayout unverified_layout;
 } CompatWebuiAnchor;
@@ -111,24 +110,18 @@ typedef struct {
     uint32_t branch_lookahead;
 } TerminateAnchor;
 
-/* CClientDRMDownloadJob: the GUID-extraction step macOS Steam leaves as a stub, and the job fields it works on. Every
- * offset is confirmed by an instruction of the stub or of the job (steamclient_locate_ceg_extract). */
+/* CClientDRMDownloadJob: the GUID-extraction step macOS Steam leaves as a stub, and the job fields it works on.
+ * steamclient_locate_ceg_extract reads the offsets of those fields from the stub, the job and the constructor. */
 typedef struct {
     char stub_string[ANCHOR_STR_MAX]; /* the stub's failure log line */
     char job_string[ANCHOR_STR_MAX];  /* the name the job gives the threaded step */
     uint32_t stub_scan_back;
     uint32_t stub_scan_window;
     uint32_t job_scan_window; /* bytes on each side of the job's reference to job_string */
-    uint32_t path_offset;     /* const char *, the executable */
-    uint32_t appid_offset;    /* uint32_t */
-    uint32_t guid_drm_offset; /* three 16-byte GUIDs */
-    uint32_t guid_split_offset;
-    uint32_t guid_merge_offset;
     /* The job constructor gives the job the download flags of a compatibility-tool launch on SteamOS and Linux
      * (compat_flags) or those of a native one (native_flags); they go into the request to Valve. */
     char ctor_string[ANCHOR_STR_MAX];
     uint32_t ctor_scan_window;
-    uint32_t flags_offset;
     uint32_t native_flags;
     uint32_t compat_flags;
 } CegExtractAnchor;

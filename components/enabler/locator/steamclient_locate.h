@@ -12,6 +12,7 @@
 typedef struct {
     const char *failure; /* why it was not located; NULL when it was */
     uint64_t func_vm;
+    uint32_t flag_offset; /* of the enabled flag in the compatibility manager, read from the function's load */
     uint64_t ctor_cset_vm;
     uint8_t ctor_cset_reg;
 } CompatEnableLoc;
@@ -35,6 +36,12 @@ typedef struct {
     uint64_t msg_ctor_reply_vm;
     uint64_t op_new_vm;
     uint64_t vec_set_count_vm;
+    /* Read from the code that names each field (steamclient_locate_compat_webui). */
+    uint32_t tools_vec_offset;    /* m_vecCompatTools in the compatibility manager */
+    uint32_t mappings_map_offset; /* m_mapAppMappings in the compatibility manager */
+    uint32_t tool_entry_stride;   /* size of one tool entry of the vector */
+    uint32_t tool_name_offset;
+    uint32_t tool_display_name_offset;
 } CompatWebuiLoc;
 
 typedef struct {
@@ -45,6 +52,13 @@ typedef struct {
 typedef struct {
     const char *failure; /* why it was not located; NULL when it was */
     uint64_t stub_vm;    /* CClientDRMDownloadJob's GUID-extraction step */
+    /* Offsets in the job object, read from the stub, the job and its constructor. */
+    uint32_t path_offset;  /* const char *, the executable */
+    uint32_t appid_offset; /* uint32_t */
+    uint32_t guid_drm_offset;
+    uint32_t guid_split_offset;
+    uint32_t guid_merge_offset;
+    uint32_t flags_offset; /* the download flags */
 } CegExtractLoc;
 
 typedef struct {

@@ -45,8 +45,9 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     printf("=== Verified against %s ===\n", db->steam_build);
     const CompatEnableLoc *ce = &ctx->compat_enable;
     if (print_result("compat_enable", ce->failure)) {
-        printf("  function=0x%llx flag_offset=%u constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm,
-               db->compat_enable.flag_offset, (u64)ce->ctor_cset_vm, ce->ctor_cset_reg);
+        printf("  function=0x%llx constructor_flag=0x%llx (w%u)\n", (u64)ce->func_vm, (u64)ce->ctor_cset_vm,
+               ce->ctor_cset_reg);
+        printf("  read from the code: flag_offset=%u\n", ce->flag_offset);
     }
     const OslistOverrideLoc *oo = &ctx->oslist_override;
     if (print_result("oslist_override", oo->failure)) printf("  function=0x%llx\n", (u64)oo->func_vm);
@@ -56,18 +57,22 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                (u64)w->dispatch_vm, (u64)w->recvpkt_vm, (u64)w->broadcast_vm, (u64)w->specify_vm,
                (u64)w->async_send_vm);
         const CompatWebuiAnchor *a = &db->compat_webui;
-        printf("  tools_vec_offset=%u mappings_map_offset=%u msg_body_vec_offset=%u reply_msg_type=%u "
-               "reply_alloc_size=%u\n",
-               a->tools_vec_offset, a->mappings_map_offset, a->msg_body_vec_offset, a->reply_msg_type,
-               a->reply_alloc_size);
+        printf("  msg_body_vec_offset=%u reply_msg_type=%u reply_alloc_size=%u\n", a->msg_body_vec_offset,
+               a->reply_msg_type, a->reply_alloc_size);
+        printf("  read from the code: tools_vec_offset=%u mappings_map_offset=%u tool_entry_stride=%u "
+               "tool_name_offset=%u tool_display_name_offset=%u\n",
+               w->tools_vec_offset, w->mappings_map_offset, w->tool_entry_stride, w->tool_name_offset,
+               w->tool_display_name_offset);
     }
     const TerminateLoc *t = &ctx->terminate;
     if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
     const CegExtractLoc *c = &ctx->ceg_extract;
     if (print_result("ceg_extract", c->failure)) {
-        const CegExtractAnchor *a = &db->ceg_extract;
-        printf("  stub=0x%llx path_offset=%u appid_offset=%u guid offsets=%u,%u,%u\n", (u64)c->stub_vm, a->path_offset,
-               a->appid_offset, a->guid_drm_offset, a->guid_split_offset, a->guid_merge_offset);
+        printf("  stub=0x%llx\n", (u64)c->stub_vm);
+        printf("  read from the code: path_offset=%u appid_offset=%u guid_drm_offset=%u guid_split_offset=%u "
+               "guid_merge_offset=%u flags_offset=%u\n",
+               c->path_offset, c->appid_offset, c->guid_drm_offset, c->guid_split_offset, c->guid_merge_offset,
+               c->flags_offset);
     }
 }
 
@@ -86,10 +91,8 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            db->compat_webui.msg_body_vec_offset);
     printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
            (u64)ctx->oslist_override.func_vm);
-    printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u tool_entry_stride=%u tool_name_offset=%u "
-           "tool_display_name_offset=%u\n",
-           l->tools_vec_elems_offset, l->tools_vec_count_offset, l->tool_entry_stride, l->tool_name_offset,
-           l->tool_display_name_offset);
+    printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u\n", l->tools_vec_elems_offset,
+           l->tools_vec_count_offset);
     printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
     printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
            "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
