@@ -66,9 +66,6 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 
 ## Known issues
 
-- **Saves under `Z:\Users\...` from before the game drive.** A game that stored its own `Z:\Users\...` paths (saves,
-  configuration) in an existing prefix sees `S:\steamapps\...` as another location now; `GLUON_GAME_DRIVE=0` gives
-  the old path back ([ADR 0053](adr/0053-game-drive-s-like-proton.md)).
 - **Releases up to 0.1.5 are ad hoc signed** and need Open Anyway on first launch. A signed release still needs the
   first-launch check from a browser-downloaded DMG on a clean account, including the App Management prompt the app needs
   to modify `Steam.app`.
