@@ -19,7 +19,8 @@ copy in the bullets is what the app shows.
 ## 1. Visual language
 
 ### 1.1 Window and chrome
-- **Size:** 960 × 600 pt, not resizable. Corner radius per macOS. The window moves by dragging its background.
+- **Size:** 960 × 600 pt of content (`ContentView.windowSize`, which snapshots use too) under the hidden title bar's
+  strip, not resizable. Corner radius per macOS. The window moves by dragging its background.
 - **No standard title bar:** transparent, hidden title bar; the traffic-light buttons are hidden. ⌘M and ⌘W still work.
 - **Top bar (full width, 56 pt high):** left = app icon (28 pt, §6.1) + **Gluon** (bold 15 pt) + small version text
   (`v<version>`, secondary). Right = three round icon buttons (32 pt, surface fill): **Settings** (`gearshape`),
@@ -90,7 +91,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
   through Install progress, which gets the chosen runtime first.
 - **Later launches:** Home. Setup screens are re-entered from Home cards; Restore and Uninstall start from Settings.
 - Every screen re-runs its checks on entry; saved state only decides where to start, never whether a step passed. Home
-  re-reads Steam's state whenever Gluon becomes the active app.
+  re-reads Steam's state whenever Gluon becomes the active app, and, while it is shown, whenever the launcher writes a
+  game's file (a run's runtime, requirement or pending download).
 - Back is always available except during a running progress screen.
 
 ## 3. Screens
@@ -361,10 +363,11 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Source: Steam config and compatibility logs.
-  - **Runs with** on every game card: a menu with "Default (<default runtime>)", "Rosetta (x86)" and "ARM native
+  - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native
     (FEX)", hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the
-    runtime without it is disabled with the note "No DirectX 12 on ARM yet" in its name ("No D3DMetal on ARM" for a
-    game set to D3DMetal), like "Needs macOS 26" for one this Mac cannot run, and "Default (<runtime>)" names the one
+    runtime without it is disabled with the note after a dash in its name ("ARM native (FEX) — No DirectX 12 on ARM
+    yet"; "No D3DMetal on ARM" for a game set to D3DMetal), like "Needs macOS 26" for one this Mac cannot run, and
+    "Default: <runtime>" names the one
     the launcher uses for that game. A change of the runtime the game actually uses first asks "Run <game> with
     <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon moves your saves in Documents,
     Saved Games and AppData over to the one in use.", the warning "Progress the game keeps anywhere else can be lost,
@@ -430,8 +433,8 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
 ```
 
 ### 3.8 Settings (gear)
-- Opens as a dialog (§1.5) over the current screen, 880 pt wide, in two columns (In games on the left; How games run,
-  Help and Remove on the right) with About across the bottom. Must fit the 960 × 600 window without scrolling.
+- Opens as a dialog (§1.5) over the current screen, 880 pt wide, in two columns (In games and Help on the left; How games
+  run and Remove on the right) with About across the bottom. Must fit the 960 × 600 window without scrolling.
 - **In games:** toggles wired to the launcher through `settings.json` (see
   [CONFIGURATION.md](../CONFIGURATION.md)), each with a one-line explanation:
   - **Steam overlay in games**: "Shows Steam's overlay (friends, chat, screenshots) while you play."

@@ -5,6 +5,10 @@ import GluonCore
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
 
+    /// The one size every screen and dialog is laid out for (docs/design/app-ui.md §1.1): the window's content under
+    /// the hidden title bar's strip, which macOS adds above it. Not resizable.
+    static let windowSize = CGSize(width: 960, height: 600)
+
     /// Position in the stepper, `nil` on the screens that do not show it.
     private var stepIndex: Int? {
         switch model.route {
@@ -32,7 +36,7 @@ struct ContentView: View {
             overlays
             WindowConfigurator().frame(width: 0, height: 0)
         }
-        .frame(minWidth: 900, idealWidth: 960, minHeight: 560, idealHeight: 600)
+        .frame(width: Self.windowSize.width, height: Self.windowSize.height)
         .preferredColorScheme(.dark)
         // Coming back to Gluon (e.g. after quitting Steam by hand) re-reads Steam's state, so Home never shows stale
         // info.

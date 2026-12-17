@@ -9,7 +9,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Settings").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.text1)
                 HStack(alignment: .top, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 10) { inGames }.frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 10) { inGames; help }.frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 10) { maintenance }.frame(maxWidth: .infinity)
                 }
                 SectionLabel(text: "About")
@@ -40,15 +40,18 @@ struct SettingsView: View {
         Text("Changes apply the next time a game starts.").font(.system(size: 11)).foregroundColor(Theme.text3)
     }
 
-    @ViewBuilder private var maintenance: some View {
-        SectionLabel(text: "How games run")
-        RuntimeSettings()
-        SectionLabel(text: "Help")
+    @ViewBuilder private var help: some View {
+        SectionLabel(text: "Help").padding(.top, 8)
         row(ActionRow(title: "Show logs in Finder",
                       hint: "Folder with the logs to attach to a bug report.",
                       button: "Open", icon: "folder", tint: Theme.text1)) {
             NSWorkspace.shared.open(model.paths.logsDir)
         }
+    }
+
+    @ViewBuilder private var maintenance: some View {
+        SectionLabel(text: "How games run")
+        RuntimeSettings()
         SectionLabel(text: "Remove")
         row(ActionRow(title: "Restore Steam",
                       hint: "Take Gluon out of Steam and put Steam back the way it was.",

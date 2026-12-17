@@ -7,7 +7,7 @@ import GluonCore
 /// Headless: no Dock icon, no visible window, always exits (a watchdog ends the process if rendering stalls).
 @MainActor
 enum SnapshotRunner {
-    private static let windowSize = NSSize(width: 960, height: 600)
+    private static let windowSize = ContentView.windowSize
     private static let watchdogSeconds: TimeInterval = 180
     private static let settleSeconds: TimeInterval = 0.6
 
