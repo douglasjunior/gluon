@@ -85,15 +85,25 @@ enum SnapshotScenes {
             TaskRow(id: "reopen", title: L("Reopen Steam"), detail: L("Waiting"))]
     }
 
-    private static func tryOutTasks(_ model: AppModel) {
+    private static func tryOutTasks(_ model: AppModel, failed: Bool = false) {
         model.progress.title = L("Setting up Gluon")
         model.previewMode = .tryOut
-        model.progress.failed = false
-        model.progress.rows = [
-            TaskRow(id: "runtime", title: L("Get %@", WineVariant.arm64.title),
-                    detail: L("Downloading… %@ of %@", "120 MB", "288 MB"), status: .running),
-            TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Waiting")),
-            TaskRow(id: "open", title: L("Open Steam with Gluon"), detail: L("Waiting"))]
+        model.setupVariant = .arm64
+        model.progress.failed = failed
+        model.progress.rows = SetupJobPlan.steps(for: .tryOut, setDefault: true, variant: .arm64)
+            .map { TaskRow(id: $0.id, title: $0.title, detail: $0.detail) }
+        guard failed else {
+            model.progress.rows.begin(JobStepID.runtime, L("Downloading… %@ of %@", "120 MB", "288 MB"))
+            return
+        }
+        for index in model.progress.rows.indices.dropLast() {
+            model.progress.rows[index].status = .done
+            model.progress.rows[index].detail = L("Done")
+        }
+        let last = model.progress.rows.count - 1
+        model.progress.rows[last].status = .failed
+        model.progress.rows[last].detail =
+            L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
     }
 
     private static func quitFailedTasks(_ model: AppModel) {
@@ -194,6 +204,7 @@ enum SnapshotScenes {
         ("08d-progress-quit-failed", { quitFailedTasks($0); $0.route = .progress }),
         ("08e-progress-restoring", { restoreTasks($0); $0.route = .progress }),
         ("08g-progress-try-out", { tryOutTasks($0); $0.route = .progress }),
+        ("08h-progress-try-out-failed", { tryOutTasks($0, failed: true); $0.route = .progress }),
     ]
 
     private static let dialogScenes: [SnapshotScene] = [

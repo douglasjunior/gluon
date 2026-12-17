@@ -263,7 +263,6 @@
 "Downloading… %@ of %@" = "Baixando… %@ de %@";
 "Checking the download…" = "Verificando o download…";
 "Unpacking…" = "Descompactando…";
-"This copy of Gluon cannot download it. Download Gluon again and replace this copy." = "Esta cópia do Gluon não consegue baixá-lo. Baixe o Gluon de novo e substitua esta cópia.";
 "The download did not finish. Check your internet connection and try again." = "O download não terminou. Verifique sua conexão com a internet e tente de novo.";
 "Game %@" = "Jogo %@";
 "Already installed" = "Já instalado";

@@ -88,9 +88,11 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - Gluon.app runs from anywhere, the disk image included: setup copies the Steam tool out of the bundle and downloads
   the runtimes ([ADR 0057](../adr/0057-downloaded-runtimes-and-per-game-variant.md)), so nothing points into the app.
 - **First run** (no `setup-complete` marker): Welcome → How should your games run → Check your Mac → DirectX 12 (only
-  for a runtime with D3DMetal) → Connect to Steam → What changes in Steam (only for "Install into Steam") → Install progress → Home. Both choices go
-  through Install progress, which gets the chosen runtime first.
+  for a runtime with D3DMetal) → Connect to Steam → What changes in Steam (only for "Install into Steam") → Install
+  progress → Home. Both choices go through Install progress, which gets the chosen runtime first.
 - **Later launches:** Home. Setup screens are re-entered from Home cards; Restore and Uninstall start from Settings.
+  Once setup is complete, a setup screen opened from Home (the DirectX 12 card, the Steam connection card) shows no
+  stepper, and its Back and Continue lead back to Home.
 - Every screen re-runs its checks on entry; saved state only decides where to start, never whether a step passed. Home
   re-reads Steam's state whenever Gluon becomes the active app, and, while it is shown, whenever the launcher writes a
   game's file (a run's runtime, requirement or pending download).
@@ -306,9 +308,11 @@ step only when the chosen runtime has it (`WineVariant.supportsD3DMetal`, today 
 - **Footer:** left = **Show details** (last 30 log lines); right = **Cancel**, which asks "Undo the steps so far?"
   ("Gluon will stop and put back what it already changed.", **Undo and stop** / **Keep going**); during the download
   nothing in Steam has changed, so it only stops and goes back to Connect. While Steam.app is
-  being prepared Cancel is disabled and reads "Please wait…", because re-signing cannot be interrupted safely.
+  being prepared, or while Steam opens with Gluon, Cancel is disabled and reads "Please wait…", because neither can be
+  interrupted safely.
 - **Failure:** the failing row turns ✕ with a plain reason; subtitle "This did not finish. Nothing is broken: you can
-  try again."; footer **Try again** (default) and, for installs, **Restore Steam**.
+  try again."; footer **Try again** (default) and, after a failed install, **Restore Steam**; after a failed
+  try-out **Back** (to Connect to Steam) and after a failed removal **Back** (to Home).
 - **Backend:** `SetupJobPlan` lists the steps; `SetupFlow.provideRuntime` downloads the runtime (`RuntimeInstaller`);
   `SteamControl` quits and reopens Steam; `SteamSetup` copies and registers the tool, installs the enabler and sets the
   default.
@@ -360,26 +364,25 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
 - **Right column**
   - Section label **YOUR GAMES** with a **Refresh list** text action.
   - **Runtime requests** (above the games): when the launcher stopped a game because the runtime it was given is not
-    installed (`pendingRuntime` with the reason `variantChosen` in the game's file), a card "<games> needs <runtime>", "Gluon has to download it before the game
-    can start.", **Download** and **Not now**; a running download shows its progress bar instead. The request is
-    cleared once that runtime is installed, or by Not now. A game that stopped because it requires what only another
-    runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
+    installed (`pendingRuntime` with the reason `variantChosen` in the game's file), a card "<games> needs <runtime>",
+    "Gluon has to download it before the game can start.", **Download** and **Not now**; a running download shows its
+    progress bar instead. The request is cleared once that runtime is installed, or by Not now. A game that stopped
+    because it requires what only another runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Source: Steam config and compatibility logs.
-  - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native
-    (FEX)", hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the
-    runtime without it is disabled with the note after a dash in its name ("ARM native (FEX) — No DirectX 12 on ARM
-    yet"; "No D3DMetal on ARM" for a game set to D3DMetal), like "Needs macOS 26" for one this Mac cannot run, and
-    "Default: <runtime>" names the one
-    the launcher uses for that game. A change of the runtime the game actually uses first asks "Run <game> with
-    <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon moves your saves in Documents,
-    Saved Games and AppData over to the one in use.", the warning "Progress the game keeps anywhere else can be lost,
-    unless the game uses Steam Cloud.", and, when that runtime is missing, "Gluon downloads it first. The game can start
-    once the download is done." (**Switch** / **Cancel**); a change that keeps the game on the runtime it uses is saved
-    without asking. A runtime that is not installed is then downloaded: the card shows "Getting ready…" while Rosetta
-    is checked, then a progress bar, "Downloading… 450 MB of 1.1 GB", and **Cancel** throughout. A download that fails
-    says why, with **Try again**: "Not enough free space: the runtime needs about 4.4 GB and 2.1 GB is free. Free up
-    some space and try again." (checked before every download), "The download did not finish. Check your internet
+  - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native (FEX)",
+    hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the runtime
+    without it is disabled with the note after a dash in its name ("ARM native (FEX) — No DirectX 12 on ARM yet"; "No
+    D3DMetal on ARM" for a game set to D3DMetal), like "Needs macOS 26" for one this Mac cannot run, and "Default:
+    <runtime>" names the one the launcher uses for that game. A change of the runtime the game actually uses first asks
+    "Run <game> with <runtime>?": "Each option keeps its own copy of the game's Windows files. Gluon moves your saves in
+    Documents, Saved Games and AppData over to the one in use.", the warning "Progress the game keeps anywhere else can
+    be lost, unless the game uses Steam Cloud.", and, when that runtime is missing, "Gluon downloads it first. The game
+    can start once the download is done." (**Switch** / **Cancel**); a change that keeps the game on the runtime it uses
+    is saved without asking. A runtime that is not installed is then downloaded: the card shows "Getting ready…" while
+    Rosetta is checked, then a progress bar, "Downloading… 450 MB of 1.1 GB", and **Cancel** throughout. A download that
+    fails says why, with **Try again**: "Not enough free space: the runtime needs about 4.4 GB and 2.1 GB is free. Free
+    up some space and try again." (checked before every download), "The download did not finish. Check your internet
     connection and try again.", "The download arrived damaged, so Gluon did not install it. Try again." or "Gluon could
     not unpack the download. Try again. If it keeps happening, report a bug."
   - **Offer after a game closed early** (`pendingSuggestion` in the game's file): the launcher opens Gluon in the
