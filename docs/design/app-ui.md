@@ -235,7 +235,7 @@ an optional extra. The screen's job is to explain clearly how to get it.
 - **Try-out only when it can work** (`SteamSetup.canTryOut`): if Steam.app's main binary is signed with the Hardened
   Runtime, dyld ignores the injection, so the screen shows only the Install card, without radio or badge, and the
   subtitle "Add Gluon to Steam to play your Windows games."
-- **Checkbox** **Use Gluon for all Windows games** (off by default), captions "Native Mac games stay native. You can
+- **Checkbox** **Use Gluon for all Windows games** (on by default), captions "Native Mac games stay native. You can
   still pick another tool per game." and "You can change this later on the Home screen."
 - **Steam not found:** warning "Steam was not found on this Mac. Go back, install Steam, then check again." and the
   primary button stays disabled.

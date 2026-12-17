@@ -69,7 +69,8 @@ final class CoreTests: XCTestCase {
 
     func testStateRoundTrip() throws {
         let home = tmp(); let p = Paths(home: home)
-        var s = SetupState(); s.setupComplete = true; s.steamMode = .installed; s.defaultForWindowsGames = true
+        XCTAssertTrue(SetupState().defaultForWindowsGames, "a first setup uses Gluon for all Windows games")
+        var s = SetupState(); s.setupComplete = true; s.steamMode = .installed; s.defaultForWindowsGames = false
         try s.save(p)
         XCTAssertEqual(SetupState.load(p), s)
         XCTAssertEqual(SetupState.load(Paths(home: tmp())), SetupState())
