@@ -34,6 +34,6 @@ extension AppModel {
         state.gptkPostponed = true
         saveState()
         presented = nil
-        go(.connect)
+        goToNextSetupStep(after: .directx)
     }
 }

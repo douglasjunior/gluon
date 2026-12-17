@@ -9,16 +9,6 @@ struct ContentView: View {
     /// the hidden title bar's strip, which macOS adds above it. Not resizable.
     static let windowSize = CGSize(width: 960, height: 600)
 
-    /// Position in the stepper, `nil` on the screens that do not show it.
-    private var stepIndex: Int? {
-        switch model.route {
-        case .variant: return 0
-        case .check: return 1
-        case .directx: return 2
-        case .connect, .preview, .progress: return model.previewMode.isSetup ? 3 : nil
-        default: return nil
-        }
-    }
 
     /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.
     private var showsCredit: Bool { model.route == .welcome || model.route == .home }
@@ -28,7 +18,9 @@ struct ContentView: View {
             Theme.bgWindow.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar()
-                if let step = stepIndex { Stepper(current: step).padding(.bottom, 12) }
+                if let step = model.setupStep(of: model.route) {
+                    Stepper(routes: model.setupRoutes, current: step).padding(.bottom, 12)
+                }
                 screen.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
                 if showsCredit { CreditFooter() }
             }

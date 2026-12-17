@@ -42,7 +42,7 @@ struct ConnectView: View {
                 }
             } trailing: {
                 HStack {
-                    Button("Back") { model.go(.directx) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Back") { model.goToPreviousSetupStep(before: .connect) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button { model.continueFromConnect() } label: {
                         Text(model.choice == .install ? "Install into Steam" : "Open Steam")
                     }

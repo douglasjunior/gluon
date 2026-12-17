@@ -10,6 +10,7 @@ struct VariantView: View {
         VStack(alignment: .leading, spacing: 16) {
             ScreenTitle(title: "How should your games run?",
                         subtitle: "Pick the default. You can change it for each game later.")
+            // The row takes the taller card's height and every card fills it, so the choices line up.
             HStack(alignment: .top, spacing: 16) {
                 ForEach(WineVariant.allCases, id: \.self) { variant in VariantCard(variant: variant) }
             }.fixedSize(horizontal: false, vertical: true)
@@ -23,7 +24,7 @@ struct VariantView: View {
             } trailing: {
                 HStack {
                     Button("Back") { model.go(.welcome) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
-                    Button("Continue") { model.go(.check) }.buttonStyle(FilledButton())
+                    Button("Continue") { model.goToNextSetupStep(after: .variant) }.buttonStyle(FilledButton())
                         .keyboardShortcut(.defaultAction)
                         .disabled(!(model.setupVariant.map(model.canProvide) ?? false))
                 }
@@ -81,7 +82,7 @@ private struct VariantCard: View {
                             }
                         }
                     }.font(.system(size: 12)).foregroundColor(Theme.text2)
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }.buttonStyle(.plain).disabled(note != nil).opacity(note == nil ? 1 : 0.55)
             .accessibilityAddTraits(selected ? .isSelected : [])

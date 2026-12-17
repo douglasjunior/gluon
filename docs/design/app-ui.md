@@ -59,7 +59,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
   tint; "Recommended" = blue.
 
 ### 1.4 Stepper (setup flow only)
-- Pills in a row, centred: `✓ Mode › ② Your Mac › ③ DirectX 12 › ④ Steam › ⑤ Done`.
+- Pills in a row, centred: `✓ Mode › ② Your Mac › ③ DirectX 12 › ④ Steam › ⑤ Done`, one per setup screen
+  (`AppModel.setupRoutes`), so DirectX 12 is not there when the chosen runtime has no D3DMetal (§3.3).
 - Completed: check icon + label, `status.ok`. Current: filled `accent.blue` pill with its number. Upcoming: outlined
   pill, number, `text.tertiary`. Pills are not clickable.
 - Shown on How should your games run, Check your Mac, DirectX 12, and on Connect, Preview and Progress during an
@@ -86,8 +87,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 
 - Gluon.app runs from anywhere, the disk image included: setup copies the Steam tool out of the bundle and downloads
   the runtimes ([ADR 0057](../adr/0057-downloaded-runtimes-and-per-game-variant.md)), so nothing points into the app.
-- **First run** (no `setup-complete` marker): Welcome → How should your games run → Check your Mac → DirectX 12 →
-  Connect to Steam → What changes in Steam (only for "Install into Steam") → Install progress → Home. Both choices go
+- **First run** (no `setup-complete` marker): Welcome → How should your games run → Check your Mac → DirectX 12 (only
+  for a runtime with D3DMetal) → Connect to Steam → What changes in Steam (only for "Install into Steam") → Install progress → Home. Both choices go
   through Install progress, which gets the chosen runtime first.
 - **Later launches:** Home. Setup screens are re-entered from Home cards; Restore and Uninstall start from Settings.
 - Every screen re-runs its checks on entry; saved state only decides where to start, never whether a step passed. Home
@@ -120,8 +121,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 
 ### 3.1a How should your games run (runtime choice)
 - **Title:** How should your games run? **Subtitle:** "Pick the default. You can change it for each game later."
-- **Layout:** two radio cards side by side (selected: `border.selected`, `bg.raised`), each with a title, one
-  line, three short facts and a badge when it has one:
+- **Layout:** two radio cards side by side, of the same height (selected: `border.selected`, `bg.raised`), each with
+  a title, one line, three short facts and a badge when it has one:
   - **Rosetta (x86)**, no badge: "Runs games the way most Windows games expect, through Apple's Rosetta." ·
     "Works with the most games" · "DirectX 12 through Apple's toolkit" · "Needs Rosetta".
   - **ARM native (FEX)**, *Experimental*: "Runs games on the Apple chip directly, without Rosetta." · "No Rosetta
@@ -189,7 +190,9 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 
 ### 3.3 DirectX 12 (a regular step)
 Every Mac user has an Apple ID and can download Apple's free Game Porting Toolkit, so this is a normal setup step, not
-an optional extra. The screen's job is to explain clearly how to get it.
+an optional extra. The screen's job is to explain clearly how to get it. The toolkit is D3DMetal, so setup shows this
+step only when the chosen runtime has it (`WineVariant.supportsD3DMetal`, today Rosetta (x86)); with ARM native
+(FEX) it goes from Check your Mac to Connect to Steam, and Home's DirectX 12 card still offers the toolkit later.
 - **Title:** Add DirectX 12 support. **Subtitle:** "Many recent games use DirectX 12. Gluon runs them with Apple's free
   Game Porting Toolkit. Gluon can't include it, but getting it takes a few minutes."
 - **Layout:** two cards side by side, each with a number badge, written as a short how-to.
