@@ -10,20 +10,19 @@ enum D3D12Routing {
         /// Detection did not run (opted out, GLUON_D3D11 names another backend, no program) or found nothing, or the
         /// game's arguments ask for Direct3D 11.
         case notRouted
-        /// The game was sent to D3DMetal, on the runtimes that have it; the finding says what the detector saw.
+        /// The detector found Direct3D 12; `apply` sends the game to D3DMetal on a runtime that has it.
         case routed(D3D12Detector.Finding)
         /// GLUON_D3D11 already names D3DMetal, set by the per-game table or by the user: whoever set it decided the
         /// game needs it, and nothing is left to detect.
         case preset
 
-        /// What the game requires of its runtime. A run that asks for Direct3D 12 needs a backend for it. Direct3D 12
-        /// files in the install require nothing: such a game may run another version (Sniper Elite 4's launcher offers
-        /// DX11 and DX12), so a runtime without D3DMetal still runs it through its own backends, and a game that only
-        /// has DX12 gets the run suggestion after it fails. A preset game was sent to D3DMetal by name and needs it.
+        /// What the game requires of its runtime: a run that asks for Direct3D 12 needs a backend for it, and Direct3D
+        /// 12 files in the install require nothing, since such a game may run another version (ADR 0057). A preset
+        /// game was sent to D3DMetal by name and needs it.
         var requirement: RuntimeRequirement {
             switch self {
             case .notRouted: return .none
-            case .routed(let finding): return finding.evidence == .launchArgument ? .direct3D12 : .none
+            case .routed(let finding): return finding.requiresDirect3D12 ? .direct3D12 : .none
             case .preset: return .d3dMetal
             }
         }
@@ -52,9 +51,10 @@ enum D3D12Routing {
         return finding.map(Outcome.routed) ?? .notRouted
     }
 
-    /// Sends a routed game to D3DMetal.
-    static func apply(_ outcome: Outcome, env: inout [String: String], ops: Ops) {
-        guard case .routed(let finding) = outcome else { return }
+    /// Sends a routed game to D3DMetal on a runtime that has it. Elsewhere the game keeps the runtime's own backends,
+    /// with no notice, as a run there is not a D3DMetal run.
+    static func apply(_ outcome: Outcome, variant: WineVariant, env: inout [String: String], ops: Ops) {
+        guard case .routed(let finding) = outcome, variant.supportsD3DMetal else { return }
         env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
         ops.notice(notice(reason: finding.reason))
     }

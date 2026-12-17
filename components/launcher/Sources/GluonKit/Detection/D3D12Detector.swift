@@ -1,14 +1,5 @@
 import Foundation
 
-/// Where a Direct3D 12 finding comes from.
-enum D3D12Evidence: Equatable {
-    /// The run itself asks for Direct3D 12: it cannot run without it.
-    case launchArgument
-    /// The install has Direct3D 12 files: the game uses it, but may also run another Direct3D version (a launcher that
-    /// offers DX11 and DX12, an engine with both renderers).
-    case installFiles
-}
-
 /// Decides whether a run is D3D12: the game's own Direct3D switch when its arguments have one (never cached), else a
 /// heuristic scan of the install's file names (no PE parsing), cached under ~/Library/Caches/gluon/d3d12/<appid>.json.
 enum D3D12Detector {
@@ -60,10 +51,27 @@ enum D3D12Detector {
 
     // MARK: Decision
 
-    /// Why a run looks like Direct3D 12, and how sure that is.
-    struct Finding: Equatable {
-        let reason: String
-        let evidence: D3D12Evidence
+    /// Why a run looks like Direct3D 12.
+    enum Finding: Equatable {
+        /// The run asks for Direct3D 12 with this switch: it cannot run without it.
+        case launchArgument(String)
+        /// The install has this Direct3D 12 file or setting: the game uses Direct3D 12, but may also run another
+        /// version (a launcher that offers DX11 and DX12, an engine with both renderers).
+        case installFile(String)
+
+        /// What the detector saw, for the launcher's notice.
+        var reason: String {
+            switch self {
+            case .launchArgument(let argument): return "launch argument \(argument)"
+            case .installFile(let file): return file
+            }
+        }
+
+        /// Whether the run cannot go without a Direct3D 12 backend.
+        var requiresDirect3D12: Bool {
+            if case .launchArgument = self { return true }
+            return false
+        }
     }
 
     /// Why this run is D3D12, or nil when it is not. The game's own arguments decide when they name a version (the
@@ -72,12 +80,12 @@ enum D3D12Detector {
     static func finding(cacheDir: String, env: [String: String], program: String, arguments: ArraySlice<String>,
                         ops: Ops) -> Finding? {
         switch rendererRequest(in: arguments) {
-        case .direct3D12(let argument): return Finding(reason: "launch argument \(argument)", evidence: .launchArgument)
+        case .direct3D12(let argument): return .launchArgument(argument)
         case .direct3D11: return nil
         case nil:
             guard FileSystem.isFile(program) else { return nil }
             let reason = detect(cacheDir: cacheDir, env: env, exe: program, ops: ops)
-            return reason.isEmpty ? nil : Finding(reason: reason, evidence: .installFiles)
+            return reason.isEmpty ? nil : .installFile(reason)
         }
     }
 

@@ -87,21 +87,20 @@ Gluon is two layers on the user's Mac, both under `~/Library/Application Support
 | D3D12 | D3DMetal (user-imported GPTK; macOS `%gs` model, [ADR 0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md)) | none yet; the launcher falls back as for any backend that cannot run ([CONFIGURATION.md](CONFIGURATION.md)) |
 | Build dir | `build/wine-cx` | `build/wine-arm64` |
 
-The variant is a launcher input, not a build option of it: `VariantResolver` picks it per game (the game's own choice
-in `games/<appid>.json`, a quirk, the default chosen at setup, then `cx`) and the launcher works on that runtime
+The variant is a launcher input, not a build option of it: `VariantResolver` picks it per game (the game's own choice in
+`games/<appid>.json`, a quirk, the default chosen at setup, then `cx`) and the launcher works on that runtime
 ([ADR 0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). What the game requires of its runtime
 (`RuntimeRequirement`: nothing, a Direct3D 12 backend, or D3DMetal by name) is decided before the pick
 (`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime; only a launch argument makes
-Direct3D 12 a requirement), and a pick the user did not make
-that does not satisfy it (`WineVariant.satisfies`, over `supportsD3D12` and `supportsD3DMetal`) is replaced by the
-first runtime that does and runs on this macOS, so the rule follows the properties when `arm64` gains Direct3D 12. The
-launcher records the requirement in the game's file so that Gluon.app resolves the same runtime for its labels and
-menus. `GLUON_RUNTIME_ROOT` forces a runtime directory (`smoke.sh`, `bench.sh`). A game has one prefix per variant:
-`compatdata/<appid>/pfx` is the active one, so Steam Cloud keeps working, and the others are parked as `pfx.<variant>`;
-`PrefixSlots` swaps them and carries the user's saves along, finishing a swap a stopped launch left half done. While
-a game runs, the launcher holds `RuntimeLock` (shared) on its runtime and Gluon.app takes it exclusively to update or
-remove one, so neither replaces what the other uses. The GPTK imported by the user lives in `<app support>/gptk` for
-every runtime.
+Direct3D 12 a requirement), and a pick the user did not make that does not satisfy it (`WineVariant.satisfies`, over
+`supportsD3D12` and `supportsD3DMetal`) is replaced by the first runtime that does and runs on this macOS, so the rule
+follows the properties when `arm64` gains Direct3D 12. The launcher records the requirement in the game's file so that
+Gluon.app resolves the same runtime for its labels and menus. `GLUON_RUNTIME_ROOT` forces a runtime directory
+(`smoke.sh`, `bench.sh`). A game has one prefix per variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud
+keeps working, and the others are parked as `pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
+along, finishing a swap a stopped launch left half done. While a game runs, the launcher holds `RuntimeLock` (shared) on
+its runtime and Gluon.app takes it exclusively to update or remove one, so neither replaces what the other uses. The
+GPTK imported by the user lives in `<app support>/gptk` for every runtime.
 
 ## Where macOS Steam looks for tools
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and
@@ -134,17 +133,17 @@ d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git 
 (`scripts/deps.sh`).
 
 ## Per-game quirks
-The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id:
-environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is replaced by the
-first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's directory, and the
-swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing` (a separate
-launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and sets it to
-`d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11` already names
-D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12, one from the
-install's files nothing), which the runtime choice and the failed-run offer take. The game's own
-arguments decide first and the install's file names otherwise
-([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the
-lower DirectX state.
+
+The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed
+by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is
+replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's
+directory, and the swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing`
+(a separate launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and
+sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11`
+already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12,
+one from the install's files nothing), which the runtime choice and the failed-run offer take. The game's own arguments
+decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)).
+`GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:
 [ADR 0012](adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and

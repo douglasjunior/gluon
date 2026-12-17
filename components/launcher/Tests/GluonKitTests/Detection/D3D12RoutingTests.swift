@@ -18,7 +18,7 @@ final class D3D12RoutingTests: XCTestCase {
     private func decideAndApply(_ c: Context, _ env: inout [String: String], args: [String], ops: Ops)
         -> D3D12Routing.Outcome {
         let outcome = D3D12Routing.decide(env: env, args: args, cacheDir: c.cacheDir, ops: ops)
-        D3D12Routing.apply(outcome, env: &env, ops: ops)
+        D3D12Routing.apply(outcome, variant: c.variant, env: &env, ops: ops)
         return outcome
     }
 
@@ -34,7 +34,7 @@ final class D3D12RoutingTests: XCTestCase {
         var msgs: [String] = []
         var env = c.env
         let outcome = decideAndApply(c, &env, args: [exe], ops: testOps(dryRun: true, stderr: { msgs.append($0) }))
-        XCTAssertEqual(outcome, .routed(.init(reason: "Engine/d3d12core.dll", evidence: .installFiles)))
+        XCTAssertEqual(outcome, .routed(.installFile("Engine/d3d12core.dll")))
         XCTAssertEqual(env["GLUON_D3D11"], "d3dmetal")
         XCTAssertEqual(msgs, ["gluon: D3D12 title detected (Engine/d3d12core.dll), using D3DMetal dxgi\n"])
     }
@@ -80,9 +80,9 @@ final class D3D12RoutingTests: XCTestCase {
         XCTAssertEqual(decide(["SteamAppId": "990080"]), .preset, "the per-game table sets it")
         XCTAssertEqual(decide(["SteamAppId": "990080", "GLUON_NO_QUIRKS": "1"]), .notRouted)
         XCTAssertEqual(decide(["GLUON_D3D11": "dxmt"]), .notRouted)
-        XCTAssertEqual(D3D12Routing.Outcome.routed(.init(reason: "x", evidence: .launchArgument)).requirement,
+        XCTAssertEqual(D3D12Routing.Outcome.routed(.launchArgument("-dx12")).requirement,
                        .direct3D12, "the run asks for Direct3D 12")
-        XCTAssertEqual(D3D12Routing.Outcome.routed(.init(reason: "x", evidence: .installFiles)).requirement,
+        XCTAssertEqual(D3D12Routing.Outcome.routed(.installFile("x")).requirement,
                        RuntimeRequirement.none, "the install may also run another Direct3D version")
         XCTAssertEqual(D3D12Routing.Outcome.preset.requirement, .d3dMetal, "set by name, so D3DMetal itself")
         XCTAssertEqual(D3D12Routing.Outcome.notRouted.requirement, RuntimeRequirement.none)
@@ -93,7 +93,7 @@ final class D3D12RoutingTests: XCTestCase {
         let env = ["SteamAppId": "7", "HOME": FileSystem.join(tmp, "home")]
         XCTAssertEqual(D3D12Routing.decide(env: env, args: [exe], cacheDir: Context.cacheDir(env: env),
                                            ops: testOps(dryRun: true, stderr: { _ in })),
-                       .routed(.init(reason: "Engine/d3d12core.dll", evidence: .installFiles)))
+                       .routed(.installFile("Engine/d3d12core.dll")))
         XCTAssertEqual(env.count, 2)
     }
 
@@ -115,7 +115,7 @@ final class D3D12RoutingTests: XCTestCase {
 
     func testDx12LaunchArgumentRoutesToD3DMetalAndNamesTheArgument() {
         let run = route(args: ["-nohmd", "-dx12"])
-        XCTAssertEqual(run.outcome, .routed(.init(reason: "launch argument -dx12", evidence: .launchArgument)))
+        XCTAssertEqual(run.outcome, .routed(.launchArgument("-dx12")))
         XCTAssertEqual(run.env["GLUON_D3D11"], "d3dmetal")
         XCTAssertEqual(run.messages, ["gluon: D3D12 title detected (launch argument -dx12), using D3DMetal dxgi\n"])
     }
@@ -156,38 +156,50 @@ final class D3D12RoutingTests: XCTestCase {
         var env = c.env
         let missing = FileSystem.join(tmp, "none.exe")
         XCTAssertEqual(decideAndApply(c, &env, args: [missing, "-dx12"], ops: testOps(stderr: { _ in })),
-                       .routed(.init(reason: "launch argument -dx12", evidence: .launchArgument)))
+                       .routed(.launchArgument("-dx12")))
         XCTAssertEqual(env["GLUON_D3D11"], "d3dmetal")
     }
 
     func testDx12WritesNoCacheFile() {
         let run = route(args: ["-dx12"])
-        XCTAssertEqual(run.outcome, .routed(.init(reason: "launch argument -dx12", evidence: .launchArgument)))
+        XCTAssertEqual(run.outcome, .routed(.launchArgument("-dx12")))
         XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
     }
 
     func testACachedFileScanDoesNotOverrideADx11Launch() {
         let files = ["Engine/d3d12core.dll"]
-        XCTAssertEqual(route(args: [], files: files).outcome, .routed(.init(reason: "Engine/d3d12core.dll", evidence: .installFiles)))
+        XCTAssertEqual(route(args: [], files: files).outcome,
+                       .routed(.installFile("Engine/d3d12core.dll")))
         XCTAssertTrue(FileSystem.exists(FileSystem.join(makeContext(tmp, [:]).cacheDir, "d3d12/7.json")))
         let dx11 = route(args: ["-dx11"], files: files)
         XCTAssertEqual(dx11.outcome, .notRouted)
         XCTAssertNil(dx11.env["GLUON_D3D11"])
     }
 
+    func testAGameFoundByItsFilesOnArm64KeepsThatRuntimesBackendsAndPrintsNothing() {
+        let exe = d3d12Game()
+        let c = makeContext(tmp, ["SteamAppId": "7"], variant: .arm64)
+        var msgs: [String] = []
+        var env = c.env
+        let outcome = decideAndApply(c, &env, args: [exe], ops: testOps(dryRun: true, stderr: { msgs.append($0) }))
+        XCTAssertEqual(outcome, .routed(.installFile("Engine/d3d12core.dll")))
+        XCTAssertNil(env["GLUON_D3D11"])
+        XCTAssertEqual(msgs, [])
+    }
+
     /// Sniper Elite 4: its launcher sits next to a DX12 build and offers DX11 too. The DX12 file routes it to D3DMetal
     /// where a runtime has it, but must not keep its quirk's arm64 runtime (ADR 0056) from running it on DX11.
-    func testADualDirect3DInstallKeepsTheQuirksRuntime() {
+    func testADualDirect3DInstallKeepsTheQuirksRuntime() throws {
         let root = FileSystem.join(tmp, "steam/steamapps/common/Sniper Elite 4")
         let launcher = FileSystem.join(root, "Launcher/SniperElite4.exe")
         write(launcher); write(FileSystem.join(root, "bin/SniperElite4_DX12.exe"))
         let env = ["SteamAppId": "312660", "HOME": FileSystem.join(tmp, "home")]
-        let outcome = D3D12Routing.decide(env: env, args: [launcher], cacheDir: Context.cacheDir(env: env),
-                                          ops: testOps(dryRun: true, stderr: { _ in }))
-        guard case .routed(let finding) = outcome else { return XCTFail("not routed: \(outcome)") }
-        XCTAssertEqual(finding.evidence, .installFiles)
-        let choices = VariantResolver.Choices(quirk: .arm64, settings: .cx, requirement: outcome.requirement)
-        let new = OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
-        XCTAssertTrue(VariantResolver.choose(choices, macOS: new) == (.arm64, .quirk))
+        let ops = testOps(dryRun: true, stderr: { _ in })
+        let outcome = D3D12Routing.decide(env: env, args: [launcher], cacheDir: Context.cacheDir(env: env), ops: ops)
+        guard case .routed(.installFile) = outcome else { return XCTFail("not routed by files: \(outcome)") }
+        let resolution = try VariantResolver.resolve(env: env, appSupport: FileSystem.join(tmp, "support"),
+                                                     requirement: outcome.requirement, ops: ops)
+        XCTAssertEqual(resolution.variant, .arm64)
+        XCTAssertEqual(resolution.source, .quirk)
     }
 }

@@ -52,19 +52,20 @@ All paths are under Gluon's data folder, `~/Library/Application Support/gluon` (
 5. The default chosen at setup: `defaultVariant` in `settings.json`.
 6. `cx`.
 
-What a game requires of its runtime is one fact, `RuntimeRequirement`, derived from `D3D12Routing`'s outcome before
-the choice: a run whose launch arguments ask for Direct3D 12 (`-dx12` and the like, ADR 0041) requires a D3D12 backend
-(`WineVariant.supportsD3D12`; today only `cx`, through D3DMetal), and a game whose `GLUON_D3D11` already names D3DMetal (its quirk, or the user) requires
-D3DMetal itself (`supportsD3DMetal`). `WineVariant.satisfies` answers it. When rules 4 to 6 chose a variant that does
-not satisfy it, the launcher takes the first one that does; an explicit choice (rules 1 to 3) is never overridden, and
-Gluon.app does not offer such a variant for the game. The launcher records the requirement in the game's file, so the
-app resolves the same runtime. If that runtime is not installed, the launcher stops and Gluon.app asks whether to
-download it, as for any missing runtime, saying that the game uses DirectX 12 or runs with D3DMetal. The rules follow
-the properties, so a game that only needs Direct3D 12 can run on `arm64` once it has a D3D12 backend, while a game set
-to D3DMetal still needs `cx`. Direct3D 12 files in the install require nothing: they still send the game to D3DMetal on
-`cx`, but such an install often runs another version too (Sniper Elite 4's launcher offers DX11 and DX12, and runs
-DX11 on `arm64` through DXMT), so they never override the variant a quirk or the default chose. A game that has only
-Direct3D 12 and fails there gets the failed-run offer of the other runtime.
+What a game requires of its runtime is one fact, `RuntimeRequirement`, derived from `D3D12Routing`'s outcome before the
+choice: a run whose launch arguments ask for Direct3D 12 (`-dx12` and the like, ADR 0041) requires a D3D12 backend
+(`WineVariant.supportsD3D12`; today only `cx`, through D3DMetal), and a game whose `GLUON_D3D11` already names D3DMetal
+(its quirk, or the user) requires D3DMetal itself (`supportsD3DMetal`). `WineVariant.satisfies` answers it. When rules 4
+to 6 chose a variant that does not satisfy it, the launcher takes the first one that does; an explicit choice (rules 1
+to 3) is never overridden, and Gluon.app does not offer such a variant for the game. The launcher records the
+requirement in the game's file, so the app resolves the same runtime. If that runtime is not installed, the launcher
+stops and Gluon.app asks whether to download it, as for any missing runtime, saying that the game uses DirectX 12 or
+runs with D3DMetal. The rules follow the properties, so a game that only needs Direct3D 12 can run on `arm64` once it
+has a D3D12 backend, while a game set to D3DMetal still needs `cx`. Direct3D 12 files in the install require nothing:
+they route the game to D3DMetal on `cx` and, on `arm64`, leave it on that runtime's own backends, but such an install
+often runs another version too (Sniper Elite 4's launcher offers DX11 and DX12, and runs DX11 on `arm64` through DXMT),
+so they never override the variant a quirk or the default chose. A game that has only Direct3D 12 and fails there gets
+the failed-run offer of the other runtime.
 
 The launcher then works on `runtimes/<variant>/` exactly as it worked on its own directory before. Translation (Rosetta
 or FEX), D3DMetal support and the Windows architecture directories are properties of `WineVariant`; `GLUON_ARCH` is
@@ -91,15 +92,15 @@ without Steam Cloud can be lost.
 
 The offer Gluon.app makes after an early exit ([0048](0048-directx-fallback-for-multi-api-games.md)) becomes one
 mechanism with two remedies, decided by one pure policy in the launcher, one offer at a time: the game's lower DirectX
-path first (it keeps the prefix; not for a game detected as Direct3D 12), else the other variant, when that variant runs
-on this macOS and satisfies the game's `RuntimeRequirement`, the game's Direct3D generations are known, the variant that
-failed was not the user's explicit choice, and the user did not decline that offer before. The policy runs on the
-game's file as it is when the game ends, so answers given during the run count. Accepting the variant goes through the
-same switch as the Home picker. This is how a game that needs `arm64` is found without a list of games or guesses about
-its DRM: some DRM needs the x86 debug registers, which only `arm64` gives a game, and Denuvo is one such DRM in some
-games, but Denuvo alone does not mean it (Hogwarts Legacy uses Denuvo and runs on `cx`), and nothing in the executable
-says whether a game uses the registers. Gluon does not detect DRM; the app's "Needed by some DRM, such as Denuvo" says
-no more than that. Quirks keep the variant of games already known to need one.
+path first (it keeps the prefix; not for a run whose launch arguments ask for Direct3D 12), else the other variant, when
+that variant runs on this macOS and satisfies the game's `RuntimeRequirement`, the game's Direct3D generations are
+known, the variant that failed was not the user's explicit choice, and the user did not decline that offer before. The
+policy runs on the game's file as it is when the game ends, so answers given during the run count. Accepting the variant
+goes through the same switch as the Home picker. This is how a game that needs `arm64` is found without a list of games
+or guesses about its DRM: some DRM needs the x86 debug registers, which only `arm64` gives a game, and Denuvo is one
+such DRM in some games, but Denuvo alone does not mean it (Hogwarts Legacy uses Denuvo and runs on `cx`), and nothing in
+the executable says whether a game uses the registers. Gluon does not detect DRM; the app's "Needed by some DRM, such as
+Denuvo" says no more than that. Quirks keep the variant of games already known to need one.
 
 ### A runtime in use
 

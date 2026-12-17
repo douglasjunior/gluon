@@ -45,7 +45,7 @@ enum RunSuggestionPolicy {
     /// The suggestion to record, or nil. Nothing is suggested when the run did not fail early, when `otherCauses`
     /// explains the failure, or while a suggestion waits for an answer. Then, in order:
     /// - the game's lower Direct3D path, when it has one, does not run on it and the user did not decline it; not for
-    ///   a game the launcher detected as Direct3D 12 (`direct3D12`), which it routed for Direct3D 12 itself. A game
+    ///   a run whose launch arguments ask for Direct3D 12 (`direct3D12`), which the launcher routed for it itself. A game
     ///   set to D3DMetal by its quirk or the user keeps the offer;
     /// - the other runtime, when the run's runtime was not the user's word (an environment variable or the choice for
     ///   the game: they already tried what they asked for), the game's Direct3D generations are known, and that

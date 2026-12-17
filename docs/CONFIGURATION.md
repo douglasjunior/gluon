@@ -112,7 +112,7 @@ writes that file. Detection reads the executable again only when its path or mod
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
 | `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen`, `needsD3D12` or `needsD3DMetal`); Gluon.app offers its download. A request with another variant or reason is dropped. |
-| `requirement` | What the game's last start required of its runtime, written by the launcher for Gluon.app: `none`, `direct3D12` (detected as a Direct3D 12 game) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
+| `requirement` | What the game's last start required of its runtime, written by the launcher for Gluon.app: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -133,7 +133,7 @@ also supports DirectX 9.") when the game has one and is not on it; else the othe
 native (FEX)?", "It closed right after starting."), unless the run's variant came from `GLUON_RUNTIME_ROOT`,
 `GLUON_VARIANT` or the user's choice for the game, this macOS cannot run it, or the executable names no Direct3D
 generation. The other variant must also give the game what it requires (`requirement`), so a Direct3D 12 game or one
-set to D3DMetal is not offered `arm64`. A run that D3D12 detection took for Direct3D 12 skips the lower path; a game
+set to D3DMetal is not offered `arm64`. A run whose launch arguments ask for Direct3D 12 skips the lower path; a game
 set to D3DMetal by its quirk or by you, such as The Witcher 3, keeps it. The launcher decides on the game's file as it
 is when the game ends, so an answer given in Gluon.app during the run counts. Accepting the variant is the **Runs
 with** choice on Home. The dialog says how to switch back, in the game's card, whatever the answer.
@@ -154,12 +154,12 @@ Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, wit
 
 Rules 4 to 6 are suggestions. One that names a runtime without what the game requires is replaced by the first runtime
 that has it (today `cx`), and the dry run and the launcher's notices name that ("the game's need for Direct3D 12, in
-place of <rule>", or "for D3DMetal"). A run requires a Direct3D 12 backend when its launch arguments ask for it
-(`-dx12` and the like, below); Direct3D 12 file names in the install route it to D3DMetal on `cx` but require nothing,
-since such a game may also run DX11. It requires D3DMetal itself when `GLUON_D3D11` already names
-`d3dmetal` (a quirk, or you). Rules 1 to 3 are your word and are never replaced, so a Direct3D 12 game you put on
-`arm64` runs there without D3DMetal. When no runtime that has what the game requires runs on this macOS, the launch
-stops with a `gluon:` line saying so.
+place of <rule>", or "for D3DMetal"). A run requires a Direct3D 12 backend when its launch arguments ask for it (`-dx12`
+and the like, below); Direct3D 12 file names in the install route it to D3DMetal on `cx` but require nothing, since such
+a game may also run DX11; on `arm64` it keeps that runtime's own backends. It requires D3DMetal itself when
+`GLUON_D3D11` already names `d3dmetal` (a quirk, or you). Rules 1 to 3 are your word and are never replaced, so a
+Direct3D 12 game you put on `arm64` runs there without D3DMetal. When no runtime that has what the game requires runs on
+this macOS, the launch stops with a `gluon:` line saying so.
 
 The launcher then runs on `runtimes/<variant>` in `$GLUON_APP_SUPPORT`. When that runtime is not installed, the launch
 stops with a `gluon:` line on stderr, the launcher records `pendingRuntime` in the game's file and opens Gluon.app,

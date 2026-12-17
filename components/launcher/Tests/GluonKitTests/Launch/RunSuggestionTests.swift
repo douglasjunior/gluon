@@ -94,10 +94,16 @@ final class RunSuggestionTests: XCTestCase {
         }
     }
 
-    func testARoutedD3D12RunOnCxIsOfferedNothingBecauseArm64CannotRunD3D12() {
+    func testARunThatAsksForDirect3D12OnALaunchArgumentIsOfferedNothingBecauseArm64CannotRunIt() {
         XCTAssertNil(suggestion({ $0.directX = [] }, requirement: .direct3D12))
         XCTAssertNil(suggestion({ $0.directX = [.d3d11] }, requirement: .direct3D12))
-        XCTAssertNil(suggestion(requirement: .direct3D12), "the detected D3D12 game has no lower path to try")
+        XCTAssertNil(suggestion(requirement: .direct3D12), "a run that asks for D3D12 has no lower path to try")
+    }
+
+    func testAGameFoundOnlyByItsInstallFilesIsOfferedTheLowerPathThenArm64() {
+        XCTAssertEqual(suggestion(requirement: .none), .lowerDirectX(.d3d9))
+        XCTAssertEqual(suggestion({ $0.dismissedSuggestions = [.lowerDirectX(.d3d9)] }, requirement: .none),
+                       .variant(.arm64))
     }
 
     func testAGameSetToD3DMetalIsOfferedItsLowerPathButNoRuntimeWithoutD3DMetal() {
