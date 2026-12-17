@@ -24,7 +24,8 @@ struct DirectXView: View {
                 Button("Do this later") { model.presented = .postpone }.buttonStyle(TextAction())
             } trailing: {
                 HStack {
-                    Button("Back") { model.goToPreviousSetupStep(before: .directx) }.buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Back") { model.goToPreviousSetupStep(before: .directx) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
                     Button("Continue") { model.goToNextSetupStep(after: .directx) }.buttonStyle(FilledButton())
                         .disabled(!model.gptkImported).keyboardShortcut(.defaultAction)
                 }

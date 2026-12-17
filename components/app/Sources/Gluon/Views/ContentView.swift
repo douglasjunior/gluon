@@ -9,7 +9,6 @@ struct ContentView: View {
     /// the hidden title bar's strip, which macOS adds above it. Not resizable.
     static let windowSize = CGSize(width: 960, height: 600)
 
-
     /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.
     private var showsCredit: Bool { model.route == .welcome || model.route == .home }
 
