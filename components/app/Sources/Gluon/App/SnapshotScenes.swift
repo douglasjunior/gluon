@@ -250,6 +250,22 @@ enum SnapshotScenes {
             $0.steamCompatibilityNotice = SteamCompatibilityNotice.make(status: status, games: $0.games)
             $0.route = .home
         }),
+        // Every optional card at once: the left column scrolls between the title and the main actions.
+        ("09k-home-crowded", {
+            withGames($0)
+            $0.state.steamMode = .compatibility
+            $0.state.defaultForWindowsGames = true
+            $0.configDefault = false
+            $0.steamRunning = true
+            let status = SteamCompatibilityStatus(
+                steamBuild: "1800000000",
+                features: [.cegExtract: EnablerFeatureStatus(feature: .cegExtract, state: .failed,
+                                                             detail: "anchor not found")],
+                missingInterfaces: []
+            )
+            $0.steamCompatibilityNotice = SteamCompatibilityNotice.make(status: status, games: $0.games)
+            $0.route = .home
+        }),
     ]
 
     private static let dialogScenes: [SnapshotScene] = [

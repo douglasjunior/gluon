@@ -47,22 +47,16 @@ struct HomeView: View {
 
     // MARK: Left column: status cards and the main action
 
+    /// The title and the main actions stay in place; the cards between them scroll when they outgrow the window (a
+    /// compatibility notice, a pending default, a larger text size).
     private var left: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Gluon").font(.system(size: 34, weight: .bold)).foregroundColor(Theme.text1)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: status).font(.system(size: 13)).foregroundColor(Theme.text2)
-            actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
-                                       warn: !model.gptkImported,
-                                       button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
-            actionCard(ActionCardModel(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
-                                       warn: model.tryOutBroken, button: nil)) {
-                model.choice = .install
-                model.go(.connect)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) { statusCards }
             }
-            if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
-            if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
-            Spacer(minLength: 0)
             mainActions
             if model.steamChecked && !model.steamAvailable {
                 WarningLabel(text: Text("Steam was not found on this Mac. Install Steam, then reopen Gluon."))
@@ -71,6 +65,19 @@ struct HomeView: View {
                     .font(.system(size: 11)).foregroundColor(Theme.text3)
             }
         }.padding(.bottom, 24)
+    }
+
+    @ViewBuilder private var statusCards: some View {
+        actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
+                                   warn: !model.gptkImported,
+                                   button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
+        actionCard(ActionCardModel(icon: "gamecontroller", title: "Steam connection", subtitle: steamCardText,
+                                   warn: model.tryOutBroken, button: nil)) {
+            model.choice = .install
+            model.go(.connect)
+        }
+        if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
+        if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
     }
 
     @ViewBuilder private var mainActions: some View {
@@ -185,15 +192,16 @@ struct HomeView: View {
                 Button { model.syncHome() } label: { Label("Refresh list", systemImage: "arrow.clockwise") }
                     .buttonStyle(TextAction())
             }
-            ForEach(model.pendingRuntimes) { PendingRuntimeCard(pending: $0) }
-            if model.games.isEmpty {
-                emptyGames
-            } else {
-                ScrollView {
-                    VStack(spacing: 10) { ForEach(model.games) { game in GameCard(game: game, tag: gameTag) } }
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(model.pendingRuntimes) { PendingRuntimeCard(pending: $0) }
+                    if model.games.isEmpty {
+                        emptyGames
+                    } else {
+                        ForEach(model.games) { game in GameCard(game: game, tag: gameTag) }
+                    }
                 }
             }
-            Spacer(minLength: 0)
             footer
         }
     }
