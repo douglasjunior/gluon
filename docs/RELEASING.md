@@ -2,8 +2,9 @@
 
 A release is a GitHub Release with a semver tag (`v0.2.0`). Publishing one runs `.github/workflows/release.yml`, which
 makes sure the runtime of each variant is published, builds `Gluon-<version>.dmg` with the Steam tool, signs it,
-notarizes it and attaches the DMG and its `.sha256` to the release. The app gets its runtimes from the signed runtime
-catalog that `runtime.yml` publishes from `main` ([below](#the-runtime-catalog-key)). Build
+notarizes it and attaches the DMG and its `.sha256` to the release, plus a copy named `Gluon.dmg` so that
+`releases/latest/download/Gluon.dmg` (the README's link) always serves the latest one. The app gets its runtimes from
+the signed runtime catalog that `runtime.yml` publishes from `main` ([below](#the-runtime-catalog-key)). Build
 details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed and notarized is in
 [ADR 0023](adr/0023-developer-id-signed-and-notarized.md).
 

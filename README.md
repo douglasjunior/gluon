@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/douglasjunior/gluon/releases/latest"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Download Gluon.dmg"></a>
+  <a href="https://github.com/douglasjunior/gluon/releases/latest/download/Gluon.dmg"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Download Gluon.dmg"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-FF4F7B?style=flat-square" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15 or later">
@@ -76,7 +76,8 @@ Rosetta 2 is also needed for the default runtime; the setup app checks for it.
 
 ## 📦 Install
 
-**[⬇️ Download the latest `Gluon-x.y.z.dmg` from GitHub Releases](https://github.com/douglasjunior/gluon/releases/latest)**
+**[⬇️ Download the latest Gluon.dmg](https://github.com/douglasjunior/gluon/releases/latest/download/Gluon.dmg)** (all
+versions are on [GitHub Releases](https://github.com/douglasjunior/gluon/releases))
 
 1. Open the downloaded `.dmg` and drag **Gluon** into **Applications**. Run it from Applications, not from the disk
    image.
