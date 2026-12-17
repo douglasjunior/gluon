@@ -32,30 +32,15 @@ extension AppModel {
             previewMode = .install
             go(.preview)
         } else {
-            openCompat()
+            startTryOut()
         }
     }
 
-    /// "Try it without changing Steam": launches Steam with Gluon and records the choice.
-    func openCompat() {
+    /// "Try it without changing Steam": the try-out job gets the chosen runtime, then opens Steam with Gluon.
+    func startTryOut() {
         guard steamPath != nil else { return }
-        launchCompat(setDefault: setDefault) { [weak self] result in
-            guard let self else { return }
-            guard result.launched else {
-                compatNote = result.failure != nil
-                    ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
-                        + "reason; you can also go back and choose Install into Steam.")
-                    : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
-                return
-            }
-            state.steamMode = .compatibility
-            state.steamAppPath = steamPath
-            state.setupComplete = true
-            state.defaultForWindowsGames = setDefault
-            saveState()
-            route = .home
-            refreshHome()
-        }
+        previewMode = .tryOut
+        confirmSteamClosed(.openSteam) { [weak self] in self?.startJob() }
     }
 
     /// Home's "Install into Steam": the normal install flow, starting at its preview.
@@ -102,7 +87,7 @@ extension AppModel {
             guard let self else { return }
             Task { @MainActor in
                 if !self.dryRun, !(await SteamControl.quit()) {
-                    self.compatNote = Self.steamStillOpenMessage
+                    self.homeNote = Self.steamStillOpenMessage
                     return
                 }
                 done(await self.openSteamWithGluon(app: app, setDefault: setDefault))

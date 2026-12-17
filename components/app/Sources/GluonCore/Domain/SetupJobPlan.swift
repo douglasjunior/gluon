@@ -1,5 +1,5 @@
-/// Pure ordered step plan for each job (presentation resolves localized titles/details). An install gets its runtime
-/// before it quits Steam, so Steam stays usable during the long download.
+/// Pure ordered step plan for each job (presentation resolves localized titles/details). A setup (install or try-out)
+/// gets its runtime before it quits Steam, so Steam stays usable during the long download.
 public enum SetupJobPlan {
     public static func stepIDs(for kind: JobKind, setDefault: Bool) -> [String] {
         switch kind {
@@ -9,6 +9,8 @@ public enum SetupJobPlan {
                 ids.append(JobStepID.setDefault)
             }
             return ids + [JobStepID.reopen]
+        case .tryOut:
+            return [JobStepID.runtime, JobStepID.quit, JobStepID.openTryOut]
         case .restore:
             return [JobStepID.quit, JobStepID.remove, JobStepID.reopen]
         case .uninstall:
@@ -28,7 +30,10 @@ public enum SetupJobPlan {
 
     /// `steamTouched`: the install got past its runtime download to the step that quits Steam.
     public static func cancelOutcome(for kind: JobKind, steamTouched: Bool) -> CancelOutcome {
-        guard kind == .install else { return .home }
-        return steamTouched ? .undoThenConnect : .connect
+        switch kind {
+        case .install: return steamTouched ? .undoThenConnect : .connect
+        case .tryOut: return .connect   // Steam.app is never changed, and the next launch replaces what it registered.
+        case .restore, .uninstall: return .home
+        }
     }
 }

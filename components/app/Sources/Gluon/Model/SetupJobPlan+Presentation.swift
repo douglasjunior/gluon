@@ -11,7 +11,7 @@ struct JobStep: Equatable {
 extension SetupJobPlan {
     static func title(for kind: JobKind) -> String {
         switch kind {
-        case .install: return L("Setting up Gluon")
+        case .install, .tryOut: return L("Setting up Gluon")
         case .restore: return L("Restoring Steam")
         case .uninstall: return L("Removing Gluon")
         }
@@ -30,6 +30,7 @@ extension SetupJobPlan {
             case JobStepID.setDefault:
                 return JobStep(id: id, title: L("Use Gluon for Windows games"), detail: L("Windows-only games"))
             case JobStepID.reopen: return JobStep(id: id, title: L("Reopen Steam"), detail: waiting)
+            case JobStepID.openTryOut: return JobStep(id: id, title: L("Open Steam with Gluon"), detail: waiting)
             case JobStepID.remove: return JobStep(id: id, title: L("Remove Gluon from Steam"), detail: waiting)
             case JobStepID.files: return JobStep(id: id, title: L("Remove Gluon's files"), detail: waiting)
             default: return JobStep(id: id, title: id, detail: waiting)

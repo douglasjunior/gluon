@@ -62,7 +62,7 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - Completed: check icon + label, `status.ok`. Current: filled `accent.blue` pill with its number. Upcoming: outlined
   pill, number, `text.tertiary`. Pills are not clickable.
 - Shown on How should your games run, Check your Mac, DirectX 12, and on Connect, Preview and Progress during an
-  install. Hidden on Welcome, Home, and on Preview and Progress for Restore and Uninstall.
+  install or a try-out. Hidden on Welcome, Home, and on Preview and Progress for Restore and Uninstall.
 
 ### 1.5 Buttons and footer
 - **Primary:** blue (`accent.blue`), optionally with a leading SF Symbol (e.g. `arrow.down.circle`). Positive "Open
@@ -86,7 +86,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 - Gluon.app runs from anywhere, the disk image included: setup copies the Steam tool out of the bundle and downloads
   the runtimes ([ADR 0057](../adr/0057-downloaded-runtimes-and-per-game-variant.md)), so nothing points into the app.
 - **First run** (no `setup-complete` marker): Welcome → How should your games run → Check your Mac → DirectX 12 →
-  Connect to Steam → What changes in Steam and Install progress (only for "Install into Steam") → Home.
+  Connect to Steam → What changes in Steam (only for "Install into Steam") → Install progress → Home. Both choices go
+  through Install progress, which gets the chosen runtime first.
 - **Later launches:** Home. Setup screens are re-entered from Home cards; Restore and Uninstall start from Settings.
 - Every screen re-runs its checks on entry; saved state only decides where to start, never whether a step passed. Home
   re-reads Steam's state whenever Gluon becomes the active app.
@@ -293,6 +294,8 @@ an optional extra. The screen's job is to explain clearly how to get it.
     Steam** · **Prepare the Steam app** ("Preparing the Steam app. This can take a minute…") · **Use Gluon for Windows
     games** (only if the checkbox is on) · **Reopen Steam**. The runtime comes first so Steam stays open during the
     download.
+  - Try-out: **Get <runtime>** · **Quit Steam** · **Open Steam with Gluon** ("Opening Steam…"; when Steam cannot be
+    set up or opened, the reason and "you can also go back and choose Install into Steam").
   - Restore: Quit Steam · Remove Gluon from Steam · Reopen Steam. Uninstall: Quit Steam · Remove Gluon from Steam ·
     Remove Gluon's files.
 - **Footer:** left = **Show details** (last 30 log lines); right = **Cancel**, which asks "Undo the steps so far?"

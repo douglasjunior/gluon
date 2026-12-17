@@ -324,6 +324,29 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(GluonSettings.load(e.paths).defaultVariant, .cx)
     }
 
+    func testTryOutFlowSavesTheRuntimeChoiceAndOpensSteamWithGluon() async throws {
+        let (e, s) = try makeEnv()
+        _ = try config(e.paths, gameEntry)
+        var out: [String] = []
+        let r = try await testFlow(s).tryOut(defaultVariant: .cx, setDefault: true, onLine: { out.append($0) })
+        XCTAssertTrue(r.launched)
+        XCTAssertEqual(GluonSettings.load(e.paths).defaultVariant, .cx, "games that choose none use the chosen runtime")
+        XCTAssertTrue(try String(contentsOf: s.configFile).contains("\"0\""))
+        XCTAssertEqual(e.signed.opened.count, 1)
+        XCTAssertTrue(e.signed.signed.isEmpty, "a try-out never re-signs Steam.app")
+        XCTAssertTrue(out.contains { $0.hasPrefix("==> Opening Steam with Gluon") })
+    }
+
+    func testTryOutFlowNeedsTheRuntimeInstalledFirst() async throws {
+        let (e, s) = try makeEnv()
+        do {
+            _ = try await testFlow(s).tryOut(defaultVariant: .arm64, setDefault: false)
+            XCTFail("opened Steam without the arm64 runtime")
+        } catch {}
+        XCTAssertTrue(e.signed.opened.isEmpty)
+        XCTAssertNil(GluonSettings.load(e.paths).defaultVariant)
+    }
+
     func testInstallFlowDryRunChangesNothing() async throws {
         let (e, base) = try makeEnv()
         var s = base; s.dryRun = true

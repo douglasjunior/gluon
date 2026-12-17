@@ -13,8 +13,8 @@ extension AppModel {
     }
 
     func startJob() {
-        // Continue waits for a runtime choice, so an install always has one; removals do not use it.
-        if previewMode == .install, setupVariant == nil { return }
+        // Continue waits for a runtime choice, so a setup always has one; removals do not use it.
+        if previewMode.isSetup, setupVariant == nil { return }
         presented = nil
         progress.failed = false
         logLines = []
@@ -79,30 +79,14 @@ extension AppModel {
 
     private func runJob() async {
         let flow = SetupFlow(makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp))
-        let removing = previewMode.isRemoval
-        if !removing, !(await provideRuntime(flow)) { return }
+        if previewMode.isSetup, !(await provideRuntime(flow)) { return }
         guard await quitSteam() else { return }
-
-        let firstStep = removing ? JobStepID.remove : JobStepID.legacyCompat
-        progress.rows.begin(firstStep, removing ? L("Undoing the changes…") : L("Downloading from Valve…"))
-        do {
-            if removing {
-                try await flow.uninstall(onLine: logSink())
-            } else if let variant = setupVariant {
-                try await flow.install(defaultVariant: variant, skipGptk: true, setDefault: setDefault,
-                                       onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
-                                       onLine: logSink())
-            }
-            if Task.isCancelled { return }
-        } catch {
-            if Task.isCancelled { return }
-            reportFailure(error, defaultRow: firstStep)
-            return
-        }
+        guard await runSteamSteps(flow) else { return }
 
         completePendingRows()
         switch previewMode {
         case .install: await finishInstall()
+        case .tryOut: finishTryOut()
         case .restore: await finishRestore()
         case .uninstall: await finishUninstall()
         }
@@ -110,6 +94,54 @@ extension AppModel {
         try? await Task.sleep(nanoseconds: Self.finishPause)
         route = previewMode == .uninstall && !dryRun ? .welcome : .home
         refreshHome()
+    }
+
+    /// The job's work on Steam once Steam is closed. Returns false (row failed) when it did not complete.
+    private func runSteamSteps(_ flow: SetupFlow) async -> Bool {
+        let firstStep: String
+        switch previewMode {
+        case .install: firstStep = JobStepID.legacyCompat
+        case .tryOut: firstStep = JobStepID.openTryOut
+        case .restore, .uninstall: firstStep = JobStepID.remove
+        }
+        progress.rows.begin(firstStep, Self.firstStepDetail(previewMode))
+        do {
+            switch previewMode {
+            case .install:
+                guard let variant = setupVariant else { return false }
+                try await flow.install(defaultVariant: variant, skipGptk: true, setDefault: setDefault,
+                                       onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
+                                       onLine: logSink())
+            case .tryOut:
+                guard let variant = setupVariant else { return false }
+                let result = try await flow.tryOut(defaultVariant: variant, setDefault: setDefault, onLine: logSink())
+                if !result.launched {
+                    fail(firstStep, Self.tryOutFailure(result))
+                    return false
+                }
+            case .restore, .uninstall:
+                try await flow.uninstall(onLine: logSink())
+            }
+            return !Task.isCancelled
+        } catch {
+            if !Task.isCancelled { reportFailure(error, defaultRow: firstStep) }
+            return false
+        }
+    }
+
+    private static func firstStepDetail(_ kind: JobKind) -> String {
+        switch kind {
+        case .install: return L("Downloading from Valve…")
+        case .tryOut: return L("Opening Steam…")
+        case .restore, .uninstall: return L("Undoing the changes…")
+        }
+    }
+
+    private static func tryOutFailure(_ result: CompatLaunchResult) -> String {
+        result.failure != nil
+            ? L("Gluon could not set itself up in Steam, so it did not open Steam. Show details has the "
+                + "reason; you can also go back and choose Install into Steam.")
+            : L("Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam.")
     }
 
     /// First install row: the chosen runtime, downloaded while Steam is still open. Returns false (row failed) when
@@ -187,6 +219,15 @@ extension AppModel {
         await reopenSteamRow(app: steamPath)
         state.setupComplete = true
         state.steamMode = .installed
+        state.defaultForWindowsGames = setDefault
+        state.steamAppPath = steamPath
+        settings = GluonSettings.load(paths)
+        if dryRun, let variant = setupVariant { settings.defaultVariant = variant }
+    }
+
+    private func finishTryOut() {
+        state.setupComplete = true
+        state.steamMode = .compatibility
         state.defaultForWindowsGames = setDefault
         state.steamAppPath = steamPath
         settings = GluonSettings.load(paths)

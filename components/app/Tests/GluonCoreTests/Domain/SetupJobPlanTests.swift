@@ -9,6 +9,11 @@ final class SetupJobPlanTests: XCTestCase {
                        ["runtime", "quit", "legacycompat", "register", "enabler", "default", "reopen"])
     }
 
+    func testTryOutGetsTheRuntimeThenOpensSteamWithGluon() {
+        XCTAssertEqual(SetupJobPlan.stepIDs(for: .tryOut, setDefault: true), ["runtime", "quit", "open"],
+                       "Steam.app is not changed; the default goes with the launch")
+    }
+
     func testRemovalStepsDependOnTheKind() {
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .restore, setDefault: false), ["quit", "remove", "reopen"])
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .uninstall, setDefault: false), ["quit", "remove", "files"])
@@ -19,6 +24,8 @@ final class SetupJobPlanTests: XCTestCase {
 
     func testRemovalFlag() {
         XCTAssertFalse(JobKind.install.isRemoval)
+        XCTAssertFalse(JobKind.tryOut.isRemoval)
+        XCTAssertTrue(JobKind.tryOut.isSetup)
         XCTAssertTrue(JobKind.restore.isRemoval)
         XCTAssertTrue(JobKind.uninstall.isRemoval)
     }
@@ -27,6 +34,8 @@ final class SetupJobPlanTests: XCTestCase {
         XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: false), .connect,
                        "cancelled during the download: Steam was not touched")
         XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .install, steamTouched: true), .undoThenConnect)
+        XCTAssertEqual(SetupJobPlan.cancelOutcome(for: .tryOut, steamTouched: true), .connect,
+                       "a try-out never changes Steam.app")
         for kind in [JobKind.restore, .uninstall] {
             XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: true), .home)
             XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: false), .home)

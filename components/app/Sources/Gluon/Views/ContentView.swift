@@ -11,7 +11,7 @@ struct ContentView: View {
         case .variant: return 0
         case .check: return 1
         case .directx: return 2
-        case .connect, .preview, .progress: return model.previewMode == .install ? 3 : nil
+        case .connect, .preview, .progress: return model.previewMode.isSetup ? 3 : nil
         default: return nil
         }
     }

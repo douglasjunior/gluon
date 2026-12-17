@@ -61,7 +61,6 @@ final class AppModel: ObservableObject {
     @Published var choice: Choice = .install
     @Published var setDefault = false
     @Published var previewMode: JobKind = .install
-    @Published var compatNote: String?
     /// Whether "try it without changing Steam" can work with the Steam.app on this Mac (nil until checked; treated as
     /// yes).
     @Published var tryOutAvailable: Bool?

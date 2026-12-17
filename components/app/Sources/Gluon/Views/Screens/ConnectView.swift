@@ -33,7 +33,6 @@ struct ConnectView: View {
                             text: Text("Steam was not found on this Mac. Go back, install Steam, then check again.")
                         )
                     }
-                    if let note = model.compatNote { WarningLabel(text: Text(verbatim: note)) }
                 }.padding(2)
             }
             Spacer(minLength: 0)

@@ -142,11 +142,7 @@ public struct SetupFlow {
                         onStep: ((InstallStep) -> Void)? = nil, onLine: ((String) -> Void)? = nil) async throws {
         let out = Output(log: { onLine?($0) })
         guard setup.toolSourceIsComplete else { throw SetupError(setup.missingToolMessage) }
-        try runtimes.requireSupported(defaultVariant)
-        guard setup.dryRun || runtimes.store.installed(defaultVariant) != nil else {
-            throw SetupError("the \(defaultVariant.rawValue) runtime is not installed in "
-                + setup.paths.runtimeDir(defaultVariant).path)
-        }
+        try requireInstalled(defaultVariant)
 
         try await saveDefaultVariant(defaultVariant, out)
         if !skipGptk, defaultVariant.supportsD3DMetal { await checkGptk(out) }
@@ -159,6 +155,30 @@ public struct SetupFlow {
         if setDefault {
             onStep?(.setDefault)
             try await applyGlobalDefault(out)
+        }
+    }
+
+    // MARK: Try-out
+
+    /// Opens Steam with Gluon without changing Steam.app (`SteamSetup.launchCompat`), with `defaultVariant` as the
+    /// runtime of games that choose none. Like `install`, that runtime must be installed first (`provideRuntime`).
+    public func tryOut(defaultVariant: WineVariant, setDefault: Bool,
+                       onLine: ((String) -> Void)? = nil) async throws -> CompatLaunchResult {
+        let out = Output(log: { onLine?($0) })
+        try requireInstalled(defaultVariant)
+        try await saveDefaultVariant(defaultVariant, out)
+        out.heading("Opening Steam with Gluon (Steam.app is not changed)")
+        let result = await setup.launchCompat(setDefault: setDefault)
+        if let failure = result.failure { out.log("   Steam setup: \(failure)") }
+        if case .failed(let why) = result.mapping { out.log("   config.vdf: \(why)") }
+        return result
+    }
+
+    private func requireInstalled(_ variant: WineVariant) throws {
+        try runtimes.requireSupported(variant)
+        guard setup.dryRun || runtimes.store.installed(variant) != nil else {
+            throw SetupError("the \(variant.rawValue) runtime is not installed in "
+                + setup.paths.runtimeDir(variant).path)
         }
     }
 

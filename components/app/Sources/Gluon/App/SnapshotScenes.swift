@@ -85,6 +85,17 @@ enum SnapshotScenes {
             TaskRow(id: "reopen", title: L("Reopen Steam"), detail: L("Waiting"))]
     }
 
+    private static func tryOutTasks(_ model: AppModel) {
+        model.progress.title = L("Setting up Gluon")
+        model.previewMode = .tryOut
+        model.progress.failed = false
+        model.progress.rows = [
+            TaskRow(id: "runtime", title: L("Get %@", WineVariant.arm64.title),
+                    detail: L("Downloading… %@ of %@", "120 MB", "288 MB"), status: .running),
+            TaskRow(id: "quit", title: L("Quit Steam"), detail: L("Waiting")),
+            TaskRow(id: "open", title: L("Open Steam with Gluon"), detail: L("Waiting"))]
+    }
+
     private static func quitFailedTasks(_ model: AppModel) {
         installTasks(
             model,
@@ -142,13 +153,7 @@ enum SnapshotScenes {
             $0.route = .directx
         }),
         ("05-connect-install", { $0.choice = .install; $0.route = .connect }),
-        ("05b-connect-try-out", {
-            $0.choice = .compat
-            $0.compatNote = L(
-                "Gluon could not open Steam. Open Steam yourself, or go back and choose Install into Steam."
-            )
-            $0.route = .connect
-        }),
+        ("05b-connect-try-out", { $0.choice = .compat; $0.route = .connect }),
         ("05e-connect-install-only", { $0.tryOutAvailable = false; $0.route = .connect }),
         ("05c-connect-steam-missing", { $0.steamInstalls = []; $0.selectedSteam = nil; $0.route = .connect }),
         ("05d-connect-app-management", { $0.presented = .appManagement; $0.route = .connect }),
@@ -188,6 +193,7 @@ enum SnapshotScenes {
         }),
         ("08d-progress-quit-failed", { quitFailedTasks($0); $0.route = .progress }),
         ("08e-progress-restoring", { restoreTasks($0); $0.route = .progress }),
+        ("08g-progress-try-out", { tryOutTasks($0); $0.route = .progress }),
     ]
 
     private static let dialogScenes: [SnapshotScene] = [
