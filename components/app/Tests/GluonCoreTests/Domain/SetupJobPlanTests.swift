@@ -14,6 +14,21 @@ final class SetupJobPlanTests: XCTestCase {
                        "Steam.app is not changed; the default goes with the launch")
     }
 
+    func testTheFirstSteamStepFollowsTheRuntimeAndQuit() {
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .install), "legacycompat")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .tryOut), "open")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .restore), "remove")
+        XCTAssertEqual(SetupJobPlan.firstSteamStep(for: .uninstall), "remove")
+    }
+
+    func testOnlyAnInstallOffersRestoreInsteadOfBackAfterAFailure() {
+        XCTAssertNil(SetupJobPlan.exitAfterFailure(for: .install))
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .tryOut), .connect)
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .restore), .home)
+        XCTAssertEqual(SetupJobPlan.exitAfterFailure(for: .uninstall), .home)
+        XCTAssertEqual(SetupJobPlan.uninterruptibleSteps, ["enabler", "open"])
+    }
+
     func testRemovalStepsDependOnTheKind() {
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .restore, setDefault: false), ["quit", "remove", "reopen"])
         XCTAssertEqual(SetupJobPlan.stepIDs(for: .uninstall, setDefault: false), ["quit", "remove", "files"])

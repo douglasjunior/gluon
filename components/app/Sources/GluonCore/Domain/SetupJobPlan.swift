@@ -18,6 +18,16 @@ public enum SetupJobPlan {
         }
     }
 
+    /// The job's first step on Steam, once Steam is closed: what follows getting the runtime and quitting Steam.
+    public static func firstSteamStep(for kind: JobKind) -> String {
+        stepIDs(for: kind, setDefault: false).first { $0 != JobStepID.runtime && $0 != JobStepID.quit }
+            ?? JobStepID.quit
+    }
+
+    /// Steps that cannot stop half way: re-signing Steam.app, and opening Steam with Gluon (which saves the setup and
+    /// starts Steam). Cancel waits for them.
+    public static let uninterruptibleSteps: Set<String> = [JobStepID.enabler, JobStepID.openTryOut]
+
     /// Where cancelling a job leads.
     public enum CancelOutcome: Equatable, Sendable {
         /// A restore or uninstall stops where it is; the user is back on Home.
@@ -26,6 +36,12 @@ public enum SetupJobPlan {
         case connect
         /// An install that already began changing Steam is undone (`SetupFlow.uninstall`) first.
         case undoThenConnect
+    }
+
+    /// Where Back leads from a failed job. Nil for an install, which may have changed Steam.app and offers Restore Steam
+    /// instead.
+    public static func exitAfterFailure(for kind: JobKind) -> CancelOutcome? {
+        kind == .install ? nil : cancelOutcome(for: kind, steamTouched: false)
     }
 
     /// `steamTouched`: the install got past its runtime download to the step that quits Steam.

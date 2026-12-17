@@ -61,7 +61,7 @@ final class AppModel: ObservableObject {
     // MARK: Connect / preview
 
     @Published var choice: Choice = .install
-    @Published var setDefault = false
+    @Published var setDefault = SetupState().defaultForWindowsGames
     @Published var previewMode: JobKind = .install
     /// Whether "try it without changing Steam" can work with the Steam.app on this Mac (nil until checked; treated as
     /// yes).
@@ -105,8 +105,7 @@ final class AppModel: ObservableObject {
     var runtimeTasks: [WineVariant: Task<Bool, Never>] = [:]
     var catalogTask: Task<Void, Never>?
     lazy var suggestionPresenter = makeSuggestionPresenter()
-    /// Watches the launcher's game files while Home is shown, so it follows a game's run while Gluon is in the
-    /// background.
+    /// See `watchGameFiles`.
     var gameFilesWatcher: DirectoryWatcher?
     var afterQuitConfirm: (() -> Void)?
 

@@ -103,3 +103,36 @@ struct ProgressState {
     var rows: [TaskRow] = []
     var failed = false
 }
+
+/// A job to run, with what it needs: a setup carries the runtime it gets first.
+enum JobRequest {
+    case install(WineVariant), tryOut(WineVariant), restore, uninstall
+
+    /// Nil for a setup without a runtime choice, which Continue does not allow.
+    init?(kind: JobKind, variant: WineVariant?) {
+        switch (kind, variant) {
+        case (.install, let variant?): self = .install(variant)
+        case (.tryOut, let variant?): self = .tryOut(variant)
+        case (.install, nil), (.tryOut, nil): return nil
+        case (.restore, _): self = .restore
+        case (.uninstall, _): self = .uninstall
+        }
+    }
+
+    var kind: JobKind {
+        switch self {
+        case .install: return .install
+        case .tryOut: return .tryOut
+        case .restore: return .restore
+        case .uninstall: return .uninstall
+        }
+    }
+
+    /// The runtime a setup gets; nil for the removals.
+    var variant: WineVariant? {
+        switch self {
+        case .install(let variant), .tryOut(let variant): return variant
+        case .restore, .uninstall: return nil
+        }
+    }
+}

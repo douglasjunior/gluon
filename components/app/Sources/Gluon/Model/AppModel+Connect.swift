@@ -51,7 +51,7 @@ extension AppModel {
         go(.preview)
     }
 
-    // MARK: Closing Steam (shared by install, restore and the compat launch)
+    // MARK: Closing Steam (shared by the jobs and by Home's try-out launch)
 
     /// Runs `action` once Steam is closed as far as the user is concerned: immediately when it is not running (or in
     /// dry-run), otherwise after the user confirms the dialog. The quitting itself (macOS quit event, wait, timeout) is
@@ -78,29 +78,5 @@ extension AppModel {
     func cancelQuitPrompt() {
         presented = nil
         afterQuitConfirm = nil
-    }
-
-    /// Registers Gluon (and, if asked, makes it the default), then opens Steam without modifying Steam.app.
-    func launchCompat(setDefault: Bool, done: @escaping @MainActor (CompatLaunchResult) -> Void) {
-        guard let app = knownSteamApp else { return }
-        confirmSteamClosed(.openSteam) { [weak self] in
-            guard let self else { return }
-            Task { @MainActor in
-                if !self.dryRun, !(await SteamControl.quit()) {
-                    self.homeNote = Self.steamStillOpenMessage
-                    return
-                }
-                done(await self.openSteamWithGluon(app: app, setDefault: setDefault))
-            }
-        }
-    }
-
-    /// Try-out mode's launch, with what went wrong in the log.
-    func openSteamWithGluon(app: String, setDefault: Bool) async -> CompatLaunchResult {
-        if dryRun { add("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam with it") }
-        let result = await makeSetup(app: app).launchCompat(setDefault: setDefault)
-        if let failure = result.failure { add("Steam setup: \(failure)") }
-        if case .failed(let why) = result.mapping { add("config.vdf: \(why)") }
-        return result
     }
 }

@@ -40,7 +40,9 @@ extension AppModel {
     /// it has one.
     func watchGameFiles(_ on: Bool) {
         guard on != (gameFilesWatcher != nil), !dryRun else { return }
-        gameFilesWatcher = on ? DirectoryWatcher(directory: paths.gamesDir) { [weak self] in self?.refreshHome() } : nil
+        gameFilesWatcher = on
+            ? DirectoryWatcher(directory: paths.gamesDir) { [weak self] in self?.refreshGameStates() }
+            : nil
     }
 
     /// Re-reads Home and writes a pending choice. Run when Gluon starts on Home and when it comes back to the front,
@@ -64,8 +66,15 @@ extension AppModel {
     func openSteam() {
         guard let app = knownSteamApp else { return }
         if state.steamMode == .compatibility {
-            launchCompat(setDefault: state.defaultForWindowsGames) { [weak self] result in
-                Task { await self?.finishHomeLaunch(result, app: app) }
+            confirmSteamClosed(.openSteam) { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if !self.dryRun, !(await SteamControl.quit()) {
+                        self.homeNote = Self.steamStillOpenMessage
+                        return
+                    }
+                    await self.openSteamWithGluon(app: app)
+                }
             }
         } else if !dryRun {
             Task {
@@ -153,16 +162,17 @@ extension AppModel {
     private func reopenSteam(app: String) async {
         guard !dryRun else { return }
         if state.steamMode == .compatibility {
-            let result = await openSteamWithGluon(app: app, setDefault: state.defaultForWindowsGames)
-            await finishHomeLaunch(result, app: app)
+            await openSteamWithGluon(app: app)
         } else {
             _ = await SteamControl.launch(appPath: app)
         }
     }
 
-    /// Gluon quits Steam before a try-out launch from Home; when it then cannot set itself up, Steam opens without it
+    /// Try-out mode's launch from Home, once Steam is closed. When Gluon cannot set itself up, Steam opens without it
     /// rather than staying closed, and Home says so.
-    private func finishHomeLaunch(_ result: CompatLaunchResult, app: String) async {
+    private func openSteamWithGluon(app: String) async {
+        let result = await SetupFlow(makeSetup(app: app))
+            .openSteamWithGluon(setDefault: state.defaultForWindowsGames, onLine: logSink())
         guard result.failure != nil else { return }
         homeNote = L("Gluon could not set itself up in Steam, so Steam opened without it. Try again, or use Install "
             + "into Steam.")

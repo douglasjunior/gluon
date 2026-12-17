@@ -342,7 +342,9 @@ final class SetupTests: XCTestCase {
         do {
             _ = try await testFlow(s).tryOut(defaultVariant: .arm64, setDefault: false)
             XCTFail("opened Steam without the arm64 runtime")
-        } catch {}
+        } catch {
+            XCTAssertTrue("\(error)".contains("arm64 runtime is not installed"))
+        }
         XCTAssertTrue(e.signed.opened.isEmpty)
         XCTAssertNil(GluonSettings.load(e.paths).defaultVariant)
     }

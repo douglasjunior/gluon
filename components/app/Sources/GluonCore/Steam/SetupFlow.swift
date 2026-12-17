@@ -160,14 +160,23 @@ public struct SetupFlow {
 
     // MARK: Try-out
 
-    /// Opens Steam with Gluon without changing Steam.app (`SteamSetup.launchCompat`), with `defaultVariant` as the
-    /// runtime of games that choose none. Like `install`, that runtime must be installed first (`provideRuntime`).
+    /// Sets Gluon up for a try-out, with `defaultVariant` as the runtime of games that choose none, and opens Steam
+    /// with it. Like `install`, that runtime must be installed first (`provideRuntime`).
     public func tryOut(defaultVariant: WineVariant, setDefault: Bool,
                        onLine: ((String) -> Void)? = nil) async throws -> CompatLaunchResult {
-        let out = Output(log: { onLine?($0) })
         try requireInstalled(defaultVariant)
-        try await saveDefaultVariant(defaultVariant, out)
+        try await saveDefaultVariant(defaultVariant, Output(log: { onLine?($0) }))
+        return await openSteamWithGluon(setDefault: setDefault, onLine: onLine)
+    }
+
+    /// Opens Steam with Gluon without changing Steam.app (`SteamSetup.launchCompat`): the try-out's launch, from setup
+    /// and from Home. Steam must be closed.
+    public func openSteamWithGluon(setDefault: Bool, onLine: ((String) -> Void)? = nil) async -> CompatLaunchResult {
+        let out = Output(log: { onLine?($0) })
         out.heading("Opening Steam with Gluon (Steam.app is not changed)")
+        if setup.dryRun {
+            out.log("[dry-run] would register Gluon, copy the anchors, update config.vdf and open Steam")
+        }
         let result = await setup.launchCompat(setDefault: setDefault)
         if let failure = result.failure { out.log("   Steam setup: \(failure)") }
         if case .failed(let why) = result.mapping { out.log("   config.vdf: \(why)") }

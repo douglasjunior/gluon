@@ -12,7 +12,7 @@ public final class DirectoryWatcher {
         let descriptor = open(directory.path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
         source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor,
-                                                           eventMask: [.write, .delete, .rename], queue: .main)
+                                                           eventMask: .write, queue: .main)
         source.setEventHandler { MainActor.assumeIsolated { onChange() } }
         source.setCancelHandler { close(descriptor) }
         source.resume()
