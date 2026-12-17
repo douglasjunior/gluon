@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/douglasjunior/gluon/releases/latest"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Baixar Gluon.dmg"></a>
+  <a href="https://github.com/douglasjunior/gluon/releases/latest/download/Gluon.dmg"><img src="https://img.shields.io/badge/download-Gluon.dmg-4169E1?style=flat-square&logo=apple&logoColor=white" alt="Baixar Gluon.dmg"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-FF4F7B?style=flat-square" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/macOS-15%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 15 ou mais recente">
@@ -78,7 +78,8 @@ O Rosetta 2 também é necessário para o runtime padrão; o app de configuraç�
 
 ## 📦 Instalar
 
-**[⬇️ Baixe o `Gluon-x.y.z.dmg` mais recente nos Releases do GitHub](https://github.com/douglasjunior/gluon/releases/latest)**
+**[⬇️ Baixe o Gluon.dmg mais recente](https://github.com/douglasjunior/gluon/releases/latest/download/Gluon.dmg)** (todas
+as versões estão nos [Releases do GitHub](https://github.com/douglasjunior/gluon/releases))
 
 1. Abra o `.dmg` baixado e arraste o **Gluon** para **Aplicativos**. Execute-o a partir de Aplicativos, não da imagem de
    disco.
@@ -104,7 +105,7 @@ O Steam é fechado e reaberto durante a configuração, então salve o que estiv
 <details>
 <summary>Verificar o download</summary>
 
-Cada release também tem um arquivo `.sha256`: `shasum -a 256 -c Gluon-<version>.dmg.sha256`.
+Cada release também tem um arquivo `.sha256`: `shasum -a 256 -c Gluon.dmg.sha256`.
 
 </details>
 

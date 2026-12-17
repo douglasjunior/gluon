@@ -1,6 +1,6 @@
 # Building Gluon from source
 
-Most people should install the released `Gluon-x.y.z.dmg` (see the [README](../README.md)). This page is for developers
+Most people should install the released `Gluon.dmg` (see the [README](../README.md)). This page is for developers
 who want to build, test or package Gluon themselves. Project conventions are in [CONTRIBUTING.md](../CONTRIBUTING.md);
 how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -243,7 +243,7 @@ Manual validation steps: [Testing in Steam](#testing-in-steam) below.
 ## Build the app and the DMG
 
 ```bash
-./scripts/package-app.sh --version X.Y.Z   # -> dist/Gluon-<version>.dmg + .sha256
+./scripts/package-app.sh --version X.Y.Z   # -> dist/Gluon.dmg + .sha256
 ```
 
 ```text
@@ -310,7 +310,7 @@ and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables
 - `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example
   `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The
   workflow derives the version from the tag, makes sure both runtimes are published (`runtime.yml`), builds the DMG with
-  `package-app.sh --version <version>` and uploads `Gluon-<version>.dmg` and `.sha256` to that Release. It can also be started by hand
+  `package-app.sh --version <version>` and uploads `Gluon.dmg` and `.sha256` to that Release. It can also be started by hand
   (`workflow_dispatch`, with a version input), in which case the DMG is a workflow artifact. With the signing secrets
   the DMG is Developer ID signed and notarized and a release without a working identity fails; without them it is ad
   hoc and the release notes say so ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)).

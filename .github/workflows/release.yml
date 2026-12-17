@@ -1,5 +1,5 @@
-# Builds Gluon-<version>.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release, with a copy named
-# Gluon.dmg that releases/latest/download/Gluon.dmg serves.
+# Builds Gluon.dmg on macOS and attaches it (+ .sha256) to the published GitHub Release; the fixed name lets
+# releases/latest/download/Gluon.dmg serve the latest one.
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
 # release notes; this workflow builds the DMG and uploads both assets to that Release. The app embeds the Steam tool and
 # downloads the runtimes through the signed runtime catalog that runtime.yml publishes from main (ADR 0057); the
@@ -100,9 +100,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          cp "dist/Gluon-${VERSION}.dmg" dist/Gluon.dmg
-          gh release upload "$TAG" "dist/Gluon-${VERSION}.dmg" "dist/Gluon-${VERSION}.dmg.sha256" dist/Gluon.dmg --clobber
+        run: gh release upload "$TAG" dist/Gluon.dmg dist/Gluon.dmg.sha256 --clobber
 
       - name: Note in the release that it is not signed
         if: github.event_name == 'release' && env.SIGN != 'true'
@@ -123,8 +121,8 @@ jobs:
         with:
           name: Gluon-${{ steps.version.outputs.version }}
           path: |
-            dist/Gluon-${{ steps.version.outputs.version }}.dmg
-            dist/Gluon-${{ steps.version.outputs.version }}.dmg.sha256
+            dist/Gluon.dmg
+            dist/Gluon.dmg.sha256
 
       - name: Delete the signing material
         if: always() && env.SIGN == 'true'

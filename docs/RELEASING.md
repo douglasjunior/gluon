@@ -1,8 +1,8 @@
 # Releasing Gluon
 
 A release is a GitHub Release with a semver tag (`v0.2.0`). Publishing one runs `.github/workflows/release.yml`, which
-makes sure the runtime of each variant is published, builds `Gluon-<version>.dmg` with the Steam tool, signs it,
-notarizes it and attaches the DMG and its `.sha256` to the release, plus a copy named `Gluon.dmg` so that
+makes sure the runtime of each variant is published, builds `Gluon.dmg` with the Steam tool, signs it,
+notarizes it and attaches the DMG and its `.sha256` to the release. The name is the same in every release, so
 `releases/latest/download/Gluon.dmg` (the README's link) always serves the latest one. The app gets its runtimes from
 the signed runtime catalog that `runtime.yml` publishes from `main` ([below](#the-runtime-catalog-key)). Build
 details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed and notarized is in
@@ -184,8 +184,8 @@ Download the DMG of the release the way a user does (in a browser, so it is quar
 ```bash
 codesign -dv --verbose=2 /Applications/Gluon.app      # Team ID, and "runtime" among the flags
 spctl --assess -vv --type execute /Applications/Gluon.app   # accepted, source=Notarized Developer ID
-spctl --assess -vv --type open --context context:primary-signature Gluon-0.2.0.dmg
-xcrun stapler validate Gluon-0.2.0.dmg                # the stapled ticket
+spctl --assess -vv --type open --context context:primary-signature Gluon.dmg
+xcrun stapler validate Gluon.dmg                # the stapled ticket
 ```
 
 `package-app.sh` runs the same checks while verifying the DMG. A rejected notarization prints a submission id, and

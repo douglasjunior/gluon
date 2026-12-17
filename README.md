@@ -102,7 +102,7 @@ Steam is closed and reopened during setup, so save what you are doing first.
 <details>
 <summary>Verify the download</summary>
 
-Each release also has a `.sha256` file: `shasum -a 256 -c Gluon-<version>.dmg.sha256`.
+Each release also has a `.sha256` file: `shasum -a 256 -c Gluon.dmg.sha256`.
 
 </details>
 

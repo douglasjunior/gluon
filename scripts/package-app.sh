@@ -1,5 +1,5 @@
 #!/bin/bash
-# Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
+# Packages Gluon.app into dist/Gluon.dmg (+ .sha256); the version is in the app and the release, not the file name.
 #
 # Usage: ./scripts/package-app.sh [--version X.Y.Z] [--compression ulmo|ulfo|udzo] [--no-verify] [--sign <identity>]
 #                                 [--no-notarize]
@@ -28,7 +28,7 @@ README_EN2="" README_PT2=""
 
 usage() {
   comment_block <<'EOF'
-Packages Gluon.app into dist/Gluon-<version>.dmg (+ .sha256).
+Packages Gluon.app into dist/Gluon.dmg (+ .sha256).
 
 Usage: ./scripts/package-app.sh [--version X.Y.Z] [--compression ulmo|ulfo|udzo] [--no-verify] [--sign <identity>]
                                 [--no-notarize]
@@ -281,7 +281,7 @@ EOF
 # 5a. Disk image contents and the DMG itself.
 create_dmg() {
   local vol="Gluon $VERSION" stage_dir="$ROOT/build/dmg/stage"
-  DMG="$ROOT/dist/Gluon-$VERSION.dmg"
+  DMG="$ROOT/dist/Gluon.dmg"
   log "Assembling the disk image contents ($vol)"
   rm -rf "$ROOT/build/dmg"
   mkdir -p "$stage_dir"
@@ -313,7 +313,7 @@ sign_and_notarize_dmg() {
     xcrun stapler staple "$DMG" || die "stapler staple failed"
   fi
   # After stapling: stapling changes the file.
-  (cd "$ROOT/dist" && shasum -a 256 "Gluon-$VERSION.dmg" >"Gluon-$VERSION.dmg.sha256")
+  (cd "$ROOT/dist" && shasum -a 256 Gluon.dmg >Gluon.dmg.sha256)
 }
 
 detach_dmg() { hdiutil detach -quiet -force "$MNT" >/dev/null 2>&1 || true; }
