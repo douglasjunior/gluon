@@ -7,8 +7,8 @@
  *
  * Verdict: no first CPU store to a new dynamic buffer, made after the GPU has read it, takes more than STALL_MS of
  * CPU time (the stall is the time spent retrying the fault, so it counts as CPU time of the storing thread, while
- * being preempted does not). Exits 0 when none does. Where the memory starts is printed as a diagnostic only: a stall
- * is what breaks games, and the address is one way to avoid it.
+ * being preempted does not). Exits 0 when none does. Where the memory starts is printed but is not part of the verdict
+ * here, because a stall is what breaks games; d3d11_small_placed_memory_test.c checks the alignment.
  *
  * Built twice. By default the program itself lacks NX_COMPAT, so Wine makes every page executable from the start. With
  * LATE_LOAD the program has NX_COMPAT and loads nx_incompatible_module.dll (which lacks it) only after the buffers

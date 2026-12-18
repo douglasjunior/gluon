@@ -528,7 +528,7 @@ main() {
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
   run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
-  # The compiler used to hang on a loop inside a constant branch, so these two run under a timeout.
+  # A loop inside a constant branch can hang the compiler, so these two run under a timeout.
   run_check "the shader compiler builds games' shaders and reflection is complete (32-bit)" 1 "" \
     with_timeout 120 "$PFX" gluon_wined3d "$SAMPLES/d3dcompiler_test32.exe"
   run_check "the shader compiler builds games' shaders and reflection is complete" 1 "" \
@@ -551,6 +551,12 @@ main() {
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_argument_buffer_test32.exe"
   run_check "DXMT small placed buffers share host pages in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_small_placed_memory_test32.exe"
+  run_check "DXMT placed memory of random sizes keeps its contents and goes back in a 32-bit process" 1 \
+    "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_stress_test32.exe"
+  run_check "DXMT places small buffers in a fragmented address space of a 32-bit process" 1 \
+    "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_fragmented_test32.exe"
   run_check "DXMT drops draw calls without a vertex shader" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_no_vertex_shader_test.exe"
   run_check "DXMT drops draw calls without a vertex shader (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \

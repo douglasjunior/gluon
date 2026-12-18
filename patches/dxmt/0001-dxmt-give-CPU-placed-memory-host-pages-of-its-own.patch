@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Douglas Nassif Roma Junior <nassifrroma@gmail.com>
-Date: Thu, 17 Dec 2026 01:48:06 -0300
+Date: Fri, 18 Dec 2026 00:50:07 -0300
 Subject: [PATCH] dxmt: give CPU-placed memory host pages of its own
 
 A 32-bit process cannot address the memory Metal allocates, so DXMT
@@ -19,16 +19,20 @@ for memory shared with a graphics device, so nothing but placed memory
 lives on those pages and a runtime can tell the memory is never code.
 Allocations of up to 256 KB share 1 MB slabs, one run of host pages
 each, so a small buffer costs 16 KB of address space rather than a
-64 KB allocation granule; larger ones get a region each. Freed runs are
-reused, and empty slabs are released but one.
+64 KB allocation granule; larger ones get a region each, and so does a
+small one when the address space has no room left for a slab. Freed
+runs are reused, and empty slabs are released but one.
 
 One function returns the pointer and the length the Metal buffer must
 be created with, and every placed allocation uses it, the ring
 allocator's blocks included, which own their memory and release it the
 same way. It throws MTLD3DError when the memory cannot be allocated, so
 a 32-bit process that runs out of address space fails the call that
-needed the memory instead of wrapping a null pointer. Other processes
-keep DXMT_PAGE_SIZE aligned memory, as before.
+needed the memory instead of wrapping a null pointer.
+
+Other processes behave as before: buffers and the dummy constant buffer
+keep DXMT_PAGE_SIZE aligned memory, the ring blocks keep malloc and
+free.
 
 diff --git a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
 index 9a4139d..db8be50 100644
@@ -108,7 +112,7 @@ index 56e9e76..01a75eb 100644
    }
  
 diff --git a/src/dxmt/dxmt_ring_bump_allocator.hpp b/src/dxmt/dxmt_ring_bump_allocator.hpp
-index 5c92d92..3450b2f 100644
+index 5c92d92..4ce2a12 100644
 --- a/src/dxmt/dxmt_ring_bump_allocator.hpp
 +++ b/src/dxmt/dxmt_ring_bump_allocator.hpp
 @@ -4,6 +4,7 @@
@@ -119,16 +123,33 @@ index 5c92d92..3450b2f 100644
  #include <mutex>
  #include <queue>
  
-@@ -97,7 +98,7 @@ public:
+@@ -81,6 +82,16 @@ private:
+   WMTBufferInfo buffer_info_;
+ };
+ 
++// Frees the memory of a staging block: placed memory in a 32-bit process, heap memory elsewhere.
++inline void
++free_block_memory(void *ptr) {
++#ifdef __i386__
++  wsi::free_placed_memory(ptr);
++#else
++  free(ptr);
++#endif
++}
++
+ class StagingBufferBlockAllocator {
+ public:
+   StagingBufferBlockAllocator(WMT::Device device, WMTResourceOptions block_options, bool placed_buffer = true) {
+@@ -97,7 +108,7 @@ public:
  
      ~Block() {
        if (mapped_address) {
 -        free(mapped_address);
-+        wsi::free_placed_memory(mapped_address);
++        free_block_memory(mapped_address);
          mapped_address = nullptr;
        }
      };
-@@ -116,11 +117,15 @@ public:
+@@ -116,11 +127,19 @@ public:
    Block
    allocate(size_t block_size) {
      Block block{};
@@ -138,9 +159,13 @@ index 5c92d92..3450b2f 100644
 -    info.memory.set(block.mapped_address);
      info.length = block_size;
 +    if (placed_buffer_) {
++#ifdef __i386__
 +      auto placed = wsi::allocate_placed_memory(block_size);
 +      block.mapped_address = placed.ptr;
 +      info.length = placed.length;
++#else
++      block.mapped_address = malloc(block_size);
++#endif
 +    }
 +    info.memory.set(block.mapped_address);
      block.buffer = device_.newBuffer(info);
@@ -242,7 +267,7 @@ index 0bf8a3b..b12314c 100644
 +
 +} // namespace dxmt::wsi
 diff --git a/src/util/wsi_platform_win32.cpp b/src/util/wsi_platform_win32.cpp
-index b17cb61..80ef48f 100644
+index b17cb61..7f758a5 100644
 --- a/src/util/wsi_platform_win32.cpp
 +++ b/src/util/wsi_platform_win32.cpp
 @@ -1,5 +1,12 @@
@@ -258,7 +283,7 @@ index b17cb61..80ef48f 100644
  
  namespace dxmt::wsi {
  
-@@ -9,4 +16,160 @@ void *aligned_malloc(size_t size, size_t alignment) {
+@@ -9,4 +16,171 @@ void *aligned_malloc(size_t size, size_t alignment) {
  
  void aligned_free(void *ptr) { return _aligned_free(ptr); }
  
@@ -305,7 +330,8 @@ index b17cb61..80ef48f 100644
 +
 +/**
 + * Placed memory of a 32-bit process. Small allocations take runs of host pages in shared slabs, so a 4 KB buffer
-+ * costs one host page of address space rather than an allocation granule; the others take a region each. Freed runs
++ * costs one host page of address space rather than an allocation granule; the others take a region each, and so
++ * does a small one when the address space has no room left for a slab. Freed runs
 + * are used again, and a slab with nothing left in it is released, except one, kept for the next allocation so that a
 + * buffer created and destroyed in a loop does not reserve and release a slab each time.
 + */
@@ -313,25 +339,26 @@ index b17cb61..80ef48f 100644
 +public:
 +  PlacedMemory
 +  allocate(size_t size) {
++    if (size > SIZE_MAX - (host_page_size - 1))
++      throw_allocation_failure(size);
 +    size_t pages = size ? (size + host_page_size - 1) / host_page_size : 1;
 +    size_t length = pages * host_page_size;
-+    if (pages > max_slab_pages) {
-+      void *ptr = allocate_graphics_memory(length);
-+      if (!ptr)
-+        throw_allocation_failure(length);
-+      return {ptr, length};
++    if (pages > max_slab_pages)
++      return allocate_region(length);
++    {
++      std::lock_guard<dxmt::mutex> lock(mutex_);
++      for (auto &[base, slab] : slabs_) {
++        if (void *ptr = take(base, slab, pages))
++          return {ptr, length};
++      }
++      if (void *base = allocate_graphics_memory(slab_size)) {
++        auto &[address, slab] = *slabs_.emplace(reinterpret_cast<uintptr_t>(base), Slab{}).first;
++        empty_slabs_++;
++        return {take(address, slab, pages), length};
++      }
 +    }
-+    std::lock_guard<dxmt::mutex> lock(mutex_);
-+    for (auto &[base, slab] : slabs_) {
-+      if (void *ptr = take(base, slab, pages))
-+        return {ptr, length};
-+    }
-+    void *base = allocate_graphics_memory(slab_size);
-+    if (!base)
-+      throw_allocation_failure(slab_size);
-+    auto &[address, slab] = *slabs_.emplace(reinterpret_cast<uintptr_t>(base), Slab{}).first;
-+    empty_slabs_++;
-+    return {take(address, slab, pages), length};
++    // The address space is fragmented: no contiguous slab is left, but the run itself may still fit in a hole.
++    return allocate_region(length);
 +  }
 +
 +  void
@@ -349,6 +376,15 @@ index b17cb61..80ef48f 100644
 +  }
 +
 +private:
++  // A region of its own, which free() releases: an allocation too large for a slab, or one made when no slab could be.
++  static PlacedMemory
++  allocate_region(size_t length) {
++    void *ptr = allocate_graphics_memory(length);
++    if (!ptr)
++      throw_allocation_failure(length);
++    return {ptr, length};
++  }
++
 +  struct Slab {
 +    uint64_t used = 0;              // one bit per host page
 +    uint8_t run_pages[slab_pages]{}; // at the first page of each allocation, its number of pages

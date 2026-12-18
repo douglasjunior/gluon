@@ -30,6 +30,9 @@ readonly SAMPLES=(
   "d3d11_placed_memory:32:d3d11,dxgi:nx+-DLATE_LOAD:d3d11_placed_memory_late" "nx_incompatible_module:32::dll+nonx"
   # The address space of small placed buffers (see d3d11_small_placed_memory_test.c).
   "d3d11_small_placed_memory:32:d3d11,dxgi:nonx"
+  # The bookkeeping of placed memory (see d3d11_placed_memory_stress_test.c) and its fallback in a fragmented address
+  # space (see d3d11_placed_memory_fragmented_test.c).
+  "d3d11_placed_memory_stress:32:d3d11,dxgi:nonx" "d3d11_placed_memory_fragmented:32:d3d11,dxgi:nonx"
   # The argument buffer ring sample (see d3d11_argument_buffer_test.c).
   "d3d11_argument_buffer:32:d3d11,dxgi:nonx"
   # The draw calls without a vertex shader sample (see d3d11_no_vertex_shader_test.c), in both bitnesses.
