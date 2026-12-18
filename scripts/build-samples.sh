@@ -9,13 +9,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 readonly OUT="$ROOT/tests/samples/bin"
-# One row per executable: <source>:<bits>:<libraries>:<options>[:<output name>]
-#   source           tests/samples/<source>_test.c
-#   bits             64 builds <output>_test.exe, 32 builds <output>_test32.exe
+# One row per program or DLL: <source>:<bits>:<libraries>:<options>[:<output name>]
+#   source           tests/samples/<source>_test.c (tests/samples/<source>.c for a DLL)
+#   bits             64 builds <output>_test.exe, 32 builds <output>_test32.exe (a DLL: <output>.dll either way)
 #   libraries        comma-separated import libraries
-#   options          "+"-separated: windows (a GUI program, like a game; the default is a console program), nonx (linked
-#                    without NX_COMPAT, like many 32-bit games: Wine then maps every page of the process executable),
-#                    nx (with NX_COMPAT), -D<name> (a macro of the source)
+#   options          "+"-separated: windows (a GUI program, like a game; the default is a console program), dll (a DLL
+#                    the programs load), nonx (linked without NX_COMPAT, like many 32-bit games: Wine then maps every
+#                    page of the process executable), nx (with NX_COMPAT), -D<name> (a macro of the source)
 #   output name      defaults to the source name
 readonly SAMPLES=(
   "d3d9:64:d3d9:" "d3d10:64:d3d10,dxgi:" "d3d10:32:d3d10,dxgi:" "d3dcompiler:64:d3d10:" "d3dcompiler:32:d3d10:"
@@ -26,7 +26,9 @@ readonly SAMPLES=(
   "x87_callee_saved:32::"
   # The placed memory samples (see d3d11_placed_memory_test.c): the second one loads a DLL without NX_COMPAT late.
   "d3d11_placed_memory:32:d3d11,dxgi:nonx"
-  "d3d11_placed_memory:32:d3d11,dxgi:nx+-DLATE_LOAD:d3d11_placed_memory_late"
+  "d3d11_placed_memory:32:d3d11,dxgi:nx+-DLATE_LOAD:d3d11_placed_memory_late" "nx_incompatible_module:32::dll+nonx"
+  # The address space of small placed buffers (see d3d11_small_placed_memory_test.c).
+  "d3d11_small_placed_memory:32:d3d11,dxgi:nonx"
   # The argument buffer ring sample (see d3d11_argument_buffer_test.c).
   "d3d11_argument_buffer:32:d3d11,dxgi:nonx"
   # The draw calls without a vertex shader sample (see d3d11_no_vertex_shader_test.c), in both bitnesses.
@@ -43,7 +45,8 @@ readonly STANDINS=(
 # build_sample <source> <bits> <libraries> <options> [<output name>]
 build_sample() {
   local source="$1" bits="$2" libs="$3" options="$4" output="${5:-$1}" triplet suffix="" lib option
-  local link_flags=() lib_names=() option_names=()
+  local input="$ROOT/tests/samples/${source}_test.c" target
+  local gcc_args=() lib_names=() option_names=()
   if [[ "$bits" == 32 ]]; then
     triplet=i686-w64-mingw32
     suffix=32
@@ -52,28 +55,26 @@ build_sample() {
   fi
   IFS=, read -r -a lib_names <<<"$libs"
   for lib in ${lib_names[@]+"${lib_names[@]}"}; do
-    link_flags+=("-l$lib")
+    gcc_args+=("-l$lib")
   done
+  target="${output}_test$suffix.exe"
   IFS=+ read -r -a option_names <<<"$options"
   for option in ${option_names[@]+"${option_names[@]}"}; do
     case "$option" in
-      windows) link_flags+=(-mwindows) ;;
-      nonx) link_flags+=("-Wl,--disable-nxcompat") ;;
-      nx) link_flags+=("-Wl,--nxcompat") ;;
-      -D*) link_flags+=("$option") ;;
+      windows) gcc_args+=(-mwindows) ;;
+      dll)
+        gcc_args+=(-shared)
+        input="$ROOT/tests/samples/$source.c"
+        target="$output.dll"
+        ;;
+      nonx) gcc_args+=("-Wl,--disable-nxcompat") ;;
+      nx) gcc_args+=("-Wl,--nxcompat") ;;
+      -D*) gcc_args+=("$option") ;;
       *) die "$source: unknown sample option $option" ;;
     esac
   done
-  log "${output}_test$suffix"
-  "$triplet-gcc" -O1 -Wall -o "$OUT/${output}_test$suffix.exe" "$ROOT/tests/samples/${source}_test.c" \
-    ${link_flags[@]+"${link_flags[@]}"} -luuid
-}
-
-# The DLL without NX_COMPAT that d3d11_placed_memory_late_test loads after its buffers exist.
-build_nx_incompatible_module() {
-  log "nx_incompatible_module"
-  i686-w64-mingw32-gcc -O1 -Wall -shared -Wl,--disable-nxcompat -o "$OUT/nx_incompatible_module.dll" \
-    "$ROOT/tests/samples/nx_incompatible_module.c"
+  log "$target"
+  "$triplet-gcc" -O1 -Wall -o "$OUT/$target" "$input" ${gcc_args[@]+"${gcc_args[@]}"} -luuid
 }
 
 # build_standin <mingw triplet> <file name> <output folder> <image base>
@@ -92,7 +93,6 @@ main() {
     IFS=: read -r source bits libs options output <<<"$sample"
     build_sample "$source" "$bits" "$libs" "$options" "$output"
   done
-  build_nx_incompatible_module
   for sample in "${STANDINS[@]}"; do
     IFS=: read -r triplet file folder base <<<"$sample"
     build_standin "$triplet" "$file" "$folder" "$base"

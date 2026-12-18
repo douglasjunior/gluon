@@ -6,7 +6,7 @@ virtual_set_force_exec), which includes views that were already read-write. Unde
 a store to an executable page of memory the GPU wraps without a copy stalls for about a second, so DXMT's CPU-placed
 buffers in 32-bit games stall again whenever a legacy DLL is loaded after they exist (docs/adr/0047). Graphics memory
 is shared with a device and never code, which is what the flag says, so the view keeps the permissions Windows gives
-it. DXMT's patches/dxmt/0003 sets the flag.
+it. DXMT's patches/dxmt/0001 sets the flag on the regions it places its buffers in.
 Removal: drop this patch when Wine or DXMT stop needing it (placed memory that is not executable by construction).
 The decision is docs/adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md.
 

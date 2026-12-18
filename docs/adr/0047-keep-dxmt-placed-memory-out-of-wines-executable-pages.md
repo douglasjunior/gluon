@@ -23,7 +23,7 @@ cause is documented in [3Shain/dxmt#161](https://github.com/3Shain/dxmt/issues/1
   is retried about 100,000 times for about a second. The same pages mapped read-write never stall; pages touched before
   the buffer is created do not stall; a `fork()` arms the condition again.
 
-DXMT v0.80 does not change this and upstream `main` still uses `aligned_malloc`.
+DXMT v0.81, the version Gluon builds, does not change this, and upstream `main` still uses `aligned_malloc`.
 
 ## Considered Options
 
@@ -40,15 +40,21 @@ Chosen option: "Wine never forces execute permission on graphics memory, DXMT al
 it removes the condition instead of working around its symptom, and each side does what it knows: DXMT knows what the
 memory is for, Wine decides its permissions.
 
-- `patches/dxmt/0003` (written to be sent upstream; `0001` and `0002` are build fixes for Gluon's toolchain): in a
-  32-bit process `wsi::allocate_placed_memory` takes whole 16 KB host pages with `VirtualAlloc2` and
-  `MEM_EXTENDED_PARAMETER_GRAPHICS`, the Windows attribute for memory shared with a graphics device, and returns the
-  pointer with the rounded length the Metal buffer is created with. Every placed allocation goes through it, the blocks
-  of the ring allocators too (they own their memory and free it the same way). Other processes keep the 4 KB aligned
-  allocation.
-- `patches/wine-cx/graphics-memory-never-executable.patch`, also in `patches/wine-upstream/`: a view allocated with that
-  attribute is marked, and `virtual_set_force_exec`, `mprotect_exec` and the allocation path never add `PROT_EXEC` to
-  it, however late a module without `NX_COMPAT` is loaded. An explicit `PAGE_EXECUTE_*` request is still honored.
+- `patches/dxmt/0001` (written to be sent upstream): in a 32-bit process `wsi::allocate_placed_memory` returns whole
+  16 KB host pages (16 KB is the largest host page of a Mac: Apple silicon's, which holds four of Rosetta's 4 KB pages)
+  from regions taken with `VirtualAlloc2` and `MEM_EXTENDED_PARAMETER_GRAPHICS`, the Windows attribute for memory
+  shared with a graphics device, with the rounded length the Metal buffer is created with. Allocations of up to 256 KB
+  take a run of host pages in 1 MB slabs that only placed memory uses; larger ones take a region each. Freed runs are
+  reused, and an empty slab is released unless it is the only empty one. When `VirtualAlloc2` fails the function throws
+  DXMT's `MTLD3DError`, as DXMT does when it cannot create a thread, so a Metal buffer never wraps a null pointer: a
+  resource creation that needed the memory fails with `E_FAIL` and the error in the log, and an allocation where DXMT
+  has no error path (a `Map` with `D3D11_MAP_WRITE_DISCARD`, a new ring block on the encoder thread) ends the process
+  there with the error, not at a later access. Every placed allocation goes through it, the blocks of the ring
+  allocators too (they own their memory and free it the same way). Other processes keep the 4 KB aligned allocation.
+- `patches/wine-cx/graphics-memory-never-executable.patch`: a view allocated with that attribute is marked, and
+  `virtual_set_force_exec`, `mprotect_exec` and the allocation path never add `PROT_EXEC` to it, however late a module
+  without `NX_COMPAT` is loaded. An explicit `PAGE_EXECUTE_*` request is still honored. The `cx` variant carries it;
+  `arm64` does not need it (Evidence).
 
 The stall needs an executable page, so no executable page remains on memory the GPU uses, and nothing has to be redone
 after `fork()`.
@@ -76,23 +82,37 @@ argument buffer ring in a 32-bit process") covers the ring allocators: after one
 argument buffer blocks while the GPU reads them. The encoder runs on its own thread, so the stall is wait time, not CPU
 time of the caller: the verdict is the slowest frame, including the wait for the GPU, against 250 ms.
 
-Slowest result in ms on one machine, one run each, for DXMT v0.80 as it is and with `patches/dxmt/0003`, with Wine built
-without and with `graphics-memory-never-executable.patch` (`ntdll.so` swapped, nothing else changed):
+Slowest result in ms on one machine (Apple M5, `cx`), one run each, for DXMT v0.81 as it is and with
+`patches/dxmt/0001`, with Wine built without and with `graphics-memory-never-executable.patch` (`ntdll.so` swapped,
+nothing else changed):
 
 | DXMT | Wine | `d3d11_placed_memory_test32` | `d3d11_placed_memory_late_test32` | `d3d11_argument_buffer_test32` |
 |---|---|---|---|---|
-| v0.80 | without the patch | 1300, FAIL | 1130, FAIL | not run |
-| v0.80 | with the patch | 1310, FAIL | 1120, FAIL | not run |
-| with `0003` | without the patch | 1300, FAIL | 1130, FAIL | not run |
-| with `0003` | with the patch | 10, PASS | 10, PASS | 57, PASS |
+| v0.81 | without the patch | 1290, FAIL | 1260, FAIL | 1262, FAIL |
+| v0.81 | with the patch | 1300, FAIL | 1270, FAIL | 1263, FAIL |
+| with `0001` | without the patch | 1300, FAIL | 1090, FAIL | 1264, FAIL |
+| with `0001` | with the patch | 10, PASS | 0, PASS | 20, PASS |
 
 So neither side is enough alone: host pages of DXMT's own do not help while Wine makes them executable, and Wine's
-exemption does not help memory that is not marked as graphics memory. Both Wine variants carry the Wine patch
-(`patches/wine-cx/` and `patches/wine-upstream/`; it applies to `wine-11.0` with `--fuzz=0` and `virtual.c` compiles).
+exemption does not help memory that is not marked as graphics memory.
 
-Through Steam, BioShock's D3D10 mode with `0003`, the ring allocator blocks and Wine's patch runs without the
-once-per-second freezes in the menu and in gameplay. The freezes were writes into the argument buffer ring on DXMT's
-encoder thread (timed there).
+`d3d11_small_placed_memory_test32` (smoke item "DXMT small placed buffers share host pages in a 32-bit process")
+measures the address space of placed memory: it creates 1024 dynamic buffers of 4 KB and counts the 64 KB allocation
+granules the process holds before, with them, and after releasing them. With `0001` and Wine's patch each buffer costs
+18 KB (one host page and DXMT's own objects) and the address space falls back to within 3 MB of where it was. A region
+per allocation, without the slabs, cost 66 KB per buffer; DXMT v0.81 as it is costs 14 KB, in heap memory that is not
+host-page aligned and that the heap keeps after the buffers are released.
+
+On `arm64` the stall does not happen: x86 code runs in FEX inside a native arm64 Wine, not under Rosetta, so no
+executable 4 KB page is emulated inside a 16 KB host page the GPU uses. With Wine 12.0-rc2 without the Wine patch, the
+same samples give 10, 10 and 12 ms (PASS) with DXMT v0.81 as it is (its buffers 4 KB aligned in the heap, in pages Wine
+made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/` does not carry the Wine patch; `0001` is
+built for `arm64` too, where it keeps 32-bit placed memory in host pages of its own (18 KB per 4 KB buffer in
+`d3d11_small_placed_memory_test32`, as on `cx`) and returns it, but is not what prevents a stall there.
+
+Through Steam on `cx`, BioShock's D3D10 mode with the placed memory fix (one region per allocation then, before the
+slabs), the ring allocator blocks and Wine's patch ran without the once-per-second freezes in the menu and in gameplay.
+The freezes were writes into the argument buffer ring on DXMT's encoder thread (timed there).
 
 ### Consequences
 
@@ -100,27 +120,36 @@ encoder thread (timed there).
   build-specific table index.
 - Good: a small series that fits DXMT's own structure and can go upstream; placed memory of 32-bit processes no longer
   shares pages with the heap, so DXMT cannot corrupt neighbours and neighbours cannot stall DXMT.
-- Bad: every 32-bit placed allocation takes 64 KB of address space (the allocation granularity; 4 KB before, and
-  16 KB of it committed). A game with thousands of small dynamic buffers spends a visible part of its 2 to 4 GB
-  address space; pooling small buffers inside DXMT's existing suballocation is the way out if one does.
-- Bad: Gluon carries a small Wine patch (`virtual.c`, one view flag) in both variants until Wine or DXMT make the
+- Good: a 32-bit process runs out of address space no sooner than with DXMT as it is, give or take a host page per
+  allocation: small allocations share 1 MB slabs, so a 4 KB buffer costs one 16 KB host page, and only allocations
+  over 256 KB take a region (at most one 64 KB granule of padding each). Running out fails where the memory is
+  allocated, never as a null buffer used later.
+- Bad: placed memory is rounded up to 16 KB, so the smallest allocation, the 4 KB page that DXMT gives a small dynamic
+  buffer for its renamed copies (`SuballocateFromOnePage`), commits four times the memory it did. The slab DXMT keeps
+  empty and the free runs inside used slabs stay committed, as freed heap memory does.
+- Bad: Gluon carries a small Wine patch (`virtual.c`, one view flag) in the `cx` variant until Wine or DXMT make the
   patch unnecessary.
 - Bad: Gluon builds DXMT from source: it pins the DXMT submodule and the LLVM 15.0.7 source, needs `meson` and Apple's
   Metal Toolchain, and a first build compiles LLVM (cached by a stamp, see below).
 
 ### Building DXMT from source
 
-The prebuilt DXMT v0.80 release cannot take a patch. Gluon pins DXMT as a git submodule (`third_party/dxmt`), like
+A prebuilt DXMT release cannot take a patch. Gluon pins DXMT v0.81 as a git submodule (`third_party/dxmt`), like
 Dobby: a source tree is a git dependency ([0020](0020-pin-dependencies-with-submodules-and-sbom.md)), a clone keeps
-DXMT's own `include/native/directx` submodule intact, which its build checks for, and Dependabot can bump it. v0.81
-does not change the stall, so there is no reason to take a new DXMT in the same change.
+DXMT's own `include/native/directx` submodule intact, which its build checks for, and Dependabot can bump it. The
+commit is the pin; the SBOM's `gluon:tag` only names the release. DXMT v0.81 is LGPL-2.1-or-later (CodeWeavers), so
+its libraries stay separate and replaceable in the runtime, and the modified source is that commit with
+`patches/dxmt/`.
 
-DXMT links LLVM 15 exactly, as static libraries, and Homebrew has no x86_64 build of that major version.
-`scripts/build-llvm.sh` builds the pinned `llvm-project` archive with DXMT's own configuration (x86_64, no targets, no
-tools); `scripts/build-dxmt.sh` copies the submodule tree, applies `patches/dxmt/` and builds the 64-bit and 32-bit PE
-DLLs and `winemetal.so` against the Wine installed in the dist; `scripts/stage-graphics.sh` stages the result in the
-layout of DXMT's release archive (`lib/dxmt/`). Both scripts rebuild only when their stamp changes
-(`scripts/lib/build-prefix.sh`); CI keys its LLVM cache on `build-llvm.sh --stamp`.
+DXMT links LLVM 15 exactly, as static libraries (Apache-2.0 WITH LLVM-exception, compatible with the LGPL), and
+Homebrew has no build of that major version for both Mac architectures. `scripts/build-llvm.sh` builds the pinned
+`llvm-project` archive with DXMT's own configuration for the variant's Mac architecture (x86_64 for `cx`, arm64 for
+`arm64`; no targets, no tools) into `build/llvm-<arch>`; `scripts/build-dxmt.sh` copies the submodule tree, applies
+`patches/dxmt/` and builds the 64-bit (x86_64 for `cx`, ARM64EC for `arm64`) and 32-bit PE DLLs and `winemetal.so`
+against the Wine installed in the variant's dist; `scripts/stage-graphics.sh` stages the result in the layout of
+DXMT's release archive (`lib/dxmt/`). Both scripts rebuild only when their stamp changes, and take the result of
+another worktree with the same stamp instead (`stamp_matches` and `reuse_from_worktree` in `scripts/lib/common.sh`);
+CI caches the directory `build-llvm.sh --prefix` names under the key `build-llvm.sh --stamp` prints.
 
 ## More Information
 

@@ -461,6 +461,8 @@ main() {
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_late_test32.exe"
   run_check "DXMT argument buffer ring in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_argument_buffer_test32.exe"
+  run_check "DXMT small placed buffers share host pages in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_small_placed_memory_test32.exe"
   run_check "DXMT drops draw calls without a vertex shader" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_no_vertex_shader_test.exe"
   run_check "DXMT drops draw calls without a vertex shader (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \

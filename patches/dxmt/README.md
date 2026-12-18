@@ -2,16 +2,16 @@
 
 Gluon builds DXMT from the source pinned as the `third_party/dxmt` submodule, with these patches applied in order by
 `scripts/build-dxmt.sh` (`patch --fuzz=0`, so a patch that no longer fits fails loudly). Each message explains the
-problem and the change. The alternatives to `0003` and why it was chosen are in [ADR
+problem and the change. The alternatives to `0001` and why it was chosen are in [ADR
 0047](../../docs/adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md).
 
 | Patch | Kind |
 |---|---|
-| `0001-dxmt-...` | The fix: placed memory of 32-bit processes in host pages of its own, marked as graphics memory |
+| `0001-dxmt-...` | The fix: placed memory of 32-bit processes in host pages of its own, marked as graphics memory and suballocated from shared slabs |
 | `0002-fix-d3d11-...` | The fix: a draw call with no vertex shader bound is dropped, as in Direct3D, instead of crashing |
 
-`0001` and `0002` are written to be sent upstream. `0002` fixes a check that is missing in DXMT v0.80, v0.81 and main,
-and is not submitted yet. The two build fixes for Xcode 27 and mingw-w64 GCC carried against v0.80 are in v0.81.
+`0001` and `0002` are written to be sent upstream and are not submitted yet. `0002` fixes a check that is missing in
+DXMT v0.81 and main.
 
 ## Rebasing onto a new DXMT release
 
