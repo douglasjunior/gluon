@@ -210,7 +210,7 @@ under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux
 ### DXMT fullscreen scaling after an emulated mode change (`arm64`)
 
 Just Cause 2 (D3D10, DXMT) fills the screen at any saved resolution. The client surface DXMT presents into is on
-win32u's list of used surfaces, one per window, so its view follows the window after an emulated mode change
+win32u's list of used surfaces, one per swapchain, so its view follows the window after an emulated mode change
 ([0059](adr/0059-dxmt-surface-follows-the-window-on-arm64.md)). Measured through Steam on an Apple M5 with a
 1470x956-point display, on the runtime built with the fix:
 
@@ -224,8 +224,10 @@ win32u's list of used surfaces, one per window, so its view follows the window a
 - Sniper Elite 4 (DXMT on `arm64`) reaches its menu full screen with this runtime; its overlay covers the whole screen
   and gives input back when closed.
 
-`smoke.sh --variant=arm64` passes (32 passed, 5 skipped). The `cx` variant is not affected: its surfaces are all on
-that list (read from its code, not run). Not validated: DXMT games on `arm64` other than these two.
+`smoke.sh --variant=arm64` passes (33 passed, 5 skipped), including the DXMT surface item. The `cx` variant is not
+affected: its surfaces are all on that list (read from its code, not run). The Steam measurements above were taken with
+one surface per window; the per-swapchain surfaces are covered by the smoke item only and not rerun through Steam. Not
+validated: DXMT games on `arm64` other than these two.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
