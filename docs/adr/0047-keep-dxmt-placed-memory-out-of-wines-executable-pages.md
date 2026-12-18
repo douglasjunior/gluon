@@ -54,7 +54,7 @@ memory is for, Wine decides its permissions.
 - `patches/wine-cx/graphics-memory-never-executable.patch`: a view allocated with that attribute is marked, and
   `virtual_set_force_exec`, `mprotect_exec` and the allocation path never add `PROT_EXEC` to it, however late a module
   without `NX_COMPAT` is loaded. An explicit `PAGE_EXECUTE_*` request is still honored. The `cx` variant carries it;
-  `arm64` does not need it (Evidence).
+  `arm64` does not carry it: the synthetic samples pass without it, and the game result is open (Evidence).
 
 The stall needs an executable page, so no executable page remains on memory the GPU uses, and nothing has to be redone
 after `fork()`.
@@ -103,12 +103,14 @@ granules the process holds before, with them, and after releasing them. With `00
 per allocation, without the slabs, cost 66 KB per buffer; DXMT v0.81 as it is costs 14 KB, in heap memory that is not
 host-page aligned and that the heap keeps after the buffers are released.
 
-On `arm64` the stall does not happen: x86 code runs in FEX inside a native arm64 Wine, not under Rosetta, so no
-executable 4 KB page is emulated inside a 16 KB host page the GPU uses. With Wine 12.0-rc2 without the Wine patch, the
-same samples give 10, 10 and 12 ms (PASS) with DXMT v0.81 as it is (its buffers 4 KB aligned in the heap, in pages Wine
-made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/` does not carry the Wine patch; `0001` is
-built for `arm64` too, where it keeps 32-bit placed memory in host pages of its own (18 KB per 4 KB buffer in
-`d3d11_small_placed_memory_test32`, as on `cx`) and returns it, but is not what prevents a stall there.
+On `arm64` the synthetic stall does not appear: x86 code runs in FEX inside a native arm64 Wine, not under Rosetta, so
+no executable 4 KB page is emulated inside a 16 KB host page the GPU uses. With Wine 12.0-rc2 without the Wine patch,
+the same samples give 10, 10 and 12 ms (PASS) with DXMT v0.81 as it is (its buffers 4 KB aligned in the heap, in pages
+Wine made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/` does not carry the Wine patch for now;
+`0001` is built for `arm64` too, where it keeps 32-bit placed memory in host pages of its own (18 KB per 4 KB buffer in
+`d3d11_small_placed_memory_test32`, as on `cx`) and returns it. This rests on synthetic samples only: BioShock in D3D10
+on `arm64` reaches gameplay, but the owner reports freezes about every 20-30 s that are not measured yet, so whether
+`arm64` needs the Wine patch is open until the Metal HUD log of a game run says what they are.
 
 Through Steam on `cx`, BioShock's D3D10 mode with the placed memory fix (one region per allocation then, before the
 slabs), the ring allocator blocks and Wine's patch ran without the once-per-second freezes in the menu and in gameplay.
