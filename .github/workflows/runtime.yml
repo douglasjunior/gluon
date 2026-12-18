@@ -162,9 +162,12 @@ jobs:
           echo "stamp=$(./scripts/build-llvm.sh --stamp)" >> "$GITHUB_OUTPUT"
           echo "prefix=$(./scripts/build-llvm.sh --prefix)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the LLVM build DXMT links
+      # Restored here and saved after the build (below) whether or not it succeeded: LLVM takes the longest to build, and
+      # a failure of a later step must not make the next run build it again.
+      - name: Restore the LLVM build DXMT links
         if: steps.recheck.outputs.build == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: llvm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.llvm.outputs.prefix }}
           key: llvm-${{ matrix.variant }}-${{ steps.llvm.outputs.stamp }}
@@ -182,6 +185,16 @@ jobs:
         env:
           GLUON_ALLOW_ADHOC_SIGN: "1"
         run: ./scripts/build.sh --variant="$VARIANT"
+
+      # Only a finished LLVM build holds its stamp, so a build that stopped inside LLVM saves nothing.
+      - name: Save the LLVM build DXMT links
+        if: >-
+          always() && steps.recheck.outputs.build == 'true' && steps.llvm-cache.outputs.cache-hit != 'true' &&
+          hashFiles(format('{0}/.gluon-stamp', steps.llvm.outputs.prefix)) != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.llvm.outputs.prefix }}
+          key: llvm-${{ matrix.variant }}-${{ steps.llvm.outputs.stamp }}
 
       - name: Upload the build logs
         if: failure() && steps.recheck.outputs.build == 'true'
