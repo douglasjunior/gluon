@@ -165,8 +165,10 @@ and writes it back after the last of them: a worktree that is building is never 
 The compiler cache is [ccache](https://ccache.dev) (`brew install ccache`), used when it is installed: `build.sh` puts
 `build/ccache-bin` first on `PATH`, with a link to ccache for each installed compiler the builds call by name (`clang`,
 `cc`, and for `cx` the MinGW `gcc` and `g++`), so Wine, the prefixes and the components compile through it without
-naming it. Its cache is ccache's own, outside the repository and shared by every checkout (`ccache -s` shows where and
-how full); paths under the repository root are hashed relative to it, so worktrees share hits.
+naming it. It also sets `CCACHE=1`, which makes llvm-mingw's target wrappers of the `arm64` build
+(`i686-w64-mingw32-clang` and the others) run their clang through ccache: they call it by absolute path, so no link on
+`PATH` reaches it. Its cache is ccache's own, outside the repository and shared by every checkout (`ccache -s` shows
+where and how full); paths under the repository root are hashed relative to it, so worktrees share hits.
 
 | Variable | Effect |
 | --- | --- |

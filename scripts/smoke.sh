@@ -202,6 +202,67 @@ debug_registers_skip() {
   fi
 }
 
+# The DXMT surface table is winemac's on the arm64 variant (ADR 0059).
+dxmt_surface_skip() {
+  if [[ "$RUNTIME_VARIANT" != arm64 ]]; then
+    echo "only the arm64 variant's winemac creates the surfaces DXMT presents into"
+  else
+    has lib/dxmt 'DXMT not staged'
+  fi
+}
+
+# The surface DXMT presents into follows its window and ends with its swapchain (ADR 0059). The sample changes the
+# display mode twice and re-creates its swapchain, printing "marker:" lines, and win32u traces its client surfaces. Every
+# surface created for DXMT (format 0, raw) must be marked as used; after each mode change its monitor_rect must be the
+# monitor rectangle the sample printed before changing the mode, as its modes fill the display; one surface is alive
+# per swapchain, and none is left once the swapchains are released.
+check_dxmt_surface() {
+  local log="$ROOT/build/smoke-dxmt-surface.log"
+  mkdir -p "$ROOT/build"
+  WINEDEBUG=+win gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/dxmt_surface_test.exe" >"$log" 2>&1 || {
+    tail -n 3 "$log"
+    return 1
+  }
+  tr -d '\r' <"$log" | awk '
+    function fail(message) { print message; failed = 1 }
+    function expect_live(count, when) {
+      if (live != count) fail(live " DXMT surfaces alive " when ", expected " count)
+    }
+    / created [^ ,]+, format 0, raw 1,/ {
+      key = $0; sub(/.* created /, "", key); sub(/,.*/, "", key)
+      rect = $0; sub(/.*monitor_rect /, "", rect)
+      surface_rect[key] = rect; alive[key] = 1; live++; unused[key] = 1; created++
+    }
+    /use_window_client_surface surface [^ ,]+, use 1/ {
+      key = $0; sub(/.*surface /, "", key); sub(/,.*/, "", key); delete unused[key]
+    }
+    / updating [^ ,]+, toplevel / {
+      key = $0; sub(/.* updating /, "", key); sub(/,.*/, "", key)
+      if (key in alive) { rect = $0; sub(/.*monitor_rect /, "", rect); surface_rect[key] = rect }
+    }
+    / [^ ,]+ decreasing refcount to 0$/ {
+      key = $0; sub(/ decreasing refcount to 0$/, "", key); sub(/.* /, "", key)
+      if (key in alive) { delete alive[key]; live-- }
+    }
+    /^marker: display monitor rect / { expected = $0; sub(/.*monitor rect /, "", expected) }
+    /^marker: mode [AB] applied/ {
+      for (key in alive)
+        if (surface_rect[key] != expected)
+          fail("mode " $3 ": surface " key " has monitor_rect " surface_rect[key] ", the display " expected)
+    }
+    /^marker: swapchain 1 created/ { expect_live(1, "with one swapchain") }
+    /^marker: swapchain 1 released/ { expect_live(0, "after its swapchain was released") }
+    /^marker: swapchain 2 created/ { expect_live(1, "with the re-created swapchain") }
+    /^marker: swapchain 2 released/ { expect_live(0, "after its swapchain was released") }
+    /^marker: window destroyed/ { seen_end = 1 }
+    END {
+      if (!seen_end) fail("the sample did not reach its end")
+      if (created != 2) fail(created + 0 " DXMT surfaces created for 2 swapchains")
+      for (key in unused) fail("surface " key " was never marked as used")
+      exit failed
+    }'
+}
+
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
 # bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
 # holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
@@ -474,6 +535,8 @@ main() {
     with_timeout 120 "$PFX" gluon_wined3d "$SAMPLES/d3dcompiler_test.exe"
   run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
+  run_check "DXMT's surface follows its window and ends with its swapchain" 1 "$(dxmt_surface_skip)" \
+    check_dxmt_surface
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(d3dmetal_routing_skip)" \

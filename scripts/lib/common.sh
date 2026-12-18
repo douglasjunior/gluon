@@ -349,9 +349,10 @@ copy_from_peer() {
 
 # use_compiler_cache: when ccache is installed (GLUON_CCACHE=0 turns it off), puts build/ccache-bin first on PATH. It
 # holds a link to ccache for each C and C++ compiler the builds call by name and that is installed (clang, cc, the
-# MinGW gcc and g++), so every build system compiles through ccache without its configuration naming it. The cache is
-# ccache's own, shared by every checkout; paths under the repository root are hashed relative to it, so worktrees
-# share hits.
+# MinGW gcc and g++), so every build system compiles through ccache without its configuration naming it. llvm-mingw's
+# target wrappers (i686-w64-mingw32-clang and the others the arm64 build uses) call their clang by absolute path, so no
+# link reaches them; they run it through ccache themselves when CCACHE is set. The cache is ccache's own, shared by
+# every checkout; paths under the repository root are hashed relative to it, so worktrees share hits.
 use_compiler_cache() {
   local ccache bin tool
   local -a tools=(clang clang++ cc c++)
@@ -366,7 +367,7 @@ use_compiler_cache() {
   for tool in "${tools[@]}"; do
     if command -v "$tool" >/dev/null; then ln -s "$ccache" "$bin/$tool"; fi
   done
-  export PATH="$bin:$PATH" CCACHE_BASEDIR="$ROOT" CCACHE_NOHASHDIR=1
+  export PATH="$bin:$PATH" CCACHE_BASEDIR="$ROOT" CCACHE_NOHASHDIR=1 CCACHE=1
   log "Compiling through ccache ($ccache)"
 }
 
