@@ -31,7 +31,7 @@ also created and kept a new surface on every call.
 
 Chosen option: "Export `use_window_client_surface`", because it makes this surface follow its window through the same
 path as the OpenGL and Vulkan surfaces: win32u calls the driver's `update` callback, which sets the view frame from the
-raw monitor rect (`client->monitor_rect`), and `CAMetalLayer` scales the drawable to the view. Nothing in winemac has to
+raw monitor rect (`client->monitor_rect`), and `CAMetalLayer` scales the drawable to the view, which win32u has already sized to the mode's aspect ratio. Nothing in winemac has to
 know about modes or scaling, and the Steam overlay follows because it draws into the same drawable. Proton's fullscreen
 hack and upstream Wine's emulated modes ([0045](0045-emulate-display-mode-changes.md)) both keep the game's own size
 and scale the final image to the display; this keeps that division, with win32u deciding the rects. The first option
@@ -48,8 +48,10 @@ duplicates win32u's rect computation in the driver, the second gives up the 4:3 
 - Good: the DXMT image and the overlay fill the display after an emulated mode change, at any saved resolution.
 - Good: a window has one surface for DXMT, not one per `get_win_data` call.
 - Bad: Gluon carries a second Wine patch to rebase, a one-line change to a header.
-- Bad: the view's `CAMetalLayer` stretches the drawable to the display; a mode with another aspect ratio than the
-  display is stretched, not letterboxed. Checking this against DXMT's own layer settings needs a game.
+- Good: a mode with another aspect ratio than the display is letterboxed, not stretched. win32u's virtual-to-raw
+  mapping places the view at the raw rect that keeps the mode's aspect ratio, so `CAMetalLayer`'s default gravity fills
+  a view that already has the right proportions. At 1024x768 on a 1470x956-point display the trace shows
+  `monitor_rect (98,0)-(1373,956)` and the image is centred with black bars left and right.
 
 ## More Information
 

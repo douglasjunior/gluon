@@ -207,13 +207,21 @@ under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux
 [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
 [GAMES.md](GAMES.md)).
 
-### DXMT image filled a corner after an emulated mode change (`arm64`)
+### DXMT fullscreen scaling after an emulated mode change (`arm64`)
 
-Just Cause 2 at a saved 1280x832 on a 1470x956-point display drew the image and the Steam overlay in the top-left
-corner: the client surface DXMT presents into was not on win32u's list of used surfaces, so its view kept the size it had
-before the mode change. It is on the list now, one surface per window
-([0059](adr/0059-dxmt-surface-follows-the-window-on-arm64.md)). The `arm64` runtime builds with it and `smoke.sh --variant=arm64` passes (32 passed, 5 skipped); the
-fullscreen result in the game is not validated yet. The `cx` variant is not affected: its surfaces are all on that list.
+Just Cause 2 (D3D10, DXMT) fills the screen at any saved resolution. The client surface DXMT presents into is on
+win32u's list of used surfaces, one per window, so its view follows the window after an emulated mode change
+([0059](adr/0059-dxmt-surface-follows-the-window-on-arm64.md)). Measured through Steam on an Apple M5 with a
+1470x956-point display, on the runtime built with the fix:
+
+- Saved 1280x832: the image fills the screen. The trace shows the client surface created with `monitor_rect
+  (0,0)-(1280,832)` and updated by win32u to `(0,0)-(1470,956)` after the mode change.
+- 1024x768 (4:3): the image is centred with black bars left and right, not stretched. The trace shows `monitor_rect
+  (98,0)-(1373,956)`: win32u's virtual-to-raw mapping already places a view of the right aspect ratio.
+
+`smoke.sh --variant=arm64` passes (32 passed, 5 skipped). The `cx` variant is not affected: its surfaces are all on
+that list (read from its code, not run). Not validated: the Steam overlay drawing at full size, a resolution change
+inside the game with this runtime, and other DXMT games on `arm64`.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
