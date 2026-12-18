@@ -47,7 +47,7 @@ jobs:
       arm64-hash: ${{ steps.hash.outputs.arm64-hash }}
       missing: ${{ steps.hash.outputs.missing }}
     steps:
-      # The submodule (Dobby) must be checked out for the pin check; its own submodules are not needed.
+      # The submodules (Dobby, DXMT) must be checked out for the pin check; their own submodules are not needed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: true
@@ -153,17 +153,20 @@ jobs:
           # DXMT compiles Metal shaders; recent Xcode versions ship the Metal compiler as a separate component.
           xcrun -sdk macosx metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
-      # The key is the stamp build-llvm.sh itself compares: the archive, the script, the flags and the Mac arch.
+      # The key is the stamp build-llvm.sh itself compares (the archive, the script, the flags and the Mac arch), and the
+      # path the directory it builds for the variant.
       - name: Compute the LLVM build stamp
         if: steps.recheck.outputs.build == 'true'
         id: llvm
-        run: echo "stamp=$(./scripts/build-llvm.sh --stamp)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "stamp=$(./scripts/build-llvm.sh --stamp)" >> "$GITHUB_OUTPUT"
+          echo "prefix=$(./scripts/build-llvm.sh --prefix)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the LLVM build DXMT links
         if: steps.recheck.outputs.build == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: build/llvm-${{ matrix.variant == 'arm64' && 'arm64' || 'x86_64' }}
+          path: ${{ steps.llvm.outputs.prefix }}
           key: llvm-${{ matrix.variant }}-${{ steps.llvm.outputs.stamp }}
 
       - name: Cache downloaded sources

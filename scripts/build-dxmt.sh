@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds DXMT (Direct3D 10/11 to Metal) from the pinned source in third_party/dxmt with the patches in patches/dxmt,
 # against the installed Wine in $DIST, and prints the staged tree (x86_64-windows/ or aarch64-windows/, i386-windows/,
-# and <arch>-unix/winemetal.so). The build is cached: a stamp records every input.
+# and <arch>-unix/winemetal.so). The build is cached: a stamp records every input, and a stage another worktree built
+# with the same stamp is copied instead of built (stamp_matches and reuse_from_worktree in lib/common.sh).
 #
 # Usage: scripts/build-dxmt.sh [--help]     (environment: VARIANT=cx|arm64, default cx)
 set -euo pipefail
@@ -54,8 +55,8 @@ stamp() {
   {
     prefix_inputs_stamp "${BASH_SOURCE[0]}" dxmt
     cat "$PATCH_DIR"/*.patch
-    printf '%s\n' "$VARIANT" "$llvm_stamp" "$wine_stamp" "$(meson --version)" "$("$cxx64" -dumpfullversion)" \
-      "$(i686-w64-mingw32-g++ -dumpfullversion)" "$(xcrun -sdk macosx metal --version | head -n 1)"
+    printf '%s\n' "$VARIANT" "$llvm_stamp" "$wine_stamp" "$(meson --version)" "$("$cxx64" -dumpversion)" \
+      "$(i686-w64-mingw32-g++ -dumpversion)" "$(xcrun -sdk macosx metal --version | head -n 1)"
   } | shasum -a 256 | cut -d' ' -f1
 }
 
@@ -130,7 +131,7 @@ main() {
   [[ -f "$win64_dir/libwinecrt0.a" ]] || die "$DIST has no installed Wine: build it first (scripts/build.sh --variant=$VARIANT)"
   llvm="$("$ROOT/scripts/build-llvm.sh")"
   want="$(stamp "$(cat "$llvm/.gluon-stamp")")"
-  if [[ "$(cat "$STAGE/.gluon-stamp" 2>/dev/null || true)" != "$want" ]]; then
+  if ! stamp_matches "$STAGE" "$want" && ! reuse_from_worktree "$want" "$STAGE"; then
     build "$llvm" "$want"
   fi
   printf '%s\n' "$STAGE"

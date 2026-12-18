@@ -7,7 +7,7 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Requirements
 
 - An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). Gluon targets macOS
-  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor), 26+ for the `arm64` variant (`min_macos` in
+  15+ (`MIN_MACOS` in `components/native.mk`, which DXMT is built for too), 26+ for the `arm64` variant (`min_macos` in
   `scripts/lib/common.sh`). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`).
@@ -134,7 +134,8 @@ write, and copies it with APFS clones (`cp -c`: no space used until a file chang
 | Reused | Matched by |
 | --- | --- |
 | `build/dl/<archive>` | the SHA-256 pin in `sbom.cdx.json` (`scripts/deps.sh fetch`) |
-| `build/wine-libs-<arch>`, `build/gstreamer-<arch>` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
+| `build/wine-libs-<arch>`, `build/gstreamer-<arch>`, `build/llvm-<arch>` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
+| `build/dxmt-<variant>/stage` | `stamp` in `scripts/build-dxmt.sh`: the DXMT commit, `patches/dxmt`, the LLVM and Wine stamps and the compiler versions |
 | `third_party/wine-<variant>` with `build/wine-<variant>` | `wine_stamp` in `scripts/build.sh`, written in the build tree once `make` has finished |
 | `build/dobby-arm64` | the Dobby commit and CMake arguments (`build_dobby` in `scripts/build-tool.sh`) |
 
