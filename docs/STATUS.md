@@ -82,6 +82,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
   activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
   "DXMT fullscreen scaling").
+- **Steam marks some games "unable to run 32-bit games"** (a prohibited sign next to the game in the library) when
+  the game once had a 32-bit macOS build. The warning comes from the game's macOS listing and does not apply under
+  Gluon, which runs the Windows build: Left 4 Dead 2 reached its menu with the warning shown.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
   overlay is open. A signal the shim can use without Steamworks is open.
