@@ -70,3 +70,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0056](0056-native-arm64-variant-with-fex.md) | Native arm64 Wine variant with ARM64EC and FEX | Proposed | 2026-12-14 |
 | [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Proposed | 2026-12-14 |
 | [0058](0058-steam-build-identified-by-steamclient-uuid.md) | The Steam build is identified by steamclient.dylib, and code-visible values are read from the code | Proposed | 2026-12-17 |
+| [0059](0059-dxmt-surface-follows-the-window-on-arm64.md) | The surface DXMT presents into follows its window on the arm64 variant | Accepted | 2026-12-17 |

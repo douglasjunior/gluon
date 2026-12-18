@@ -1,0 +1,29 @@
+What: exports win32u's use_window_client_surface() to display drivers, next to update_client_surfaces() and
+detach_client_surfaces() in include/wine/gdi_driver.h.
+Why: win32u updates a client surface on every move, resize and mode change of its window only while the surface is on
+its list of used surfaces, and use_window_client_surface() is the only way onto it. OpenGL and Vulkan call it from win32u,
+but a driver that hands a client surface to a third-party renderer (winemac for DXMT, winemac-dxmt-metal-view.patch)
+has no way to. Its view then keeps the size it had at creation, for example the virtual size of an emulated mode change
+instead of the raw size of the display.
+Removal: when upstream Wine lets a driver mark a client surface as used.
+
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -290,6 +290,7 @@
+ W32KAPI void client_surface_add_ref( struct client_surface *surface );
+ W32KAPI void client_surface_release( struct client_surface *surface );
+ W32KAPI void client_surface_present( struct client_surface *surface );
++W32KAPI void use_window_client_surface( struct client_surface *surface, BOOL use );
+ W32KAPI void update_client_surfaces( HWND hwnd );
+ W32KAPI void detach_client_surfaces( HWND hwnd );
+ 
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -351,7 +351,6 @@
+ extern void client_surface_update( struct client_surface *surface );
+ extern BOOL client_surface_set_color_space( struct client_surface *surface, VkColorSpaceKHR color_space );
+ extern BOOL client_surface_get_size( struct client_surface *surface, SIZE *virtual_size, SIZE *monitor_size );
+-extern void use_window_client_surface( struct client_surface *surface, BOOL use );
+ extern struct client_surface *get_unused_client_surface( HWND hwnd, int format, BOOL raw );
+ extern SIZE get_client_swapchain_size( HWND toplevel, HWND hwnd );
+ extern HICON get_window_icon_info( HWND hwnd, UINT type, HICON icon, ICONINFO *ret );

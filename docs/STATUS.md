@@ -207,6 +207,14 @@ under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux
 [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
 [GAMES.md](GAMES.md)).
 
+### DXMT image filled a corner after an emulated mode change (`arm64`)
+
+Just Cause 2 at a saved 1280x832 on a 1470x956-point display drew the image and the Steam overlay in the top-left
+corner: the client surface DXMT presents into was not on win32u's list of used surfaces, so its view kept the size it had
+before the mode change. It is on the list now, one surface per window
+([0059](adr/0059-dxmt-surface-follows-the-window-on-arm64.md)). The `arm64` runtime builds with it and `smoke.sh --variant=arm64` passes (32 passed, 5 skipped); the
+fullscreen result in the game is not validated yet. The `cx` variant is not affected: its surfaces are all on that list.
+
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
 BioShock (app 7670, 32-bit, `.bind` section) exits before it loads any Steam client DLL. The trace
