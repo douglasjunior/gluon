@@ -33,7 +33,7 @@ described in [CONFIGURATION.md](CONFIGURATION.md) and [ARCHITECTURE.md](ARCHITEC
 | `STEAM_DYLD_INSERT_LIBRARIES` | `steamloader.dylib` and `gameoverlayrenderer.dylib` | The overlay libraries the overlay loader loads into the game's process |
 | `STEAM_COMPAT_DATA_PATH` | `.../steamapps/compatdata/<appid>` | The Wine prefix (`<path>/pfx`) |
 | `STEAM_COMPAT_APP_ID`, `SteamAppId`, `SteamGameId` | `<appid>` | The game being launched |
-| `STEAM_COMPAT_INSTALL_PATH` | `.../steamapps/common/<game>` | The game folder (D3D12 detection) |
+| `STEAM_COMPAT_INSTALL_PATH` | `.../steamapps/common/<game>` | The game folder (D3D12 detection) and the Steam library that holds it (game drive `S:`, `Steam.dll`; `GameLibrary`) |
 | `STEAM_COMPAT_TOOL_PATHS`, `STEAM_EXTRA_COMPAT_TOOLS_PATHS` | `compatibilitytools.d` paths | Steam's compatibility-tool contract |
 | `Steam3Master`, `SteamUser`, `SteamClientLaunch`, `SteamEnv` | Client connection data | Steamworks inside the game |
 | `DYLD_FALLBACK_LIBRARY_PATH` | Game, Steam client and system folders | The launcher prepends Gluon's own libraries |
@@ -123,9 +123,9 @@ manifests mark the executable with file flag 128 (CustomExecutable), against Val
 
 `ceg_extract` hooks the GUID stub. It runs `<Gluon runtime>/gluon run <app support>/legacycompat/SteamService.exe
 /extractguids <exe>` with `SteamAppId`, `SteamGameId`, `STEAM_COMPAT_DATA_PATH` (the game's `compatdata` prefix) and
-`STEAM_COMPAT_INSTALL_PATH`, reads and deletes `<exe>.guids`, writes the GUIDs into the job and replaces the native
-flags with the compatibility-tool ones. When the run fails or writes no usable GUIDs, it calls the stub, so the job
-ends as it does without Gluon.
+`STEAM_COMPAT_INSTALL_PATH` (the executable's folder), reads and deletes `<exe>.guids`, writes the GUIDs into the job
+and replaces the native flags with the compatibility-tool ones. When the run fails or writes no usable GUIDs, it calls
+the stub, so the job ends as it does without Gluon.
 
 `ceg_servicecall` hooks three functions of `steamservice.dylib`: `ThreadProcess` clears the compatibility-tool flag of
 a queued call so it reaches `CallFunction`; `AddModule` writes a Windows (`MZ`) module to
@@ -133,6 +133,11 @@ a queued call so it reaches `CallFunction`; `AddModule` writes a Windows (`MZ`) 
 /runfunc` in the prefix of the game whose CEG job runs, from the app-support folder, and returns the output through
 Steam's own allocator. A module Steam does not have gets Steam's own "not loaded" result, after which the server sends
 it. Every other module keeps Steam's path.
+
+Both features start `gluon run` through `ceg_run.c`, which sets those four variables on top of the Steam client's own
+environment and no other per-game one. The launcher finds the game's library from `STEAM_COMPAT_INSTALL_PATH` alone, so
+a CEG step keeps the game drive and `steamservice.exe` names the game through `S:`, as the game itself does
+([0053](adr/0053-game-drive-s-like-proton.md)).
 
 Both features' locations and offsets are in the anchor file (`ceg_extract`, `ceg_servicecall`), each confirmed by an
 instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` instead of searching the tree, which below `Z:\`

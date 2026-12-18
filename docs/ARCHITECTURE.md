@@ -174,6 +174,12 @@ a dialog (`RunSuggestionPresenter`); Home has the option on each game's
 card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file, the keys and the thresholds:
 [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
 
+## Game drive
+Every launch makes `S:` in the prefix (`dosdevices/s:`) the folder that holds the game's Steam library, as Proton does,
+so a game in a deep install path runs from `S:\steamapps\common\...` and not from `Z:\Users\...`: `GameDrive`, called
+by `PrefixSetup.prepare` ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). `GameLibrary` finds that library from
+`STEAM_COMPAT_INSTALL_PATH` and checks it, for the drive and for `LegacyCompat.place`.
+
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix
 ([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)); the launcher keeps the prefix profile compatible with those

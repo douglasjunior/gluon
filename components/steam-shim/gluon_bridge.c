@@ -90,8 +90,9 @@ static bool set_unix_variable(const wchar_t *name, const wchar_t *value) {
     return true;
 }
 
-/* The game's install directory in the form Wine names the game's programs (Z:\...), or NULL. wine_get_dos_file_name
- * is Wine's own conversion of a Unix path, the one it applies to the programs it starts. */
+/* The game's install directory as the Windows path Wine gives it (`S:\...` under the game drive, else `Z:\...`), or
+ * NULL. wine_get_dos_file_name is Wine's own conversion of a Unix path, the one that names the programs it starts, so
+ * the directory and the program's own name (the loader's comparison) are in the same form. */
 static wchar_t *game_directory_windows_path(void) {
     typedef wchar_t *(__cdecl * dos_file_name_fn)(const char *);
     dos_file_name_fn to_dos =

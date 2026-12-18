@@ -21,16 +21,8 @@ final class LegacyCompatTests: XCTestCase {
 
     @discardableResult
     private func place(_ ops: Ops? = nil) -> LegacyCompat.Placement {
-        LegacyCompat.place(appSupport: appSupport, installPath: installPath, ops: ops ?? testOps(stderr: { _ in }))
-    }
-
-    func testTheLibraryRootIsTheFolderThatHoldsSteamapps() {
-        XCTAssertEqual(LegacyCompat.libraryRoot(installPath: "/a/Steam/steamapps/common/Bioshock"), "/a/Steam")
-        XCTAssertEqual(LegacyCompat.libraryRoot(installPath: "/Volumes/G/Lib/steamapps/common/X/Y"), "/Volumes/G/Lib")
-        XCTAssertEqual(LegacyCompat.libraryRoot(installPath: "/steamapps/common/X"), "/")
-        XCTAssertNil(LegacyCompat.libraryRoot(installPath: "/a/games/Bioshock"))
-        XCTAssertNil(LegacyCompat.libraryRoot(installPath: "/a/steamapps/downloading/X"))
-        XCTAssertNil(LegacyCompat.libraryRoot(installPath: ""))
+        LegacyCompat.place(appSupport: appSupport, library: .found(GameLibrary(root: library)),
+                           ops: ops ?? testOps(stderr: { _ in }))
     }
 
     func testPlaceCopiesTheFileToTheLibraryRootAndRecordsIt() {
@@ -57,8 +49,10 @@ final class LegacyCompatTests: XCTestCase {
         place()
         XCTAssertFalse(FileSystem.entryExists(placed))
         write(fetched, "valve")
-        XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, installPath: "/nonexistent/games/X",
-                                          ops: testOps(stderr: { _ in })), .complete)
+        for outside in [GameLibrary.Lookup.noGame, .noLibrary] {
+            XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, library: outside, ops: testOps(stderr: { _ in })),
+                           .complete)
+        }
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 
@@ -150,6 +144,18 @@ final class LegacyCompatTests: XCTestCase {
         XCTAssertEqual(place(testOps(stderr: { notices.append($0) })), .failed)
         XCTAssertEqual(notices.count, 1)
         XCTAssertTrue(notices[0].hasPrefix("gluon: could not place Steam.dll in \(library)"))
+        XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
+    }
+
+    func testALibraryThatFailsTheChecksIsAFailedPlacement() {
+        var notices: [String] = []
+        let ops = testOps(stderr: { notices.append($0) })
+        XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, library: .unusable(root: library), ops: ops), .complete)
+        write(fetched, "valve")
+        XCTAssertEqual(LegacyCompat.place(appSupport: appSupport, library: .unusable(root: library), ops: ops), .failed)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertTrue(notices[0].hasPrefix("gluon: could not place Steam.dll in \(library)"))
+        XCTAssertFalse(FileSystem.entryExists(placed))
         XCTAssertEqual(LegacyCompat.placements(appSupport: appSupport), [])
     }
 

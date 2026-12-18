@@ -39,6 +39,10 @@ readonly PFX_DXMT="$PFX-dxmt"
 # ends, so that nothing of the stand-ins outlives the run.
 readonly PFX_STEAMCLIENT="$PFX-steamclient"
 readonly STEAMCLIENT_OUT="$ROOT/build/smoke-steamclient"
+# A fourth for the game drive check, in a library of its own: the game drive is a link in the prefix, and the link is
+# the point of the check.
+readonly PFX_GAMEDRIVE="$PFX-gamedrive"
+readonly GAMEDRIVE_OUT="$ROOT/build/smoke-gamedrive"
 required_failed=0
 
 report() { printf '%-4s %s%s\n' "$1" "$2" "${3:+ — $3}"; }
@@ -392,6 +396,27 @@ check_long_debug_message() {
   [[ "$printed" == *"...[truncated]"* ]] || { echo "the long message was not cut"; return 1; }
 }
 
+# A game in a Steam library with a long path and a name outside ASCII, run as Steam runs it (its install path in the
+# environment): the game drive makes the library S:, so the process starts from S:\steamapps\common\... (ADR 0053) and
+# not from Z:\ and the whole Mac path; a run without Steam's variables keeps the drive; GLUON_GAME_DRIVE=0 leaves the
+# game on Z:.
+check_game_drive() {
+  local library="$GAMEDRIVE_OUT/Library/Application Support/Steam" name='My Game – Édition' game printed
+  game="$library/steamapps/common/$name"
+  mkdir -p "$game" || return 1
+  cp "$SAMPLES/module_path_test.exe" "$game/" || return 1
+  printed="$(STEAM_COMPAT_INSTALL_PATH="$game" \
+    gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" || { echo "$printed"; return 1; }
+  [[ "$printed" == *"module_path: S:\\steamapps\\common\\$name\\module_path_test.exe"* ]] ||
+    { echo "not started from S:: ${printed##*$'\n'}"; return 1; }
+  printed="$(gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" ||
+    { echo "$printed"; return 1; }
+  [[ "$printed" == *"module_path: S:\\"* ]] || { echo "a run without Steam's variables lost S:: ${printed##*$'\n'}"; return 1; }
+  printed="$(GLUON_GAME_DRIVE=0 STEAM_COMPAT_INSTALL_PATH="$game" \
+    gluon run "$PFX_GAMEDRIVE" wined3d wined3d wined3d "$game/module_path_test.exe" 2>&1)" || { echo "$printed"; return 1; }
+  [[ "$printed" == *"module_path: Z:"* ]] || { echo "GLUON_GAME_DRIVE=0 did not leave the game on Z:: ${printed##*$'\n'}"; return 1; }
+}
+
 # One run at a time per checkout: the checks share the prefix, build/smoke-* and the Wine server, and two runs
 # corrupt each other's results (a marker file with the lines of both, a compile that finds its output replaced).
 lock_smoke_run() {
@@ -416,12 +441,12 @@ lock_smoke_run() {
 # What a run leaves only while it runs: the lock and the stand-ins of the Steam client checks, which live in a prefix and
 # a folder of their own.
 cleanup_smoke_run() {
-  rm -rf "$ROOT/build/smoke.lock" "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT"
+  rm -rf "$ROOT/build/smoke.lock" "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" "$PFX_GAMEDRIVE" "$GAMEDRIVE_OUT"
 }
 
 main() {
   lock_smoke_run
-  rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" # left by a run that was killed
+  rm -rf "$PFX_STEAMCLIENT" "$STEAMCLIENT_OUT" "$PFX_GAMEDRIVE" "$GAMEDRIVE_OUT" # left by a run that was killed
   if [[ ! -x "$RUNTIME/bin/wine" || -z "$RUNTIME_VARIANT" ]]; then
     echo "$RUNTIME is not a built runtime; run ./scripts/build.sh --variant=${VARIANT}"
     exit 1
@@ -469,6 +494,7 @@ main() {
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
+  run_check "a game in a long library path starts from the game drive S:" 1 "" check_game_drive
   run_check "Wine Gecko is staged (32-bit and 64-bit)" 1 "" check_wine_gecko
   run_check "Wine Mono runs a .NET exe" 1 "" check_managed_exe
   run_check "Wine Gecko hosts an HTML document (64-bit)" 1 "" \
