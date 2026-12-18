@@ -218,10 +218,11 @@ win32u's list of used surfaces, one per window, so its view follows the window a
   (0,0)-(1280,832)` and updated by win32u to `(0,0)-(1470,956)` after the mode change.
 - 1024x768 (4:3): the image is centred with black bars left and right, not stretched. The trace shows `monitor_rect
   (98,0)-(1373,956)`: win32u's virtual-to-raw mapping already places a view of the right aspect ratio.
+- The Steam overlay covers the whole screen at the saved 1280x832, and closing it gives input back to the game.
 
 `smoke.sh --variant=arm64` passes (32 passed, 5 skipped). The `cx` variant is not affected: its surfaces are all on
-that list (read from its code, not run). Not validated: the Steam overlay drawing at full size, a resolution change
-inside the game with this runtime, and other DXMT games on `arm64`.
+that list (read from its code, not run). Not validated: a resolution change inside the game with this runtime, and
+other DXMT games on `arm64`.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
