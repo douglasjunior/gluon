@@ -207,6 +207,36 @@ under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux
 [STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
 [GAMES.md](GAMES.md)).
 
+### DXMT fullscreen scaling after an emulated mode change (`arm64`)
+
+Just Cause 2 (D3D10, DXMT) fills the screen at any saved resolution. The client surface DXMT presents into is on
+win32u's list of used surfaces, one per swapchain, so its view follows the window after an emulated mode change
+([0059](adr/0059-dxmt-surface-follows-the-window-on-arm64.md)). Measured through Steam on an Apple M5 with a
+1470x956-point display, on the runtime built with the fix:
+
+- Saved 1280x832: the image fills the screen. The trace shows the client surface created with `monitor_rect
+  (0,0)-(1280,832)` and updated by win32u to `(0,0)-(1470,956)` after the mode change.
+- 1024x768 (4:3): the image is centred with black bars left and right, not stretched. The trace shows `monitor_rect
+  (98,0)-(1373,956)`: win32u's virtual-to-raw mapping already places a view of the right aspect ratio.
+- The Steam overlay covers the whole screen at the saved 1280x832, and closing it gives input back to the game.
+- Changing the resolution in the game's settings while it runs: 1024x768 shows the black bars, and going back to
+  1280x832 fills the screen again.
+- Sniper Elite 4 (DXMT on `arm64`) reaches its menu full screen with this runtime; its overlay covers the whole screen
+  and gives input back when closed.
+
+`smoke.sh --variant=arm64` passes (33 passed, 5 skipped), including the DXMT surface item. The `cx` variant is not
+affected: its surfaces are all on that list (read from its code, not run). The Steam measurements above were taken with
+one surface per window. With the per-swapchain surfaces, Just Cause 2 still starts full screen at the saved 1280x832;
+the overlay and the in-game resolution change were not rerun. Not validated: DXMT games on `arm64` other than these two.
+
+**Known issue, cause not proven:** on this runtime Just Cause 2 leaves full screen and minimizes when another app comes
+to the front, and clicking its minimized window did not restore it. A `+win` trace shows the game window becoming
+Wine's foreground window through the Mac driver at start, then, on deactivation, the game restoring the display mode
+and minimizing (`show_window` `cmd=7`), as Windows does for exclusive full screen on Alt+Tab. On `main`'s runtime the
+window never became the foreground window at start, so deactivation did nothing. One run of each was measured, so it is
+not established whether the patch changes which window gets the focus or the window order at start did. Not tried:
+bringing the game back through Wine's Dock icon.
+
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
 BioShock (app 7670, 32-bit, `.bind` section) exits before it loads any Steam client DLL. The trace
