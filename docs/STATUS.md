@@ -219,10 +219,13 @@ win32u's list of used surfaces, one per window, so its view follows the window a
 - 1024x768 (4:3): the image is centred with black bars left and right, not stretched. The trace shows `monitor_rect
   (98,0)-(1373,956)`: win32u's virtual-to-raw mapping already places a view of the right aspect ratio.
 - The Steam overlay covers the whole screen at the saved 1280x832, and closing it gives input back to the game.
+- Changing the resolution in the game's settings while it runs: 1024x768 shows the black bars, and going back to
+  1280x832 fills the screen again.
+- Sniper Elite 4 (DXMT on `arm64`) reaches its menu full screen with this runtime; its overlay covers the whole screen
+  and gives input back when closed.
 
 `smoke.sh --variant=arm64` passes (32 passed, 5 skipped). The `cx` variant is not affected: its surfaces are all on
-that list (read from its code, not run). Not validated: a resolution change inside the game with this runtime, and
-other DXMT games on `arm64`.
+that list (read from its code, not run). Not validated: DXMT games on `arm64` other than these two.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
