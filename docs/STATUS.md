@@ -77,29 +77,23 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Elite 4) gets DXMT and its 64-bit processes D3DMetal
   ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
   stand-in toolkit folder and no real GPTK.
-- **32-bit D3D10/11 games stalled for about a second under DXMT on `cx`** (BioShock, Steam 7670: a freeze about once
-  per second and black Bink videos; fine with `-dx9`). The tree carries the fix described in
-  [0047](adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md); the smoke items "DXMT placed memory in a
-  32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a 32-bit
-  process" prove it on both variants, and "DXMT small placed buffers share host pages in a 32-bit process" bounds the
-  address space it takes (its evidence has the numbers). Validated through Steam on `cx` with an
-  earlier form of the fix on DXMT v0.80 (one region per allocation), and again on a `dist/runtimes/cx` build with DXMT
-  v0.81, the slab allocator and the Wine patch (Apple M5, macOS 27.2, `GLUON_RUNTIME_ROOT`, Metal HUD on). BioShock in
-  D3D10 runs the menu and the loading screen at 60 fps with a flat 16.67 ms interval, and the opening level scene at
-  29-45 fps (CPU-bound under Rosetta, GPU 4-7 ms), with no one-second freeze in about 2 minutes, no crash and no
-  `Unhandled` in the log. Batman: Arkham Origins (Steam 209000, D3D11) plays the intro videos, reaches the title screen
-  at about 56 fps (the black screen at 1 fps is gone) and gameplay at about 91 fps (1280x832, GPU about 7 ms), with a
-  few slower frames while loading and no one-second freeze.
-  On `arm64` (`dist/runtimes/arm64` with FEX, DXMT v0.81, patch `0001`, no Wine patch; Apple M5) the synthetic samples
-  pass without the Wine patch (10-12 ms, [0047](adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md)),
-  but the game result is open: BioShock in D3D10 reaches gameplay through Steam (menu at 60 fps with a flat interval,
-  38-88 fps in the level, no long spike in HUD samples every 5 s over 2 minutes, no crash), and the owner reports
-  freezes about every 20-30 s depending on where the camera looks, with some smooth stretches. Not measured: the Metal
-  HUD log (`docs/PERFORMANCE.md`) was off, so the length and frequency of the freezes, and whether they are the
-  placed-memory stall, are unknown. Batman: Arkham Origins was not run on `arm64`.
-- **The Metal HUD labels DXMT `v0.1` instead of v0.81.** DXMT's `meson.build` falls back to the project version when
-  `git describe` finds no tag, and `scripts/build-dxmt.sh` sets `GIT_CEILING_DIRECTORIES` so it cannot describe Gluon,
-  while the submodule checkout has no tags. Only the label and the log line are wrong.
+- **32-bit D3D10/11 games stall for about a second under stock DXMT on `cx`** (BioShock, Steam 7670: a freeze about
+  once per second and black Bink videos; fine with `-dx9`). The tree carries the fix described in
+  [0047](adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md). On `cx` the smoke items "DXMT placed
+  memory in a 32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a
+  32-bit process" prove it; on `arm64` they pass with and without the fix, because the stall does not appear there.
+  The items "DXMT small placed buffers share host pages in a 32-bit process", "DXMT placed memory of random sizes ..."
+  and "DXMT places small buffers in a fragmented address space ..." check the allocator on both variants. Validated
+  through Steam on `cx` (Apple M5, macOS 27.2, DXMT v0.81, the slab allocator and the Wine patch, Metal HUD on):
+  BioShock in D3D10 runs the menu and the loading screen at 60 fps with a flat 16.67 ms interval, and the opening level
+  scene at 29-45 fps (CPU-bound under Rosetta, GPU 4-7 ms), with no one-second freeze in about 2 minutes, no crash and
+  no `Unhandled` in the log. Batman: Arkham Origins (Steam 209000, D3D11) plays the intro videos, reaches the title
+  screen at about 56 fps and gameplay at about 91 fps (1280x832, GPU about 7 ms), with a few slower frames while
+  loading and no one-second freeze. On `arm64` (FEX, DXMT v0.81, patch `0001`, no Wine patch) the game result is open:
+  BioShock in D3D10 reaches gameplay through Steam (menu at 60 fps with a flat interval, 38-88 fps in the level, no
+  long spike in HUD samples every 5 s over 2 minutes, no crash), and the owner reports freezes about every 20-30 s
+  depending on where the camera looks. Not measured: the Metal HUD log (`docs/PERFORMANCE.md`) was off, so whether they
+  are the placed-memory stall is unknown. Batman: Arkham Origins was not run on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
   water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of

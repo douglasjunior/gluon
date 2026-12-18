@@ -23,7 +23,7 @@ cause is documented in [3Shain/dxmt#161](https://github.com/3Shain/dxmt/issues/1
   is retried about 100,000 times for about a second. The same pages mapped read-write never stall; pages touched before
   the buffer is created do not stall; a `fork()` arms the condition again.
 
-DXMT v0.81, the version Gluon builds, does not change this, and upstream `main` still uses `aligned_malloc`.
+DXMT v0.81, the version Gluon builds ([0060](0060-build-dxmt-from-source.md)), does not change this, and upstream `main` still uses `aligned_malloc`.
 
 ## Considered Options
 
@@ -44,13 +44,15 @@ memory is for, Wine decides its permissions.
   16 KB host pages (16 KB is the largest host page of a Mac: Apple silicon's, which holds four of Rosetta's 4 KB pages)
   from regions taken with `VirtualAlloc2` and `MEM_EXTENDED_PARAMETER_GRAPHICS`, the Windows attribute for memory
   shared with a graphics device, with the rounded length the Metal buffer is created with. Allocations of up to 256 KB
-  take a run of host pages in 1 MB slabs that only placed memory uses; larger ones take a region each. Freed runs are
+  take a run of host pages in 1 MB slabs that only placed memory uses; larger ones take a region each, and so does a
+  small one when the address space has no free range left for a slab. Freed runs are
   reused, and an empty slab is released unless it is the only empty one. When `VirtualAlloc2` fails the function throws
   DXMT's `MTLD3DError`, as DXMT does when it cannot create a thread, so a Metal buffer never wraps a null pointer: a
   resource creation that needed the memory fails with `E_FAIL` and the error in the log, and an allocation where DXMT
   has no error path (a `Map` with `D3D11_MAP_WRITE_DISCARD`, a new ring block on the encoder thread) ends the process
   there with the error, not at a later access. Every placed allocation goes through it, the blocks of the ring
-  allocators too (they own their memory and free it the same way). Other processes keep the 4 KB aligned allocation.
+  allocators too (they own their memory and free it the same way). Other processes behave as DXMT v0.81 does: buffers
+  and the dummy constant buffer keep their 4 KB aligned allocation, and the ring blocks keep `malloc` and `free`.
 - `patches/wine-cx/graphics-memory-never-executable.patch`: a view allocated with that attribute is marked, and
   `virtual_set_force_exec`, `mprotect_exec` and the allocation path never add `PROT_EXEC` to it, however late a module
   without `NX_COMPAT` is loaded. An explicit `PAGE_EXECUTE_*` request is still honored. The `cx` variant carries it;
@@ -112,9 +114,26 @@ Wine made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/`
 on `arm64` reaches gameplay, but the owner reports freezes about every 20-30 s that are not measured yet, so whether
 `arm64` needs the Wine patch is open until the Metal HUD log of a game run says what they are.
 
-Through Steam on `cx`, BioShock's D3D10 mode with the placed memory fix (one region per allocation then, before the
-slabs), the ring allocator blocks and Wine's patch ran without the once-per-second freezes in the menu and in gameplay.
-The freezes were writes into the argument buffer ring on DXMT's encoder thread (timed there).
+Through Steam on `cx`, BioShock's D3D10 mode with the placed memory fix, the ring allocator blocks and Wine's patch ran
+without the once-per-second freezes in the menu and in gameplay. The freezes were writes into the argument buffer ring on
+DXMT's encoder thread (timed there).
+
+`d3d11_placed_memory_stress_test32` (smoke item "DXMT placed memory of random sizes keeps its contents and goes back in a
+32-bit process") checks the bookkeeping of the slabs: 1500 creations and releases of dynamic buffers of pseudo-random
+sizes (fixed seed, 1 byte to 17 host pages) in an order that frees runs out of sequence and reuses them. Each buffer is
+filled with a pattern and read back later, its memory must start on a host page and share none with another live
+buffer, and the address space must return to within 4 MB of where it was. `d3d11_placed_memory_fragmented_test32` (smoke
+item "DXMT places small buffers in a fragmented address space of a 32-bit process") reserves the address space in 64 KB
+granules and releases every other one, so no 1 MB range is free, and creates 256 buffers of 4 to 36 KB, all of which
+must succeed with the same checks.
+
+Each new sample fails without what it checks (`cx`, Apple M5, one run each, DXMT built for the test alone). Against stock
+DXMT v0.81 the random-size sample reports 1057 problems (memory not on a host page, shared pages) and the address space
+does not go back. Against `0001` as it was before a small allocation could fall back to a region of its own, the
+fragmented sample creates 36 buffers and fails the other 220 (`Failed to allocate 1048576 bytes of placed memory
+(VirtualAlloc2 error 8)`); with the fallback all 256 are created. `d3d11_no_vertex_shader_test32`, the sample of
+`patches/dxmt/0002`, crashes with a null read in `d3d11.dll` on the first draw without a vertex shader when DXMT is built
+with `0001` and without `0002`, and passes with it.
 
 ### Consequences
 
@@ -131,27 +150,6 @@ The freezes were writes into the argument buffer ring on DXMT's encoder thread (
   empty and the free runs inside used slabs stay committed, as freed heap memory does.
 - Bad: Gluon carries a small Wine patch (`virtual.c`, one view flag) in the `cx` variant until Wine or DXMT make the
   patch unnecessary.
-- Bad: Gluon builds DXMT from source: it pins the DXMT submodule and the LLVM 15.0.7 source, needs `meson` and Apple's
-  Metal Toolchain, and a first build compiles LLVM (cached by a stamp, see below).
-
-### Building DXMT from source
-
-A prebuilt DXMT release cannot take a patch. Gluon pins DXMT v0.81 as a git submodule (`third_party/dxmt`), like
-Dobby: a source tree is a git dependency ([0020](0020-pin-dependencies-with-submodules-and-sbom.md)), a clone keeps
-DXMT's own `include/native/directx` submodule intact, which its build checks for, and Dependabot can bump it. The
-commit is the pin; the SBOM's `gluon:tag` only names the release. DXMT v0.81 is LGPL-2.1-or-later (CodeWeavers), so
-its libraries stay separate and replaceable in the runtime, and the modified source is that commit with
-`patches/dxmt/`.
-
-DXMT links LLVM 15 exactly, as static libraries (Apache-2.0 WITH LLVM-exception, compatible with the LGPL), and
-Homebrew has no build of that major version for both Mac architectures. `scripts/build-llvm.sh` builds the pinned
-`llvm-project` archive with DXMT's own configuration for the variant's Mac architecture (x86_64 for `cx`, arm64 for
-`arm64`; no targets, no tools) into `build/llvm-<arch>`; `scripts/build-dxmt.sh` copies the submodule tree, applies
-`patches/dxmt/` and builds the 64-bit (x86_64 for `cx`, ARM64EC for `arm64`) and 32-bit PE DLLs and `winemetal.so`
-against the Wine installed in the variant's dist; `scripts/stage-graphics.sh` stages the result in the layout of
-DXMT's release archive (`lib/dxmt/`). Both scripts rebuild only when their stamp changes, and take the result of
-another worktree with the same stamp instead (`stamp_matches` and `reuse_from_worktree` in `scripts/lib/common.sh`);
-CI caches the directory `build-llvm.sh --prefix` names under the key `build-llvm.sh --stamp` prints.
 
 ## More Information
 

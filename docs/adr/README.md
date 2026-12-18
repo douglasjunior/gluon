@@ -48,7 +48,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0032](0032-gptk-import-only-no-redistribution.md) | Apple Game Porting Toolkit (D3DMetal) is never redistributed | Accepted | 2026-12-07 |
 | [0033](0033-lsteamclient-redistribution-and-licensing.md) | Distribute compiled lsteamclient under Steamworks SDK and LGPL terms | Amended by 0040 | 2026-12-07 |
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
-| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Amended by 0058 | 2026-12-07 |
+| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Amended by 0058, 0060 | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0043 | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
@@ -60,7 +60,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0044](0044-build-wine-pe-code-with-sse-math.md) | Build Wine's Windows code with SSE math | Accepted | 2026-12-12 |
 | [0045](0045-emulate-display-mode-changes.md) | Emulate display mode changes in every prefix | Accepted | 2026-12-12 |
 | [0046](0046-ship-gstreamer-media-backend.md) | Ship a GStreamer media backend | Accepted | 2026-12-12 |
-| [0047](0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md) | Keep DXMT's placed memory out of Wine's executable pages (DXMT built from source with patches) | Accepted | 2026-12-12 |
+| [0047](0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md) | Keep DXMT's placed memory out of Wine's executable pages | Accepted | 2026-12-12 |
 | [0048](0048-directx-fallback-for-multi-api-games.md) | Lower DirectX path for games that ship more than one | Amended by 0057 | 2026-12-12 |
 | [0049](0049-no-wine-crash-dialog.md) | Do not open Wine's crash dialog, and keep winedbg's backtrace | Accepted | 2026-12-12 |
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |
@@ -73,3 +73,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Proposed | 2026-12-14 |
 | [0058](0058-steam-build-identified-by-steamclient-uuid.md) | The Steam build is identified by steamclient.dylib, and code-visible values are read from the code | Proposed | 2026-12-17 |
 | [0059](0059-dxmt-surface-follows-the-window-on-arm64.md) | The surface DXMT presents into follows its window on the arm64 variant | Accepted | 2026-12-17 |
+| [0060](0060-build-dxmt-from-source.md) | Build DXMT from source | Accepted | 2026-12-18 |
