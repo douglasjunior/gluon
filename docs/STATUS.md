@@ -77,6 +77,11 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
   stand-in toolkit folder and no real GPTK.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
+- **Games start without being the active macOS app** (`arm64`, seen in every game tested): after Steam launches a game,
+  `lsappinfo front` still reports Steam Helper and the macOS menu bar stays visible under the game's window. The game's
+  Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
+  activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
+  "DXMT fullscreen scaling").
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
   overlay is open. A signal the shim can use without Steamworks is open.
@@ -229,13 +234,20 @@ affected: its surfaces are all on that list (read from its code, not run). The S
 one surface per window. With the per-swapchain surfaces, Just Cause 2 still starts full screen at the saved 1280x832;
 the overlay and the in-game resolution change were not rerun. Not validated: DXMT games on `arm64` other than these two.
 
-**Known issue, cause not proven:** on this runtime Just Cause 2 leaves full screen and minimizes when another app comes
-to the front, and clicking its minimized window did not restore it. A `+win` trace shows the game window becoming
-Wine's foreground window through the Mac driver at start, then, on deactivation, the game restoring the display mode
-and minimizing (`show_window` `cmd=7`), as Windows does for exclusive full screen on Alt+Tab. On `main`'s runtime the
-window never became the foreground window at start, so deactivation did nothing. One run of each was measured, so it is
-not established whether the patch changes which window gets the focus or the window order at start did. Not tried:
-bringing the game back through Wine's Dock icon.
+**Known issue: Just Cause 2 minimizes when it loses focus and comes back grey.** With the game active (clicked),
+switching to another app runs `applicationDidResignActive`, the foreground moves to the desktop window, the game
+restores the display mode (`ChangeDisplaySettings` with no flags) and calls `ShowWindow(SW_SHOWMINNOACTIVE)` (`cmd=7`),
+and macOS miniaturizes the window. The game's own `WM_ACTIVATEAPP` handling does this: it happens on the runtime with
+the per-swapchain surfaces and on the one before it. A game that was never activated does not minimize when the user
+switches apps (0 of 6 runs, 3 on each runtime; see "Games start without being the active macOS app" in Known issues).
+
+- Re-activating the app (the Cmd-Tab equivalent) does not restore the window. Clicking the game's tile in the Dock does:
+  the window is deminiaturized, `SW_RESTORE` runs and the game sets the fullscreen display mode again.
+- After that restore the screen stays dark grey with only a small Windows-style "Just Cause 2" caption at the top-left,
+  and a click does not bring the image back. The game keeps running at about 83% CPU. Both runtimes do this.
+
+Open, cause not investigated. Measured through Steam on the `arm64` variant with `WINEDEBUG=+win,+system,+macdrv`; the
+click-before-switch case ran once per runtime; the `cx` variant was not tested.
 
 ### SteamStub games (BioShock): "Application load error (0x02)"
 
