@@ -12,7 +12,7 @@ Removal: drop this patch when the Wine base reports the ID registers on macOS.
 
 --- a/dlls/ntdll/unix/system.c
 +++ b/dlls/ntdll/unix/system.c
-@@ -2120,7 +2120,92 @@
+@@ -2120,7 +2120,94 @@
  #undef STR
      return regidx;
  }
@@ -23,13 +23,15 @@ Removal: drop this patch when the Wine base reports the ID registers on macOS.
 + * features that x86 emulators and Windows code look at are listed. The kernel reports features for the whole
 + * machine, so every core gets the same values. When a feature supersedes another, both have a row and the
 + * larger value wins. */
-+static const struct
++struct id_reg_field
 +{
 +    WORD reg;
 +    BYTE shift;
 +    BYTE value;
 +    const char *feature;
-+} id_reg_fields[] =
++};
++
++static const struct id_reg_field id_reg_fields[] =
 +{
 +    { 0x4020, 16, 1, "FEAT_FP16" },     /* ID_AA64PFR0_EL1.FP */
 +    { 0x4020, 20, 1, "FEAT_FP16" },     /* ID_AA64PFR0_EL1.AdvSIMD */
@@ -91,7 +93,7 @@ Removal: drop this patch when the Wine base reports the ID registers on macOS.
 +
 +        for (j = 0; j < ARRAY_SIZE(id_reg_fields); j++)
 +        {
-+            const typeof(id_reg_fields[0]) *field = &id_reg_fields[j];
++            const struct id_reg_field *field = &id_reg_fields[j];
 +
 +            if (field->reg != ids[i] || ((value >> field->shift) & 0xf) >= field->value) continue;
 +            if (!has_feature( field->feature )) continue;
