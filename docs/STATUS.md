@@ -83,8 +83,16 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a 32-bit
   process" prove it on both variants, and "DXMT small placed buffers share host pages in a 32-bit process" bounds the
   address space it takes (its evidence has the numbers; `arm64` never stalled). Validated through Steam on `cx` with an
-  earlier form of the fix on DXMT v0.80 (one region per allocation): BioShock in D3D10 shows no one-second freezes in
-  the menu or in gameplay, and so does Batman: Arkham Origins (Steam 209000).
+  earlier form of the fix on DXMT v0.80 (one region per allocation), and again on a `dist/runtimes/cx` build with DXMT
+  v0.81, the slab allocator and the Wine patch (Apple M5, macOS 27.2, `GLUON_RUNTIME_ROOT`, Metal HUD on). BioShock in
+  D3D10 runs the menu and the loading screen at 60 fps with a flat 16.67 ms interval, and the opening level scene at
+  29-45 fps (CPU-bound under Rosetta, GPU 4-7 ms), with no one-second freeze in about 2 minutes, no crash and no
+  `Unhandled` in the log. Batman: Arkham Origins (Steam 209000, D3D11) plays the intro videos, reaches the title screen
+  at about 56 fps (the black screen at 1 fps is gone) and gameplay at about 91 fps (1280x832, GPU about 7 ms), with a
+  few slower frames while loading and no one-second freeze.
+- **The Metal HUD labels DXMT `v0.1` instead of v0.81.** DXMT's `meson.build` falls back to the project version when
+  `git describe` finds no tag, and `scripts/build-dxmt.sh` sets `GIT_CEILING_DIRECTORIES` so it cannot describe Gluon,
+  while the submodule checkout has no tags. Only the label and the log line are wrong.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
   water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of
@@ -107,7 +115,7 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
     overload messages). The cause is unknown.
   - **Not validated:** long play sessions, Steam Cloud, shadow shaders that sample with `tex2DOffset` on a generic
     `sampler`, which still fail to compile (`E5005`, as in upstream), so shadows may be missing, and BioShock / Batman
-    through Steam on DXMT v0.81 with the slab allocator, and on `arm64`.
+    on `arm64`.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
