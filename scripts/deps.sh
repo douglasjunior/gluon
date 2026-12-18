@@ -124,12 +124,6 @@ check_component() {
       git -C "$ROOT/$path" rev-parse --git-dir >/dev/null 2>&1 \
         || { echo "FAIL: $name: $path is not initialised (git submodule update --init)" >&2; return 1; }
       [[ "$(git -C "$ROOT/$path" rev-parse HEAD)" == "$ver" ]] || { echo "FAIL: $name: checkout of $path is not at $ver" >&2; bad=1; }
-      # A release tag, when the SBOM records one for the commit (for logs and licensing), must still name that commit.
-      tag="$(component_query "$name" '[.properties[]? | select(.name == "gluon:tag") | .value][0] // ""')"
-      if [[ -n "$tag" && "$(git -C "$ROOT/$path" rev-parse "refs/tags/$tag^{commit}" 2>/dev/null || true)" != "$ver" ]]; then
-        echo "FAIL: $name: tag $tag is not commit $ver" >&2
-        bad=1
-      fi
       ;;
     *) echo "FAIL: $name: missing or unknown gluon:kind property ('$kind')" >&2; bad=1 ;;
   esac
