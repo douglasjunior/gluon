@@ -23,7 +23,8 @@ cause is documented in [3Shain/dxmt#161](https://github.com/3Shain/dxmt/issues/1
   is retried about 100,000 times for about a second. The same pages mapped read-write never stall; pages touched before
   the buffer is created do not stall; a `fork()` arms the condition again.
 
-DXMT v0.81, the version Gluon builds ([0060](0060-build-dxmt-from-source.md)), does not change this, and upstream `main` still uses `aligned_malloc`.
+DXMT v0.81, the version Gluon builds ([0060](0060-build-dxmt-from-source.md)), does not change this, and upstream
+`main` still uses `aligned_malloc`.
 
 ## Considered Options
 
@@ -52,7 +53,9 @@ memory is for, Wine decides its permissions.
   has no error path (a `Map` with `D3D11_MAP_WRITE_DISCARD`, a new ring block on the encoder thread) ends the process
   there with the error, not at a later access. Every placed allocation goes through it, the blocks of the ring
   allocators too (they own their memory and free it the same way). Other processes behave as DXMT v0.81 does: buffers
-  and the dummy constant buffer keep their 4 KB aligned allocation, and the ring blocks keep `malloc` and `free`.
+  and the dummy constant buffer keep their 4 KB aligned allocation, and the ring blocks keep `malloc` and `free`. The
+  one difference is that these allocations, too, throw `MTLD3DError` when they return null, where v0.81 passed the null
+  pointer on.
 - `patches/wine-cx/graphics-memory-never-executable.patch`: a view allocated with that attribute is marked, and
   `virtual_set_force_exec`, `mprotect_exec` and the allocation path never add `PROT_EXEC` to it, however late a module
   without `NX_COMPAT` is loaded. An explicit `PAGE_EXECUTE_*` request is still honored. The `cx` variant carries it;
@@ -101,39 +104,40 @@ exemption does not help memory that is not marked as graphics memory.
 `d3d11_small_placed_memory_test32` (smoke item "DXMT small placed buffers share host pages in a 32-bit process")
 measures the address space of placed memory: it creates 1024 dynamic buffers of 4 KB and counts the 64 KB allocation
 granules the process holds before, with them, and after releasing them. With `0001` and Wine's patch each buffer costs
-18 KB (one host page and DXMT's own objects) and the address space falls back to within 3 MB of where it was. A region
-per allocation, without the slabs, cost 66 KB per buffer; DXMT v0.81 as it is costs 14 KB, in heap memory that is not
-host-page aligned and that the heap keeps after the buffers are released.
+18 KB (one host page and DXMT's own objects) and the address space falls back to within 3 MB of where it was. DXMT
+v0.81 costs 14 KB per buffer, in heap memory that is not host-page aligned and that the heap keeps after the buffers
+are released.
 
 On `arm64` the synthetic stall does not appear: x86 code runs in FEX inside a native arm64 Wine, not under Rosetta, so
 no executable 4 KB page is emulated inside a 16 KB host page the GPU uses. With Wine 12.0-rc2 without the Wine patch,
 the same samples give 10, 10 and 12 ms (PASS) with DXMT v0.81 as it is (its buffers 4 KB aligned in the heap, in pages
-Wine made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/` does not carry the Wine patch for now;
+Wine made executable) and 10, 10 and 12 ms with `0001`. So `patches/wine-arm64/` does not carry the Wine patch;
 `0001` is built for `arm64` too, where it keeps 32-bit placed memory in host pages of its own (18 KB per 4 KB buffer in
-`d3d11_small_placed_memory_test32`, as on `cx`) and returns it. This rests on synthetic samples only: BioShock in D3D10
-on `arm64` reaches gameplay, but the owner reports freezes about every 20-30 s that are not measured yet, so whether
-`arm64` needs the Wine patch is open until the Metal HUD log of a game run says what they are.
+`d3d11_small_placed_memory_test32`, as on `cx`) and returns it. BioShock in D3D10 on `arm64` reaches gameplay but
+freezes while shaders compile; that is a separate open investigation (FEX invalidating translated code when memory
+protections change, [FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)), not shown to be the placed-memory
+stall, which the synthetic samples do not reproduce there.
 
-Through Steam on `cx`, BioShock's D3D10 mode with the placed memory fix, the ring allocator blocks and Wine's patch ran
-without the once-per-second freezes in the menu and in gameplay. The freezes were writes into the argument buffer ring on
-DXMT's encoder thread (timed there).
+Through Steam on `cx`, BioShock's D3D10 mode with `0001` and Wine's patch holds a flat 60 fps in gameplay, with the
+Metal HUD showing DXMT v0.81 and no stall. The freezes it had were writes into the argument buffer ring on DXMT's
+encoder thread (timed there).
 
-`d3d11_placed_memory_stress_test32` (smoke item "DXMT placed memory of random sizes keeps its contents and goes back in a
-32-bit process") checks the bookkeeping of the slabs: 1500 creations and releases of dynamic buffers of pseudo-random
+`d3d11_placed_memory_stress_test32` (smoke item "DXMT placed memory of random sizes keeps its contents and goes back in
+a 32-bit process") checks the bookkeeping of the slabs: 1500 creations and releases of dynamic buffers of pseudo-random
 sizes (fixed seed, 1 byte to 17 host pages) in an order that frees runs out of sequence and reuses them. Each buffer is
-filled with a pattern and read back later, its memory must start on a host page and share none with another live
-buffer, and the address space must return to within 4 MB of where it was. `d3d11_placed_memory_fragmented_test32` (smoke
-item "DXMT places small buffers in a fragmented address space of a 32-bit process") reserves the address space in 64 KB
+filled with a pattern and read back later, its memory must start on a host page and share none with another live buffer,
+and the address space must return to within 4 MB of where it was. `d3d11_placed_memory_fragmented_test32` (smoke item
+"DXMT places small buffers in a fragmented address space of a 32-bit process") reserves the address space in 64 KB
 granules and releases every other one, so no 1 MB range is free, and creates 256 buffers of 4 to 36 KB, all of which
 must succeed with the same checks.
 
-Each new sample fails without what it checks (`cx`, Apple M5, one run each, DXMT built for the test alone). Against stock
-DXMT v0.81 the random-size sample reports 1057 problems (memory not on a host page, shared pages) and the address space
-does not go back. Against `0001` as it was before a small allocation could fall back to a region of its own, the
-fragmented sample creates 36 buffers and fails the other 220 (`Failed to allocate 1048576 bytes of placed memory
-(VirtualAlloc2 error 8)`); with the fallback all 256 are created. `d3d11_no_vertex_shader_test32`, the sample of
-`patches/dxmt/0002`, crashes with a null read in `d3d11.dll` on the first draw without a vertex shader when DXMT is built
-with `0001` and without `0002`, and passes with it.
+Each new sample fails without what it checks (`cx`, Apple M5, one run each, DXMT built for the test alone). Against
+stock DXMT v0.81 the random-size sample reports 1057 problems (memory not on a host page, shared pages) and the address
+space does not go back. Without the fallback to a region of its own, the fragmented sample creates 36 buffers and fails
+the other 220 (`Failed to allocate 1048576 bytes of placed memory (VirtualAlloc2 error 8)`). It also counts the free
+granules before and after, to catch regions that are not freed. `d3d11_no_vertex_shader_test32`, the sample of
+`patches/dxmt/0002`, crashes with a null read in `d3d11.dll` on the first draw without a vertex shader when DXMT is
+built with `0001` and without `0002`, and passes with it.
 
 ### Consequences
 
@@ -144,10 +148,14 @@ with `0001` and without `0002`, and passes with it.
 - Good: a 32-bit process runs out of address space no sooner than with DXMT as it is, give or take a host page per
   allocation: small allocations share 1 MB slabs, so a 4 KB buffer costs one 16 KB host page, and only allocations
   over 256 KB take a region (at most one 64 KB granule of padding each). Running out fails where the memory is
-  allocated, never as a null buffer used later.
+  allocated, never as a null buffer used later. 64-bit processes now fail the same way (`MTLD3DError`) where v0.81
+  used a null pointer.
 - Bad: placed memory is rounded up to 16 KB, so the smallest allocation, the 4 KB page that DXMT gives a small dynamic
   buffer for its renamed copies (`SuballocateFromOnePage`), commits four times the memory it did. The slab DXMT keeps
   empty and the free runs inside used slabs stay committed, as freed heap memory does.
+- Bad: when the address space is too fragmented for a slab, each small allocation takes a region of its own, which
+  costs a 64 KB allocation granule however small the allocation is, and every allocation retries the slab search
+  (under the heap's lock) until a 1 MB range is free again.
 - Bad: Gluon carries a small Wine patch (`virtual.c`, one view flag) in the `cx` variant until Wine or DXMT make the
   patch unnecessary.
 

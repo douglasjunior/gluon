@@ -98,10 +98,11 @@ checked against the SHA-256 in its `Darwin/provenance.json`, and `patches/fex/`.
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-tool.sh` builds `dobby_static` for
 `arm64` directly with CMake). `third_party/dxmt` is DXMT's source at the pinned release (`v0.81`);
 `scripts/build-dxmt.sh` copies it to `build/dxmt-<variant>/`, applies `patches/dxmt/`, and builds the 64-bit and
-32-bit DLLs and `winemetal.so` against the Wine just installed in the variant's dist, with meson. DXMT links LLVM 15
-exactly, so `scripts/build-llvm.sh` first builds the LLVM static libraries for the variant's Mac architecture (no tools)
-from the pinned `llvm-project` archive into `build/llvm-<arch>`; that is the longest step of a first build and is
-cached by a stamp of its inputs. Clone with `git clone --recurse-submodules`, or run
+32-bit DLLs and `winemetal.so` against the Wine just installed in the variant's dist, with meson. DXMT's
+`winemetal.so` links the static libraries of LLVM 15 (the pinned `llvm-project` version), so `scripts/build-llvm.sh`
+first builds only those libraries, no LLVM tools, from the pinned archive into `build/llvm-<arch>`, for the Mac
+architecture the variant runs on (`x86_64` for `cx`, `arm64` for `arm64`). That is the longest step of a first build;
+it is skipped while a stamp of its inputs is unchanged. Clone with `git clone --recurse-submodules`, or run
 `git submodule update --init --recursive` in an existing checkout (DXMT needs its `include/native/directx` submodule).
 `scripts/deps.sh check` validates the pins (needs `jq`).
 

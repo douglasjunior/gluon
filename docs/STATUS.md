@@ -83,17 +83,17 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   memory in a 32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a
   32-bit process" prove it; on `arm64` they pass with and without the fix, because the stall does not appear there.
   The items "DXMT small placed buffers share host pages in a 32-bit process", "DXMT placed memory of random sizes ..."
-  and "DXMT places small buffers in a fragmented address space ..." check the allocator on both variants. Validated
-  through Steam on `cx` (Apple M5, macOS 27.2, DXMT v0.81, the slab allocator and the Wine patch, Metal HUD on):
-  BioShock in D3D10 runs the menu and the loading screen at 60 fps with a flat 16.67 ms interval, and the opening level
-  scene at 29-45 fps (CPU-bound under Rosetta, GPU 4-7 ms), with no one-second freeze in about 2 minutes, no crash and
-  no `Unhandled` in the log. Batman: Arkham Origins (Steam 209000, D3D11) plays the intro videos, reaches the title
-  screen at about 56 fps and gameplay at about 91 fps (1280x832, GPU about 7 ms), with a few slower frames while
-  loading and no one-second freeze. On `arm64` (FEX, DXMT v0.81, patch `0001`, no Wine patch) the game result is open:
-  BioShock in D3D10 reaches gameplay through Steam (menu at 60 fps with a flat interval, 38-88 fps in the level, no
-  long spike in HUD samples every 5 s over 2 minutes, no crash), and the owner reports freezes about every 20-30 s
-  depending on where the camera looks. Not measured: the Metal HUD log (`docs/PERFORMANCE.md`) was off, so whether they
-  are the placed-memory stall is unknown. Batman: Arkham Origins was not run on `arm64`.
+  and "DXMT places small buffers in a fragmented address space ..." check the allocator on both variants. The final code
+  (DXMT v0.81, the slab allocator with its fallback, and the Wine patch) was validated through Steam on `cx` (Apple M5,
+  macOS 27.2, Metal HUD on): BioShock in D3D10 holds a flat 60 fps in gameplay, the HUD shows DXMT v0.81, and there is
+  no stall. Its audio crackles, a separate issue that was there before this change. Batman: Arkham Origins (Steam
+  209000, D3D11) was run through Steam with the allocator before its last changes: it plays the intro videos, reaches the
+  title screen at about 56 fps and gameplay at about 91 fps (1280x832), with a few slower frames while loading and no
+  one-second freeze; it was not run again with the final code. On `arm64` (FEX, patch `0001`, no Wine patch) BioShock
+  in D3D10 still freezes while shaders compile. This is a separate open investigation, not the placed-memory stall
+  (that stall does not appear on `arm64`): the suspect is FEX invalidating translated code when memory protections
+  change ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)). Batman: Arkham Origins was not run
+  on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
   water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of

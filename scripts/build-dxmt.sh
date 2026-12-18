@@ -67,10 +67,12 @@ stamp() {
 tag_source() {
   local tag
   tag="$("$DEPS" get dxmt tag)"
-  git -C "$SRC" init -q
-  git -C "$SRC" -c user.name=gluon -c user.email=gluon@localhost -c commit.gpgsign=false commit -q --allow-empty \
-    -m "DXMT $tag"
-  git -C "$SRC" -c user.name=gluon -c user.email=gluon@localhost tag -a -m "DXMT $tag" "$tag"
+  # The user's git configuration (signing, hooks, templates) must not change what these commands do.
+  local -a git=(git -C "$SRC" -c user.name=gluon -c user.email=gluon@localhost -c commit.gpgSign=false
+    -c tag.gpgSign=false -c tag.forceSignAnnotated=false -c core.hooksPath=/dev/null -c init.templateDir=)
+  "${git[@]}" init -q
+  "${git[@]}" commit -q --allow-empty -m "DXMT $tag"
+  "${git[@]}" tag -a -m "DXMT $tag" "$tag"
 }
 
 # Copies the pinned tree (without git metadata) and applies the patches in order; a patch that no longer fits fails.

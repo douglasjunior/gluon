@@ -1,7 +1,7 @@
 /*
  * 32-bit D3D11 test of the bookkeeping of DXMT's CPU-placed memory. A 32-bit process gets placed memory in runs of
  * 16 KB host pages taken from shared slabs (small allocations) or regions of their own (large ones); this creates and
- * releases dynamic vertex buffers of pseudo-random sizes (a fixed seed, from 1 byte to about 300 KB, so runs of 1 to 17
+ * releases dynamic vertex buffers of pseudo-random sizes (a fixed seed, from 1 byte to 272 KB, so runs of 1 to 17
  * host pages) in an order that frees runs out of sequence and reuses them.
  *
  * Verdict, exits 0 when all hold: every buffer's memory starts on a host page; no two live buffers share a host page;

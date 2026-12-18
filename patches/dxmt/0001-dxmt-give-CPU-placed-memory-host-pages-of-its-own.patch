@@ -32,7 +32,8 @@ needed the memory instead of wrapping a null pointer.
 
 Other processes behave as before: buffers and the dummy constant buffer
 keep DXMT_PAGE_SIZE aligned memory, the ring blocks keep malloc and
-free.
+free. The one difference is that these allocations now throw MTLD3DError
+when they return null, where DXMT v0.81 passed the null pointer on.
 
 diff --git a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
 index 9a4139d..db8be50 100644
@@ -331,9 +332,9 @@ index b17cb61..7f758a5 100644
 +/**
 + * Placed memory of a 32-bit process. Small allocations take runs of host pages in shared slabs, so a 4 KB buffer
 + * costs one host page of address space rather than an allocation granule; the others take a region each, and so
-+ * does a small one when the address space has no room left for a slab. Freed runs
-+ * are used again, and a slab with nothing left in it is released, except one, kept for the next allocation so that a
-+ * buffer created and destroyed in a loop does not reserve and release a slab each time.
++ * does a small one when the address space has no room left for a slab. Freed runs are used again, and a slab with
++ * nothing left in it is released, except one, kept for the next allocation so that a buffer created and destroyed in
++ * a loop does not reserve and release a slab each time.
 + */
 +class PlacedMemoryHeap {
 +public:
