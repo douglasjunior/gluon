@@ -74,3 +74,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0058](0058-steam-build-identified-by-steamclient-uuid.md) | The Steam build is identified by steamclient.dylib, and code-visible values are read from the code | Proposed | 2026-12-17 |
 | [0059](0059-dxmt-surface-follows-the-window-on-arm64.md) | The surface DXMT presents into follows its window on the arm64 variant | Accepted | 2026-12-17 |
 | [0060](0060-build-dxmt-from-source.md) | Build DXMT from source | Accepted | 2026-12-18 |
+| [0061](0061-report-arm64-id-registers-on-macos.md) | Report the ARM64 ID registers on macOS so FEX uses the host's atomics | Accepted | 2026-12-18 |

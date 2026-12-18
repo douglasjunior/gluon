@@ -202,6 +202,28 @@ debug_registers_skip() {
   fi
 }
 
+# The ID registers reach FEX through the registry, and a contended lock shows whether FEX uses the host's atomics
+# (ADR 0061). The Rosetta 2 runtime has neither: it never reads the registers and runs locked instructions natively.
+fex_host_features_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo ""
+  else
+    echo "only the arm64 variant's FEX reads the host's features from the registry"
+  fi
+}
+
+# The sample checks the registers for the features sysctl reports, so a host without LSE or LSE2 passes.
+check_id_registers() {
+  local lse lse2
+  lse="$(sysctl -n hw.optional.arm.FEAT_LSE 2>/dev/null || echo 0)"
+  lse2="$(sysctl -n hw.optional.arm.FEAT_LSE2 2>/dev/null || echo 0)"
+  gluon_wined3d "$SAMPLES/id_registers_test.exe" "$lse" "$lse2"
+}
+
+# The floor of the spin lock sample, in acquisitions per second: four threads without the host's atomics reached at most
+# 0.3 million, and with them 5.6 million.
+readonly SPINLOCK_FLOOR=1000000
+
 # The DXMT surface table is winemac's on the arm64 variant (ADR 0059).
 dxmt_surface_skip() {
   if [[ "$RUNTIME_VARIANT" != arm64 ]]; then
@@ -573,6 +595,9 @@ main() {
   run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "$(delay_imports_skip)" check_pe_delay_imports
   run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
     gluon_wined3d "$SAMPLES/debug_registers_test.exe"
+  run_check "the CPU ID registers are in the registry (LSE, LSE2)" 1 "$(fex_host_features_skip)" check_id_registers
+  run_check "a contended spin lock keeps its rate (32-bit)" 1 "$(fex_host_features_skip)" \
+    gluon_wined3d "$SAMPLES/spinlock_contention_test32.exe" "$SPINLOCK_FLOOR"
   run_check "x87 instructions keep callee-saved registers" 1 "" \
     gluon_wined3d "$SAMPLES/x87_callee_saved_test.exe"
   run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \
