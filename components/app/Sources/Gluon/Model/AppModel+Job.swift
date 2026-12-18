@@ -65,7 +65,7 @@ extension AppModel {
         progress.failed = true
     }
 
-    /// Moves the progress rows along as the install flow reports its steps.
+    /// Moves the progress rows along as the setup flow reports its steps.
     private func advance(_ step: InstallStep) {
         switch step {
         case .legacyCompat:
@@ -80,6 +80,9 @@ extension AppModel {
             finish(JobStepID.enabler)
             finish(JobStepID.register)
             progress.rows.begin(JobStepID.setDefault, L("Updating Steam's settings…"))
+        case .openSteam:
+            finish(JobStepID.legacyCompat)
+            progress.rows.begin(JobStepID.openTryOut, L("Opening Steam…"))
         }
     }
 
@@ -116,9 +119,11 @@ extension AppModel {
                                        onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } },
                                        onLine: logSink())
             case .tryOut(let variant):
-                let result = try await flow.tryOut(defaultVariant: variant, setDefault: setDefault, onLine: logSink())
+                let result = try await flow.tryOut(
+                    defaultVariant: variant, setDefault: setDefault,
+                    onStep: { [weak self] step in Task { @MainActor in self?.advance(step) } }, onLine: logSink())
                 if !result.launched {
-                    fail(firstStep, Self.tryOutFailure(result))
+                    fail(JobStepID.openTryOut, Self.tryOutFailure(result))
                     return false
                 }
             case .restore, .uninstall:
@@ -133,8 +138,7 @@ extension AppModel {
 
     private static func firstStepDetail(_ kind: JobKind) -> String {
         switch kind {
-        case .install: return L("Downloading from Valve…")
-        case .tryOut: return L("Opening Steam…")
+        case .install, .tryOut: return L("Downloading from Valve…")
         case .restore, .uninstall: return L("Undoing the changes…")
         }
     }

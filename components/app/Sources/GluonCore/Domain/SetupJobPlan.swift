@@ -10,12 +10,17 @@ public enum SetupJobPlan {
             }
             return ids + [JobStepID.reopen]
         case .tryOut:
-            return [JobStepID.runtime, JobStepID.quit, JobStepID.openTryOut]
+            return [JobStepID.runtime, JobStepID.quit, JobStepID.legacyCompat, JobStepID.openTryOut]
         case .restore:
             return [JobStepID.quit, JobStepID.remove, JobStepID.reopen]
         case .uninstall:
             return [JobStepID.quit, JobStepID.remove, JobStepID.files]
         }
+    }
+
+    /// Whether the job opens Steam again when it ends.
+    public static func reopensSteam(for kind: JobKind) -> Bool {
+        stepIDs(for: kind, setDefault: false).contains(JobStepID.reopen)
     }
 
     /// The job's first step on Steam, once Steam is closed: what follows getting the runtime and quitting Steam.

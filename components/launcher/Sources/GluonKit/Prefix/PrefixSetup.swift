@@ -69,9 +69,9 @@ enum PrefixSetup {
     }
 
     /// Everything done to the prefix before Wine starts the game: the variant's prefix made active, first boot,
-    /// profile layout and the user's data carried over from the previous variant's prefix, Steam keys, DLLs and
-    /// Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed is
-    /// reported and the launch goes on (ADR 0039).
+    /// profile layout and the user's data carried over from the previous variant's prefix, game drive, Steam keys,
+    /// DLLs and Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed
+    /// is reported and the launch goes on (ADR 0039).
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
@@ -85,18 +85,19 @@ enum PrefixSetup {
         layout.ensureRealShellDirs(req.prefix)
         layout.ensureLegacyUserPaths(req.prefix)
         slots.carryPending(layout: layout)
+        let lookup = GameLibrary.lookup(env: req.env)
+        GameDrive.sync(library: lookup, env: req.env, prefix: req.prefix, ops: ops)
 
         let variant = req.ctx.variant
 
         try install(steamClientDlls, variant: variant, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
-        let library = LegacyCompat.place(appSupport: req.ctx.appSupportDir,
-                                         installPath: req.env[EnvKey.steamCompatInstallPath] ?? "", ops: ops)
+        let steamDll = LegacyCompat.place(appSupport: req.ctx.appSupportDir, library: lookup, ops: ops)
         let clients = placeSteamClients(appSupport: req.ctx.appSupportDir, prefix: req.prefix, ops: ops)
         SteamRegistry.ensureSteamPath(ctx: req.ctx, wine: req.wine, env: req.env, prefix: req.prefix, ops: ops)
         for set in backendDlls(for: req.backends) {
             try install(set, variant: variant, lib: req.ctx.lib, prefix: req.prefix, ops: ops)
         }
-        return Outcome(legacyCompatFailed: library == .failed || clients.failed,
+        return Outcome(legacyCompatFailed: steamDll == .failed || clients.failed,
                        activeProcessDlls: ActiveProcessDlls.choose(valveFilesInPrefix: clients.placed))
     }
 

@@ -6,6 +6,9 @@ struct PreviewView: View {
     @EnvironmentObject var model: AppModel
 
     private var restoring: Bool { model.previewMode.isRemoval }
+    /// An install changes Steam.app; a removal changes it back only when Gluon was installed into it (a try-out never
+    /// touches it).
+    private var changesSteamApp: Bool { !restoring || model.state.steamMode == .installed }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -14,12 +17,13 @@ struct PreviewView: View {
                                             : "Nothing changes until you choose Install.")
             HStack(spacing: 16) {
                 side(restoring ? "Steam with Gluon" : "Steam today",
-                     restoring ? ["Gluon: set up", "Steam app: updated"]
+                     restoring ? ["Gluon: set up", changesSteamApp ? "Steam app: updated" : "Steam app: untouched"]
                                : ["Gluon: not set up", "Steam app: untouched"],
                      badge: false)
                 Image(systemName: "arrow.right").font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.text2)
                 side(restoring ? "Steam as before" : "Steam with Gluon",
-                     restoring ? ["Gluon: removed", "Steam app: back to the original"]
+                     restoring ? ["Gluon: removed",
+                                  changesSteamApp ? "Steam app: back to the original" : "Steam app: untouched"]
                                : ["Gluon: ready to use", "Steam app: updated"],
                      badge: !restoring)
             }
@@ -30,7 +34,9 @@ struct PreviewView: View {
             details
             Spacer(minLength: 0)
             Footer {
-                Text("Steam will be closed and reopened.").font(.system(size: 11)).foregroundColor(Theme.text3)
+                Text(SetupJobPlan.reopensSteam(for: model.previewMode) ? "Steam will be closed and reopened."
+                                                                       : "Steam will be closed.")
+                    .font(.system(size: 11)).foregroundColor(Theme.text3)
             } trailing: {
                 HStack {
                     Button("Back") { model.go(model.previewMode == .install ? .connect : .home) }
@@ -73,8 +79,10 @@ struct PreviewView: View {
                     The helper is added to Steam.app, which is signed again with an ad hoc signature. \
                     Gluon is registered as a Steam compatibility tool.
                     """)
-                } else {
+                } else if changesSteamApp {
                     Text("The helper is removed from Steam.app and Gluon's compatibility tool registration is deleted.")
+                } else {
+                    Text("Gluon's compatibility tool registration is deleted. Steam.app is not changed.")
                 }
                 Text(verbatim: L("Backups: %@", "~/Library/Application Support/gluon/backups"))
             }

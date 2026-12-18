@@ -106,8 +106,9 @@ GPTK imported by the user lives in `<app support>/gptk` for every runtime.
 `~/Library/Application Support/Steam/compatibilitytools.d/<tool>/` containing `compatibilitytool.vdf` and
 `toolmanifest.vdf`. Because `Steam.app` ships with macOS Hardened Runtime (`flags=0x10000(runtime)`), `dyld` ignores
 `DYLD_INSERT_LIBRARIES` on an unmodified bundle; `./scripts/install-steam.sh` supports reversible `Info.plist` +
-`codesign -f -s -` deployment (undone by `gluon-setup uninstall`), while Gluon.app's "Open Steam in compatibility mode"
-attempts non-modifying injection.
+`codesign -f -s -` deployment (undone by `gluon-setup uninstall`, which changes and re-signs `Steam.app` only while it
+still holds Gluon's injection or enabler), while Gluon.app's "Open Steam in compatibility mode" attempts non-modifying
+injection.
 
 ## Source layout
 The Swift packages and scripts are layered ([ADR 0024](adr/0024-layered-source-layout.md)):
@@ -172,6 +173,12 @@ Wine variant) and `RunSuggestionRecorder` records it as `pendingSuggestion` and 
 a dialog (`RunSuggestionPresenter`); Home has the option on each game's
 card. Why: [ADR 0048](adr/0048-directx-fallback-for-multi-api-games.md); the file, the keys and the thresholds:
 [CONFIGURATION.md](CONFIGURATION.md#lower-directx-for-a-game).
+
+## Game drive
+Every launch makes `S:` in the prefix (`dosdevices/s:`) the folder that holds the game's Steam library, as Proton does,
+so a game in a deep install path runs from `S:\steamapps\common\...` and not from `Z:\Users\...`: `GameDrive`, called
+by `PrefixSetup.prepare` ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). `GameLibrary` finds that library from
+`STEAM_COMPAT_INSTALL_PATH` and checks it, for the drive and for `LegacyCompat.place`.
 
 ## Steam overlay and Steam Cloud
 The internal tool id is `gluon_proton` so Steam maps Cloud roots into the prefix

@@ -23,6 +23,8 @@ public enum FileSystem {
     public static func isDir(_ path: String) -> Bool { hasType(path, S_IFDIR) }
     public static func isFile(_ path: String) -> Bool { hasType(path, S_IFREG) }
     public static func isLink(_ path: String) -> Bool { hasType(path, S_IFLNK, follow: false) }
+    /// Whether this process may write in `path` (`access(W_OK)`, which follows a link).
+    static func isWritable(_ path: String) -> Bool { access(path, W_OK) == 0 }
 
     static func mtime(_ path: String, follow: Bool = true) -> Double? {
         statInfo(path, follow: follow).map { Double($0.st_mtimespec.tv_sec) + Double($0.st_mtimespec.tv_nsec) * 1e-9 }

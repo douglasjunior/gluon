@@ -66,6 +66,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0050](0050-truncate-wine-debug-messages.md) | Truncate Wine debug messages instead of aborting | Accepted | 2026-12-12 |
 | [0051](0051-load-the-overlay-in-the-game-process.md) | Load the Steam overlay in the game's process, with or without Steamworks | Accepted | 2026-12-12 |
 | [0052](0052-reuse-builds-across-worktrees.md) | Reuse builds across git worktrees, and ccache when installed | Accepted | 2026-12-12 |
+| [0053](0053-game-drive-s-like-proton.md) | Game drive S: like Proton | Accepted | 2026-12-13 |
 | [0054](0054-bridge-stays-until-every-game-process-exits.md) | The bridge stays until every game process has exited | Accepted | 2026-12-13 |
 | [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |
 | [0056](0056-native-arm64-variant-with-fex.md) | Native arm64 Wine variant with ARM64EC and FEX | Proposed | 2026-12-14 |
