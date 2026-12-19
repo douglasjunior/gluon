@@ -5,7 +5,7 @@ struct CheckView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        ScreenScaffold(spacing: 16, reveal: model.showDetails ? LogView.id : nil) {
             ScreenTitle(title: "Check your Mac",
                         subtitle: "Gluon needs all of these to work. Continue turns on when they are ready.")
             RowListCard(items: model.checks) { check in
@@ -14,7 +14,7 @@ struct CheckView: View {
                             busy: check.id == .rosetta && model.rosettaBusy)
             }
             if model.showDetails { LogView(text: detailsText) }
-            Spacer(minLength: 0)
+        } footer: {
             Footer {
                 HStack(spacing: 16) {
                     Button("Show details") { model.showDetails.toggle() }.buttonStyle(TextAction())

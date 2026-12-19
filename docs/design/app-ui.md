@@ -489,7 +489,10 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
 - Errors are logged to `~/Library/Logs/Gluon/setup.log`; Show details shows the last 30 lines.
 - Button labels are verbs. Destructive buttons name what they undo, and **Return** never triggers them.
 - Layouts must hold in longer languages such as Portuguese: text wraps instead of truncating, and long content scrolls
-  or moves into a dialog rather than overflowing the window.
+  or moves into a dialog rather than overflowing the window. Every setup screen's content scrolls when it is taller than
+  the window (`ScreenScaffold`), with its footer pinned at the bottom, and opening "Show details" scrolls to the log;
+  Home's card column and games list scroll on their own; a dialog keeps its height while it fits and scrolls inside
+  otherwise (`Modal`).
 
 ## 5. Accessibility (adapted to the custom chrome)
 
