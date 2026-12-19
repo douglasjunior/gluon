@@ -15,9 +15,9 @@ loops collapse under contention on Apple cores.
 Measured with 32-bit test programs on the `arm64` runtime: a Wine-style spin lock with 4 threads reached 76k-296k
 acquisitions/s, with a worst acquire of 130 ms, against 2.8M/s on `cx`; an SRW lock with 8 threads reached 202
 acquisitions/s; a condition variable with 16 waiters woke 12 times per second. Writing only `CP 4030` = `0x200000`
-(ID_AA64ISAR0_EL1.Atomic = 2) into the registry raised them to 5.6M/s, 1.8M/s and 31,949 wakes/s of 32,000. In BioShock
-the missing registers made 10 cores spin at 100% and froze the whole game while DXMT's worker threads contended their
-scheduler lock.
+(ID_AA64ISAR0_EL1.Atomic = 2) into the registry raised them to 5.6M/s, 1.8M/s and 31,949 wakes/s of 32,000.
+BioShock on `arm64` freezes with many threads spinning; these registers were the first suspect, and reporting them did
+not end that freeze ([STATUS.md](../STATUS.md)).
 
 macOS does not let a process read the ID registers (reads trap), but the kernel reports each feature through
 `sysctl hw.optional.arm.<name>`, which Wine's `has_feature` already uses for the processor feature flags.
@@ -54,8 +54,7 @@ and fails below a floor far above the broken rate and far below the fixed one.
 
 ### Consequences
 
-- Good: contended locks, SRW locks and condition variables in x86 code run at the speed of the host's atomics; the
-  BioShock freeze under DXMT has its cause removed.
+- Good: contended locks, SRW locks and condition variables in x86 code run at the speed of the host's atomics.
 - Good: FEX stops hiding the host's instruction sets from x86 code (SSE4.2, PCLMULQDQ, AES and SHA depend on the same
   registers).
 - Bad: MIDR_EL1 carries no part number (Wine reports implementer `0x61` only), so any quirk FEX keys on the CPU model

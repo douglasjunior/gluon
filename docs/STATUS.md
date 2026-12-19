@@ -89,16 +89,16 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   no stall. Its audio crackles, a separate issue that was there before this change. Batman: Arkham Origins (Steam
   209000, D3D11) was run through Steam with the allocator before its last changes: it plays the intro videos, reaches the
   title screen at about 56 fps and gameplay at about 91 fps (1280x832), with a few slower frames while loading and no
-  one-second freeze; it was not run again with the final code. On `arm64` BioShock in D3D10 froze with 10 cores
-  spinning at 100% while DXMT's worker threads contended their scheduler lock (not the placed-memory stall, which
-  does not appear there). Wine reported no ID registers on macOS, so FEX assumed a host without LSE and emulated every x86
-  locked instruction with load/store exclusive loops, which collapse under contention: a 4-thread spin lock reached
-  0.3M acquisitions/s or less against 5.6M/s with the registers in the registry. `ntdll-unix-macos-id-registers.patch`
-  reports them ([0061](adr/0061-report-arm64-id-registers-on-macos.md)); the smoke items "the CPU ID registers
-  are in the registry (LSE, LSE2)" and "a contended spin lock keeps its rate (32-bit)" check it. Not yet validated in Steam: the
-  fix was measured with test programs only. FEX invalidating translated code when memory protections change
-  ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)) stays a suspect for any freeze that remains. Batman: Arkham Origins was not run on
-  `arm64`.
+  one-second freeze; it was not run again with the final code. On `arm64` BioShock in D3D10 still freezes for seconds
+  when the player moves, with 7 to 12 threads spinning at 100% (most at DXMT's real-time worker priority), and can
+  deadlock on a critical section (`RtlpWaitForCriticalSection ... blocked by`); this is not the placed-memory stall and
+  its cause is not known. Lowering DXMT's worker priority did not change it. Wine reported no ID registers on macOS, so
+  FEX emulated every x86 locked instruction with load/store exclusive loops; `ntdll-unix-macos-id-registers.patch`
+  reports them ([0061](adr/0061-report-arm64-id-registers-on-macos.md)), which raised a contended 4-thread spin lock
+  from 0.3M to 3.2M acquisitions/s, but BioShock through Steam with the patch (registers confirmed in its prefix)
+  froze and deadlocked as before. BioShock on `arm64` is parked; FEX invalidating translated code when memory
+  protections change ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)) is the next suspect. Batman:
+  Arkham Origins was not run on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
   water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of
