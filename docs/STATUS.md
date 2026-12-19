@@ -99,7 +99,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   froze and deadlocked as before, and so did runs with `FEX_SMCCHECKS=none` and with `FEX_MULTIBLOCK=0`;
   hardware TSO keeps x86 store order across threads (a message-passing test saw no violation). FEX invalidating translated code
   when memory protections change ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)) is not the cause
-  either: a counting build spent 0.2 s invalidating and 0.1 s waiting for it over a whole frozen session. BioShock on
+  either: a counting build spent 0.2 s invalidating and 0.1 s waiting for it over a whole frozen session. The game suspends
+  each of its threads once, right after creating it, and never during play, so a thread suspended while holding a FEX
+  lock ([FEX-Emu/FEX#6216](https://github.com/FEX-Emu/FEX/issues/6216)) is not it. The deadlock is always the last two
+  threads the game creates. BioShock on
   `arm64` is parked with its cause unknown. Batman: Arkham Origins was not run on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
