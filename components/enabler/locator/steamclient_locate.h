@@ -61,6 +61,21 @@ typedef struct {
     uint32_t flags_offset; /* the download flags */
 } CegExtractLoc;
 
+/* native_build_check: Steam's check of whether an app runs natively on this platform (hooked), the app lookup it starts
+ * with, and Steam's check of whether an app's build supports an OS type (called). */
+typedef struct {
+    const char *failure; /* why it was not located; NULL when it was */
+    uint64_t platform_check_vm;
+    uint64_t build_check_vm;
+    /* The app lookup, read from the platform check's first instructions: the app list is at app_list_offset in the
+     * object the pointer at app_cache_slot_vm points to; Steam calls prepare_vm on the list, then find_vm with the app
+     * id, which returns the app's info or NULL. */
+    uint64_t app_cache_slot_vm;
+    uint32_t app_list_offset;
+    uint64_t app_list_prepare_vm;
+    uint64_t app_list_find_vm;
+} NativeBuildCheckLoc;
+
 typedef struct {
     MachoImage sc;
     const AnchorDB *db;
@@ -69,6 +84,7 @@ typedef struct {
     CompatWebuiLoc compat_webui;
     TerminateLoc terminate;
     CegExtractLoc ceg_extract;
+    NativeBuildCheckLoc native_build_check;
     _Atomic(void *) compat_mgr;
     _Atomic(void *) webui_transport;
 } SteamclientCtx;
@@ -82,6 +98,8 @@ const char *steamclient_locate_oslist_override(const MachoImage *sc, const Oslis
 const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWebuiAnchor *anchor, CompatWebuiLoc *out);
 const char *steamclient_locate_terminate(const MachoImage *sc, const TerminateAnchor *anchor, TerminateLoc *out);
 const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtractAnchor *anchor, CegExtractLoc *out);
+const char *steamclient_locate_native_build_check(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
+                                                  NativeBuildCheckLoc *out);
 
 /* Runs every locator once and stores the results, with each failure reason, in ctx. */
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx);

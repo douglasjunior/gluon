@@ -24,6 +24,19 @@ final class SteamCompatibilityStatusTests: XCTestCase {
         XCTAssertEqual(status.missingInterfaces, [MissingInterfaceReport(appID: "424840", interfaceName: "SteamUtils099")])
     }
 
+    func testFailedNativeBuildCheckReachesTheNoticeAsItsOwnFeature() {
+        let jsonl = """
+        {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1797451042"}
+        {"source":"enabler","event":"feature","feature":"native_build_check","state":"failed","steam_build":"1797451042","detail":"build check not found"}
+        """
+        let status = SteamCompatibilityStatus.parse(jsonl)
+        XCTAssertEqual(status.features[.nativeBuildCheck]?.state, .failed)
+        XCTAssertEqual(
+            SteamCompatibilityNotice.make(status: status, games: [], validatedBuild: "1797451042")?.failedFeatures,
+            [.nativeBuildCheck]
+        )
+    }
+
     func testPendingIsNotFailureAndHelperRestartResetsWebpatchToPending() {
         let startingJsonl = """
         {"source":"enabler","event":"start","process":"steam_osx","steam_build":"1794536281"}

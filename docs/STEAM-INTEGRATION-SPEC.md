@@ -69,24 +69,49 @@ Each feature exists because disabling it in an ablation run broke something user
    loads local compatibility tools only when the host is Linux.
 2. **`oslist_override`**: let Windows-only games install and launch when mapped to a compatibility tool, instead of
    "Available for Windows". Requests for `macos` are answered as `windows` when Steam has no override of its own.
-3. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
+3. **`native_build_check`**: count a game as native only when its Mac build supports the running macOS, so a game
+   whose Mac build is 32-bit only runs through the default compatibility tool, as a Windows-only game does
+   ([Mac builds that cannot run](#mac-builds-that-cannot-run),
+   [0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)).
+4. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
-4. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
+5. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
    compatibility gates, never changing files on disk. The anchor file names those scripts, because Steam moves UI code
    between files across updates. The feature is `ok` once every gate is patched and `failed` once every named script was
    opened without that; it stays `pending` when Steam serves its UI from the cache and never opens them.
-5. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every child
+6. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every child
    process, keeping other libraries, so games and Wine never load it.
-6. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
+7. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
    `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
-7. **`ceg_extract`**: give Steam's CEG download job the executable's DRM GUIDs, which macOS Steam never reads, and
+8. **`ceg_extract`**: give Steam's CEG download job the executable's DRM GUIDs, which macOS Steam never reads, and
    the request flags of a compatibility-tool launch, as Steam for Linux does
    ([CEG](#ceg-custom-executable-generation), [0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
-8. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
+9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
    during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
 
 Out of scope, measured as unnecessary: desktop shortcut and icon hooks, default-tool fallbacks and redirections,
 non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+
+### Mac builds that cannot run
+
+Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`, arm64) and in `compat_log.txt`:
+
+- With app `0` mapped to Gluon and a game left on the default, `CCompatManager::GetCompatToolForApp` offers the global
+  tool only to apps in the set `CCompatManager::UpdateInvalidPlatformTracking` keeps: apps Steam's platform check says
+  do not run natively. That check reads the platform's `oslist` and `osarch` and passes an app whose `common/oslist`
+  or one of whose depots names the platform, and whose `common/osarch` matches. Its third argument chooses the
+  platform: set (the tracking), the host's; clear (the app state, which gates the launch), the platform of the app's
+  compatibility tool when it has one, through `GetOSListOverrideForApp`.
+- Steam's state of an app (`IClientAppManager` app state, the library's `is_invalid_os_type`) marks it as unable to
+  run when its `common/oslist` names `macos`, the running macOS is 10.15 or later, and its `common/osextended` names
+  neither `macos64` nor `macosapplesilicon`. The library then shows the 32-bit notice that links to Valve's Catalina
+  FAQ. The platform check does not look at `osextended`.
+- So Half-Life 2 (220) and its episodes (340, 380, 420), Portal (400), Portal 2 (620), Left 4 Dead 2 (550) and
+  Counter-Strike: Source (240), whose `osextended` is empty and whose `oslist` names `macos`, and Garry's Mod (4000),
+  whose `oslist` is `windows,linux` but which has a `macos` depot and launch entry, pass the platform check (appinfo
+  read from api.steamcmd.net on 2026-12-19). Steam runs their Mac build and logs `Tool 0 "" is unknown` instead of
+  `Command prefix for tool 0`; games without a Mac build (PAYDAY 2, 218620; Deep Rock Galactic, 548430) run through
+  Gluon.
 
 ### CEG (Custom Executable Generation)
 

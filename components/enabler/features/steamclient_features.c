@@ -6,7 +6,8 @@
 #include <string.h>
 
 static const SteamclientFeature *const k_features[] = {
-    &feat_compat_enable, &feat_oslist_override, &feat_compat_webui, &feat_terminate_fallback, &feat_ceg_extract,
+    &feat_compat_enable, &feat_oslist_override,    &feat_native_build_check,
+    &feat_compat_webui,  &feat_terminate_fallback, &feat_ceg_extract,
 };
 enum { FEATURE_COUNT = sizeof(k_features) / sizeof(k_features[0]) };
 

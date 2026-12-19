@@ -44,6 +44,7 @@ RUNTIME_SRCS := \
 	features/feat_ceg_servicecall.c \
 	features/feat_compat_enable.c \
 	features/feat_compat_webui.c \
+	features/feat_native_build_check.c \
 	features/feat_oslist_override.c \
 	features/feat_spawn_filter.c \
 	features/feat_terminate.c \

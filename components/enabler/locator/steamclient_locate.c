@@ -601,6 +601,130 @@ const char *steamclient_locate_ceg_extract(const MachoImage *sc, const CegExtrac
     return NULL;
 }
 
+/* Whether [from, from + window) takes the address of every string of the list. */
+static bool refers_to_all(const MachoImage *sc, uint64_t from, uint32_t window, const char (*strings)[ANCHOR_STR_MAX],
+                          size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        uint64_t str_vm = macho_image_find_string(sc, strings[i]);
+        if (!str_vm || !macho_image_refers_to(sc, from, from + window, str_vm)) return false;
+    }
+    return count > 0;
+}
+
+/* The platform check is the one function the invalid-platform tracking calls that reads every platform string. */
+static const char *find_platform_check(const MachoImage *sc, const NativeBuildCheckAnchor *anchor, uint64_t tracking_vm,
+                                       uint64_t *out) {
+    uint64_t limit = tracking_vm + anchor->tracking_scan_window;
+    if (limit > text_end(sc)) limit = text_end(sc);
+    uint64_t found = 0;
+    for (uint64_t pc = tracking_vm; pc < limit; pc += ARM64_INSN_BYTES) {
+        uint64_t target = 0;
+        if (!macho_decode_bl(macho_read_u32_vm(sc, pc), pc, &target) || target == found) continue;
+        if (!refers_to_all(sc, target, anchor->platform_scan_window, anchor->platform_strings,
+                           anchor->platform_string_count)) {
+            continue;
+        }
+        if (found) return "platform check is ambiguous";
+        found = target;
+    }
+    if (!found) return "platform check not found";
+    *out = found;
+    return NULL;
+}
+
+/* What the app lookup scan knows about each register: an address (adrp, add) or a small constant (mov). */
+typedef struct {
+    uint64_t address[ARM64_REG_SP];
+    bool has_address[ARM64_REG_SP];
+    uint32_t constant[ARM64_REG_SP];
+    bool has_constant[ARM64_REG_SP];
+} RegisterValues;
+
+enum {
+    APP_LOOKUP_CALLS = 2,
+    /* The `add x0, <cache>, <offset>` that gives a lookup call its list comes this many instructions before it. */
+    APP_LIST_ARG_LOOKAHEAD = 3,
+};
+
+/* The app lookup the platform check starts with: the app cache pointer loaded from a global slot (adrp, add, ldr), the
+ * list's offset in it (mov), then two calls with the list in x0 (add x0, <cache>, <offset>): prepare, then find. */
+static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint32_t window, NativeBuildCheckLoc *out) {
+    uint64_t limit = func_vm + window;
+    if (limit > text_end(sc)) limit = text_end(sc);
+    RegisterValues regs = {0};
+    uint8_t cache_reg = 0;
+    uint64_t list_arg_pc = 0;
+    Reading list_offset = {0};
+    uint64_t calls[APP_LOOKUP_CALLS] = {0};
+    size_t call_count = 0;
+
+    for (uint64_t pc = func_vm; pc < limit && call_count < APP_LOOKUP_CALLS; pc += ARM64_INSN_BYTES) {
+        uint32_t insn = macho_read_u32_vm(sc, pc);
+        uint8_t rd = 0, rn = 0, rm = 0;
+        uint32_t imm = 0;
+        uint64_t value = 0;
+        if (macho_decode_adrp(insn, pc, &rd, &value) && rd < ARM64_REG_SP) {
+            regs.address[rd] = value;
+            regs.has_address[rd] = true;
+        } else if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd < ARM64_REG_SP && rn < ARM64_REG_SP &&
+                   regs.has_address[rn]) {
+            regs.address[rd] = regs.address[rn] + imm;
+            regs.has_address[rd] = true;
+        } else if (!out->app_cache_slot_vm && macho_decode_ldr_x_imm(insn, &rd, &rn, &imm) && rn < ARM64_REG_SP &&
+                   regs.has_address[rn] && is_callee_saved(rd)) {
+            out->app_cache_slot_vm = regs.address[rn] + imm;
+            cache_reg = rd;
+        } else if (macho_decode_mov_imm16(insn, &rd, &imm) && rd < ARM64_REG_SP) {
+            regs.constant[rd] = imm;
+            regs.has_constant[rd] = true;
+        } else if (out->app_cache_slot_vm && macho_decode_add_reg(insn, &rd, &rn, &rm) && rd == 0 && rn == cache_reg &&
+                   rm < ARM64_REG_SP && regs.has_constant[rm]) {
+            reading_add(&list_offset, regs.constant[rm]);
+            list_arg_pc = pc;
+        } else if (macho_decode_bl(insn, pc, &value)) {
+            if (list_arg_pc && pc - list_arg_pc <= APP_LIST_ARG_LOOKAHEAD * ARM64_INSN_BYTES) {
+                calls[call_count++] = value;
+            }
+            list_arg_pc = 0;
+        }
+    }
+    if (!out->app_cache_slot_vm) return "app cache load not found";
+    if (call_count < APP_LOOKUP_CALLS) return "app lookup calls not found";
+    const char *failure = reading_result(&list_offset, &out->app_list_offset, "app list offset not found",
+                                         "app list offset is ambiguous");
+    if (failure) return failure;
+    out->app_list_prepare_vm = calls[0];
+    out->app_list_find_vm = calls[1];
+    return NULL;
+}
+
+/* The platform check is found from the invalid-platform tracking that calls it, its app lookup from its own first
+ * instructions, and the build check from the OS values it names. */
+const char *steamclient_locate_native_build_check(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
+                                                  NativeBuildCheckLoc *out) {
+    memset(out, 0, sizeof(*out));
+
+    uint64_t tracking = macho_image_find_func_by_string(sc, anchor->tracking_string, anchor->tracking_scan_back, NULL);
+    if (!tracking) return "tracking anchor not found";
+    uint64_t platform_check = 0;
+    const char *failure = find_platform_check(sc, anchor, tracking, &platform_check);
+    if (!failure) failure = read_app_lookup(sc, platform_check, anchor->platform_scan_window, out);
+    if (failure) {
+        memset(out, 0, sizeof(*out));
+        return failure;
+    }
+
+    uint64_t build_check = macho_image_find_func_by_string(sc, anchor->build_strings[0], anchor->build_scan_back, NULL);
+    if (!build_check ||
+        !refers_to_all(sc, build_check, anchor->build_scan_window, anchor->build_strings, anchor->build_string_count)) {
+        memset(out, 0, sizeof(*out));
+        return "build check not found";
+    }
+    out->platform_check_vm = platform_check;
+    out->build_check_vm = build_check;
+    return NULL;
+}
+
 void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, SteamclientCtx *ctx) {
     memset(ctx, 0, sizeof(*ctx));
     ctx->sc = *sc;
@@ -613,4 +737,6 @@ void steamclient_locate_all(const MachoImage *sc, const AnchorDB *db, Steamclien
     ctx->compat_webui.failure = steamclient_locate_compat_webui(sc, &db->compat_webui, &ctx->compat_webui);
     ctx->terminate.failure = steamclient_locate_terminate(sc, &db->terminate_fallback, &ctx->terminate);
     ctx->ceg_extract.failure = steamclient_locate_ceg_extract(sc, &db->ceg_extract, &ctx->ceg_extract);
+    ctx->native_build_check.failure =
+        steamclient_locate_native_build_check(sc, &db->native_build_check, &ctx->native_build_check);
 }

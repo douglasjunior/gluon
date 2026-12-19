@@ -139,9 +139,13 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
   activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
   "DXMT fullscreen scaling").
-- **Steam marks some games "unable to run 32-bit games"** (a prohibited sign next to the game in the library) when
-  the game once had a 32-bit macOS build. The warning comes from the game's macOS listing and does not apply under
-  Gluon, which runs the Windows build: Left 4 Dead 2 reached its menu with the warning shown.
+- **Games whose Mac build is 32-bit only** (Half-Life 2, Portal, Left 4 Dead 2, Garry's Mod): Steam marks them
+  "unable to run 32-bit games" (a prohibited sign in the library) and, left on the default, runs their Mac build,
+  which does not start. `native_build_check` makes Steam count them as not native, so they run through Gluon with
+  their Windows build ([0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)); the sign stays, because
+  Steam sets it from the same appinfo. Validated in try-out mode on build 1797451042 with Left 4 Dead 2 left on the
+  default: `compat_log.txt` shows `Command prefix for tool 0 "Gluon"` and the game reaches its menu. A game whose Mac
+  build is installed (Half-Life 2, Portal) downloads its Windows build first; not tried.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
   overlay is open. A signal the shim can use without Steamworks is open.

@@ -44,16 +44,13 @@ static bool is_non_gpr_write_insn(uint32_t insn) {
 
 static void track_adrp_add_insn(uint32_t insn, uint64_t pc, uint64_t target_vmaddr, uint64_t reg_page[32],
                                 bool reg_valid[32], uint64_t *out_pcs, size_t max_results, size_t *count) {
-    if ((insn & 0x9f000000u) == 0x90000000u) {
-        uint8_t rd = (uint8_t)(insn & 0x1fu);
-        uint32_t immlo = (insn >> 29) & 0x3u;
-        uint32_t immhi = (insn >> 5) & 0x7ffffu;
-        int64_t imm = (int64_t)((immhi << 2) | immlo);
-        if (imm & 0x100000) imm -= 0x200000;
-        reg_page[rd] = (pc & ~0xfffULL) + (uint64_t)(imm << 12);
+    uint8_t rd = 0;
+    uint64_t page = 0;
+    if (macho_decode_adrp(insn, pc, &rd, &page)) {
+        reg_page[rd] = page;
         reg_valid[rd] = (rd != ARM64_REG_SP);
     } else if ((insn & 0xffc00000u) == 0x91000000u) {
-        uint8_t rd = (uint8_t)(insn & 0x1fu);
+        rd = (uint8_t)(insn & 0x1fu);
         uint8_t rn = (uint8_t)((insn >> 5) & 0x1fu);
         uint32_t imm12 = (insn >> 10) & 0xfffu;
         if (rn < ARM64_REG_SP && reg_valid[rn] && reg_page[rn] + imm12 == target_vmaddr && *count < max_results) {
@@ -141,6 +138,17 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
         if (off == 0) break;
     }
     return 0;
+}
+
+bool macho_decode_adrp(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_page) {
+    if ((insn & 0x9f000000u) != 0x90000000u) return false;
+    uint32_t immlo = (insn >> 29) & 0x3u;
+    uint32_t immhi = (insn >> 5) & 0x7ffffu;
+    int64_t imm = (int64_t)((immhi << 2) | immlo);
+    if (imm & 0x100000) imm -= 0x200000;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_page) *out_page = (pc & ~0xfffULL) + (uint64_t)(imm << 12);
+    return true;
 }
 
 bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target) {
@@ -337,4 +345,14 @@ uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *need
     if (macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, &xref_pc, 1) == 0) return 0;
     if (out_xref_pc) *out_xref_pc = xref_pc;
     return macho_find_prologue_back(img->text, img->text_size, img->text_vmaddr, xref_pc, max_back_bytes);
+}
+
+bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr) {
+    uint64_t text_end = img->text_vmaddr + img->text_size;
+    if (from < img->text_vmaddr) from = img->text_vmaddr;
+    if (to > text_end) to = text_end;
+    if (from >= to) return false;
+    uint64_t xref_pc = 0;
+    return macho_find_adrp_add_xrefs(img->text + (size_t)(from - img->text_vmaddr), (size_t)(to - from), from,
+                                     target_vmaddr, &xref_pc, 1) == 1;
 }

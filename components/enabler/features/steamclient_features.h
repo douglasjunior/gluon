@@ -26,6 +26,7 @@ typedef struct {
 
 extern const SteamclientFeature feat_compat_enable;
 extern const SteamclientFeature feat_oslist_override;
+extern const SteamclientFeature feat_native_build_check;
 extern const SteamclientFeature feat_compat_webui;
 extern const SteamclientFeature feat_terminate_fallback;
 extern const SteamclientFeature feat_ceg_extract;

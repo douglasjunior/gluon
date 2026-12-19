@@ -74,6 +74,13 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                c->path_offset, c->appid_offset, c->guid_drm_offset, c->guid_split_offset, c->guid_merge_offset,
                c->flags_offset);
     }
+    const NativeBuildCheckLoc *n = &ctx->native_build_check;
+    if (print_result("native_build_check", n->failure)) {
+        printf("  platform_check=0x%llx build_check=0x%llx\n", (u64)n->platform_check_vm, (u64)n->build_check_vm);
+        printf("  read from the code: app_cache_slot=0x%llx app_list_offset=%u app_list_prepare=0x%llx "
+               "app_list_find=0x%llx\n",
+               (u64)n->app_cache_slot_vm, n->app_list_offset, (u64)n->app_list_prepare_vm, (u64)n->app_list_find_vm);
+    }
 }
 
 /* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
@@ -187,6 +194,7 @@ int main(int argc, char **argv) {
     print_unverified(&db, &ctx);
     bool service_located = probe_steamservice(argv[1], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
-                   !ctx.terminate.failure && !ctx.ceg_extract.failure && service_located && uuid_matches;
+                   !ctx.terminate.failure && !ctx.ceg_extract.failure && !ctx.native_build_check.failure &&
+                   service_located && uuid_matches;
     return located ? 0 : 1;
 }

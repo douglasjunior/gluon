@@ -77,3 +77,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0061](0061-report-arm64-id-registers-on-macos.md) | Report the ARM64 ID registers on macOS so FEX uses the host's atomics | Accepted | 2026-12-18 |
 | 0062 | *Number unused; see [0063](0063-app-release-builds-no-runtime.md)* | — | — |
 | [0063](0063-app-release-builds-no-runtime.md) | The app release builds no runtime | Accepted | 2026-12-19 |
+| [0064](0064-route-unrunnable-mac-builds-to-the-default-tool.md) | A Mac build that cannot run on this macOS does not count as native | Proposed | 2026-12-19 |

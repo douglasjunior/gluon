@@ -147,6 +147,20 @@ static const Field k_ceg_extract[] = {
     U32("compat_flags", ceg_extract.compat_flags),
 };
 
+#define NATIVE(member) native_build_check.member
+static const Field k_native_build_check[] = {
+    STR("tracking_string", NATIVE(tracking_string)),
+    U32("tracking_scan_back", NATIVE(tracking_scan_back)),
+    U32("tracking_scan_window", NATIVE(tracking_scan_window)),
+    STR_LIST("platform_strings", NATIVE(platform_strings), NATIVE(platform_string_count), NATIVE_BUILD_STRINGS_MAX),
+    U32("platform_scan_window", NATIVE(platform_scan_window)),
+    STR_LIST("build_strings", NATIVE(build_strings), NATIVE(build_string_count), NATIVE_BUILD_STRINGS_MAX),
+    U32("build_scan_back", NATIVE(build_scan_back)),
+    U32("build_scan_window", NATIVE(build_scan_window)),
+    STR("os_type_symbol", NATIVE(os_type_symbol)),
+};
+#undef NATIVE
+
 static const Field k_ceg_servicecall_unverified[] = {
     U32("result_failed", ceg_servicecall.unverified_layout.result_failed),
 };
@@ -171,9 +185,10 @@ static const Field k_ceg_servicecall[] = {
 };
 
 static const Field k_anchors[] = {
-    OBJECT("compat_enable", k_compat_enable), OBJECT("oslist_override", k_oslist_override),
-    OBJECT("compat_webui", k_compat_webui),   OBJECT("terminate_fallback", k_terminate_fallback),
-    OBJECT("ceg_extract", k_ceg_extract),     OBJECT("ceg_servicecall", k_ceg_servicecall),
+    OBJECT("compat_enable", k_compat_enable),     OBJECT("oslist_override", k_oslist_override),
+    OBJECT("compat_webui", k_compat_webui),       OBJECT("terminate_fallback", k_terminate_fallback),
+    OBJECT("ceg_extract", k_ceg_extract),         OBJECT("native_build_check", k_native_build_check),
+    OBJECT("ceg_servicecall", k_ceg_servicecall),
 };
 
 static const Field k_webpatch[] = {
@@ -200,6 +215,7 @@ CHECK_FIELD_COUNT(k_unverified_layout);
 CHECK_FIELD_COUNT(k_compat_webui);
 CHECK_FIELD_COUNT(k_terminate_fallback);
 CHECK_FIELD_COUNT(k_ceg_extract);
+CHECK_FIELD_COUNT(k_native_build_check);
 CHECK_FIELD_COUNT(k_ceg_servicecall);
 CHECK_FIELD_COUNT(k_anchors);
 CHECK_FIELD_COUNT(k_webpatch);

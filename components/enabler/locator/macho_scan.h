@@ -30,11 +30,15 @@ uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_
 
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
                                  uint64_t *out_pcs, size_t max_results);
+/* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
+bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr);
 
 uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t pc,
                                   size_t max_back_bytes);
 bool macho_is_prologue_start(uint32_t insn);
 
+/* ADRP Xd, label: the register and the 4 KiB page it gets. */
+bool macho_decode_adrp(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_page);
 bool macho_decode_bl(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_b(uint32_t insn, uint64_t pc, uint64_t *out_target);
 bool macho_decode_ldrb_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_imm);

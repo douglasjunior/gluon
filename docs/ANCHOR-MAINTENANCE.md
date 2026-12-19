@@ -36,7 +36,8 @@ added.
    The probe prints `steamclient_uuid: OK` first; on a mismatch it fails and prints the binary's UUID. Under "read from
    the code" it prints the values the locators took from the instructions: the compatibility manager's `flag_offset`;
    the `compat_webui` `tools_vec_offset`, `mappings_map_offset` and tool entry layout (`tool_entry_stride`,
-   `tool_name_offset`, `tool_display_name_offset`); and the `ceg_extract` path, app id, GUID and flags offsets. They are
+   `tool_name_offset`, `tool_display_name_offset`); the `ceg_extract` path, app id, GUID and flags offsets; and the
+   `native_build_check` app lookup (`app_cache_slot`, `app_list_offset`, `app_list_prepare`, `app_list_find`). They are
    not in the anchor file, so no edit is needed when they move; a locator whose evidence is missing or ambiguous fails
    instead, and that is the case to fix in step 4.
 
@@ -59,6 +60,15 @@ added.
    | `vtable_*_slot` | Slots of the protobuf `MessageLite` vtable Steam calls on a notification | `ThreadedBroadcastNotification` | The picker does not refresh after a change; Steam may crash on the notification |
    | `cpp_string_sso_flag_offset` | Position of libc++'s short-string flag byte (23 for a 24-byte `std::string`) | Any code reading a message target name | Requests are not recognized |
    | `ceg_servicecall.unverified_layout.result_failed` | The service-call result Steam for Linux returns when `steamservice.exe` fails (13); macOS has no such path to read it from | `steamservice.so` of Valve's `bins_ubuntu12` package, the compatibility-tool call path | A failed CEG service call is reported to Valve with the wrong result |
+
+   For `native_build_check`, check the arguments the hook assumes
+   ([ADR 0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)): the platform check takes the apps
+   object, the app id and whether to judge the host platform in `x0`, `w1` and `w2` and returns a bool
+   (`UpdateInvalidPlatformTracking` passes 1, the app state function 0); the build check takes the app's info and an
+   OS type in `x0` and `w1` (it compares `w1` with `OSTypesAreCompatible`); `os_type_symbol` is the `libvstdlib_s`
+   function `steamclient.dylib` imports to read the running OS. A wrong one shows up as Steam running the Mac build of
+   a 32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched, or as every
+   Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in
