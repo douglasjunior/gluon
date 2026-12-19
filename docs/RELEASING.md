@@ -34,8 +34,10 @@ runtime and the app needs that runtime, publish the runtime release first and wa
    runs again, builds nothing and publishes the catalog that installed apps read.
 
 A runtime release can also be published as a release directly, with `--latest=false` instead of `--prerelease`. A
-runtime release must never be the repository's latest release, which serves the README's `Gluon.dmg` link; `Runtime`
-refuses one that is, before it builds anything. To roll installed apps back to
+runtime release must never be the repository's latest release, which serves the README's `Gluon.dmg` link. When no
+release is marked as the latest, GitHub picks the newest itself, whatever `--latest=false` says, so `release.yml` marks
+each app release as the latest; if a runtime release still becomes the latest, `Runtime` refuses it before it builds
+anything, and `gh release edit <last app tag> --latest` fixes it. To roll installed apps back to
 the runtimes of an earlier runtime release, rerun the `Publish the runtime catalog` job of its run.
 
 **App release.**
