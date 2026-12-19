@@ -74,7 +74,7 @@ Gluon is two layers on the user's Mac, both under `~/Library/Application Support
   Steam enabler and its anchors. It runs on the Mac side and is the same for every game. `Gluon.app` carries it and
   setup copies it; `scripts/build-tool.sh` builds it into `dist/tool`.
 - `runtimes/<variant>/` is one downloaded runtime per Wine variant. `Gluon.app` embeds none: it installs the latest
-  runtime of each variant from the signed runtime catalog that a runtime release publishes
+  runtime of each variant from the signed runtime catalog that CI on `main` publishes
   ([BUILDING.md](BUILDING.md#runtime-catalog)). `scripts/build.sh --variant=<variant>` builds
   `dist/runtimes/<variant>`; a runtime's `share/gluon/variant` names its variant.
 

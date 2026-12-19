@@ -34,7 +34,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0018](0018-ad-hoc-signed-not-notarized.md) | Ad-hoc signed, not notarized | Superseded by 0023 | 2026-11-30 |
 | [0019](0019-swift-only-launcher.md) | Swift-only launcher; Python retired | Accepted | 2026-11-30 |
 | [0020](0020-pin-dependencies-with-submodules-and-sbom.md) | Pin dependencies with git submodules and a CycloneDX SBOM | Accepted | 2026-11-30 |
-| [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Amended by 0035, 0057, 0062 | 2026-11-30 |
+| [0021](0021-content-addressed-prebuilt-runtime.md) | Content-addressed prebuilt runtime published as GitHub pre-releases | Amended by 0035, 0057, 0063 | 2026-11-30 |
 | [0022](0022-setup-steps-native-in-swift.md) | Setup steps native in Swift (one `SteamSetup` component) | Amended by 0036 | 2026-12-01 |
 | [0023](0023-developer-id-signed-and-notarized.md) | Developer ID signed and notarized | Amended by 0057 | 2026-12-05 |
 | [0024](0024-layered-source-layout.md) | Layered source layout for the Swift packages and the Bash scripts | Accepted | 2026-12-05 |
@@ -70,9 +70,10 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0054](0054-bridge-stays-until-every-game-process-exits.md) | The bridge stays until every game process has exited | Accepted | 2026-12-13 |
 | [0055](0055-run-steams-ceg-steps-like-steam-for-linux.md) | Run Steam's CEG steps for Windows games the way Steam for Linux does | Accepted | 2026-12-13 |
 | [0056](0056-native-arm64-variant-with-fex.md) | Native arm64 Wine variant with ARM64EC and FEX | Proposed | 2026-12-14 |
-| [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Amended by 0062 | 2026-12-14 |
+| [0057](0057-downloaded-runtimes-and-per-game-variant.md) | Downloaded runtimes, one Steam tool and a Wine variant per game | Proposed | 2026-12-14 |
 | [0058](0058-steam-build-identified-by-steamclient-uuid.md) | The Steam build is identified by steamclient.dylib, and code-visible values are read from the code | Proposed | 2026-12-17 |
 | [0059](0059-dxmt-surface-follows-the-window-on-arm64.md) | The surface DXMT presents into follows its window on the arm64 variant | Accepted | 2026-12-17 |
 | [0060](0060-build-dxmt-from-source.md) | Build DXMT from source | Accepted | 2026-12-18 |
 | [0061](0061-report-arm64-id-registers-on-macos.md) | Report the ARM64 ID registers on macOS so FEX uses the host's atomics | Accepted | 2026-12-18 |
-| [0062](0062-runtimes-and-app-released-separately.md) | Runtimes and the app are released separately, and only from releases | Accepted | 2026-12-19 |
+| 0062 | *Number unused; see [0063](0063-app-release-builds-no-runtime.md)* | — | — |
+| [0063](0063-app-release-builds-no-runtime.md) | The app release builds no runtime | Accepted | 2026-12-19 |
