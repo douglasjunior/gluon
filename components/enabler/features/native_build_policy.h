@@ -11,8 +11,9 @@ typedef enum {
     NATIVE_BUILD_CANNOT_RUN,
 } NativeBuildVerdict;
 
-/* Steam's rule, as its app state applies it: a build cannot run when this macOS is one the rule covers (Steam's OS
- * type comparison holds for it) and Steam's build check says the build does not support it. */
+/* Steam's rule, as its app state applies it without its test that `oslist` names `macos` (ADR 0064): a build cannot
+ * run when this macOS is one the rule covers (Steam's OS type comparison holds for it) and Steam's build check says
+ * the build does not support it. */
 NativeBuildVerdict native_build_verdict(bool app_found, bool os_in_scope, bool build_supports_os);
 
 /* Asks Steam about the app; native_build_counts calls it only when the answer decides. */

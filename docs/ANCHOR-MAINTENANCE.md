@@ -67,11 +67,12 @@ added.
    platform check passes a constant third argument, 1 only from the tracking functions; that find gets the app id the
    platform check got; and that a caller passes the build check what find returned and a constant OS type
    (`build_os_type`) behind a guard that compares the result of one call (`os_type`) with it through another
-   (`os_compat`); each value counts only when no direct branch from elsewhere jumps between where it is set and the
-   call. By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1` and `w2` and
-   returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a bool; `os_type`
-   and `os_compat` are the stubs of `GetOSType` and `OSTypesAreCompatible`, which `libvstdlib_s.dylib` exports; prepare
-   is called before every find, not paired with a release. A wrong one shows up as Steam running the Mac build of a
+   (`os_compat`); each value counts only when no direct branch from elsewhere jumps between where it is set and the call
+   (a branch inside that stretch that skips a copy of the app is not seen, so check by hand that the caller has none).
+   By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1` and `w2` and returns a
+   bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a bool; `os_type` and
+   `os_compat` are the stubs of `GetOSType` and `OSTypesAreCompatible`, which `libvstdlib_s.dylib` exports; prepare is
+   called before every find, not paired with a release. A wrong one shows up as Steam running the Mac build of a
    32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac
    game going to Gluon.
 

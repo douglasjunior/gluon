@@ -47,8 +47,8 @@ static bool has_cmp_w0(const MachoImage *img, uint64_t from, uint64_t to, uint32
 static bool has_mov_w(const MachoImage *img, uint64_t from, uint64_t to, uint32_t value) {
     uint64_t text_end = img->text_vmaddr + img->text_size;
     for (uint64_t pc = from; pc < to && pc + ARM64_INSN_BYTES <= text_end; pc += ARM64_INSN_BYTES) {
-        uint32_t imm = 0;
-        if (macho_decode_mov_imm16(macho_read_u32_vm(img, pc), NULL, &imm) && imm == value) return true;
+        uint64_t imm = 0;
+        if (macho_decode_mov_wide(macho_read_u32_vm(img, pc), NULL, &imm) && imm == value) return true;
     }
     return false;
 }

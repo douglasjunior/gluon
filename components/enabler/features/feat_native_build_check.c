@@ -23,7 +23,7 @@ static struct {
 } g_native_build;
 
 /* Steam's verdict on the app's build for macOS: the app found the way the platform check finds it, judged the way
- * Steam's app state judges it. */
+ * Steam's app state judges it, without its test that `oslist` names `macos` (ADR 0064). */
 static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     char *app_cache = *g_native_build.app_cache_slot;
     if (!app_cache) return native_build_verdict(false, false, false);

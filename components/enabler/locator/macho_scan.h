@@ -22,28 +22,36 @@ typedef struct {
     int64_t slide;
 } MachoImage;
 
+/* Bit n stands for xn (n < 31) in a set of general-purpose registers; sp and xzr have none. */
+static inline uint32_t macho_gpr_bit(uint32_t reg) {
+    return reg < ARM64_REG_SP ? 1u << reg : 0;
+}
+
 /* Pure buffer-based ARM64 / Mach-O scanning helpers (no dyld dependency, unit-testable). */
 uint32_t macho_read_u32_le(const uint8_t *p);
 uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
 
 uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle);
 
-/* The references to one address that a scan for adrp/add pairs collects: up to cap pcs, in address order. */
+/* The references to one address a scan collects (adrp/add pairs, or calls): up to cap pcs, in address order. */
 typedef struct {
     uint64_t target;
     uint64_t *pcs;
     size_t cap;
     size_t count;
-} MachoXrefQuery;
+} MachoRefQuery;
 
 /* Every query in one pass over the code, which stops once each has cap references. */
-void macho_image_find_xrefs(const MachoImage *img, MachoXrefQuery *queries, size_t query_count);
+void macho_image_find_xrefs(const MachoImage *img, MachoRefQuery *queries, size_t query_count);
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
                                  uint64_t *out_pcs, size_t max_results);
 /* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
  * destination, what a load fills (signed, atomic and exclusive ones included) and a pre- or post-index writes back,
  * and x0..x18 and x30 for a call. */
 uint32_t macho_insn_written_gprs(uint32_t insn);
+/* What a forward scan of values must forget at insn: what it writes, or every register when it leaves the straight
+ * line. */
+uint32_t macho_insn_forgotten_gprs(uint32_t insn);
 /* b, br and ret: the next instruction is reached, if at all, from somewhere else, so a forward scan of values must
  * forget them all. */
 bool macho_insn_leaves_straight_line(uint32_t insn);
@@ -64,7 +72,6 @@ typedef struct {
  * code there is reached other than straight from the instruction at from. Jumps through registers (switch tables)
  * are not seen. */
 void macho_image_find_jumps_in(const MachoImage *img, MachoStraightRange *ranges, size_t range_count);
-bool macho_image_branches_into(const MachoImage *img, uint64_t from, uint64_t to);
 
 /* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
 bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr);
@@ -95,7 +102,6 @@ bool macho_decode_add_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint8
 bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
 /* MOV Wd, Wm (ORR Wd, WZR, Wm). */
 bool macho_decode_mov_wreg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
-bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
 /* MOVZ or MOVN into a W or X register: the value it leaves there, zero-extended from 32 bits for a W register. */
 bool macho_decode_mov_wide(uint32_t insn, uint8_t *out_rd, uint64_t *out_value);
 bool macho_is_ret(uint32_t insn);
@@ -112,8 +118,8 @@ void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 
 /* Convenience wrappers operating on a MachoImage. */
 uint64_t macho_image_find_string(const MachoImage *img, const char *needle);
-/* The pcs of the `bl` instructions that call target_vmaddr, in address order, at most max_results of them. */
-size_t macho_image_find_calls_to(const MachoImage *img, uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results);
+/* The calls (`bl`) to each query's target, in one pass that stops once each has cap of them. */
+void macho_image_find_calls(const MachoImage *img, MachoRefQuery *queries, size_t query_count);
 uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
                                          uint64_t *out_xref_pc);
 

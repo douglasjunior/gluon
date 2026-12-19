@@ -7,6 +7,7 @@
 #include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
 #include "features/native_build_policy.h"
+#include "locator/arm64_values.h"
 #include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
 #include "features/terminate_policy.h"
@@ -146,7 +147,8 @@ static void test_macho_adrp_xrefs_and_decode(void) {
 
     uint64_t target = 0;
     GLUON_ASSERT(macho_decode_bl(k_arm64_test_insns[5], 0x10014, &target) && target == 0x10020);
-    GLUON_ASSERT(macho_decode_mov_imm16(k_arm64_test_insns[6], &rt, &imm) && rt == 8 && imm == 2000);
+    uint64_t wide = 0;
+    GLUON_ASSERT(macho_decode_mov_wide(k_arm64_test_insns[6], &rt, &wide) && rt == 8 && wide == 2000);
     GLUON_ASSERT(macho_decode_b(k_arm64_test_insns[7], 0x10018 + 4, &target) && target == 0x10024);
 }
 
@@ -262,7 +264,13 @@ static void test_macho_decode_direct_branch(void) {
     GLUON_ASSERT(!macho_decode_tbz(0x37000080u, 0x1000, &rt, &bit, &target)); /* tbnz */
 }
 
-static void test_macho_image_branches_into(void) {
+static bool jumped_into(const MachoImage *img, uint64_t from, uint64_t to) {
+    MachoStraightRange range = {.from = from, .to = to};
+    macho_image_find_jumps_in(img, &range, 1);
+    return range.jumped_into;
+}
+
+static void test_macho_image_find_jumps_in(void) {
     uint32_t code[8] = {0xd503201fu, 0xd503201fu, 0xd503201fu, 0xd503201fu,
                         0xd503201fu, 0xd503201fu, 0xd503201fu, 0xd65f03c0u};
     uint8_t text[sizeof(code)];
@@ -270,18 +278,18 @@ static void test_macho_image_branches_into(void) {
     MachoImage img = {.text = text, .text_size = sizeof(text), .text_vmaddr = vm};
 
     encode_insns(code, 8, text);
-    GLUON_ASSERT(!macho_image_branches_into(&img, vm + 4, vm + 16));
+    GLUON_ASSERT(!jumped_into(&img, vm + 4, vm + 16));
 
     code[6] = 0x17fffffdu; /* b -12, from outside into the range */
     encode_insns(code, 8, text);
-    GLUON_ASSERT(macho_image_branches_into(&img, vm + 4, vm + 16));
+    GLUON_ASSERT(jumped_into(&img, vm + 4, vm + 16));
     /* A jump to the range's first instruction comes from before the value was set: it does not count. */
-    GLUON_ASSERT(!macho_image_branches_into(&img, vm + 12, vm + 20));
+    GLUON_ASSERT(!jumped_into(&img, vm + 12, vm + 20));
 
     code[6] = 0xd503201fu;
     code[2] = 0x14000002u; /* b +8, inside the range */
     encode_insns(code, 8, text);
-    GLUON_ASSERT(!macho_image_branches_into(&img, vm + 4, vm + 16));
+    GLUON_ASSERT(!jumped_into(&img, vm + 4, vm + 16));
 
     /* Several ranges in one pass. */
     code[6] = 0x17fffffdu; /* b -12, into the first range only */
@@ -304,13 +312,40 @@ static void test_macho_image_find_xrefs_answers_several_targets_in_one_pass(void
     encode_insns(code, 8, text);
     MachoImage img = {.text = text, .text_size = sizeof(text), .text_vmaddr = 0x10000};
     uint64_t a[4], b[4], c[1];
-    MachoXrefQuery queries[] = {{.target = 0x20010, .pcs = a, .cap = 4},
-                                {.target = 0x20040, .pcs = b, .cap = 4},
-                                {.target = 0x21010, .pcs = c, .cap = 1}};
+    MachoRefQuery queries[] = {{.target = 0x20010, .pcs = a, .cap = 4},
+                               {.target = 0x20040, .pcs = b, .cap = 4},
+                               {.target = 0x21010, .pcs = c, .cap = 1}};
     macho_image_find_xrefs(&img, queries, 3);
     GLUON_ASSERT(queries[0].count == 1 && a[0] == 0x10004);
     GLUON_ASSERT(queries[1].count == 1 && b[0] == 0x1000c);
     GLUON_ASSERT(queries[2].count == 1 && c[0] == 0x10018);
+}
+
+static void test_arm64_values_follow_addresses_and_constants_through_straight_code(void) {
+    uint32_t code[8] = {insn_adrp(8, 0x10000, 0x20000),
+                        insn_add_imm(8, 8, 0x40),
+                        0x12800a21u /* mov w1, #-82 */,
+                        0x52800022u /* mov w2, #1 */,
+                        0x94000010u /* bl: x0..x18 forgotten */,
+                        0x52800063u /* mov w3, #3 */,
+                        0x14000002u /* b: everything forgotten */,
+                        0x52800064u /* mov w4, #4 */};
+    uint8_t text[sizeof(code)];
+    encode_insns(code, 8, text);
+    MachoImage img = {.text = text, .text_size = sizeof(text), .text_vmaddr = 0x10000};
+
+    Arm64Values at_call = arm64_values_at(&img, 0x10010, 16);
+    GLUON_ASSERT(arm64_holds_address(&at_call, 8) && at_call.value[8] == 0x20040);
+    GLUON_ASSERT(arm64_holds_constant(&at_call, 1) && (int32_t)at_call.value[1] == -82);
+    GLUON_ASSERT(at_call.set_at[2] == 0x1000c);
+
+    Arm64Values after_call = arm64_values_at(&img, 0x10018, 24);
+    GLUON_ASSERT(!arm64_holds_address(&after_call, 8) && !arm64_holds_constant(&after_call, 1));
+    GLUON_ASSERT(arm64_holds_constant(&after_call, 3));
+
+    uint64_t value = 0, set_at = 0;
+    GLUON_ASSERT(!arm64_constant_before(&img, 0x1001c, 28, 3, &value, &set_at)); /* past the b */
+    GLUON_ASSERT(arm64_constant_before(&img, 0x10010, 16, 2, &value, &set_at) && value == 1 && set_at == 0x1000c);
 }
 
 static int g_judge_calls;
@@ -1236,6 +1271,14 @@ static void test_locate_native_build_check_reads_the_app_lookup_in_other_shapes(
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
 
+    /* Another global loaded first (a stack guard, a counter): the slot is the one the list comes from. */
+    build_native_image(&n);
+    n.code[p + 1] = insn_adrp(9, native_vm(p + 1), NATIVE_SLOT_VM & ~0xfffULL);
+    n.code[p + 2] = insn_ldr(true, 9, 9, 0x10);
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    GLUON_ASSERT(loc.app_cache_slot_vm == NATIVE_SLOT_VM);
+
     /* The list formed once with an immediate offset and copied into x0 for each call; the app id copied as w1. */
     build_native_image(&n);
     n.code[p + NATIVE_PLATFORM_SLOT_ADRP + 3] = 0x911a4278u; /* add x24, x19, #0x690 */
@@ -1332,6 +1375,12 @@ static void test_locate_native_build_check_names_a_missing_string(void) {
 
     build_native_image(&n);
     snprintf(n.anchor.tracking_strings[1], ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string not found"));
+
+    /* The string is there but no code names it. */
+    build_native_image(&n);
+    n.code[NATIVE_REBUILD_INDEX + 3] = 0xd503201fu; /* the add that forms the second tracking string */
+    native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking anchor not found"));
 }
 
@@ -2222,6 +2271,9 @@ static void test_locate_ceg_extract_rejects_ambiguous_or_missing_stub_loads(void
 
     GLUON_ASSERT(failed_with(locate_ceg_with(&c, path_load, 0xd503201fu, &loc), "stub path load not found"));
     GLUON_ASSERT(failed_with(locate_ceg_with(&c, appid_load, 0xd503201fu, &loc), "stub app id load not found"));
+    /* A register moved off the object no longer holds it. */
+    GLUON_ASSERT(failed_with(locate_ceg_with(&c, before_call, 0x91002273u /* add x19, x19, #8 */, &loc),
+                             "stub app id load not found"));
     /* A load from a register that never held the object. */
     GLUON_ASSERT(
         failed_with(locate_ceg_with(&c, path_load, insn_ldr(true, 8, 9, 0x1e0), &loc), "stub path load not found"));
@@ -2632,7 +2684,8 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_decode_mov_wide);
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);
-    GLUON_RUN_TEST(test_macho_image_branches_into);
+    GLUON_RUN_TEST(test_macho_image_find_jumps_in);
+    GLUON_RUN_TEST(test_arm64_values_follow_addresses_and_constants_through_straight_code);
     GLUON_RUN_TEST(test_macho_image_find_xrefs_answers_several_targets_in_one_pass);
     GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);
     GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
