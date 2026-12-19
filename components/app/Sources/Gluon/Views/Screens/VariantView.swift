@@ -7,7 +7,7 @@ struct VariantView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        ScreenScaffold(spacing: 16) {
             ScreenTitle(title: "How should your games run?",
                         subtitle: "Pick the default. You can change it for each game later.")
             // The row takes the taller card's height and every card fills it, so the choices line up.
@@ -16,7 +16,7 @@ struct VariantView: View {
             }.fixedSize(horizontal: false, vertical: true)
             Text("If a game has problems, try it with the other one from the Gluon window.")
                 .font(.system(size: 12)).foregroundColor(Theme.text2)
-            Spacer(minLength: 0)
+        } footer: {
             Footer {
                 if let variant = model.setupVariant, !(model.runtimeStatus[variant]?.isUpToDate ?? false) {
                     downloadHint(variant)

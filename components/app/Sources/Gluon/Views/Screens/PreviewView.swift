@@ -11,7 +11,7 @@ struct PreviewView: View {
     private var changesSteamApp: Bool { !restoring || model.state.steamMode == .installed }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        ScreenScaffold(spacing: 14) {
             ScreenTitle(title: "What changes in Steam",
                         subtitle: restoring ? "Nothing changes until you choose."
                                             : "Nothing changes until you choose Install.")
@@ -32,7 +32,7 @@ struct PreviewView: View {
                 Image(systemName: "clock.arrow.circlepath")
             }.font(.system(size: 12)).foregroundColor(Theme.text2)
             details
-            Spacer(minLength: 0)
+        } footer: {
             Footer {
                 Text(SetupJobPlan.reopensSteam(for: model.previewMode) ? "Steam will be closed and reopened."
                                                                        : "Steam will be closed.")
