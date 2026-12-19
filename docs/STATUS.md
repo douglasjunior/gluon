@@ -356,6 +356,3 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   store the seed as the repository secret `GLUON_CATALOG_SIGNING_KEY` ([RELEASING.md](RELEASING.md#the-runtime-catalog-key)).
   Until then the embedded key is empty, Gluon.app trusts no catalog, and the catalog job of `runtime.yml` fails its
   check against the app's key.
-- **First runtime release:** runtimes now reach installed apps only through a runtime release
-  ([ADR 0062](adr/0062-runtimes-and-app-released-separately.md)). Publish `runtime-v1.0.0` as a pre-release, test it,
-  then turn it into a release with `--latest=false` ([RELEASING.md](RELEASING.md#releasing)).

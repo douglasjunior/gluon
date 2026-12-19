@@ -37,8 +37,8 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 - **Pin every dependency**: git dependencies as submodules, archives in `sbom.cdx.json` (URL, version, SHA-256,
   license); read pins only through `scripts/deps.sh`.
 - **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json`
-  (CI's `scripts/deps.sh check` fails otherwise). Changed runtime inputs reach users with the next runtime release
-  ([docs/RELEASING.md](docs/RELEASING.md#releasing)).
+  (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt
+  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
 - **Never commit proprietary software or binaries** (no D3DMetal, CrossOver or Steam files; no built `.dylib`, `.dll`,
   `.exe`, `.dmg`, `.so` or `.a`).
 - **Naming:** names users see (the app, the compatibility tool display names, release assets) do not use "Proton",

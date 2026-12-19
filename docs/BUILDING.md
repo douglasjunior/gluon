@@ -318,9 +318,8 @@ and records FPS, CPU and memory to `build/bench/results.tsv`. Method, A/B tables
   the pinned linters, the native unit tests, the Swift tests of the launcher and the app, and a build of the tool and
   the app, with `codesign --verify`. `pr-title.yml` checks the pull request title, which becomes
   the squash commit subject.
-- `.github/workflows/runtime.yml`: **a runtime release** (a GitHub release or pre-release tagged `runtime-vX.Y.Z`)
-  builds, signs, notarizes and publishes the runtimes and the runtime catalog (below,
-  [ADR 0062](adr/0062-runtimes-and-app-released-separately.md)). Nothing is built or published on a push.
+- `.github/workflows/runtime.yml`: builds, signs, notarizes and publishes the runtimes, and on `main` the runtime
+  catalog (below).
 - `.github/workflows/release.yml`: **to cut a release, publish a GitHub Release with a semver tag** (for example
   `v0.2.0`) and release notes; the full procedure, signing and credentials are in [RELEASING.md](RELEASING.md). The
   workflow derives the version from the tag, builds the DMG (which holds no runtime) with
@@ -340,9 +339,7 @@ since ADR 0057). The release holds `gluon-runtime-<variant>-<hash>.tar.xz`, whos
 its `.sha256` and a CycloneDX SBOM of the variant's components. The runtime in it is staged, signed and notarized, and
 its `share/gluon/runtime-hash` holds the hash.
 
-`runtime.yml` runs when a runtime release (`runtime-vX.Y.Z`) is published as a pre-release (`prereleased`) or as a
-release (`released`, also when a pre-release becomes one), and on `workflow_dispatch`. A `plan` job computes both hashes
-and looks for their releases; a matrix job over the variants that have
+`runtime.yml` runs on every push to `main` and on `workflow_dispatch` (input `publish`, default `false`). A `plan` job computes both hashes and looks for their releases; a matrix job over the variants that have
 none builds each one (`cx` on Rosetta 2 with Homebrew's MinGW, `arm64` with the pinned llvm-mingw). Its first step looks
 for the release again and ends the job when another run published it meanwhile. Then:
 
@@ -359,13 +356,13 @@ for the release again and ends the job when another run published it meanwhile. 
    removes the keychain and the profile at the end ([RELEASING.md](RELEASING.md#signing)).
 4. `scripts/runtime-artifact.sh --variant <variant> pack build/runtime-pack --src <dir>`.
 5. `scripts/runtime-artifact.sh --variant <variant> publish build/runtime-pack`, tagging the built commit
-   (`--target`), for a runtime release whose runtime was signed and notarized. A draft release of the tag that an interrupted publish left (older than an hour) is deleted
+   (`--target`), when publishing was asked for (a push to `main` or `publish: true`) and the runtime was
+   signed and notarized. A draft release of the tag that an interrupted publish left (older than an hour) is deleted
    first, and only published releases count as existing. Otherwise the packed runtime is a workflow artifact. Only
    signed and notarized runtimes are published, because the signature is not an input of the hash.
-- **Concurrency:** the build job waits in a group per variant and hash; GitHub keeps one running and one waiting run per
-  group and cancels an older waiting one, which does no harm because the newer one does the same work. The catalog job
-  fails when a runtime of its hashes is not published, so such a cancellation never leaves a runtime release without
-  its catalog unnoticed.
+- **Concurrency:** the build job waits in a group per variant and hash, so a runtime is built once; GitHub keeps one
+  running and one waiting run per group and cancels an older waiting one, which is harmless because the newer one does
+  the same work.
 - **Build tools:** the Homebrew formulas the build installs (`bison flex pkgconf cmake zstd meson ninja nasm`) are not
   pinned: Homebrew installs only the current version of a formula, so a pin could only be checked, not installed, and
   the runner image brings whatever it has. Only the compilers that shape the shipped bytes are pinned, because they
@@ -397,8 +394,8 @@ for the release again and ends the job when another run published it meanwhile. 
   `runtimes-json --runtime-format <n> --sequence <n> <variant>=<hash> --from-dir <dir>`.
 - **Dependabot submodule bumps** change the gitlink but not the SBOM: run `scripts/deps.sh sync` and commit (CI's
   `deps.sh check` says so).
-- Tags `runtime-<variant>-<hash12>` and `runtime-catalog` are created with `GITHUB_TOKEN`, which does not trigger other
-  workflows. `release.yml` ignores every `runtime-*` tag, and `runtime.yml` acts only on `runtime-v*`.
+- Tags `runtime-*` (and `runtime-catalog`) are created with `GITHUB_TOKEN`, which does not trigger other workflows, and
+  `release.yml` ignores `published` events for those tags.
 
 ### Runtime catalog
 
@@ -418,11 +415,8 @@ Gluon.app installs the runtimes the signed runtime catalog lists ([ADR 0057](adr
   `sign-catalog.sh verify runtimes.json [<public key>]` checks it, by default against the key the app embeds
   (`CatalogPublicKey.embedded` in `components/app`). The signing runs `scripts/lib/catalog-signing.swift` with `swift`
   (CryptoKit), so it needs nothing beyond Xcode's toolchain.
-- **Published** by the `catalog` job of `runtime.yml` for a runtime release, once both runtimes of the released
-  commit's hashes are published (it fails otherwise): as the assets of the pre-release itself for a pre-release, to test
-  with `GLUON_RUNTIME_CATALOG`, and as the assets of `runtime-catalog` for a release. The sequence is the time the job
-  runs, so the latest runtime release wins; running the job again for an older release rolls installed apps back to
-  its runtimes.
+- **Published** by the `catalog` job of `runtime.yml`, only for a push to `main`, once both runtimes of that commit's
+  hashes are published. The sequence is the commit's time, and the job never replaces a catalog with a higher one.
 - **Development:** `GLUON_RUNTIME_CATALOG=<file>` makes the app read a local catalog instead, with its signature in
   `<file>.sig`, checked against the embedded key or `GLUON_RUNTIME_CATALOG_KEY`
   ([CONFIGURATION.md](CONFIGURATION.md)). A local catalog is neither cached nor counted for rollback protection. To
