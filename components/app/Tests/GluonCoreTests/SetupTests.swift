@@ -402,6 +402,17 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(e.signed.signed.isEmpty)
     }
 
+    func testInstallChecksTheToolkitWhateverTheDefaultRuntime() async throws {
+        // A DirectX 12 game runs on the runtime with D3DMetal whichever is the default, so ARM native checks it too.
+        for variant in WineVariant.allCases {
+            let (_, base) = try makeEnv()
+            var s = base; s.dryRun = true
+            var out: [String] = []
+            try await testFlow(s).install(defaultVariant: variant, onLine: { out.append($0) })
+            XCTAssertTrue(out.contains("[dry-run] would open Apple's Game Porting Toolkit download page"), "\(variant)")
+        }
+    }
+
     func testInstallFlowDeclinedAndSteamRunning() async throws {
         let (e, s) = try makeEnv()
         _ = try config(e.paths, gameEntry)

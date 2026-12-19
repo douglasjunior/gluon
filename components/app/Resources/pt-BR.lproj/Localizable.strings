@@ -260,6 +260,7 @@
 "%@ uses DirectX 12" = "%@ usa DirectX 12";
 "%@ runs with Apple's D3DMetal" = "%@ roda com o D3DMetal da Apple";
 "DirectX 12 only runs with %@ for now. Download it?" = "Por enquanto, o DirectX 12 só roda com %@. Baixar?";
+"With %@ as the default, these games run with %@." = "Com %@ como padrão, esses jogos rodam com %@.";
 "D3DMetal is only available with %@. Download it?" = "O D3DMetal só está disponível com %@. Baixar?";
 "Rosetta did not install, and this runtime needs it. Try again and enter your Mac password when asked." = "O Rosetta não foi instalado e este runtime precisa dele. Tente de novo e digite a senha do Mac quando pedir.";
 "Downloading… %@ of %@" = "Baixando… %@ de %@";

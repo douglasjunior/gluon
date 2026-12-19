@@ -146,7 +146,7 @@ public struct SetupFlow {
         let out = Output(log: { onLine?($0) })
         guard setup.toolSourceIsComplete else { throw SetupError(setup.missingToolMessage) }
         try await prepareGames(defaultVariant, out, onStep)
-        if !skipGptk, defaultVariant.supportsD3DMetal { await checkGptk(out) }
+        if !skipGptk { await checkGptk(out) }
         onStep?(.register)
         try await registerGluon(out)
         onStep?(.enabler)

@@ -157,6 +157,7 @@ enum SnapshotScenes {
         }),
         ("03d-directx-busy", { $0.gptkImported = false; $0.gptkImport.busy = true; $0.route = .directx }),
         ("03e-directx-details", { $0.gptkImported = false; $0.showDirectXDetails = true; $0.route = .directx }),
+        ("03f-directx-arm-native", { $0.gptkImported = false; $0.setupVariant = .arm64; $0.route = .directx }),
         ("04-directx-ready", {
             $0.gptkImported = true
             $0.gptkImport.source = "Game_Porting_Toolkit_4.0.dmg"
