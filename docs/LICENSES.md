@@ -19,7 +19,8 @@ else in the table. "The runtime" below means each runtime of a variant (`cx`, `a
 | Enabler (`components/enabler`) | GPL-3.0-or-later (Gluon), uses Dobby (Apache-2.0) | Yes, built from source into the tool's `lib/libgluon_enabler.dylib` |
 | Overlay shim (`components/overlay-shim`) | GPL-3.0-or-later (Gluon) | Yes, built from source into `lib/libgluon_overlay_shim.dylib` |
 | Overlay GL fix (`components/overlay-glfix/overlay_glfix.c`) | GPL-3.0-or-later (Gluon's own code) | Yes, built from source into `lib/libgluon_overlay_glfix.dylib` |
-| DXMT | LGPL-2.1-or-later (CodeWeavers) | Yes |
+| DXMT (v0.81 source, `third_party/dxmt`, built with `patches/dxmt/`; [ADR 0060](adr/0060-build-dxmt-from-source.md)) | LGPL-2.1-or-later (CodeWeavers); some files derive from DXVK (zlib); `libs/DXBCParser` is Microsoft's DXBC parser (MIT; the notice is in the header of each file, `third_party/dxmt/libs/DXBCParser/*`, and its text is under "DXBCParser notice" below, which ships with the runtime) | Yes, built from source into `lib/dxmt` (PE DLLs and `winemetal.so`) and `lib/wine/<arch>-unix/winemetal.so`, separate libraries that can be relinked or replaced. The modified source is the submodule commit (`sbom.cdx.json`: `dxmt`) with `patches/dxmt/` applied in order |
+| LLVM 15.0.7 (static libraries linked into DXMT's `winemetal.so`; only the libraries are built, from the pinned `llvm-project` archive) | Apache-2.0 WITH LLVM-exception, compatible with DXMT's LGPL-2.1-or-later in the same library | Yes, as part of `winemetal.so` |
 | DXVK | zlib | Yes |
 | vkd3d-proton | LGPL-2.1-or-later | Yes |
 | KosmicKrisp / Mesa | MIT | Not currently staged (experimental, optional; MIT if staged) |
@@ -93,3 +94,32 @@ The PE files of the runtimes contain parts of the mingw-w64 runtime, which is un
 ## Rules
 - No proprietary binary or tracked binary artifact may be committed (guarded by `.gitignore` and `scripts/lint.sh`,
   which rejects tracked `d3dmetal` or `crossover` paths and built binaries).
+
+## DXBCParser notice
+DXMT's `libs/DXBCParser` is compiled into its DLLs. The tree has no license file for it, only the line "Copyright (c)
+Microsoft Corporation. Licensed under the MIT License." in each source file, so the text of the license is given here,
+and `scripts/stage-runtime.sh` ships this file as `share/licenses/LICENSES.md`.
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

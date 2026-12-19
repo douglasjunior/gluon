@@ -10,8 +10,9 @@ Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attac
 ([0023](adr/0023-developer-id-signed-and-notarized.md), [RELEASING.md](RELEASING.md)). The app is a SwiftUI setup wizard
 in English and pt-BR. It embeds no runtime: setup downloads the Wine variant the user picks as default, and the app
 downloads another when a game is switched to it ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). It requires
-macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-and-repository-checks.md)); only macOS
-27.2 has been tested.
+macOS 15 ([0035](adr/0035-steam-build-data-and-repository-checks.md)), the deployment target Gluon builds all its
+native code for, DXMT's `winemetal.so` included (`MIN_MACOS` in `components/native.mk`); only macOS 27.2 has been
+tested.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
@@ -28,8 +29,8 @@ macOS 15, the floor of DXMT's `winemetal.so` ([0035](adr/0035-steam-build-data-a
   through DirectShow, Media Foundation or Windows Media (MPEG-1/2, WMV, VC-1, MPEG-4, H.264 video; MP2, MP3, WMA, AAC
   audio; ASF, MPEG program stream, AVI and MP4 containers). `smoke.sh`
   decodes an MPEG-1 and a WMV clip with it ([0046](adr/0046-ship-gstreamer-media-backend.md)).
-- **Graphics:** DXMT for D3D10/11, D3DMetal from a user-imported GPTK for D3D12, wined3d for D3D9
-  ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
+- **Graphics:** DXMT for D3D10/11 (built from the pinned v0.81 source with `patches/dxmt/`), D3DMetal from a
+  user-imported GPTK for D3D12, wined3d for D3D9 ([0006](adr/0006-graphics-backend-per-direct3d-api.md)).
 - **Steam:** Gluon's own integration ([0025](adr/0025-own-steam-integration.md)): the enabler that makes the macOS Steam
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
@@ -76,6 +77,62 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Elite 4) gets DXMT and its 64-bit processes D3DMetal
   ([0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)); a smoke item covers the routing, with a
   stand-in toolkit folder and no real GPTK.
+- **32-bit D3D10/11 games stall for about a second under stock DXMT on `cx`** (BioShock, Steam 7670: a freeze about
+  once per second and black Bink videos; fine with `-dx9`). The tree carries the fix described in
+  [0047](adr/0047-keep-dxmt-placed-memory-out-of-wines-executable-pages.md). On `cx` the smoke items "DXMT placed
+  memory in a 32-bit process", "... after a module without NX_COMPAT loads late" and "DXMT argument buffer ring in a
+  32-bit process" prove it; on `arm64` they pass with and without the fix, because the stall does not appear there.
+  The items "DXMT small placed buffers share host pages in a 32-bit process", "DXMT placed memory of random sizes ..."
+  and "DXMT places small buffers in a fragmented address space ..." check the allocator on both variants. The final code
+  (DXMT v0.81, the slab allocator with its fallback, and the Wine patch) was validated through Steam on `cx` (Apple M5,
+  macOS 27.2, Metal HUD on): BioShock in D3D10 holds a flat 60 fps in gameplay, the HUD shows DXMT v0.81, and there is
+  no stall. Its audio crackles, a separate issue that was there before this change. Batman: Arkham Origins (Steam
+  209000, D3D11) was run through Steam with the allocator before its last changes: it plays the intro videos, reaches the
+  title screen at about 56 fps and gameplay at about 91 fps (1280x832), with a few slower frames while loading and no
+  one-second freeze; it was not run again with the final code. On `arm64` BioShock in D3D10 still freezes for seconds
+  when the player moves, with 7 to 12 threads spinning at 100% (most at DXMT's real-time worker priority), and can
+  deadlock on a critical section (`RtlpWaitForCriticalSection ... blocked by`); this is not the placed-memory stall and
+  its cause is not known. Lowering DXMT's worker priority did not change it. Wine reported no ID registers on macOS, so
+  FEX emulated every x86 locked instruction with load/store exclusive loops; `ntdll-unix-macos-id-registers.patch`
+  reports them ([0061](adr/0061-report-arm64-id-registers-on-macos.md)), which raised a contended 4-thread spin lock
+  from 0.3M to 3.2M acquisitions/s, but BioShock through Steam with the patch (registers confirmed in its prefix)
+  froze and deadlocked as before, and so did runs with `FEX_SMCCHECKS=none` and with `FEX_MULTIBLOCK=0`;
+  hardware TSO keeps x86 store order across threads (a message-passing test saw no violation). FEX invalidating translated code
+  when memory protections change ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)) is not the cause
+  either: a counting build spent 0.2 s invalidating and 0.1 s waiting for it over a whole frozen session. The game suspends
+  each of its threads once, right after creating it, and never during play, so a thread suspended while holding a FEX
+  lock ([FEX-Emu/FEX#6216](https://github.com/FEX-Emu/FEX/issues/6216)) is not it. The deadlock is always the last two
+  threads the game creates. A wake-up that never arrives may be the cause: in a 32-bit process on `arm64`, a thread
+  waiting for an SRW lock sometimes sleeps for good although the lock is free. A 16-waiter condition variable sample
+  left a waiter blocked in 4 of 40 runs with the ID register patch and 2 of 30 without it, and never on `cx` (20 runs),
+  natively on arm64 or as x86-64 code (30 runs each). A copy of Wine's lock and wait-on-address code inside the sample
+  shows the blocked thread was taken off the wait queue and sent its alert, and never woke. Handing an alert that comes
+  for another wait back to the thread, in `RtlWaitOnAddress`, did not stop it. The smoke item "a condition variable
+  wakes its waiters at the host's rate (32-bit)" reports such a waiter without failing. BioShock on
+  `arm64` is parked with its cause unknown. Batman: Arkham Origins was not run on `arm64`.
+- **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
+  ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
+  water-surface scene. Its D3D10 mode compiles plain HLSL at run time through `d3dx10_33`, and needs three groups of
+  fixes, each with a smoke item:
+  - Wine's shader compiler: `vkd3d-hlsl-sm4-half`, `vkd3d-hlsl-sample-cmp-offset`,
+    `vkd3d-hlsl-unroll-one-loop-at-a-time`, `vkd3d-sv-clip-distance` and `d3dcompiler-d3d10-reflection` in
+    `patches/wine-cx/`, plus `vkd3d-hlsl-sample-cmp-offset` in `patches/wine-arm64/` (the other four are already in
+    Wine 12.0-rc2). Without them the game crashed with a NULL read after the intro videos, with every backend, or hung
+    at the level load. Validated through Steam on `cx`: New Game loads the level in D3D10.
+  - DXMT's placed memory (the item above).
+  - DXMT draws without a vertex shader: `patches/dxmt/0002` drops them, as Direct3D does. Validated through Steam on
+    `cx`: the water-surface scene no longer crashes in D3D10.
+
+  Open, seen in Steam runs, cause not proven:
+  - **A manual save in D3D10 takes a long time** but completes. The log shows repeated
+    `RtlpWaitForCriticalSection ... wait timed out ... blocked by <thread>` while one game thread sits at about 99 %
+    CPU; lock contention is suspected, not proven. A save in D3D9 was not tested.
+  - **Sound effects crackle lightly** in D3D10 and D3D9 (music in the menu is fine). Ruled out: Wine's dsound math (an
+    x87 build of dsound also crackles), 48 kHz resampling (it also crackles at 44.1 kHz) and CoreAudio underruns (no
+    overload messages). The cause is unknown.
+  - **Not validated:** long play sessions, Steam Cloud, shadow shaders that sample with `tex2DOffset` on a generic
+    `sampler`, which still fail to compile (`E5005`, as in upstream), so shadows may be missing, and BioShock / Batman
+    on `arm64`.
 - **Exclusive fullscreen loses keyboard focus under winemac** (seen in The Witcher 3); use borderless.
 - **Games start without being the active macOS app** (`arm64`, seen in every game tested): after Steam launches a game,
   `lsappinfo front` still reports Steam Helper and the macOS menu bar stays visible under the game's window. The game's

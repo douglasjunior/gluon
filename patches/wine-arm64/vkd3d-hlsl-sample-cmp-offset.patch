@@ -1,0 +1,21 @@
+What: fixes the texel offset of Texture.SampleCmp and Texture.SampleCmpLevelZero in vkd3d's HLSL compiler (the one
+behind d3dcompiler_33...47 and D3DCompile): add_sample_cmp_method_call converts params->args[3], the offset argument,
+instead of params->args[2], the compare value.
+Why: the offset was built from the compare value, so every SampleCmp or SampleCmpLevelZero call with an offset failed
+with "E5018: Offset must resolve to integer literal in the range -8 to 7." and D3DCompile returned no bytecode.
+BioShock (D3D10 mode) samples its shadow maps with SampleCmpLevelZero(sampler, uv, depth, int2(0, i - 1)) in a loop,
+so those shaders did not compile.
+Removal: drop this patch when the pinned Wine carries the same change. Upstream vkd3d still has the wrong argument at
+its master; the fix is not submitted upstream yet.
+
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl.y
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl.y
+@@ -5983,7 +5983,7 @@
+             hlsl_get_scalar_type(ctx, HLSL_TYPE_FLOAT), loc);
+ 
+     if (offset_dim && params->args_count > 3)
+-        load_params.texel_offset = add_implicit_conversion(ctx, block, params->args[2],
++        load_params.texel_offset = add_implicit_conversion(ctx, block, params->args[3],
+                 hlsl_get_vector_type(ctx, HLSL_TYPE_INT, offset_dim), loc);
+ 
+     if (params->args_count > 3 + !!offset_dim)

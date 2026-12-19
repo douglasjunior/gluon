@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Douglas Nassif Roma Junior <nassifrroma@gmail.com>
+Date: Sun, 13 Dec 2026 02:23:44 -0300
+Subject: [PATCH] fix(d3d11): drop draw calls that have no vertex shader bound
+
+Every draw call needs a vertex shader, and Direct3D 11 (like DXVK)
+silently drops a draw that has none. DXMT builds a render pipeline for
+each draw, and FinalizeCurrentRenderPipeline checked the hull and
+domain shaders and the index buffer, but not the vertex shader: the
+pipeline description then held a null VertexShader, which the
+constructor of MTLCompiledGraphicsPipelineImpl dereferences, and the
+process crashed. Games issue such draws; BioShock does when the player
+surfaces from the water.
+
+Return DrawCallStatus::Invalid before the render pipeline is built.
+FinalizeCurrentRenderPipeline is the one place every draw reaches
+through PreDraw, whether it is ordinary, indexed, instanced or
+indirect, and whether the pipeline has geometry or tessellation
+shaders.
+
+Upstream: the check is missing in DXMT v0.80, v0.81 and main; to be offered
+upstream, not submitted yet.
+
+diff --git a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
+index d2ef5d4..174d94d 100644
+--- a/src/d3d11/d3d11_context_impl.cpp
++++ b/src/d3d11/d3d11_context_impl.cpp
+@@ -4802,12 +4802,16 @@ public:
+   }
+ 
+   /**
+-  Assume we have all things needed to build PSO
++  Assume we have all things needed to build PSO, except the vertex shader: every
++  kind of draw needs one, and D3D drops a draw that has none.
+   If the current encoder is not a render encoder, switch to it.
+   */
+   template <bool IndexedDraw>
+   DrawCallStatus
+   FinalizeCurrentRenderPipeline() {
++    if (!state_.ShaderStages[PipelineStage::Vertex].Shader) {
++      return DrawCallStatus::Invalid;
++    }
+     if (state_.ShaderStages[PipelineStage::Hull].Shader) {
+       return FinalizeTessellationRenderPipeline<IndexedDraw>();
+     }

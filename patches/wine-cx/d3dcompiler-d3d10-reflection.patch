@@ -1,0 +1,135 @@
+What: makes D3DReflect (exported as D3DReflectCode by d3dcompiler_33) in the d3dcompiler_33 ... _39 DLLs accept
+IID_ID3D10ShaderReflection and return a Direct3D 10 reflection object. reflection_d3d10.c builds reflection.c a second
+time with D3D_COMPILER_VERSION 0, as d3d10.dll does, and the new D3DReflect branch calls it.
+Why: those compilers date from before Direct3D 11 and only know the Direct3D 10 interface. Wine's D3DReflect accepts
+only IID_ID3D11ShaderReflection, so d3dx10_33's D3DReflectCode(..., &IID_ID3D10ShaderReflection, ...) failed with
+E_NOINTERFACE (0x80004002). A D3D11 reflection object is no substitute, its vtable has more methods in other places.
+Removal: drop this patch when the pinned Wine carries the same change. Upstream Wine master solved it by moving
+reflection to vkd3d (vkd3d_D3DReflectVKD3D accepts IID_ID3D10ShaderReflection for every d3dcompiler version); that is
+too large to backport to Wine 11.0 or CrossOver 26.3, so this is the smallest change there: two builds of reflection.c,
+as d3d10.dll does.
+
+diff -urN a/dlls/d3dcompiler_33/Makefile.in b/dlls/d3dcompiler_33/Makefile.in
+--- a/dlls/d3dcompiler_33/Makefile.in
++++ b/dlls/d3dcompiler_33/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_34/Makefile.in b/dlls/d3dcompiler_34/Makefile.in
+--- a/dlls/d3dcompiler_34/Makefile.in
++++ b/dlls/d3dcompiler_34/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_35/Makefile.in b/dlls/d3dcompiler_35/Makefile.in
+--- a/dlls/d3dcompiler_35/Makefile.in
++++ b/dlls/d3dcompiler_35/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_36/Makefile.in b/dlls/d3dcompiler_36/Makefile.in
+--- a/dlls/d3dcompiler_36/Makefile.in
++++ b/dlls/d3dcompiler_36/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_37/Makefile.in b/dlls/d3dcompiler_37/Makefile.in
+--- a/dlls/d3dcompiler_37/Makefile.in
++++ b/dlls/d3dcompiler_37/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_38/Makefile.in b/dlls/d3dcompiler_38/Makefile.in
+--- a/dlls/d3dcompiler_38/Makefile.in
++++ b/dlls/d3dcompiler_38/Makefile.in
+@@ -14,5 +14,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_39/Makefile.in b/dlls/d3dcompiler_39/Makefile.in
+--- a/dlls/d3dcompiler_39/Makefile.in
++++ b/dlls/d3dcompiler_39/Makefile.in
+@@ -15,5 +15,6 @@
+ 	bytecodewriter.c \
+ 	compiler.c \
+ 	reflection.c \
++	reflection_d3d10.c \
+ 	utils.c \
+ 	version.rc
+diff -urN a/dlls/d3dcompiler_43/reflection.c b/dlls/d3dcompiler_43/reflection.c
+--- a/dlls/d3dcompiler_43/reflection.c
++++ b/dlls/d3dcompiler_43/reflection.c
+@@ -18,7 +18,9 @@
+  *
+  */
+ 
++#ifndef D3DCOMPILER_REFLECTION_D3D10
+ #include "initguid.h"
++#endif
+ #include "d3dcompiler_private.h"
+ #include "d3d10.h"
+ 
+@@ -1998,6 +2000,10 @@
+     return S_OK;
+ }
+ #else
++#if D3D_COMPILER_VERSION < 40
++HRESULT WINAPI d3dcompiler_reflect_d3d10(const void *data, SIZE_T data_size, ID3D10ShaderReflection **reflector);
++#endif
++
+ HRESULT WINAPI D3DReflect(const void *data, SIZE_T data_size, REFIID riid, void **reflector)
+ {
+     struct d3dcompiler_shader_reflection *object;
+@@ -2025,6 +2031,12 @@
+             return E_INVALIDARG;
+         return E_FAIL;
+     }
++
++#if D3D_COMPILER_VERSION && D3D_COMPILER_VERSION < 40
++    /* Compilers of the Direct3D 10 era only know ID3D10ShaderReflection. */
++    if (IsEqualGUID(riid, &IID_ID3D10ShaderReflection))
++        return d3dcompiler_reflect_d3d10(data, data_size, (ID3D10ShaderReflection **)reflector);
++#endif
+ 
+     if (!IsEqualGUID(riid, &IID_ID3D11ShaderReflection)
+             && (D3D_COMPILER_VERSION < 47 || !IsEqualGUID(riid, &IID_ID3D12ShaderReflection)))
+diff -urN a/dlls/d3dcompiler_43/reflection_d3d10.c b/dlls/d3dcompiler_43/reflection_d3d10.c
+--- /dev/null
++++ b/dlls/d3dcompiler_43/reflection_d3d10.c
+@@ -0,0 +1,13 @@
++/*
++ * Direct3D 10 shader reflection for the d3dcompiler_33 to _39 DLLs, built from reflection.c as in d3d10.dll.
++ *
++ * The Direct3D 10 era compilers hand out ID3D10ShaderReflection from D3DReflect. d3dx10_33 asks for it with
++ * IID_ID3D10ShaderReflection, and a Direct3D 11 reflection object has a different vtable.
++ */
++
++#undef D3D_COMPILER_VERSION
++#define D3D_COMPILER_VERSION 0
++#define D3DCOMPILER_REFLECTION_D3D10 /* the GUIDs are defined by reflection.c */
++#define D3D10ReflectShader d3dcompiler_reflect_d3d10
++
++#include "reflection.c"

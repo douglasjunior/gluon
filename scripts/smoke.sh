@@ -202,6 +202,28 @@ debug_registers_skip() {
   fi
 }
 
+# The ID registers reach FEX through the registry, and a contended lock shows whether FEX uses the host's atomics
+# (ADR 0061). The Rosetta 2 runtime has neither: it never reads the registers and runs locked instructions natively.
+fex_host_features_skip() {
+  if [[ "$RUNTIME_VARIANT" == arm64 ]]; then
+    echo ""
+  else
+    echo "only the arm64 variant's FEX reads the host's features from the registry"
+  fi
+}
+
+# The sample checks the registers for the features sysctl reports, so a host without LSE or LSE2 passes.
+check_id_registers() {
+  local lse lse2
+  lse="$(sysctl -n hw.optional.arm.FEAT_LSE 2>/dev/null || echo 0)"
+  lse2="$(sysctl -n hw.optional.arm.FEAT_LSE2 2>/dev/null || echo 0)"
+  gluon_wined3d "$SAMPLES/id_registers_test.exe" "$lse" "$lse2"
+}
+
+# The floor of the condition variable sample, in wakes delivered per second to 16 waiters (32,000 expected): without the
+# host's atomics it delivered 12, and with them 31,963 to 32,002 over many runs.
+readonly CONDVAR_WAKE_FLOOR=16000
+
 # The DXMT surface table is winemac's on the arm64 variant (ADR 0059).
 dxmt_surface_skip() {
   if [[ "$RUNTIME_VARIANT" != arm64 ]]; then
@@ -528,6 +550,11 @@ main() {
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" wm "Z:$SAMPLE_MEDIA/clip.wmv" 20
   run_check "a long debug message does not abort Wine" 1 "" check_long_debug_message
+  # A loop inside a constant branch can hang the compiler, so these two run under a timeout.
+  run_check "the shader compiler builds games' shaders and reflection is complete (32-bit)" 1 "" \
+    with_timeout 120 "$PFX" gluon_wined3d "$SAMPLES/d3dcompiler_test32.exe"
+  run_check "the shader compiler builds games' shaders and reflection is complete" 1 "" \
+    with_timeout 120 "$PFX" gluon_wined3d "$SAMPLES/d3dcompiler_test.exe"
   run_check "D3D10 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "DXMT's surface follows its window and ends with its swapchain" 1 "$(dxmt_surface_skip)" \
@@ -538,6 +565,24 @@ main() {
     check_d3dmetal_routing_32bit
   run_check "D3D11 via DXMT" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_test.exe"
+  run_check "DXMT placed memory in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_test32.exe"
+  run_check "DXMT placed memory after a module without NX_COMPAT loads late" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_late_test32.exe"
+  run_check "DXMT argument buffer ring in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_argument_buffer_test32.exe"
+  run_check "DXMT small placed buffers share host pages in a 32-bit process" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_small_placed_memory_test32.exe"
+  run_check "DXMT placed memory of random sizes keeps its contents and goes back in a 32-bit process" 1 \
+    "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_stress_test32.exe"
+  run_check "DXMT places small buffers in a fragmented address space of a 32-bit process" 1 \
+    "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_placed_memory_fragmented_test32.exe"
+  run_check "DXMT drops draw calls without a vertex shader" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_no_vertex_shader_test.exe"
+  run_check "DXMT drops draw calls without a vertex shader (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
+    gluon run "$PFX" dxvk dxmt vkd3d "$SAMPLES/d3d11_no_vertex_shader_test32.exe"
   run_check "D3D9 via DXVK+Vulkan" 0 "$(vk_skip)" \
     gluon run "$PFX" dxvk dxvk vkd3d "$SAMPLES/d3d9_test.exe"
   run_check "D3D11 via DXVK+Vulkan" 0 "$(vk_skip)" \
@@ -550,6 +595,9 @@ main() {
   run_check "32-bit ucrtbase keeps advapi32/user32 delay-loaded" 1 "$(delay_imports_skip)" check_pe_delay_imports
   run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
     gluon_wined3d "$SAMPLES/debug_registers_test.exe"
+  run_check "the CPU ID registers are in the registry (LSE, LSE2)" 1 "$(fex_host_features_skip)" check_id_registers
+  run_check "a condition variable wakes its waiters at the host's rate (32-bit)" 1 \
+    "$(fex_host_features_skip)" gluon_wined3d "$SAMPLES/condvar_wake_test32.exe" "$CONDVAR_WAKE_FLOOR"
   run_check "x87 instructions keep callee-saved registers" 1 "" \
     gluon_wined3d "$SAMPLES/x87_callee_saved_test.exe"
   run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \

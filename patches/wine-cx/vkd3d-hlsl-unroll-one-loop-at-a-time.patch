@@ -1,0 +1,117 @@
+What: backports vkd3d commit e9ba90e7 "vkd3d-shader/hlsl: Unroll loops one at the time." (vkd3d 1.19) to the 1.18 in
+Wine: adds hlsl_transform_ir_once(), which stops at the first instruction its callback reports as progress;
+unroll_loops returns true only after it tried a loop; loop_unrolling_unroll_loop starts with index_instructions and
+copy_propagation_transform_block instead of loop_unrolling_simplify; loop_unrolling_execute runs the folding passes and
+unrolls one loop, until none is left.
+Differences from e9ba90e7: the `unroll_type` test in unroll_loops stays as in 1.18 (upstream changed it together with
+its `unroll_limit` node, which 1.18 does not have), and hlsl_transform_ir_once carries a comment. The other hunks are
+upstream's. As upstream, the folding passes run before the first loop is unrolled and again after each one, so a branch
+that unrolling made trivial is removed between two loops, never while a walk is inside it.
+Why: loop_unrolling_unroll_loop simplified the whole program, and its remove_trivial_conditional_branches freed the
+`if` that hlsl_transform_ir, called by loop_unrolling_execute, was still walking: a loop inside a branch with a
+constant condition, followed by more code (`if (true) { for (...) ...; if (x) return ...; } return 0;`), made
+D3DCompile walk freed memory and hang ("hlsl.c: Unreachable" in clone_instr, then "Out of memory"). BioShock (D3D10
+mode) hit it in its shadow shader at the level load, which stalled with no error.
+Tests: `compile_cases` in tests/samples/d3dcompiler_test.c ("unroll in a constant branch", upstream's own test shape
+from tests/hlsl/loop.shader_test, and a ps_3_0 variant); smoke item "the shader compiler builds games' shaders and
+reflection is complete".
+Removal: drop this patch when the pinned Wine carries vkd3d 1.19 or later (upstream Wine master has it in
+libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c, not in wine-11.0 nor CrossOver 26.3).
+
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
+@@ -924,6 +924,52 @@
+     }
+ 
+     return progress;
++}
++
++/* Like hlsl_transform_ir(), but stops at the first instruction for which func returns true, as func may have freed
++ * instructions that this walk would visit next. */
++static bool hlsl_transform_ir_once(struct hlsl_ctx *ctx,
++        bool (*func)(struct hlsl_ctx *ctx, struct hlsl_ir_node *, void *),
++        struct hlsl_block *block, void *context)
++{
++    struct hlsl_ir_node *instr, *next;
++
++    if (ctx->result)
++        return false;
++
++    LIST_FOR_EACH_ENTRY_SAFE(instr, next, &block->instrs, struct hlsl_ir_node, entry)
++    {
++        if (instr->type == HLSL_IR_IF)
++        {
++            struct hlsl_ir_if *iff = hlsl_ir_if(instr);
++
++            if (hlsl_transform_ir_once(ctx, func, &iff->then_block, context))
++                return true;
++            if (hlsl_transform_ir_once(ctx, func, &iff->else_block, context))
++                return true;
++        }
++        else if (instr->type == HLSL_IR_LOOP)
++        {
++            if (hlsl_transform_ir_once(ctx, func, &hlsl_ir_loop(instr)->body, context))
++                return true;
++        }
++        else if (instr->type == HLSL_IR_SWITCH)
++        {
++            struct hlsl_ir_switch *s = hlsl_ir_switch(instr);
++            struct hlsl_ir_switch_case *c;
++
++            LIST_FOR_EACH_ENTRY(c, &s->cases, struct hlsl_ir_switch_case, entry)
++            {
++                if (hlsl_transform_ir_once(ctx, func, &c->body, context))
++                    return true;
++            }
++        }
++
++        if (func(ctx, instr, context))
++            return true;
++    }
++
++    return false;
+ }
+ 
+ typedef struct hlsl_ir_node *(*PFN_replace_func)(struct hlsl_ctx *, struct hlsl_ir_node *, struct hlsl_block *);
+@@ -14290,9 +14336,10 @@
+ 
+     max_iterations = loop_unrolling_get_max_iterations(ctx, loop);
+     copy_propagation_state_init(&state, ctx);
+-    index = 2;
++
+     state.stop = &loop->node;
+-    loop_unrolling_simplify(ctx, block, &state, &index);
++    index_instructions(block, 2);
++    copy_propagation_transform_block(ctx, block, &state);
+     state.stopped = false;
+     index = loop->node.index;
+ 
+@@ -14378,12 +14425,12 @@
+     struct hlsl_ir_loop *loop;
+ 
+     if (node->type != HLSL_IR_LOOP)
+-        return true;
++        return false;
+ 
+     loop = hlsl_ir_loop(node);
+ 
+     if (loop->unroll_type != HLSL_LOOP_UNROLL && loop->unroll_type != HLSL_LOOP_FORCE_UNROLL)
+-        return true;
++        return false;
+ 
+     if (!loop_unrolling_unroll_loop(ctx, program, loop))
+         loop->unroll_type = HLSL_LOOP_FORCE_LOOP;
+@@ -14499,7 +14546,12 @@
+     } while (progress);
+     hlsl_transform_ir(ctx, split_matrix_copies, block, NULL);
+ 
+-    hlsl_transform_ir(ctx, unroll_loops, block, block);
++    for (;;)
++    {
++        hlsl_run_folding_passes(ctx, block);
++        if (!hlsl_transform_ir_once(ctx, unroll_loops, block, block))
++            break;
++    }
+     resolve_continues(ctx, block, NULL);
+     hlsl_transform_ir(ctx, resolve_loops, block, NULL);
+ }

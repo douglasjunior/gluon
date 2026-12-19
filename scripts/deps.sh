@@ -18,7 +18,7 @@ Single reader of dependency pins. Archives live in sbom.cdx.json (CycloneDX 1.6)
 git submodules under third_party/ (their commit is the submodule gitlink; the SBOM only mirrors it for licensing).
 
 Usage:
-  scripts/deps.sh get <name> <url|sha256|version|license|file>
+  scripts/deps.sh get <name> <url|sha256|version|license|file|path|tag>
   scripts/deps.sh fetch <name> <dest>     download if missing (or copy another worktree's), verify SHA-256, print dest
   scripts/deps.sh check                   validate the SBOM against itself and the submodules
   scripts/deps.sh hash <name>...          stable SHA-256 over the selected components (cache keys)
@@ -54,7 +54,8 @@ get_field() {
       v="$(basename "$v" | sed 's/%2B/+/g')"
       ;;
     path) v="$(printf '%s' "$c" | jq -r '[.properties[]? | select(.name == "gluon:path") | .value][0] // empty')" ;;
-    *) die "unknown field '$2' (url|sha256|version|license|file|path)" ;;
+    tag) v="$(printf '%s' "$c" | jq -r '[.properties[]? | select(.name == "gluon:tag") | .value][0] // empty')" ;;
+    *) die "unknown field '$2' (url|sha256|version|license|file|path|tag)" ;;
   esac
   [[ -n "$v" ]] || die "component '$1' has no $2"
   printf '%s\n' "$v"

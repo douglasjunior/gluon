@@ -1,0 +1,116 @@
+What: lets vkd3d's HLSL compiler (the one behind d3dcompiler_33...47 and D3DCompile) emit SM4 code for `half` operands:
+adds `case HLSL_TYPE_HALF:` next to every `case HLSL_TYPE_FLOAT:` in sm4_generate_vsir_instr_expr (negation, rcp,
+addition, multiplication, division, dot, mad, min, max, modulus, ...).
+Why: SM4 has no half type, fxc compiles it as float. Without the cases, any expression on a half value ends with
+"E5017: Aborting due to not yet implemented feature: SM4 half4 addition expression" and D3DCompile fails with no
+bytecode. BioShock (D3D10 mode) compiles its shaders at run time with D3DX10CompileFromMemory, which uses half
+throughout (shaders.spk), gets no bytecode back and crashes with a NULL read in bioshock.exe.
+Removal: drop this patch when the pinned Wine carries the same change (upstream Wine master has it in
+libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c, not in wine-11.0 nor CrossOver 26.3).
+
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
+@@ -11405,6 +11405,7 @@
+         case HLSL_OP1_NEG:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MOV, VKD3DSPSM_NEG, 0, true);
+                     return true;
+@@ -11423,6 +11424,7 @@
+         case HLSL_OP1_RCP:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     /* SM5 comes with a RCP opcode */
+                     if (hlsl_version_ge(ctx, 5, 0))
+@@ -11473,6 +11475,7 @@
+         case HLSL_OP2_ADD:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_ADD, 0, 0, true);
+                     return true;
+@@ -11506,6 +11509,7 @@
+         case HLSL_OP2_DIV:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_DIV, 0, 0, true);
+                     return true;
+@@ -11523,6 +11527,7 @@
+         case HLSL_OP2_DOT:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     switch (expr->operands[0].node->data_type->e.numeric.dimx)
+                     {
+@@ -11553,6 +11558,7 @@
+ 
+             switch (src_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_EQO, 0, 0, true);
+                     return true;
+@@ -11575,6 +11581,7 @@
+ 
+             switch (src_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_GEO, 0, 0, true);
+                     return true;
+@@ -11600,6 +11607,7 @@
+ 
+             switch (src_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_LTO, 0, 0, true);
+                     return true;
+@@ -11639,6 +11647,7 @@
+         case HLSL_OP3_MAD:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MAD, 0, 0, true);
+                     return true;
+@@ -11657,6 +11666,7 @@
+         case HLSL_OP2_MAX:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MAX, 0, 0, true);
+                     return true;
+@@ -11678,6 +11688,7 @@
+         case HLSL_OP2_MIN:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MIN, 0, 0, true);
+                     return true;
+@@ -11712,6 +11723,7 @@
+         case HLSL_OP2_MUL:
+             switch (dst_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MUL, 0, 0, true);
+                     return true;
+@@ -11734,6 +11746,7 @@
+ 
+             switch (src_type->e.numeric.type)
+             {
++                case HLSL_TYPE_HALF:
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_NEU, 0, 0, true);
+                     return true;

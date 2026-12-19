@@ -7,7 +7,7 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Requirements
 
 - An Apple Silicon Mac. Development and testing so far were done on macOS 27.2 (Apple M5). Gluon targets macOS
-  15+ (`MIN_MACOS` in `components/native.mk`, DXMT's floor), 26+ for the `arm64` variant (`min_macos` in
+  15+ (`MIN_MACOS` in `components/native.mk`, which DXMT is built for too), 26+ for the `arm64` variant (`min_macos` in
   `scripts/lib/common.sh`). GPTK 4.0 is recommended on macOS 27+, GPTK 3.0 is
   the stable fallback.
 - Xcode Command Line Tools (`clang`, `make`, `patch`, `swift`).
@@ -19,6 +19,9 @@ how the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 - For the `arm64` runtime: `python3`. Its cross compiler, llvm-mingw, is a pinned download (`sbom.cdx.json`) that
   `build.sh` extracts into `build/llvm-mingw`. Its `wine.app` needs a Developer ID identity and a provisioning profile
   to start ([below](#signing-the-arm64-wineapp)).
+- `meson`, `ninja` and `nasm` (Homebrew) for GStreamer, FFmpeg and DXMT, plus Apple's **Metal Toolchain**, which DXMT
+  needs to compile its Metal shaders (`xcrun -sdk macosx metal --version` must work; if not,
+  `xcodebuild -downloadComponent MetalToolchain`).
 - The native macOS Steam client, to test through Steam.
 
 The build scripts never install host packages: when something is missing they stop and print what is needed. Homebrew
@@ -93,8 +96,15 @@ commit, the submodules its Windows targets link (each a pinned archive in `sbom.
 checked against the SHA-256 in its `Darwin/provenance.json`, and `patches/fex/`. Nothing is cloned at build time.
 
 `third_party/dobby` is a git submodule used by `components/enabler` (`scripts/build-tool.sh` builds `dobby_static` for
-`arm64` directly with CMake). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an
-existing checkout. `scripts/deps.sh check` validates the pins (needs `jq`).
+`arm64` directly with CMake). `third_party/dxmt` is DXMT's source at the pinned release (`v0.81`);
+`scripts/build-dxmt.sh` copies it to `build/dxmt-<variant>/`, applies `patches/dxmt/`, and builds the 64-bit and
+32-bit DLLs and `winemetal.so` against the Wine just installed in the variant's dist, with meson. DXMT's
+`winemetal.so` links the static libraries of LLVM 15 (the pinned `llvm-project` version), so `scripts/build-llvm.sh`
+first builds only those libraries, no LLVM tools, from the pinned archive into `build/llvm-<arch>`, for the Mac
+architecture the variant runs on (`x86_64` for `cx`, `arm64` for `arm64`). That is the longest step of a first build;
+it is skipped while a stamp of its inputs is unchanged. Clone with `git clone --recurse-submodules`, or run
+`git submodule update --init --recursive` in an existing checkout (DXMT needs its `include/native/directx` submodule).
+`scripts/deps.sh check` validates the pins (needs `jq`).
 
 ### Signing the arm64 wine.app
 
@@ -125,7 +135,8 @@ write, and copies it with APFS clones (`cp -c`: no space used until a file chang
 | Reused | Matched by |
 | --- | --- |
 | `build/dl/<archive>` | the SHA-256 pin in `sbom.cdx.json` (`scripts/deps.sh fetch`) |
-| `build/wine-libs-<arch>`, `build/gstreamer-<arch>` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
+| `build/wine-libs-<arch>`, `build/gstreamer-<arch>`, `build/llvm-<arch>` | `prefix_inputs_stamp` in `scripts/lib/build-prefix.sh` |
+| `build/dxmt-<variant>/stage` | `stamp` in `scripts/build-dxmt.sh`: the DXMT commit, `patches/dxmt`, the LLVM and Wine stamps and the compiler versions |
 | `third_party/wine-<variant>` with `build/wine-<variant>` | `wine_stamp` in `scripts/build.sh`, written in the build tree once `make` has finished |
 | `build/dobby-arm64` | the Dobby commit and CMake arguments (`build_dobby` in `scripts/build-tool.sh`) |
 
@@ -365,7 +376,8 @@ for the release again and ends the job when another run published it meanwhile. 
   (`runtime_components` in `scripts/lib/common.sh`), the build and staging scripts and `scripts/lib/`, the signing and
   packing of the published runtime (`sign-runtime.sh`, `components/app/Runtime.entitlements`, `runtime-artifact.sh`),
   the variant's patches (`patches/wine-<variant>`, and `patches/fex` with `build-fex.sh` and `prepare-fex.sh` for `arm64`),
-  `patches/lsteamclient`, `components/native.mk`, the native components the runtime holds
+  `patches/lsteamclient`, `patches/dxmt`, `scripts/build-dxmt.sh`, `scripts/build-llvm.sh`, `third_party/dxmt`,
+  `components/native.mk`, the native components the runtime holds
   (`overlay-shim`, `overlay-glfix`, `overlay-loader`, `lsteamclient`, `steam-shim`, `shared`), `LICENSE` and
   `docs/LICENSES.md` (staged into the runtime), the variant's name and `RUNTIME_FORMAT`. The tool (launcher, enabler,
   manifests), the app, tests, docs, workflows, `ci-signing.sh`, `sign-catalog.sh` and `package-app.sh` are not inputs, so the runtime
