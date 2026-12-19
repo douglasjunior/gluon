@@ -37,17 +37,13 @@ native already follows the global default the way Windows-only games do.
    where K is the OS type the app state passes. Steam's own answer stays when it is "not native" or when the app is not
    found. Changing the second question too made Steam judge the Windows build Gluon runs by the macOS rule, and the
    launch failed with `AppError_29`.
-2. Everything is located from the code, with no address in the C and no symbol looked up: the platform check is the one
-   function the invalid-platform tracking functions (anchored by their log names) call that reads both `oslist` and
-   `osarch`, and every call to it must pass a constant third argument, set only from those functions, so the hook
-   changes no other question; the app lookup (the app cache's global slot, the list's offset in it, the prepare and find
-   calls, find taking the app id the check got) is read from the check's first instructions; the build check is the one
-   function that names both OS values, and Steam's callers that pass it what the lookup's find returned, so the two
-   agree on what an app is, guard the call with `OSTypesAreCompatible(GetOSType(), K)` and pass the same constant K. The
-   hook calls the functions that guard calls. Each value counts only when no other path jumps between where it is set
-   and the call. A locator that finds no candidate, more than one, or a call it cannot read fails the feature. The
-   anchor file (schema 4) holds the strings and the scan windows. The feature depends on `oslist_override`, which
-   installs the Windows build of a game Steam does not count as native.
+2. Everything is located from Steam's code, with no address in the C and no symbol looked up. The locator reads the
+   platform check, its app lookup, the build check and the guard Steam's app state puts before it, and proves the facts
+   the hook relies on: that the macOS question comes only from the invalid-platform tracking, that both checks agree on
+   what an app is, and which OS type Steam asks about; any value it cannot read, or read on more than one path, fails
+   the feature ([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md), step 5, lists what it proves and what is checked by
+   hand). The anchor file (schema 4) holds the strings and the scan windows. The feature depends on `oslist_override`,
+   which installs the Windows build of a game Steam does not count as native.
 3. Steam's 32-bit mark also requires `macos` in `common/oslist`; the hook does not, because the build it judges is the
    one Steam found for this platform, by `oslist` or by depot. That is what brings Garry's Mod (`oslist` of
    `windows,linux`, a `macos` depot) in without a list of games.
@@ -72,6 +68,7 @@ default for every game would take native 64-bit Mac games away from their Mac bu
 
 ## More Information
 
-Measured on build 1797451042. The code shapes are in the spec; the values are in the anchor file and in what
-`anchor_probe` prints ([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md)). Enabler design: [0028](0028-own-enabler.md),
+Measured on build 1797451042. Steam's behavior is in the spec; the code shapes the locator reads are in its comments
+and test fixtures, and the values in the anchor file and in what `anchor_probe` prints
+([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md)). Enabler design: [0028](0028-own-enabler.md),
 [0058](0058-steam-build-identified-by-steamclient-uuid.md).

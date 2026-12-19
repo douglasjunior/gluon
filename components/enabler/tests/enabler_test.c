@@ -183,6 +183,10 @@ static void test_macho_insn_written_gprs(void) {
     assert_written(0xd65f0020u, 0);              /* ret x1 */
     assert_written(0xd61f0100u, 0);              /* br x8 */
     assert_written(0x14000000u, 0);              /* b */
+    assert_written(0xd63f091fu, call_clobbered); /* blraaz x8 */
+    assert_written(0xd73f0909u, call_clobbered); /* blraa x8, x9 */
+    assert_written(0xd65f0bffu, 0);              /* retaa */
+    assert_written(0x54000011u, 0);              /* bc.ne */
     assert_written(0x540000e1u, 0);              /* b.ne */
     assert_written(0xb4000000u, 0);              /* cbz x0 */
     assert_written(0x8b170260u, x(0));           /* add x0, x19, x23 */
@@ -230,6 +234,11 @@ static void test_macho_insn_leaves_straight_line(void) {
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd65f03c0u));  /* ret */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd65f0020u));  /* ret x1 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd61f0100u));  /* br x8 */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0xd65f0bffu));  /* retaa */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0xd65f0fffu));  /* retab */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0xd61f091fu));  /* braaz x8 */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0xd71f0909u));  /* braa x8, x9 */
+    GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd73f0909u)); /* blraa x8, x9 */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0x94000001u)); /* bl */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xb4000000u)); /* cbz x0 */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0x540000e1u)); /* b.ne */
@@ -246,6 +255,11 @@ static void test_macho_decode_direct_branch(void) {
     GLUON_ASSERT(!macho_decode_direct_branch(0x94000001u, 0x1000, &target));                    /* bl */
     GLUON_ASSERT(macho_decode_cbz(0x34000180u, 0x1000, &rt, &target) && rt == 0 && target == 0x1030); /* cbz w0 */
     GLUON_ASSERT(!macho_decode_cbz(0x35000180u, 0x1000, &rt, &target));                               /* cbnz w0 */
+    GLUON_ASSERT(macho_decode_direct_branch(0x54000011u, 0x1000, &target) && target == 0x1000);       /* bc.ne +0 */
+    uint32_t bit = 9;
+    GLUON_ASSERT(macho_decode_tbz(0x36000080u, 0x1000, &rt, &bit, &target) && rt == 0 && bit == 0 &&
+                 target == 0x1010);                                           /* tbz w0, #0 */
+    GLUON_ASSERT(!macho_decode_tbz(0x37000080u, 0x1000, &rt, &bit, &target)); /* tbnz */
 }
 
 static void test_macho_image_branches_into(void) {
@@ -268,6 +282,35 @@ static void test_macho_image_branches_into(void) {
     code[2] = 0x14000002u; /* b +8, inside the range */
     encode_insns(code, 8, text);
     GLUON_ASSERT(!macho_image_branches_into(&img, vm + 4, vm + 16));
+
+    /* Several ranges in one pass. */
+    code[6] = 0x17fffffdu; /* b -12, into the first range only */
+    encode_insns(code, 8, text);
+    MachoStraightRange ranges[] = {{.from = vm + 4, .to = vm + 16}, {.from = vm + 16, .to = vm + 20}};
+    macho_image_find_jumps_in(&img, ranges, 2);
+    GLUON_ASSERT(ranges[0].jumped_into && !ranges[1].jumped_into);
+}
+
+static void test_macho_image_find_xrefs_answers_several_targets_in_one_pass(void) {
+    uint32_t code[8] = {insn_adrp(1, 0x10000, 0x20000),
+                        insn_add_imm(1, 1, 0x10),
+                        insn_adrp(2, 0x10008, 0x20000),
+                        insn_add_imm(2, 2, 0x40),
+                        insn_add_imm(3, 1, 0x10) /* x1 no longer a page */,
+                        insn_adrp(4, 0x10014, 0x21000),
+                        insn_add_imm(4, 4, 0x10),
+                        0xd65f03c0u};
+    uint8_t text[sizeof(code)];
+    encode_insns(code, 8, text);
+    MachoImage img = {.text = text, .text_size = sizeof(text), .text_vmaddr = 0x10000};
+    uint64_t a[4], b[4], c[1];
+    MachoXrefQuery queries[] = {{.target = 0x20010, .pcs = a, .cap = 4},
+                                {.target = 0x20040, .pcs = b, .cap = 4},
+                                {.target = 0x21010, .pcs = c, .cap = 1}};
+    macho_image_find_xrefs(&img, queries, 3);
+    GLUON_ASSERT(queries[0].count == 1 && a[0] == 0x10004);
+    GLUON_ASSERT(queries[1].count == 1 && b[0] == 0x1000c);
+    GLUON_ASSERT(queries[2].count == 1 && c[0] == 0x10018);
 }
 
 static int g_judge_calls;
@@ -1376,6 +1419,18 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
     n.code[c + NATIVE_CALLER_BUILD_BL - 1] = 0x528000e1u; /* mov w1, #7 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check OS type not read"));
+
+    /* Steam tests the comparison's bool with tbz. */
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0x360000c0u; /* tbz w0, #0, +0x18 (past the call) */
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    /* A path from between the lookup and the guard jumps over the guard. */
+    build_native_image(&n);
+    n.code[c + 8] = 0x540001a1u; /* b.ne +0x34: to the mov w1 right before the call */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
 
     /* Code elsewhere jumps between the lookup and the call: neither the app nor the OS type is proven there. */
     build_native_image(&n);
@@ -2578,6 +2633,7 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);
     GLUON_RUN_TEST(test_macho_image_branches_into);
+    GLUON_RUN_TEST(test_macho_image_find_xrefs_answers_several_targets_in_one_pass);
     GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);
     GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
     GLUON_RUN_TEST(test_macho_insn_written_gprs);

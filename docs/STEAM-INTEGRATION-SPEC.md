@@ -72,7 +72,7 @@ Each feature exists because disabling it in an ablation run broke something user
 3. **`native_build_check`**: count a game as native only when its Mac build supports the running macOS, so a game
    whose Mac build is 32-bit only runs through the default compatibility tool, as a Windows-only game does
    ([Mac builds that cannot run](#mac-builds-that-cannot-run),
-   [0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)).
+   [0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)).
 4. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
 5. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the

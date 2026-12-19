@@ -28,6 +28,16 @@ uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
 
 uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle);
 
+/* The references to one address that a scan for adrp/add pairs collects: up to cap pcs, in address order. */
+typedef struct {
+    uint64_t target;
+    uint64_t *pcs;
+    size_t cap;
+    size_t count;
+} MachoXrefQuery;
+
+/* Every query in one pass over the code, which stops once each has cap references. */
+void macho_image_find_xrefs(const MachoImage *img, MachoXrefQuery *queries, size_t query_count);
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
                                  uint64_t *out_pcs, size_t max_results);
 /* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
@@ -41,8 +51,19 @@ bool macho_insn_leaves_straight_line(uint32_t insn);
 bool macho_decode_direct_branch(uint32_t insn, uint64_t pc, uint64_t *out_target);
 /* CBZ Wt or Xt: the register it tests and where it jumps when it is zero. */
 bool macho_decode_cbz(uint32_t insn, uint64_t pc, uint8_t *out_rt, uint64_t *out_target);
-/* Whether a direct branch outside [from, to) jumps into (from, to], so the code there is reached other than straight
- * from the instruction at from. Jumps through registers (switch tables) are not seen. */
+/* TBZ Wt or Xt: the register and bit it tests and where it jumps when the bit is zero. */
+bool macho_decode_tbz(uint32_t insn, uint64_t pc, uint8_t *out_rt, uint32_t *out_bit, uint64_t *out_target);
+
+/* A stretch of code that must be reached only straight from its first instruction. */
+typedef struct {
+    uint64_t from, to;
+    bool jumped_into; /* set by macho_image_find_jumps_in */
+} MachoStraightRange;
+
+/* In one pass over the code: for each range, whether a direct branch outside [from, to) jumps into (from, to], so the
+ * code there is reached other than straight from the instruction at from. Jumps through registers (switch tables)
+ * are not seen. */
+void macho_image_find_jumps_in(const MachoImage *img, MachoStraightRange *ranges, size_t range_count);
 bool macho_image_branches_into(const MachoImage *img, uint64_t from, uint64_t to);
 
 /* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
