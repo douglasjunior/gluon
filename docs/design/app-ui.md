@@ -369,7 +369,9 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     progress bar instead. The request is cleared once that runtime is installed, or by Not now. A game that stopped
     because it requires what only another runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
-    Steam is opened from here"). Source: Steam config and compatibility logs.
+    Steam is opened from here"). Listed: installed games mapped to Gluon in `config.vdf`, and, while Gluon is the
+    global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool; a game whose
+    Compatibility tab is left on the default (an empty tool name) has no tool of its own (`CompatToolAssignments`).
   - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native (FEX)",
     hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the runtime
     without it is disabled with the note after a dash in its name ("ARM native (FEX) — No DirectX 12 on ARM yet"; "No
