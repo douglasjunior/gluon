@@ -34,10 +34,7 @@
       ],
       "build_scan_back": 256,
       "build_scan_window": 256,
-      "build_caller_scan_back": 256,
-      "os_type_symbol": "GetOSType",
-      "os_compat_symbol": "OSTypesAreCompatible",
-      "os_type_library": "libvstdlib_s.dylib"
+      "build_caller_scan_back": 256
     },
     "compat_webui": {
       "dispatch_string": "no handler for message: %s",

@@ -32,9 +32,18 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
                                  uint64_t *out_pcs, size_t max_results);
 /* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
  * destination, what a load fills (signed, atomic and exclusive ones included) and a pre- or post-index writes back,
- * x0..x18 and x30 for a call, all of them for b, br and ret, after which the next instruction is not reached in a
- * straight line. A forward scan that forgets these never keeps a value the code overwrote. */
+ * and x0..x18 and x30 for a call. */
 uint32_t macho_insn_written_gprs(uint32_t insn);
+/* b, br and ret: the next instruction is reached, if at all, from somewhere else, so a forward scan of values must
+ * forget them all. */
+bool macho_insn_leaves_straight_line(uint32_t insn);
+/* B, B.cond, CBZ/CBNZ and TBZ/TBNZ: where they jump. */
+bool macho_decode_direct_branch(uint32_t insn, uint64_t pc, uint64_t *out_target);
+/* CBZ Wt or Xt: the register it tests and where it jumps when it is zero. */
+bool macho_decode_cbz(uint32_t insn, uint64_t pc, uint8_t *out_rt, uint64_t *out_target);
+/* Whether a direct branch outside [from, to) jumps into (from, to], so the code there is reached other than straight
+ * from the instruction at from. Jumps through registers (switch tables) are not seen. */
+bool macho_image_branches_into(const MachoImage *img, uint64_t from, uint64_t to);
 
 /* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
 bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr);
@@ -63,6 +72,8 @@ bool macho_decode_add_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint3
 bool macho_decode_add_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint8_t *out_rm);
 /* MOV Xd, Xm (ORR Xd, XZR, Xm). */
 bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
+/* MOV Wd, Wm (ORR Wd, WZR, Wm). */
+bool macho_decode_mov_wreg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
 /* MOVZ or MOVN into a W or X register: the value it leaves there, zero-extended from 32 bits for a W register. */
 bool macho_decode_mov_wide(uint32_t insn, uint8_t *out_rd, uint64_t *out_value);

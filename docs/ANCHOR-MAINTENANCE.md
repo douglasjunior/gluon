@@ -38,7 +38,7 @@ added.
    the `compat_webui` `tools_vec_offset`, `mappings_map_offset` and tool entry layout (`tool_entry_stride`,
    `tool_name_offset`, `tool_display_name_offset`); the `ceg_extract` path, app id, GUID and flags offsets; and the
    `native_build_check` app lookup (`app_cache_slot`, `app_list_offset`, `app_list_prepare`, `app_list_find`) and the
-   OS type Steam asks its build check about (`build_os_type`). They are
+   OS type Steam asks its build check about with its guard (`build_os_type`, `os_type`, `os_compat`). They are
    not in the anchor file, so no edit is needed when they move; a locator whose evidence is missing or ambiguous fails
    instead, and that is the case to fix in step 4.
 
@@ -62,17 +62,17 @@ added.
    | `cpp_string_sso_flag_offset` | Position of libc++'s short-string flag byte (23 for a 24-byte `std::string`) | Any code reading a message target name | Requests are not recognized |
    | `ceg_servicecall.unverified_layout.result_failed` | The service-call result Steam for Linux returns when `steamservice.exe` fails (13); macOS has no such path to read it from | `steamservice.so` of Valve's `bins_ubuntu12` package, the compatibility-tool call path | A failed CEG service call is reported to Valve with the wrong result |
 
-   For `native_build_check`, check what the hook assumes beyond what the locator proves
-   ([ADR 0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)). The locator proves that every call to
-   the platform check passes a constant third argument, 1 only from the tracking functions; that a caller passes the
-   build check what find returned, with a constant OS type (`build_os_type`); and the enabler takes `os_type_symbol`
-   and `os_compat_symbol` only from `os_type_library` next to `steamclient.dylib`. By hand, in that caller and the
-   functions it calls: the platform check takes the apps object, the app id and the question in `x0`, `w1` and `w2`
-   and returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a bool; the
-   caller calls the build check only when `os_compat_symbol(os_type_symbol(), build_os_type)` returns true; prepare is
-   called before every find, not paired with a release. A wrong one shows up as Steam running the Mac build of a
-   32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac
-   game going to Gluon.
+   For `native_build_check`, check what the hook assumes beyond what the locator proves ([ADR
+   0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)). The locator proves that every call to the
+   platform check passes a constant third argument, 1 only from the tracking functions; that find gets the app id the
+   platform check got; and that a caller passes the build check what find returned and a constant OS type
+   (`build_os_type`) behind a guard that compares the result of one call (`os_type`) with it through another
+   (`os_compat`). By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1` and `w2`
+   and returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a bool;
+   `os_type` and `os_compat` are the stubs of `GetOSType` and `OSTypesAreCompatible`, which `libvstdlib_s.dylib`
+   exports; prepare is called before every find, not paired with a release. A wrong one shows up as Steam running the
+   Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched,
+   or as every Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in

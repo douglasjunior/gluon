@@ -57,18 +57,13 @@ typedef struct {
     uint32_t platform_scan_window;
     uint32_t platform_caller_scan_back; /* where a caller sets the platform check's third argument before the call */
     /* The build check is the one function that names every one of these OS values within build_scan_window bytes of
-     * its start. Steam's callers that pass it the app the lookup found, within build_caller_scan_back bytes before the
-     * call, pass the same constant OS type there. */
+     * its start. Steam's callers that pass it the app the lookup found guard the call, within build_caller_scan_back
+     * bytes before it, with Steam's comparison of the running OS type and the constant OS type they pass. */
     char build_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t build_string_count;
     uint32_t build_scan_back;
     uint32_t build_scan_window;
     uint32_t build_caller_scan_back;
-    /* The exported functions that return the running OS type and compare two OS types, and the library next to
-     * steamclient.dylib that exports them (steamclient.dylib imports them from there). */
-    char os_type_symbol[ANCHOR_STR_MAX];
-    char os_compat_symbol[ANCHOR_STR_MAX];
-    char os_type_library[ANCHOR_STR_MAX];
 } NativeBuildCheckAnchor;
 
 /* Build-pinned C++ layout constants that cannot be verified by ARM64 instruction decoding. */

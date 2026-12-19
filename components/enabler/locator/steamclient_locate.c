@@ -675,12 +675,13 @@ static const char *find_platform_check(const MachoImage *sc, const NativeBuildCh
     return NULL;
 }
 
-/* What a forward scan knows about each register: an address (adrp, then add) or a constant (mov). Any other write,
- * a call (x0..x18) included, forgets it. */
+/* What a forward scan knows about each register: an address (adrp, then add) or a constant (mov), and the pc that set
+ * it. Any other write, a call (x0..x18) included, forgets it, and b, br and ret forget them all. */
 typedef struct {
     uint32_t addresses;
     uint32_t constants;
     uint64_t value[ARM64_REG_SP];
+    uint64_t set_at[ARM64_REG_SP];
 } RegisterValues;
 
 static bool holds_address(const RegisterValues *r, uint8_t reg) {
@@ -689,6 +690,11 @@ static bool holds_address(const RegisterValues *r, uint8_t reg) {
 
 static bool holds_constant(const RegisterValues *r, uint8_t reg) {
     return (r->constants & reg_bit(reg)) != 0;
+}
+
+/* The registers an instruction leaves unknown to a forward scan of values. */
+static uint32_t forgotten_by(uint32_t insn) {
+    return macho_insn_leaves_straight_line(insn) ? ~0u : macho_insn_written_gprs(insn);
 }
 
 static void register_step(RegisterValues *r, uint32_t insn, uint64_t pc) {
@@ -704,11 +710,12 @@ static void register_step(RegisterValues *r, uint32_t insn, uint64_t pc) {
     } else if (macho_decode_mov_wide(insn, &rd, &value)) {
         kind = &r->constants;
     }
-    uint32_t written = macho_insn_written_gprs(insn);
-    r->addresses &= ~written;
-    r->constants &= ~written;
+    uint32_t forgotten = forgotten_by(insn);
+    r->addresses &= ~forgotten;
+    r->constants &= ~forgotten;
     if (kind && reg_bit(rd)) {
         r->value[rd] = value;
+        r->set_at[rd] = pc;
         *kind |= reg_bit(rd);
     }
 }
@@ -719,6 +726,24 @@ static RegisterValues registers_at(const MachoImage *sc, uint64_t pc, uint32_t s
     uint64_t from = pc > sc->text_vmaddr + scan_back ? pc - scan_back : sc->text_vmaddr;
     for (; from < pc; from += ARM64_INSN_BYTES) register_step(&regs, macho_read_u32_vm(sc, from), from);
     return regs;
+}
+
+/* The constant the straight code in the scan_back bytes before the call at call_pc leaves in reg; set_at is where it
+ * was set. */
+static bool constant_before(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, uint8_t reg, uint64_t *out,
+                            uint64_t *set_at) {
+    RegisterValues regs = registers_at(sc, call_pc, scan_back);
+    if (!holds_constant(&regs, reg)) return false;
+    *out = regs.value[reg];
+    if (set_at) *set_at = regs.set_at[reg];
+    return true;
+}
+
+/* That constant, when the code that set it reaches the call by no other way. */
+static bool constant_at_call(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, uint8_t reg, uint64_t *out) {
+    uint64_t set_at = 0;
+    return constant_before(sc, call_pc, scan_back, reg, out, &set_at) &&
+           !macho_image_branches_into(sc, set_at, call_pc);
 }
 
 /* The calls to target, at most CALLER_CAP; false when there are more. */
@@ -736,9 +761,9 @@ static const char *check_platform_questions(const MachoImage *sc, const NativeBu
     if (!callers_of(sc, platform_vm, calls, &count)) return "platform check has too many callers";
     bool host = false, tool = false;
     for (size_t i = 0; i < count; i++) {
-        RegisterValues regs = registers_at(sc, calls[i], anchor->platform_caller_scan_back);
-        uint64_t question = regs.value[PLATFORM_ARG_REG];
-        if (!holds_constant(&regs, PLATFORM_ARG_REG) || question > PLATFORM_ARG_HOST) {
+        uint64_t question = 0;
+        if (!constant_at_call(sc, calls[i], anchor->platform_caller_scan_back, PLATFORM_ARG_REG, &question) ||
+            question > PLATFORM_ARG_HOST) {
             return "platform check question not read";
         }
         if (question == PLATFORM_ARG_HOST && !in_tracking(t, calls[i])) {
@@ -751,45 +776,65 @@ static const char *check_platform_questions(const MachoImage *sc, const NativeBu
     return NULL;
 }
 
-/* The app lookup the platform check starts with: the app cache pointer loaded from a global slot (adrp, add, ldr into
- * a callee-saved register), then two calls with x0 = that pointer + a constant offset (the app list): prepare, then
- * find. */
+/* What the app lookup scan knows each register holds: the app id the platform check was called with, the app cache
+ * pointer loaded from its global slot, or the app list (that pointer plus a constant offset). */
+typedef struct {
+    uint32_t app_id;
+    uint32_t cache;
+    uint32_t list;
+} LookupRegisters;
+
+static void lookup_step(LookupRegisters *l, const RegisterValues *regs, uint32_t insn, NativeBuildCheckLoc *out,
+                        Reading *list_offset) {
+    uint8_t rd = 0, rn = 0, rm = 0;
+    uint32_t imm = 0;
+    uint32_t app_id = 0, cache = 0, list = 0; /* what rd holds after the instruction */
+    if (!out->app_cache_slot_vm && macho_decode_ldr_x_imm(insn, &rd, &rn, &imm) && holds_address(regs, rn)) {
+        out->app_cache_slot_vm = regs->value[rn] + imm;
+        cache = reg_bit(rd);
+    } else if (macho_decode_add_reg(insn, &rd, &rn, &rm) && (l->cache & reg_bit(rn)) && holds_constant(regs, rm)) {
+        reading_add(list_offset, (uint32_t)regs->value[rm]);
+        list = reg_bit(rd);
+    } else if (macho_decode_add_imm(insn, &rd, &rn, &imm) && (l->cache & reg_bit(rn))) {
+        reading_add(list_offset, imm);
+        list = reg_bit(rd);
+    } else if (macho_decode_mov_reg(insn, &rd, &rm) || macho_decode_mov_wreg(insn, &rd, &rm)) {
+        app_id = l->app_id & reg_bit(rm) ? reg_bit(rd) : 0;
+        cache = l->cache & reg_bit(rm) ? reg_bit(rd) : 0;
+        list = l->list & reg_bit(rm) ? reg_bit(rd) : 0;
+    }
+    uint32_t forgotten = forgotten_by(insn);
+    l->app_id = (l->app_id & ~forgotten) | app_id;
+    l->cache = (l->cache & ~forgotten) | cache;
+    l->list = (l->list & ~forgotten) | list;
+}
+
+/* The app lookup the platform check starts with: the app cache pointer loaded from a global slot, then two calls with
+ * x0 = the app list (that pointer plus a constant offset, by `add` or a copy): prepare, then find, which also takes
+ * the app id the check was called with in w1. */
 static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint32_t window, NativeBuildCheckLoc *out) {
     uint64_t limit = func_vm + window;
     if (limit > text_end(sc)) limit = text_end(sc);
     RegisterValues regs = {0};
-    uint8_t cache_reg = 0;
-    bool cache_live = false, x0_is_list = false;
+    LookupRegisters lookup = {.app_id = reg_bit(1)};
     Reading list_offset = {0};
     uint64_t calls[APP_LOOKUP_CALLS] = {0};
     size_t call_count = 0;
+    bool find_takes_app_id = false;
 
     for (uint64_t pc = func_vm; pc < limit && call_count < APP_LOOKUP_CALLS; pc += ARM64_INSN_BYTES) {
         uint32_t insn = macho_read_u32_vm(sc, pc);
-        uint32_t written = macho_insn_written_gprs(insn);
-        uint8_t rd = 0, rn = 0, rm = 0;
-        uint32_t imm = 0;
         uint64_t target = 0;
-        if (!out->app_cache_slot_vm && macho_decode_ldr_x_imm(insn, &rd, &rn, &imm) && holds_address(&regs, rn) &&
-            is_callee_saved(rd)) {
-            out->app_cache_slot_vm = regs.value[rn] + imm;
-            cache_reg = rd;
-            cache_live = true;
-            written &= ~reg_bit(rd);
-        } else if (cache_live && macho_decode_add_reg(insn, &rd, &rn, &rm) && rd == 0 && rn == cache_reg &&
-                   holds_constant(&regs, rm)) {
-            reading_add(&list_offset, (uint32_t)regs.value[rm]);
-            x0_is_list = true;
-            written &= ~reg_bit(0);
-        } else if (macho_decode_bl(insn, pc, &target) && x0_is_list) {
+        if (macho_decode_bl(insn, pc, &target) && (lookup.list & reg_bit(0))) {
+            if (call_count == APP_LOOKUP_CALLS - 1) find_takes_app_id = (lookup.app_id & reg_bit(1)) != 0;
             calls[call_count++] = target;
         }
-        if (written & reg_bit(cache_reg)) cache_live = false;
-        if (written & reg_bit(0)) x0_is_list = false;
+        lookup_step(&lookup, &regs, insn, out, &list_offset);
         register_step(&regs, insn, pc);
     }
     if (!out->app_cache_slot_vm) return "app cache load not found";
     if (call_count < APP_LOOKUP_CALLS) return "app lookup calls not found";
+    if (!find_takes_app_id) return "app lookup does not pass the app id";
     const char *failure = reading_result(&list_offset, &out->app_list_offset, "app list offset not found",
                                          "app list offset is ambiguous");
     if (failure) return failure;
@@ -821,45 +866,98 @@ static const char *find_build_check(const MachoImage *sc, const NativeBuildCheck
     return NULL;
 }
 
-/* Whether the call at call_pc passes in x0 what the call to find_vm before it returned: kept in other registers by
- * `mov`, and in no register a later write or call took. */
-static bool call_takes_found_app(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, uint64_t find_vm) {
+/* The pc of the call to find_vm whose result the call at call_pc gets in x0, kept in other registers by `mov` and in
+ * no register a later write or call took, reached straight from that call; 0 when there is none. */
+static uint64_t found_app_call(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, uint64_t find_vm) {
     uint64_t from = call_pc > sc->text_vmaddr + scan_back ? call_pc - scan_back : sc->text_vmaddr;
     uint32_t app_regs = 0; /* the registers that hold the app */
+    uint64_t find_pc = 0;
     for (uint64_t pc = from; pc < call_pc; pc += ARM64_INSN_BYTES) {
         uint32_t insn = macho_read_u32_vm(sc, pc);
         uint8_t rd = 0, rm = 0;
         uint64_t target = 0;
         bool copies_app = macho_decode_mov_reg(insn, &rd, &rm) && (app_regs & reg_bit(rm));
-        app_regs &= ~macho_insn_written_gprs(insn);
-        if (macho_decode_bl(insn, pc, &target) && target == find_vm) app_regs |= reg_bit(0);
+        app_regs &= ~forgotten_by(insn);
+        if (macho_decode_bl(insn, pc, &target) && target == find_vm) {
+            app_regs = reg_bit(0);
+            find_pc = pc;
+        }
         if (copies_app) app_regs |= reg_bit(rd);
     }
-    return (app_regs & reg_bit(0)) != 0;
+    if (!(app_regs & reg_bit(0)) || macho_image_branches_into(sc, find_pc, call_pc)) return 0;
+    return find_pc;
 }
 
-/* Steam's callers of the build check that give it the app the lookup found, so the two agree on what an app is, and
- * the OS type they ask about, a constant: the one the hook asks about too. */
-static const char *read_build_os_type(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
+/* Steam's guard before a build check call: `bl os_type` (the running OS type), `mov w1, #K`, `bl os_compat` with x0
+ * still os_type's result, and `cbz w0` past the build check call: the build check runs only when
+ * os_compat(os_type(), K) holds. Its caller proves no other path jumps in. */
+typedef struct {
+    uint64_t os_type_vm;
+    uint64_t os_compat_vm;
+    uint64_t start; /* the pc of the os_type call */
+    uint32_t os_type;
+} BuildGuard;
+
+static bool read_build_guard(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, BuildGuard *out) {
+    uint64_t from = call_pc > sc->text_vmaddr + scan_back ? call_pc - scan_back : sc->text_vmaddr;
+    uint64_t cbz_pc = 0;
+    for (uint64_t pc = call_pc; pc > from && !cbz_pc;) {
+        pc -= ARM64_INSN_BYTES;
+        uint8_t rt = 0;
+        uint64_t target = 0;
+        if (macho_decode_cbz(macho_read_u32_vm(sc, pc), pc, &rt, &target) && rt == 0 && target > call_pc) cbz_pc = pc;
+    }
+    uint64_t compat_pc = cbz_pc - ARM64_INSN_BYTES, os_type_pc = 0;
+    if (!cbz_pc || !macho_decode_bl(macho_read_u32_vm(sc, compat_pc), compat_pc, &out->os_compat_vm)) return false;
+    for (uint64_t pc = compat_pc; pc > from && !os_type_pc;) {
+        pc -= ARM64_INSN_BYTES;
+        uint32_t insn = macho_read_u32_vm(sc, pc);
+        if (macho_decode_bl(insn, pc, &out->os_type_vm)) {
+            os_type_pc = pc;
+        } else if (forgotten_by(insn) & reg_bit(0)) {
+            return false; /* x0 is no longer the OS type at the comparison */
+        }
+    }
+    uint64_t os_type = 0;
+    if (!os_type_pc ||
+        !constant_before(sc, compat_pc, (uint32_t)(compat_pc - os_type_pc), BUILD_ARG_OS_TYPE_REG, &os_type, NULL)) {
+        return false;
+    }
+    out->start = os_type_pc;
+    out->os_type = (uint32_t)os_type;
+    return true;
+}
+
+/* Steam's callers of the build check that give it the app the lookup found, so the two agree on what an app is: each
+ * guards the call with Steam's OS type comparison and passes the build check the same constant OS type. The guard
+ * lies after the find call, whose straight path to the build check call found_app_call proves, so the guard and the
+ * constants are on it too. The hook asks the same question with the same functions. */
+static const char *read_build_callers(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
                                       NativeBuildCheckLoc *loc) {
     uint64_t calls[CALLER_CAP + 1];
     size_t count = 0;
     if (!callers_of(sc, loc->build_check_vm, calls, &count)) return "build check has too many callers";
-    Reading os_type = {0};
     bool takes_found_app = false;
     for (size_t i = 0; i < count; i++) {
-        if (!call_takes_found_app(sc, calls[i], anchor->build_caller_scan_back, loc->app_list_find_vm)) continue;
+        if (!found_app_call(sc, calls[i], anchor->build_caller_scan_back, loc->app_list_find_vm)) continue;
         takes_found_app = true;
-        RegisterValues regs = registers_at(sc, calls[i], anchor->build_caller_scan_back);
-        if (!holds_constant(&regs, BUILD_ARG_OS_TYPE_REG)) return "build check OS type not read";
-        reading_add(&os_type, (uint32_t)regs.value[BUILD_ARG_OS_TYPE_REG]);
+        BuildGuard guard = {0};
+        uint64_t os_type = 0;
+        if (!read_build_guard(sc, calls[i], anchor->build_caller_scan_back, &guard))
+            return "build check guard not found";
+        if (!constant_before(sc, calls[i], (uint32_t)(calls[i] - guard.start), BUILD_ARG_OS_TYPE_REG, &os_type, NULL) ||
+            (uint32_t)os_type != guard.os_type) {
+            return "build check OS type not read";
+        }
+        if (loc->os_type_vm && (loc->os_type_vm != guard.os_type_vm || loc->os_compat_vm != guard.os_compat_vm ||
+                                (uint32_t)loc->build_os_type != guard.os_type)) {
+            return "build check guard is ambiguous";
+        }
+        loc->os_type_vm = guard.os_type_vm;
+        loc->os_compat_vm = guard.os_compat_vm;
+        loc->build_os_type = (int32_t)guard.os_type;
     }
-    if (!takes_found_app) return "build check never takes a found app";
-    uint32_t value = 0;
-    const char *failure =
-        reading_result(&os_type, &value, "build check OS type not read", "build check OS type is ambiguous");
-    if (!failure) loc->build_os_type = (int32_t)value;
-    return failure;
+    return takes_found_app ? NULL : "build check never takes a found app";
 }
 
 static const char *locate_native_build_check(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
@@ -878,13 +976,13 @@ static const char *locate_native_build_check(const MachoImage *sc, const NativeB
     if (!failure) failure = check_platform_questions(sc, anchor, &tracking, out->platform_check_vm);
     if (!failure) failure = read_app_lookup(sc, out->platform_check_vm, anchor->platform_scan_window, out);
     if (!failure) failure = find_build_check(sc, anchor, build_strs, &out->build_check_vm);
-    if (!failure) failure = read_build_os_type(sc, anchor, out);
+    if (!failure) failure = read_build_callers(sc, anchor, out);
     return failure;
 }
 
 /* The platform check is found from the invalid-platform tracking that calls it, its app lookup from its own first
- * instructions, and the build check from the OS values it names and from Steam's caller that gives it a found app
- * and the OS type to judge. */
+ * instructions, and the build check from the OS values it names and from Steam's caller that gives it a found app,
+ * the OS type to judge and the guard that compares that OS type with the running one. */
 const char *steamclient_locate_native_build_check(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
                                                   NativeBuildCheckLoc *out) {
     memset(out, 0, sizeof(*out));

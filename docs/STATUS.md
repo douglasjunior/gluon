@@ -139,12 +139,11 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
   activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
   "DXMT fullscreen scaling").
-- **Games whose Mac build is 32-bit only**
-  ([measured](STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)): Steam marks them
-  "unable to run 32-bit games" (a prohibited sign in the library, which stays). Left on the default they run through
-  Gluon with their Windows build ([0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)). Validated in try-out mode on build 1797451042 with Left 4 Dead 2 left on the
-  default: `compat_log.txt` shows `Command prefix for tool 0 "Gluon"` and the game reaches its menu. A game whose Mac
-  build is installed (Half-Life 2, Portal) downloads its Windows build first; not tried.
+- **Games whose Mac build is 32-bit only** ([measured](STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)): Steam
+  marks them "unable to run 32-bit games" (a prohibited sign in the library, which stays). Left on the default they
+  run through Gluon with their Windows build ([0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)),
+  validated with Left 4 Dead 2. Not tried: a game whose Mac build is installed (Half-Life 2, Portal), which downloads
+  its Windows build first, and a native 64-bit Mac game left on the default, which keeps its Mac build.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
   overlay is open. A signal the shim can use without Steamworks is open.

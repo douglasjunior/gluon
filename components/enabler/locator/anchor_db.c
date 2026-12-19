@@ -91,9 +91,6 @@ static const Field k_native_build_check[] = {
     U32("build_scan_back", native_build_check.build_scan_back),
     U32("build_scan_window", native_build_check.build_scan_window),
     U32("build_caller_scan_back", native_build_check.build_caller_scan_back),
-    STR("os_type_symbol", native_build_check.os_type_symbol),
-    STR("os_compat_symbol", native_build_check.os_compat_symbol),
-    STR("os_type_library", native_build_check.os_type_library),
 };
 
 #define LAYOUT(member) compat_webui.unverified_layout.member
