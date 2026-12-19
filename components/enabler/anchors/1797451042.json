@@ -15,6 +15,25 @@
       "prologue_scan_back": 512,
       "caller_scan_window": 512
     },
+    "native_build_check": {
+      "tracking_string": "CCompatManager::UpdateInvalidPlatformTracking",
+      "tracking_scan_back": 128,
+      "tracking_scan_window": 256,
+      "platform_strings": [
+        "oslist",
+        "osarch"
+      ],
+      "platform_scan_window": 256,
+      "build_strings": [
+        "macosapplesilicon",
+        "macos64"
+      ],
+      "build_scan_back": 256,
+      "build_scan_window": 256,
+      "build_caller_scan_back": 256,
+      "os_type_symbol": "GetOSType",
+      "os_type_library": "libvstdlib_s.dylib"
+    },
     "compat_webui": {
       "dispatch_string": "no handler for message: %s",
       "recvpkt_string": "CWebUITransport::RecvPkt",
@@ -83,24 +102,7 @@
       "native_flags": 10,
       "compat_flags": 140
     },
-    "native_build_check": {
-   "tracking_string": "CCompatManager::UpdateInvalidPlatformTracking",
-   "tracking_scan_back": 128,
-   "tracking_scan_window": 256,
-   "platform_strings": [
-    "oslist",
-    "osarch"
-   ],
-   "platform_scan_window": 256,
-   "build_strings": [
-    "macosapplesilicon",
-    "macos64"
-   ],
-   "build_scan_back": 256,
-   "build_scan_window": 256,
-   "os_type_symbol": "GetOSType"
-  },
-  "ceg_servicecall": {
+    "ceg_servicecall": {
       "add_string": "Invalid service module",
       "call_string": "pModule->m_nLastResult != k_ECallResultNone",
       "add_scan_back": 512,

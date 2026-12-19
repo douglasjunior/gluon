@@ -39,9 +39,11 @@ native already follows the global default the way Windows-only games do.
 2. Everything is located from the code, with no address in the C: the platform check is the one function the
    invalid-platform tracking (anchored by its log name) calls that reads both `oslist` and `osarch`; the app lookup
    (the app cache's global slot, the list's offset in it, the prepare and find calls) is read from the check's first
-   instructions; the build check is the function that names both OS values. The anchor file (schema 4) holds the
-   strings, the scan windows and the symbol name. The feature depends on `oslist_override`, which installs the Windows
-   build of a game Steam does not count as native.
+   instructions; the build check is the one function that names both OS values, and a caller of Steam's must pass it
+   what the lookup's find returned, so the two agree on what an app is. `GetOSType` is taken only from the library
+   next to `steamclient.dylib` that exports it. A locator that finds no candidate, or more than one, fails the feature.
+   The anchor file (schema 4) holds the strings, the scan windows and the symbol and library names. The feature
+   depends on `oslist_override`, which installs the Windows build of a game Steam does not count as native.
 3. Steam's 32-bit mark also requires `macos` in `common/oslist`; the hook does not, because the build it judges is the
    one Steam found for this platform, by `oslist` or by depot. That is what brings Garry's Mod (`oslist` of
    `windows,linux`, a `macos` depot) in without a list of games.
@@ -54,9 +56,8 @@ default for every game would take native 64-bit Mac games away from their Mac bu
 
 ### Consequences
 
-- Good: Half-Life 2 and its episodes, Portal, Portal 2, Left 4 Dead 2, Counter-Strike: Source, Garry's Mod and other
-  games with only a 32-bit Mac build run through Gluon when left on the default, and Steam installs their Windows build
-  (their appinfo has a Mac build and an empty `osextended`, as the spec lists).
+- Good: games whose only Mac build is 32-bit run through Gluon when left on the default, and Steam installs their
+  Windows build ([the measured ones](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
 - Good: the rule follows Steam's own data and code, so a game Valve updates to a 64-bit Mac build goes back to it.
 - Bad: a native 64-bit Mac game whose appinfo does not declare `osextended` goes to Gluon; Steam's library already
   shows the 32-bit notice for such a game when its `oslist` names `macos`. Choosing a tool, or none, in the game's
@@ -66,6 +67,6 @@ default for every game would take native 64-bit Mac games away from their Mac bu
 
 ## More Information
 
-Measured on build 1797451042; the addresses and the code shapes are in the spec and in
-[ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md). Enabler design: [0028](0028-own-enabler.md),
+Measured on build 1797451042. The code shapes are in the spec; the values are in the anchor file and in what
+`anchor_probe` prints ([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md)). Enabler design: [0028](0028-own-enabler.md),
 [0058](0058-steam-build-identified-by-steamclient-uuid.md).

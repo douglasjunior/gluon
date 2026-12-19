@@ -15,7 +15,7 @@ struct DirectXView: View {
                 Gluon can't include it, but getting it takes a few minutes.
                 """
             )
-            if let note = model.directXVariant.directXNote { Banner(text: "\(note)") }
+            if let note = model.directXNote { Banner(verbatim: note) }
             HStack(alignment: .top, spacing: 16) {
                 downloadCard
                 importCard

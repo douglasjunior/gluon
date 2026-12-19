@@ -126,7 +126,7 @@ public enum VariantResolver {
         let pick = firstApplicable(choices, macOS: macOS)
         let requirement = choices.requirement
         guard !pick.source.isUsersWord, !pick.variant.satisfies(requirement),
-              let replacement = WineVariant.allCases.first(where: { $0.runs(requiring: requirement, on: macOS) })
+              let replacement = WineVariant.replacement(requiring: requirement, on: macOS)
         else { return pick }
         return (replacement, .required(requirement, from: pick.source))
     }

@@ -198,7 +198,8 @@ a DirectX 12 game runs on that runtime whichever is the default.
 - **Title:** Add DirectX 12 support. **Subtitle:** "Many recent games use DirectX 12. Gluon runs them with Apple's free
   Game Porting Toolkit. Gluon can't include it, but getting it takes a few minutes."
 - **Runtime note** (an info banner under the subtitle, only when the runtime chosen in setup, or the default outside
-  setup, has no D3DMetal): "With ARM native (FEX) as the default, these games run with Rosetta (x86)."
+  setup, cannot run DirectX 12 games; it names the runtime a launch picks for them, `WineVariant.replacement`): "With
+  ARM native (FEX) as the default, these games run with Rosetta (x86)."
 - **Layout:** two cards side by side, each with a number badge, written as a short how-to.
   1. **Download it from Apple**: "1. Sign in with your Apple ID (the same one you use on this Mac)" · "2. Download Game
      Porting Toolkit (a .dmg file)" · "3. Come back here." Button **Open Apple's download page** (blue, `safari`).

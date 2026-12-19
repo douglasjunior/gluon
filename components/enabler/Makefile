@@ -26,6 +26,7 @@ PURE_SRCS := \
 	features/ceg_servicecall.c \
 	features/compat_proto.c \
 	features/env_filter.c \
+	features/native_build_policy.c \
 	features/terminate_policy.c \
 	features/compat_webui_layout.c \
 	features/webpatch_rules.c
@@ -38,6 +39,7 @@ EFFECT_SRCS := \
 # Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
 	core/enabler_report.c \
+	core/enabler_symbols.c \
 	core/enabler_hooks.c \
 	core/enabler_init.c \
 	features/feat_ceg_extract.c \

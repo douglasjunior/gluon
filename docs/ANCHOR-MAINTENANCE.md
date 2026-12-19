@@ -61,14 +61,15 @@ added.
    | `cpp_string_sso_flag_offset` | Position of libc++'s short-string flag byte (23 for a 24-byte `std::string`) | Any code reading a message target name | Requests are not recognized |
    | `ceg_servicecall.unverified_layout.result_failed` | The service-call result Steam for Linux returns when `steamservice.exe` fails (13); macOS has no such path to read it from | `steamservice.so` of Valve's `bins_ubuntu12` package, the compatibility-tool call path | A failed CEG service call is reported to Valve with the wrong result |
 
-   For `native_build_check`, check the arguments the hook assumes
-   ([ADR 0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)): the platform check takes the apps
-   object, the app id and whether to judge the host platform in `x0`, `w1` and `w2` and returns a bool
-   (`UpdateInvalidPlatformTracking` passes 1, the app state function 0); the build check takes the app's info and an
-   OS type in `x0` and `w1` (it compares `w1` with `OSTypesAreCompatible`); `os_type_symbol` is the `libvstdlib_s`
-   function `steamclient.dylib` imports to read the running OS. A wrong one shows up as Steam running the Mac build of
-   a 32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched, or as every
-   Mac game going to Gluon.
+   For `native_build_check`, check what the hook assumes beyond what the locator proves
+   ([ADR 0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)). The locator proves that a caller passes
+   the build check what find returned, and the enabler takes `os_type_symbol` only from `os_type_library` next to
+   `steamclient.dylib`. By hand: the platform check takes the apps object, the app id and whether to judge the host
+   platform in `x0`, `w1` and `w2` and returns a bool (`UpdateInvalidPlatformTracking` passes 1, the app state function
+   0); the build check takes the app's info and an OS type in `x0` and `w1` (it compares `w1` with
+   `OSTypesAreCompatible`); prepare is called before every find, not paired with a release. A wrong one shows up as
+   Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29`
+   when it is launched, or as every Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in

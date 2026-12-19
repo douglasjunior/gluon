@@ -346,4 +346,41 @@ static const uint32_t k_native_build_insns[] = {
 enum { NATIVE_BUILD_OTHER_ADRP = 27, NATIVE_BUILD_MACOS64_ADRP = 33, NATIVE_BUILD_APPLE_SILICON_ADRP = 37 };
 static const unsigned k_native_build_bls[] = {16, 22, 26, 29, 35, 40};
 
+/* A caller of the build check (Steam's app state): it keeps what find returned in x23 and passes it to the build
+ * check. */
+static const uint32_t k_native_caller_insns[] = {
+    0x94000000u, /* bl (find), re-encoded */
+    0xaa0003f7u, /* mov x23, x0 */
+    0xb40007e0u, /* cbz x0, (further on) */
+    0xaa1603e0u, /* mov x0, x22 */
+    0xaa1503e1u, /* mov x1, x21 */
+    0x52800002u, /* mov w2, #0 */
+    0x94000000u, /* bl (the platform check), re-encoded */
+    0x37000080u, /* tbnz w0, #0, +0x10 */
+    0xb9400668u, /* ldr w8, [x19, #0x4] */
+    0x321c0108u, /* orr w8, w8, #0x10 */
+    0xb9000668u, /* str w8, [x19, #0x4] */
+    0xb0008e61u, /* adrp x1, (another string), re-encoded */
+    0x913b2421u, /* add x1, x1, (another string), re-encoded */
+    0xaa1703e0u, /* mov x0, x23 */
+    0x94000000u, /* bl, re-encoded */
+    0x34000180u, /* cbz w0, (further on) */
+    0x94000000u, /* bl (GetOSType), re-encoded */
+    0x12800a21u, /* mov w1, #-0x52 */
+    0x94000000u, /* bl (OSTypesAreCompatible), re-encoded */
+    0x34000100u, /* cbz w0, (further on) */
+    0xaa1703e0u, /* mov x0, x23 */
+    0x12800a21u, /* mov w1, #-0x52 */
+    0x94000000u, /* bl (the build check), re-encoded */
+    0xd65f03c0u, /* ret (the real function goes on) */
+};
+enum {
+    NATIVE_CALLER_FIND_BL = 0,
+    NATIVE_CALLER_PLATFORM_BL = 6,
+    NATIVE_CALLER_OTHER_ADRP = 11,
+    NATIVE_CALLER_APP_TO_X0 = 20,
+    NATIVE_CALLER_BUILD_BL = 22
+};
+static const unsigned k_native_caller_other_bls[] = {14, 16, 18};
+
 #endif

@@ -73,6 +73,13 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
         isSupported(on: version) && satisfies(requirement)
     }
 
+    /// The runtime a launch picks in place of a suggestion that lacks `requirement`: the first runtime that runs it
+    /// on this macOS. Nil when none does.
+    public static func replacement(requiring requirement: RuntimeRequirement,
+                                   on version: OperatingSystemVersion) -> WineVariant? {
+        allCases.first { $0.runs(requiring: requirement, on: version) }
+    }
+
     /// msync is part of CodeWeavers' Wine; WineHQ Wine has no such option.
     var hasMsync: Bool { self == .cx }
 

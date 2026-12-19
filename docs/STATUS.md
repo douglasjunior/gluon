@@ -139,7 +139,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
   activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
   "DXMT fullscreen scaling").
-- **Games whose Mac build is 32-bit only** (Half-Life 2, Portal, Left 4 Dead 2, Garry's Mod): Steam marks them
+- **Games whose Mac build is 32-bit only**
+  ([measured](STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)): Steam marks them
   "unable to run 32-bit games" (a prohibited sign in the library) and, left on the default, runs their Mac build,
   which does not start. `native_build_check` makes Steam count them as not native, so they run through Gluon with
   their Windows build ([0064](adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)); the sign stays, because

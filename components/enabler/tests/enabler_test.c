@@ -6,6 +6,7 @@
 #include "features/ceg_run.h"
 #include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
+#include "features/native_build_policy.h"
 #include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
 #include "features/terminate_policy.h"
@@ -163,6 +164,51 @@ static void test_macho_image_refers_to_only_inside_the_window(void) {
     GLUON_ASSERT(macho_image_refers_to(&img, 0xff00, 0x20000, 0x20010));
 }
 
+static void test_macho_insn_written_gprs(void) {
+    const uint32_t call_clobbered = ((1u << 19) - 1) | (1u << 30);
+    GLUON_ASSERT(macho_insn_written_gprs(0x94000001u) == call_clobbered);            /* bl */
+    GLUON_ASSERT(macho_insn_written_gprs(0xd63f0100u) == call_clobbered);            /* blr x8 */
+    GLUON_ASSERT(macho_insn_written_gprs(0xd65f03c0u) == 0x7fffffffu);               /* ret */
+    GLUON_ASSERT(macho_insn_written_gprs(0x540000e1u) == 0);                         /* b.ne */
+    GLUON_ASSERT(macho_insn_written_gprs(0x8b170260u) == 1u << 0);                   /* add x0, x19, x23 */
+    GLUON_ASSERT(macho_insn_written_gprs(0xb9000668u) == 0);                         /* str w8, [x19, #4] */
+    GLUON_ASSERT(macho_insn_written_gprs(0xb9400668u) == 1u << 8);                   /* ldr w8, [x19, #4] */
+    GLUON_ASSERT(macho_insn_written_gprs(0xa9be4ff4u) == 0);                         /* stp x20, x19, [sp, #-0x20]! */
+    GLUON_ASSERT(macho_insn_written_gprs(0xa8c17bfdu) == ((1u << 29) | (1u << 30))); /* ldp x29, x30, [sp], #0x10 */
+    /* Pre- and post-index write their base back. */
+    GLUON_ASSERT(macho_insn_written_gprs(0xf8408420u) == ((1u << 0) | (1u << 1))); /* ldr x0, [x1], #8 */
+    GLUON_ASSERT(macho_insn_written_gprs(0xf8008c20u) == 1u << 1);                 /* str x0, [x1, #8]! */
+}
+
+static int g_judge_calls;
+static NativeBuildVerdict g_judge_verdict;
+
+static NativeBuildVerdict fake_judge(uint32_t appid) {
+    (void)appid;
+    g_judge_calls++;
+    return g_judge_verdict;
+}
+
+static bool counts_with(bool steam_native, bool host_platform, NativeBuildVerdict verdict, int *judge_calls) {
+    g_judge_calls = 0;
+    g_judge_verdict = verdict;
+    bool counts = native_build_counts(steam_native, host_platform, 550, fake_judge);
+    *judge_calls = g_judge_calls;
+    return counts;
+}
+
+static void test_native_build_counts_changes_only_a_native_answer_about_the_macos_build(void) {
+    int calls = 0;
+    /* Steam's "not native" stays, and so does any answer about the platform of the app's tool. */
+    GLUON_ASSERT(!counts_with(false, true, NATIVE_BUILD_CANNOT_RUN, &calls) && calls == 0);
+    GLUON_ASSERT(counts_with(true, false, NATIVE_BUILD_CANNOT_RUN, &calls) && calls == 0);
+    GLUON_ASSERT(!counts_with(false, false, NATIVE_BUILD_CANNOT_RUN, &calls) && calls == 0);
+    /* A native macOS build counts only when Steam's build check does not say it cannot run. */
+    GLUON_ASSERT(!counts_with(true, true, NATIVE_BUILD_CANNOT_RUN, &calls) && calls == 1);
+    GLUON_ASSERT(counts_with(true, true, NATIVE_BUILD_RUNS, &calls) && calls == 1);
+    GLUON_ASSERT(counts_with(true, true, NATIVE_BUILD_UNKNOWN, &calls) && calls == 1);
+}
+
 static void test_macho_adrp_clobber(void) {
     /* ADRP x0, 0x101000 -> MOVZ w0, #1 -> ADD x0, x0, #0x20 must NOT match 0x101020. */
     uint32_t clobber[4] = {0x90000080u, 0x52800020u, 0x91008000u, 0xd65f03c0u};
@@ -270,6 +316,8 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "platform_strings");
     assert_missing_key_fails(json, "os_type_symbol");
+    assert_missing_key_fails(json, "os_type_library");
+    assert_missing_key_fails(json, "build_caller_scan_back");
     assert_missing_key_fails(json, "hdr_flags_mask");
     assert_missing_key_fails(json, "vtable_dtor_slot");
     assert_missing_key_fails(json, "tools_vec_elems_offset");
@@ -847,6 +895,7 @@ enum {
     NATIVE_PLATFORM_INDEX = 40,
     NATIVE_BUILD_INDEX = 100,
     NATIVE_SPARE_INDEX = 160, /* room for another function a test adds */
+    NATIVE_CALLER_INDEX = 170,
     NATIVE_PREPARE_INDEX = 200,
     NATIVE_FIND_INDEX = 202,
     NATIVE_HELPER_INDEX = 204,
@@ -916,6 +965,16 @@ static void build_native_image(NativeImage *n) {
         native_call(n, b + k_native_build_bls[i], NATIVE_HELPER_INDEX);
     }
 
+    const size_t c = NATIVE_CALLER_INDEX;
+    memcpy(n->code + c, k_native_caller_insns, sizeof(k_native_caller_insns));
+    reencode_adrp_add(n->code, NATIVE_TEXT_VM, c + NATIVE_CALLER_OTHER_ADRP, n->decoy_str);
+    native_call(n, c + NATIVE_CALLER_FIND_BL, NATIVE_FIND_INDEX);
+    native_call(n, c + NATIVE_CALLER_PLATFORM_BL, NATIVE_PLATFORM_INDEX);
+    native_call(n, c + NATIVE_CALLER_BUILD_BL, NATIVE_BUILD_INDEX);
+    for (size_t i = 0; i < sizeof(k_native_caller_other_bls) / sizeof(k_native_caller_other_bls[0]); i++) {
+        native_call(n, c + k_native_caller_other_bls[i], NATIVE_HELPER_INDEX);
+    }
+
     native_encode(n);
     n->image = (MachoImage){.text = n->text,
                             .text_size = sizeof(n->text),
@@ -925,8 +984,8 @@ static void build_native_image(NativeImage *n) {
                             .cstring_vmaddr = NATIVE_CSTRING_VM};
 }
 
-/* A function at the spare index that reads the given strings, and a call to it from the tracking's set call. */
-static void native_add_callee(NativeImage *n, uint64_t first_str, uint64_t second_str) {
+/* A function at the spare index that names the given strings (second_str may be 0). */
+static void native_add_function(NativeImage *n, uint64_t first_str, uint64_t second_str) {
     const size_t f = NATIVE_SPARE_INDEX;
     n->code[f] = 0xd10103ffu;     /* sub sp, sp, #0x40 */
     n->code[f + 1] = 0xa9014ff4u; /* stp x20, x19, [sp, #0x10] */
@@ -937,7 +996,13 @@ static void native_add_callee(NativeImage *n, uint64_t first_str, uint64_t secon
         n->code[f + 5] = insn_add_imm(1, 1, (uint32_t)(second_str & 0xfff));
     }
     n->code[f + 6] = 0xd65f03c0u;
-    native_call(n, NATIVE_TRACKING_SET_BL, f);
+    native_encode(n);
+}
+
+/* That function, called from the tracking in place of its set call. */
+static void native_add_callee(NativeImage *n, uint64_t first_str, uint64_t second_str) {
+    native_add_function(n, first_str, second_str);
+    native_call(n, NATIVE_TRACKING_SET_BL, NATIVE_SPARE_INDEX);
     native_encode(n);
 }
 
@@ -1016,6 +1081,82 @@ static void test_locate_native_build_check_needs_a_build_check_naming_every_buil
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check not found"));
     GLUON_ASSERT(loc.platform_check_vm == 0 && loc.build_check_vm == 0);
+}
+
+static void test_locate_native_build_check_needs_one_function_naming_every_build_string(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+
+    build_native_image(&n);
+    native_add_function(&n, n.apple_silicon_str, 0);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    GLUON_ASSERT(loc.build_check_vm == native_vm(NATIVE_BUILD_INDEX));
+
+    build_native_image(&n);
+    native_add_function(&n, n.apple_silicon_str, n.macos64_str);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check is ambiguous"));
+}
+
+static void test_locate_native_build_check_forgets_registers_a_call_or_a_write_takes(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t p = NATIVE_PLATFORM_INDEX;
+
+    /* The list's offset in x9, which the prepare call may overwrite before find. */
+    build_native_image(&n);
+    n.code[p + NATIVE_PLATFORM_PREPARE_BL - 2] = 0x5282d209u; /* mov w9, #0x1690 */
+    n.code[p + NATIVE_PLATFORM_PREPARE_BL - 1] = 0x8b090260u; /* add x0, x19, x9 */
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x8b090260u;    /* add x0, x19, x9 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+
+    /* x0 overwritten between the list's address and the call to find. */
+    build_native_image(&n);
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 1] = insn_ldr(true, 0, 20, 0);
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+
+    /* The offset register reloaded from memory before the second call. */
+    build_native_image(&n);
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = insn_ldr(false, 23, 20, 8);
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 1] = 0x8b170260u; /* add x0, x19, x23 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+}
+
+static void test_locate_native_build_check_needs_a_caller_that_gives_the_found_app(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t c = NATIVE_CALLER_INDEX;
+
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_APP_TO_X0] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+    GLUON_ASSERT(loc.build_check_vm == 0);
+
+    /* The register holding the app is reloaded before it reaches x0. */
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_APP_TO_X0 - 1] = insn_ldr(true, 23, 19, 8);
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+}
+
+static void test_locate_native_build_check_names_a_missing_string(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+
+    build_native_image(&n);
+    snprintf(n.anchor.platform_strings[1], ANCHOR_STR_MAX, "%s", "not_a_key");
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform string not found"));
+
+    build_native_image(&n);
+    snprintf(n.anchor.build_strings[1], ANCHOR_STR_MAX, "%s", "not_an_os");
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build string not found"));
+
+    build_native_image(&n);
+    snprintf(n.anchor.tracking_string, ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking anchor not found"));
 }
 
 static void test_compat_proto_decodes_requests(void) {
@@ -2186,6 +2327,12 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_needs_one_callee_that_reads_every_platform_string);
     GLUON_RUN_TEST(test_locate_native_build_check_rejects_an_app_lookup_it_cannot_read);
     GLUON_RUN_TEST(test_locate_native_build_check_needs_a_build_check_naming_every_build_string);
+    GLUON_RUN_TEST(test_locate_native_build_check_needs_one_function_naming_every_build_string);
+    GLUON_RUN_TEST(test_locate_native_build_check_forgets_registers_a_call_or_a_write_takes);
+    GLUON_RUN_TEST(test_locate_native_build_check_needs_a_caller_that_gives_the_found_app);
+    GLUON_RUN_TEST(test_locate_native_build_check_names_a_missing_string);
+    GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
+    GLUON_RUN_TEST(test_macho_insn_written_gprs);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);
     GLUON_RUN_TEST(test_locate_compat_webui_rejects_fields_it_cannot_read);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_the_validator_that_names_both_fields);

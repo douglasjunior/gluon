@@ -52,12 +52,17 @@ typedef struct {
     char platform_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t platform_string_count;
     uint32_t platform_scan_window;
-    /* The build check names every one of these OS values, the first one being the one it is found by. */
+    /* The build check is the one function that names every one of these OS values within build_scan_window bytes of
+     * its start. Some caller passes it the app the lookup found within build_caller_scan_back bytes before the call. */
     char build_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t build_string_count;
     uint32_t build_scan_back;
     uint32_t build_scan_window;
-    char os_type_symbol[ANCHOR_STR_MAX]; /* the exported Steam function that returns the running OS type */
+    uint32_t build_caller_scan_back;
+    /* The exported function that returns the running OS type, and the library next to steamclient.dylib that
+     * exports it (steamclient.dylib imports it from there). */
+    char os_type_symbol[ANCHOR_STR_MAX];
+    char os_type_library[ANCHOR_STR_MAX];
 } NativeBuildCheckAnchor;
 
 /* Build-pinned C++ layout constants that cannot be verified by ARM64 instruction decoding. */
@@ -184,10 +189,10 @@ typedef struct {
 
     CompatEnableAnchor compat_enable;
     OslistOverrideAnchor oslist_override;
+    NativeBuildCheckAnchor native_build_check;
     CompatWebuiAnchor compat_webui;
     TerminateAnchor terminate_fallback;
     CegExtractAnchor ceg_extract;
-    NativeBuildCheckAnchor native_build_check;
     CegServicecallAnchor ceg_servicecall;
 
     /* steamui scripts that must contain every webpatch anchor (by file name). */

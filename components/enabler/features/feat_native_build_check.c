@@ -1,11 +1,17 @@
 #include "features/steamclient_features.h"
 
 #include "core/enabler_hooks.h"
+#include "core/enabler_symbols.h"
+#include "features/native_build_policy.h"
 
-#include <dlfcn.h>
+#include <limits.h>
 #include <stdio.h>
+#include <string.h>
 
-/* Steam's functions this feature calls (see NativeBuildCheckLoc), and its hook state (see enabler_hooks.h). */
+/* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator finds each one and
+ * checks that a caller of the build check passes it what find returns; the argument registers and the return types
+ * are taken from Steam's callers by hand (ANCHOR-MAINTENANCE.md, step 5). prepare runs before every find in Steam's
+ * code, the platform check's own lookup included, so calling it again here does what Steam does. */
 static struct {
     bool (*orig_platform_check)(void *apps, uint32_t appid, bool host_platform);
     bool (*build_supports_os)(void *app_info, int32_t os_type);
@@ -16,38 +22,43 @@ static struct {
     void *(*app_list_find)(void *app_list, uint32_t appid);
 } g_native_build;
 
-/* The app's info, found the way the platform check finds it, or NULL. */
-static void *find_app_info(uint32_t appid) {
+/* Steam's verdict on the app's build for macOS, from the app's info found the way the platform check finds it. */
+static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     char *app_cache = *g_native_build.app_cache_slot;
-    if (!app_cache) return NULL;
+    if (!app_cache) return NATIVE_BUILD_UNKNOWN;
     void *app_list = app_cache + g_native_build.app_list_offset;
     g_native_build.app_list_prepare(app_list);
-    return g_native_build.app_list_find(app_list, appid);
+    void *app_info = g_native_build.app_list_find(app_list, appid);
+    if (!app_info) return NATIVE_BUILD_UNKNOWN;
+    return g_native_build.build_supports_os(app_info, g_native_build.running_os_type()) ? NATIVE_BUILD_RUNS
+                                                                                        : NATIVE_BUILD_CANNOT_RUN;
 }
 
-/* Steam asks the platform check two questions. With host_platform set (the invalid-platform tracking, which decides
- * whether the default compatibility tool applies) it judges the app's build for macOS; otherwise (the app state) it
- * judges the platform of the tool the app runs with, when it has one. A Mac build counts only when it supports the
- * running macOS: one that does not declare 64-bit support is not native, so the default tool applies to the app as it
- * does to a Windows-only one. */
 static bool hook_platform_check(void *apps, uint32_t appid, bool host_platform) {
-    if (!g_native_build.orig_platform_check(apps, appid, host_platform)) return false;
-    if (!host_platform) return true;
-    void *app_info = find_app_info(appid);
-    return !app_info || g_native_build.build_supports_os(app_info, g_native_build.running_os_type());
+    bool steam_native = g_native_build.orig_platform_check(apps, appid, host_platform);
+    return native_build_counts(steam_native, host_platform, appid, judge_with_steam);
 }
 
 static const char *not_located(const SteamclientCtx *ctx) {
     return ctx->native_build_check.failure;
 }
 
+/* The library steamclient.dylib imports the OS type from, next to it: path of steamclient.dylib's folder + name. */
+static bool library_next_to_steamclient(const EnablerConfig *cfg, const char *name, char *out, size_t out_cap) {
+    const char *slash = strrchr(cfg->steamclient_path, '/');
+    if (!slash) return false;
+    int written = snprintf(out, out_cap, "%.*s/%s", (int)(slash - cfg->steamclient_path), cfg->steamclient_path, name);
+    return written > 0 && (size_t)written < out_cap;
+}
+
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
-    (void)cfg;
     const NativeBuildCheckLoc *loc = &ctx->native_build_check;
-    const char *os_type_symbol = ctx->db->native_build_check.os_type_symbol;
-    g_native_build.running_os_type = (int32_t (*)(void))dlsym(RTLD_DEFAULT, os_type_symbol);
-    if (!g_native_build.running_os_type) {
-        snprintf(detail, detail_cap, "%s not found", os_type_symbol);
+    const NativeBuildCheckAnchor *anchor = &ctx->db->native_build_check;
+    char library[PATH_MAX];
+    if (!library_next_to_steamclient(cfg, anchor->os_type_library, library, sizeof(library)) ||
+        !(g_native_build.running_os_type =
+              (int32_t (*)(void))enabler_symbol_in_image(anchor->os_type_symbol, library))) {
+        snprintf(detail, detail_cap, "%s not found in %s", anchor->os_type_symbol, anchor->os_type_library);
         return false;
     }
     g_native_build.build_supports_os = (bool (*)(void *, int32_t))macho_image_ptr(&ctx->sc, loc->build_check_vm);

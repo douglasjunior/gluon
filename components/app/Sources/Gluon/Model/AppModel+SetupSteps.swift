@@ -10,9 +10,6 @@ extension AppModel {
     /// toolkit runs on the runtime that has it, whichever is the default (`DirectXView` says so).
     var setupRoutes: [Route] { [.variant, .check, .directx, .connect] }
 
-    /// The runtime that DirectX 12 screen speaks for: the one chosen in setup, else the default.
-    var directXVariant: WineVariant { inSetup ? setupVariant ?? defaultVariant : defaultVariant }
-
     /// The stepper position of a route during setup: the install's preview and progress are part of the Steam step.
     func setupStep(of route: Route) -> Int? {
         guard inSetup else { return nil }

@@ -30,6 +30,10 @@ uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_
 
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
                                  uint64_t *out_pcs, size_t max_results);
+/* The general-purpose registers (bit n for xn, n < 31) an instruction may write: its destination, what a load fills
+ * and a pre- or post-index writes back, x0..x18 and x30 for a call, all of them for ret and br. */
+uint32_t macho_insn_written_gprs(uint32_t insn);
+
 /* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
 bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr);
 
@@ -72,6 +76,8 @@ void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 
 /* Convenience wrappers operating on a MachoImage. */
 uint64_t macho_image_find_string(const MachoImage *img, const char *needle);
+/* The pcs of the `bl` instructions that call target_vmaddr, in address order, at most max_results of them. */
+size_t macho_image_find_calls_to(const MachoImage *img, uint64_t target_vmaddr, uint64_t *out_pcs, size_t max_results);
 uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
                                          uint64_t *out_xref_pc);
 

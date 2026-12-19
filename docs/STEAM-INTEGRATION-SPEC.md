@@ -89,8 +89,9 @@ Each feature exists because disabling it in an ablation run broke something user
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
    during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
 
-Out of scope, measured as unnecessary: desktop shortcut and icon hooks, default-tool fallbacks and redirections,
-non-Steam `.exe` shortcuts, the focus-stealing workaround, and extra WebUI routes.
+Out of scope, measured as unnecessary: desktop shortcut and icon hooks, the earlier enabler's tool-lookup and
+local-redirect hooks ([Ablation runs](#ablation-runs)), non-Steam `.exe` shortcuts, the focus-stealing workaround, and
+extra WebUI routes.
 
 ### Mac builds that cannot run
 

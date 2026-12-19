@@ -77,6 +77,22 @@ static const Field k_oslist_override[] = {
     U32("caller_scan_window", oslist_override.caller_scan_window),
 };
 
+static const Field k_native_build_check[] = {
+    STR("tracking_string", native_build_check.tracking_string),
+    U32("tracking_scan_back", native_build_check.tracking_scan_back),
+    U32("tracking_scan_window", native_build_check.tracking_scan_window),
+    STR_LIST("platform_strings", native_build_check.platform_strings, native_build_check.platform_string_count,
+             NATIVE_BUILD_STRINGS_MAX),
+    U32("platform_scan_window", native_build_check.platform_scan_window),
+    STR_LIST("build_strings", native_build_check.build_strings, native_build_check.build_string_count,
+             NATIVE_BUILD_STRINGS_MAX),
+    U32("build_scan_back", native_build_check.build_scan_back),
+    U32("build_scan_window", native_build_check.build_scan_window),
+    U32("build_caller_scan_back", native_build_check.build_caller_scan_back),
+    STR("os_type_symbol", native_build_check.os_type_symbol),
+    STR("os_type_library", native_build_check.os_type_library),
+};
+
 #define LAYOUT(member) compat_webui.unverified_layout.member
 static const Field k_unverified_layout[] = {
     U32("req_msg_stack_size", LAYOUT(req_msg_stack_size)),
@@ -147,20 +163,6 @@ static const Field k_ceg_extract[] = {
     U32("compat_flags", ceg_extract.compat_flags),
 };
 
-#define NATIVE(member) native_build_check.member
-static const Field k_native_build_check[] = {
-    STR("tracking_string", NATIVE(tracking_string)),
-    U32("tracking_scan_back", NATIVE(tracking_scan_back)),
-    U32("tracking_scan_window", NATIVE(tracking_scan_window)),
-    STR_LIST("platform_strings", NATIVE(platform_strings), NATIVE(platform_string_count), NATIVE_BUILD_STRINGS_MAX),
-    U32("platform_scan_window", NATIVE(platform_scan_window)),
-    STR_LIST("build_strings", NATIVE(build_strings), NATIVE(build_string_count), NATIVE_BUILD_STRINGS_MAX),
-    U32("build_scan_back", NATIVE(build_scan_back)),
-    U32("build_scan_window", NATIVE(build_scan_window)),
-    STR("os_type_symbol", NATIVE(os_type_symbol)),
-};
-#undef NATIVE
-
 static const Field k_ceg_servicecall_unverified[] = {
     U32("result_failed", ceg_servicecall.unverified_layout.result_failed),
 };
@@ -185,9 +187,9 @@ static const Field k_ceg_servicecall[] = {
 };
 
 static const Field k_anchors[] = {
-    OBJECT("compat_enable", k_compat_enable),     OBJECT("oslist_override", k_oslist_override),
-    OBJECT("compat_webui", k_compat_webui),       OBJECT("terminate_fallback", k_terminate_fallback),
-    OBJECT("ceg_extract", k_ceg_extract),         OBJECT("native_build_check", k_native_build_check),
+    OBJECT("compat_enable", k_compat_enable),           OBJECT("oslist_override", k_oslist_override),
+    OBJECT("native_build_check", k_native_build_check), OBJECT("compat_webui", k_compat_webui),
+    OBJECT("terminate_fallback", k_terminate_fallback), OBJECT("ceg_extract", k_ceg_extract),
     OBJECT("ceg_servicecall", k_ceg_servicecall),
 };
 
@@ -211,11 +213,11 @@ static const Field k_root[] = {
 #define CHECK_FIELD_COUNT(table) _Static_assert(FIELD_COUNT(table) <= ANCHOR_MAX_OBJECT_FIELDS, #table " too large")
 CHECK_FIELD_COUNT(k_compat_enable);
 CHECK_FIELD_COUNT(k_oslist_override);
+CHECK_FIELD_COUNT(k_native_build_check);
 CHECK_FIELD_COUNT(k_unverified_layout);
 CHECK_FIELD_COUNT(k_compat_webui);
 CHECK_FIELD_COUNT(k_terminate_fallback);
 CHECK_FIELD_COUNT(k_ceg_extract);
-CHECK_FIELD_COUNT(k_native_build_check);
 CHECK_FIELD_COUNT(k_ceg_servicecall);
 CHECK_FIELD_COUNT(k_anchors);
 CHECK_FIELD_COUNT(k_webpatch);
