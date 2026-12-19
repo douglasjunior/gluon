@@ -49,8 +49,9 @@ ARM64 ID registers on macOS" in [jdrly/wine](https://github.com/jdrly/wine) (`3e
 and the code are Gluon's own.
 
 Two samples check the result in `smoke.sh`: `id_registers_test.c` reads `CP 4030` and `CP 403A` and compares them with
-the host's `FEAT_LSE` and `FEAT_LSE2`, and `spinlock_contention_test.c` runs a contended spin lock in a 32-bit process
-and fails below a floor far above the broken rate and far below the fixed one.
+the host's `FEAT_LSE` and `FEAT_LSE2`, and `condvar_wake_test.c` wakes 16 waiters of one condition variable 2000 times per
+second in a 32-bit process and fails below a floor far above the broken rate and well below the fixed one (a contended
+spin lock was too noisy for a floor: 370k to 3.2M acquisitions/s with the patch).
 
 ### Consequences
 
@@ -66,4 +67,4 @@ and fails below a floor far above the broken rate and far below the fixed one.
 ## More Information
 
 [0056](0056-native-arm64-variant-with-fex.md), [patches/wine-arm64](../../patches/wine-arm64),
-`tests/samples/id_registers_test.c`, `tests/samples/spinlock_contention_test.c`.
+`tests/samples/id_registers_test.c`, `tests/samples/condvar_wake_test.c`.

@@ -220,9 +220,9 @@ check_id_registers() {
   gluon_wined3d "$SAMPLES/id_registers_test.exe" "$lse" "$lse2"
 }
 
-# The floor of the spin lock sample, in acquisitions per second: four threads without the host's atomics reached at most
-# 0.3 million, and with them 5.6 million.
-readonly SPINLOCK_FLOOR=1000000
+# The floor of the condition variable sample, in wakes delivered per second to 16 waiters (32,000 expected): without the
+# host's atomics it delivered 12, and with them 31,963 to 32,002 over many runs.
+readonly CONDVAR_WAKE_FLOOR=16000
 
 # The DXMT surface table is winemac's on the arm64 variant (ADR 0059).
 dxmt_surface_skip() {
@@ -596,8 +596,8 @@ main() {
   run_check "x86-64 hardware debug registers (Dr0-Dr7, EFLAGS.RF)" 1 "$(debug_registers_skip)" \
     gluon_wined3d "$SAMPLES/debug_registers_test.exe"
   run_check "the CPU ID registers are in the registry (LSE, LSE2)" 1 "$(fex_host_features_skip)" check_id_registers
-  run_check "a contended spin lock keeps its rate (32-bit)" 1 "$(fex_host_features_skip)" \
-    gluon_wined3d "$SAMPLES/spinlock_contention_test32.exe" "$SPINLOCK_FLOOR"
+  run_check "a condition variable wakes its waiters at the host's rate (32-bit)" 1 \
+    "$(fex_host_features_skip)" gluon_wined3d "$SAMPLES/condvar_wake_test32.exe" "$CONDVAR_WAKE_FLOOR"
   run_check "x87 instructions keep callee-saved registers" 1 "" \
     gluon_wined3d "$SAMPLES/x87_callee_saved_test.exe"
   run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \

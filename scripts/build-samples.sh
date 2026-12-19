@@ -37,9 +37,9 @@ readonly SAMPLES=(
   "d3d11_argument_buffer:32:d3d11,dxgi:nonx"
   # The draw calls without a vertex shader sample (see d3d11_no_vertex_shader_test.c), in both bitnesses.
   "d3d11_no_vertex_shader:64:d3d11,dxgi:" "d3d11_no_vertex_shader:32:d3d11,dxgi:"
-  # The CPU ID registers in the registry (see id_registers_test.c) and a contended spin lock (see
-  # spinlock_contention_test.c), both about how the arm64 runtime's FEX sees the host.
-  "id_registers:64:advapi32:" "spinlock_contention:32::"
+  # The CPU ID registers in the registry (see id_registers_test.c) and a condition variable herd (see
+  # condvar_wake_test.c), both about how the arm64 runtime's FEX sees the host.
+  "id_registers:64:advapi32:" "condvar_wake:32::"
 )
 # The stand-ins for Valve's steamclient DLL (tests/samples/steamclient_standin.c), which scripts/smoke.sh feeds to the
 # launcher as the files setup would fetch: <mingw triplet>:<file name>:<output folder>:<image base>. Each is linked at
