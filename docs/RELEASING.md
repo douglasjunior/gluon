@@ -1,31 +1,59 @@
 # Releasing Gluon
 
-A release is a GitHub Release with a semver tag (`v0.2.0`). Publishing one runs `.github/workflows/release.yml`, which
-makes sure the runtime of each variant is published, builds `Gluon.dmg` with the Steam tool, signs it,
-notarizes it and attaches the DMG and its `.sha256` to the release. The name is the same in every release, so
-`releases/latest/download/Gluon.dmg` (the README's link) always serves the latest one. The app gets its runtimes from
-the signed runtime catalog that `runtime.yml` publishes from `main` ([below](#the-runtime-catalog-key)). Build
-details are in [BUILDING.md](BUILDING.md#ci-and-releases); why the DMG is signed and notarized is in
-[ADR 0023](adr/0023-developer-id-signed-and-notarized.md).
+Gluon has two kinds of release, published separately ([ADR 0062](adr/0062-runtimes-and-app-released-separately.md)):
+
+- **App release**, tagged `vX.Y.Z`: `.github/workflows/release.yml` builds `Gluon.dmg` with the Steam tool, signs it,
+  notarizes it and attaches the DMG and its `.sha256` to the release. The name is the same in every release, so
+  `releases/latest/download/Gluon.dmg` (the README's link) always serves the latest one. The DMG holds no runtime.
+- **Runtime release**, tagged `runtime-vX.Y.Z`: `.github/workflows/runtime.yml` builds, signs, notarizes and publishes
+  the `cx` and `arm64` runtimes whose inputs changed, and the signed runtime catalog that every installed Gluon.app
+  installs its runtimes from ([below](#the-runtime-catalog-key)).
+
+Nothing is built or published on a push to `main`. Build details are in [BUILDING.md](BUILDING.md#ci-and-releases);
+why the DMG is signed and notarized is in [ADR 0023](adr/0023-developer-id-signed-and-notarized.md).
 
 ## Releasing
 
-1. Merge the pull requests of the release into `main` and wait for CI (`ci.yml`) to pass there.
-2. Publish the release, with the notes in the format of the earlier ones:
+Merge the pull requests of the release into `main` and wait for CI (`ci.yml`) to pass there. When the release changes a
+runtime and the app needs that runtime, publish the runtime release first and wait for it to finish.
+
+**Runtime release.** Test it first as a pre-release:
+
+1. Publish a pre-release, with notes on what changes for games:
+
+   ```bash
+   gh release create runtime-v1.0.0 --target main --prerelease --title "Gluon runtimes 1.0.0" --notes-file notes.md
+   ```
+
+2. Follow the run with `gh run list --limit 5`. `Runtime` builds the runtimes whose inputs changed (about an hour for
+   `cx` and several for `arm64`; an unchanged one is reused) and attaches the signed `runtimes.json` and `.sig` to the
+   pre-release. Installed apps do not see it.
+3. Test it through Steam: download the two files and start Gluon.app with
+   `GLUON_RUNTIME_CATALOG=<path>/runtimes.json` ([CONFIGURATION.md](CONFIGURATION.md)).
+4. Turn the pre-release into a release (`gh release edit runtime-v1.0.0 --prerelease=false --latest=false`). `Runtime`
+   runs again, builds nothing and publishes the catalog that installed apps read.
+
+A runtime release can also be published as a release directly, with `--latest=false` instead of `--prerelease`. A
+runtime release must never be the repository's latest release, which serves the README's `Gluon.dmg` link; `Runtime`
+refuses one that is, before it builds anything. To roll installed apps back to
+the runtimes of an earlier runtime release, rerun the `Publish the runtime catalog` job of its run.
+
+**App release.**
+
+1. Publish the release, with the notes in the format of the earlier ones:
 
    ```bash
    gh release create v0.2.0 --target main --title "Gluon 0.2.0" --notes-file notes.md
    ```
 
-3. Follow the run with `gh run list --limit 5`. The DMG is attached to the release when `Release` finishes.
+2. Follow the run with `gh run list --limit 5`. The DMG is attached to the release when `Release` finishes, in minutes.
 
-The workflow can also be started by hand from the Actions tab (`workflow_dispatch`, with a version input); the DMG is
-then a workflow artifact and nothing is published.
+`release.yml` can also be started by hand from the Actions tab (`workflow_dispatch`, with a version input); the DMG is
+then a workflow artifact and nothing is published. A manual run of `runtime.yml` builds the missing runtimes as
+workflow artifacts and publishes nothing either.
 
 **Runtimes.** Each variant's runtime (Wine and friends) is a content-addressed pre-release
-`runtime-<variant>-<hash12>` that `release.yml` reuses or builds, signs and publishes first (`runtime.yml`), so a release
-without runtime changes takes minutes. Every push to `main` publishes the runtime catalog naming the runtimes of that
-commit, so installed apps find a new runtime without a new app release. The `arm64`
+`runtime-<variant>-<hash12>`, so a runtime release reuses every runtime whose inputs did not change. The `arm64`
 runtime is built on a macOS 26 runner because it needs macOS 26 ([ADR 0056](adr/0056-native-arm64-variant-with-fex.md)).
 See [Published runtimes](BUILDING.md#published-runtimes).
 
@@ -38,10 +66,10 @@ notarized by Apple, and macOS only asks to confirm opening an app downloaded fro
 Publishing a runtime is not optional about signing: `runtime.yml` publishes only runtimes that are signed and
 notarized, because the signature is not an input of the runtime hash, and a runtime published unsigned would stay the
 runtime of its hash. That needs every secret below (the profile only for `arm64`). Without them a runtime is built and
-uploaded as a workflow artifact, and the catalog keeps naming the runtimes published before. Whoever publishes
-a runtime, from any branch, publishes what any other run with the same hash would: the hash covers the build, the
-staging, `sign-runtime.sh`, `Runtime.entitlements` and `runtime-artifact.sh` (`pack`), so a branch that changes any of
-them publishes under a hash of its own.
+uploaded as a workflow artifact, and the catalog job of the runtime release fails. A runtime release publishes what any
+other run with the same hash would: the hash covers the build, the
+staging, `sign-runtime.sh`, `Runtime.entitlements` and `runtime-artifact.sh` (`pack`), so a change to any of them gets
+a hash of its own.
 
 | Secret | Purpose |
 |---|---|

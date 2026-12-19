@@ -1,6 +1,9 @@
-# Builds the runtime of each variant (cx, arm64) whose input hash (scripts/runtime-hash.sh --variant) has no release
-# yet, signs and notarizes it, and publishes it as the GitHub pre-release runtime-<variant>-<first 12 hex>. On a push to
-# main it then publishes the signed runtime catalog that every Gluon.app follows (the catalog job). See
+# Runs for a runtime release, a GitHub release or pre-release tagged runtime-vX.Y.Z
+# (docs/adr/0062-runtimes-and-app-released-separately.md): builds the runtime of each variant (cx, arm64) whose input
+# hash (scripts/runtime-hash.sh --variant) has no release yet, signs and notarizes it, and publishes it as the GitHub
+# pre-release runtime-<variant>-<first 12 hex>. Then the catalog job signs the runtime catalog for the released commit:
+# a pre-release gets it as its own assets, for testing; a release replaces the catalog every Gluon.app follows. A manual
+# run builds the missing runtimes as workflow artifacts and publishes nothing. See
 # docs/adr/0021-content-addressed-prebuilt-runtime.md and docs/adr/0057-downloaded-runtimes-and-per-game-variant.md.
 #
 # The build runs without any secret: it compiles third-party code for hours, and signs ad hoc. The signing secrets
@@ -8,8 +11,8 @@
 # them. A runtime is published only when it is signed and notarized, because the signature is not an input of the
 # hash and a runtime published unsigned would stay the runtime of its hash. The hash covers every input that shapes the
 # published files (the signing and packing scripts, the entitlements), so a runtime published from any branch is what
-# any other run with the same hash publishes. Without all the secrets, or when publishing is not asked for, the packed
-# runtime is a workflow artifact.
+# any other run with the same hash publishes. Without all the secrets, or in a manual run, the packed runtime is a
+# workflow artifact.
 #   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID Application certificate (.p12, base64) and its password
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  notarization credentials; APPLE_TEAM_ID also finds the identity
 #   GLUON_PROVISIONING_PROFILE_BASE64                     the Developer ID provisioning profile of the arm64 wine.app
@@ -18,21 +21,11 @@
 name: Runtime
 
 on:
-  push:
-    branches: [main]
+  # prereleased: a runtime pre-release is published. released: a runtime release is published, or a pre-release becomes
+  # one. Each action fires one of the two, so a run never repeats.
+  release:
+    types: [prereleased, released]
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish the runtimes that are built, as signed and notarized pre-releases named by their input hash (needs all the signing secrets, and works from any branch). Otherwise they are workflow artifacts.
-        type: boolean
-        default: false
-  # Called by release.yml, so the build-if-missing logic lives in one place.
-  workflow_call:
-    inputs:
-      publish:
-        description: Same as for workflow_dispatch.
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -40,6 +33,9 @@ permissions:
 jobs:
   plan:
     name: Compute the runtime hashes
+    # App releases (vX.Y.Z) are release.yml's; the runtime-<variant>-<hash12> and runtime-catalog pre-releases are
+    # created with GITHUB_TOKEN and start no workflow, and this skips them when published by hand.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'runtime-v')
     runs-on: macos-15
     timeout-minutes: 10
     outputs:
@@ -55,6 +51,18 @@ jobs:
 
       - name: Check pinned dependencies
         run: ./scripts/deps.sh check
+
+      # The latest release serves the README's releases/latest/download/Gluon.dmg, so it must be an app release.
+      - name: Check that the runtime release is not the latest release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null)" = "$TAG" ]; then
+            echo "::error::$TAG is the repository's latest release, which must be an app release. Run: gh release edit $TAG --latest=false (or mark the last app release as latest), then rerun this workflow."
+            exit 1
+          fi
 
       - name: Compute the hashes and look for their releases
         id: hash
@@ -89,22 +97,19 @@ jobs:
     runs-on: ${{ matrix.variant == 'arm64' && 'macos-26' || 'macos-15' }}
     # arm64 builds Wine for three architectures, FEX for two and LLVM/DXMT; cx builds Wine, LLVM and DXMT.
     timeout-minutes: ${{ matrix.variant == 'arm64' && 300 || 180 }}
-    # GitHub keeps one running and one waiting job per group, and a newer waiting job replaces (cancels) the older
-    # one. The group is therefore per variant and hash for the runs of this workflow (pushes and manual runs), where a
-    # replaced waiting run is harmless: the newer one does the same work, and its first step ends the job when the
-    # runtime was published meanwhile. A run of release.yml has a group of its own, so nothing ever replaces its
-    # runtime job and a release cannot be cancelled silently; the price is that a release may build a runtime another
-    # run is building, and the first run to publish wins (publish tolerates losing). github.workflow is the name of the
-    # calling workflow.
+    # One build per variant and hash. GitHub keeps one running and one waiting job per group, and a newer waiting job
+    # replaces (cancels) the older one: the newer one does the same work, and its first step ends the job when the
+    # runtime was published meanwhile. The catalog job fails when a runtime of its hashes is not published, so a
+    # runtime release whose build was replaced never ends without its catalog in silence.
     concurrency:
-      group: runtime-${{ matrix.variant }}-${{ needs.plan.outputs[format('{0}-hash', matrix.variant)] }}-${{ github.workflow == 'Runtime' && 'ci' || github.run_id }}
+      group: runtime-${{ matrix.variant }}-${{ needs.plan.outputs[format('{0}-hash', matrix.variant)] }}
       cancel-in-progress: false
     env:
       VARIANT: ${{ matrix.variant }}
       RUNTIME_HASH: ${{ needs.plan.outputs[format('{0}-hash', matrix.variant)] }}
       # Signing and notarizing need every secret; arm64 also needs the profile of its wine.app.
       SIGN: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' && (matrix.variant != 'arm64' || secrets.GLUON_PROVISIONING_PROFILE_BASE64 != '') }}
-      PUBLISH_REQUESTED: ${{ github.event_name == 'push' || inputs.publish }}
+      PUBLISH_REQUESTED: ${{ github.event_name == 'release' }}
       STAGE: build/runtime-stage/${{ matrix.variant }}/runtime
       PACK: build/runtime-pack
     steps:
@@ -130,7 +135,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Runtime $VARIANT ${RUNTIME_HASH:0:12} is not published: it needs a push to main or publish: true, and every signing secret. It becomes a workflow artifact." >> "$GITHUB_STEP_SUMMARY"
+            echo "Runtime $VARIANT ${RUNTIME_HASH:0:12} is not published: it needs a runtime release and every signing secret. It becomes a workflow artifact." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Ensure Rosetta 2
@@ -253,22 +258,22 @@ jobs:
           name: gluon-runtime-${{ matrix.variant }}-${{ env.RUNTIME_HASH }}
           path: ${{ env.PACK }}
 
-  # The runtime catalog (ADR 0057): runtimes.json naming the runtime of each variant at this commit's hashes, with its
-  # Ed25519 signature, as the assets of the pre-release `runtime-catalog`, whose stable URLs every Gluon.app fetches.
-  # It runs only for a push to main, never for a branch, a pull request, a manual run (even with publish: true) or a
-  # release: the catalog is what every installed Gluon downloads next, so only code reviewed into main may define it,
-  # and a catalog published from elsewhere would carry a higher sequence that main's next catalog could not undo
-  # (Gluon.app refuses a lower sequence than one it accepted). Only the `sign` step gets the key; only the steps that
-  # read or write releases get the token.
+  # The runtime catalog (ADR 0057): runtimes.json naming the runtime of each variant at the released commit's hashes,
+  # with its Ed25519 signature. A runtime pre-release gets it as its own assets, to test with GLUON_RUNTIME_CATALOG; a
+  # runtime release replaces the assets of the pre-release `runtime-catalog`, whose stable URLs every Gluon.app fetches
+  # (ADR 0062). It runs after the builds whatever their result, and fails when a runtime is not published, so a release
+  # never ends without its catalog in silence. Only the `sign` step gets the key; only the steps that read or write
+  # releases get the token.
   catalog:
     name: Publish the runtime catalog
     needs: [plan, build]
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ always() && github.event_name == 'release' && needs.plan.result == 'success' }}
     permissions:
       contents: write
     runs-on: macos-15
     timeout-minutes: 15
-    # One publish at a time; the sequence check below keeps an older commit's catalog from replacing a newer one.
+    # One publish at a time. GitHub cancels an older waiting catalog job when a newer release's job comes, and that
+    # one publishes the newer runtimes.
     concurrency:
       group: runtime-catalog
       cancel-in-progress: false
@@ -276,57 +281,46 @@ jobs:
       CX_HASH: ${{ needs.plan.outputs.cx-hash }}
       ARM64_HASH: ${{ needs.plan.outputs.arm64-hash }}
       CATALOG: build/catalog/runtimes.json
+      # The pre-release itself, or the catalog every Gluon.app reads.
+      CATALOG_TAG: ${{ github.event.action == 'released' && 'runtime-catalog' || github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           submodules: recursive
 
-      # A variant left unpublished (no signing secrets, a failed build) keeps the catalog as it is. The sequence is the
-      # commit's time: it follows main's history, and a rerun for the same commit publishes the same catalog.
+      # The sequence is the time of this run, so the latest runtime release wins; running this job again for an older
+      # release is how the maintainer rolls installed apps back to its runtimes.
       - name: Write runtimes.json
-        id: write
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for pair in "cx=$CX_HASH" "arm64=$ARM64_HASH"; do
             if ! ./scripts/runtime-artifact.sh --variant "${pair%%=*}" exists "${pair#*=}"; then
-              echo "Runtime ${pair%%=*} ${pair#*=} is not published; the catalog stays as it is." >> "$GITHUB_STEP_SUMMARY"
-              echo "publish=false" >> "$GITHUB_OUTPUT"
-              exit 0
+              echo "::error::Runtime ${pair%%=*} ${pair#*=} is not published (a failed or unsigned build); no catalog for this release."
+              exit 1
             fi
           done
-          sequence="$(git show -s --format=%ct HEAD)"
-          published="$(gh release download runtime-catalog --pattern runtimes.json --output - 2>/dev/null | jq -r '.sequence // 0' || echo 0)"
-          if [ "${published:-0}" -gt "$sequence" ]; then
-            echo "The published catalog has sequence $published, newer than this commit's $sequence; it stays." >> "$GITHUB_STEP_SUMMARY"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           mkdir -p "$(dirname "$CATALOG")"
           ./scripts/runtime-artifact.sh runtimes-json --runtime-format "$(./scripts/runtime-hash.sh --format)" \
-            --sequence "$sequence" "cx=$CX_HASH" "arm64=$ARM64_HASH" > "$CATALOG"
-          echo "publish=true" >> "$GITHUB_OUTPUT"
+            --sequence "$(date +%s)" "cx=$CX_HASH" "arm64=$ARM64_HASH" > "$CATALOG"
 
       - name: Sign runtimes.json
-        if: steps.write.outputs.publish == 'true'
         env:
           GLUON_CATALOG_SIGNING_KEY: ${{ secrets.GLUON_CATALOG_SIGNING_KEY }}
         run: ./scripts/sign-catalog.sh sign "$CATALOG"
 
       # A key pair out of step with the app (a new secret without a new app) would publish a catalog no Gluon trusts.
       - name: Check the signature against the key the app embeds
-        if: steps.write.outputs.publish == 'true'
         run: ./scripts/sign-catalog.sh verify "$CATALOG"
 
       - name: Upload the catalog
-        if: steps.write.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release view runtime-catalog >/dev/null 2>&1; then
-            gh release create runtime-catalog --prerelease --latest=false --title "Runtime catalog" \
-              --notes "The runtimes Gluon.app installs (runtimes.json) and its signature (runtimes.json.sig), published by runtime.yml from main. Not a Gluon release."
+          if ! gh release view "$CATALOG_TAG" >/dev/null 2>&1; then
+            gh release create "$CATALOG_TAG" --prerelease --latest=false --title "Runtime catalog" \
+              --notes "The runtimes Gluon.app installs (runtimes.json) and its signature (runtimes.json.sig), published by runtime.yml for the latest runtime release. Not a Gluon release."
           fi
-          gh release upload runtime-catalog "$CATALOG" "$CATALOG.sig" --clobber
-          echo "Published the runtime catalog for cx ${CX_HASH:0:12} and arm64 ${ARM64_HASH:0:12}." >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$CATALOG_TAG" "$CATALOG" "$CATALOG.sig" --clobber
+          echo "Published the catalog for cx ${CX_HASH:0:12} and arm64 ${ARM64_HASH:0:12} to $CATALOG_TAG." >> "$GITHUB_STEP_SUMMARY"

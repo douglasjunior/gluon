@@ -12,11 +12,11 @@ public struct CatalogLoad: Equatable, Sendable {
     }
 }
 
-/// Gets the runtime catalog Gluon.app installs runtimes from (ADR 0057): the one CI on main publishes, checked against
-/// the embedded key (`CatalogPublicKey.embedded`) and the highest sequence accepted before, then cached; or, in
-/// development, a local file named by `GLUON_RUNTIME_CATALOG` with its `.sig` next to it, checked against the
-/// embedded key or `GLUON_RUNTIME_CATALOG_KEY`. A local catalog is neither cached nor counted for rollback, so a
-/// development catalog never changes what the published one must beat.
+/// Gets the runtime catalog Gluon.app installs runtimes from (ADR 0057): the one the latest runtime release publishes
+/// (ADR 0062), checked against the embedded key (`CatalogPublicKey.embedded`) and the highest sequence accepted before,
+/// then cached; or, in development, a local file named by `GLUON_RUNTIME_CATALOG` with its `.sig` next to it, checked
+/// against the embedded key or `GLUON_RUNTIME_CATALOG_KEY`. A local catalog is neither cached nor counted for rollback,
+/// so a development catalog never changes what the published one must beat.
 public struct RuntimeCatalogLoader: Sendable {
     /// The release that holds the published catalog: the tag `runtime-catalog`, whose assets CI replaces.
     public static let publishedCatalog =
