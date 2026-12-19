@@ -102,7 +102,13 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   either: a counting build spent 0.2 s invalidating and 0.1 s waiting for it over a whole frozen session. The game suspends
   each of its threads once, right after creating it, and never during play, so a thread suspended while holding a FEX
   lock ([FEX-Emu/FEX#6216](https://github.com/FEX-Emu/FEX/issues/6216)) is not it. The deadlock is always the last two
-  threads the game creates. BioShock on
+  threads the game creates. A wake-up that never arrives may be the cause: in a 32-bit process on `arm64`, a thread
+  waiting for an SRW lock sometimes sleeps for good although the lock is free. A 16-waiter condition variable sample
+  left a waiter blocked in 4 of 40 runs with the ID register patch and 2 of 30 without it, and never on `cx` (20 runs),
+  natively on arm64 or as x86-64 code (30 runs each). A copy of Wine's lock and wait-on-address code inside the sample
+  shows the blocked thread was taken off the wait queue and sent its alert, and never woke. Handing an alert that comes
+  for another wait back to the thread, in `RtlWaitOnAddress`, did not stop it. The smoke item "a condition variable
+  wakes its waiters at the host's rate (32-bit)" reports such a waiter without failing. BioShock on
   `arm64` is parked with its cause unknown. Batman: Arkham Origins was not run on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md)), in D3D9:** both reach the level and pass the
