@@ -1,6 +1,6 @@
 # 0057 — Downloaded runtimes, one Steam tool and a Wine variant per game
 
-- Status: Proposed
+- Status: Amended by [0062](0062-runtimes-and-app-released-separately.md)
 - Date: 2026-12-14
 
 ## Context and Problem Statement

@@ -2,9 +2,8 @@
 # releases/latest/download/Gluon.dmg serve the latest one.
 # Inspired by douglasjunior/freemotion's publish.yml: create a Release with a semver tag (e.g. v0.1.0) and
 # release notes; this workflow builds the DMG and uploads both assets to that Release. The app embeds the Steam tool and
-# downloads the runtimes through the signed runtime catalog that runtime.yml publishes from main (ADR 0057); the
-# runtime job below makes sure the runtimes of the released commit exist, and a runtime is only rebuilt when its inputs
-# changed.
+# downloads the runtimes through the signed runtime catalog that a runtime release publishes (runtime.yml), so this
+# workflow never builds a runtime (docs/adr/0062-runtimes-and-app-released-separately.md).
 #
 # Signing is optional. With the repository secrets below, the app and DMG are signed with a Developer ID and the DMG is
 # notarized and stapled (see docs/RELEASING.md); without them the build is ad hoc signed:
@@ -19,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact. Runtimes it has to build are still published, by their input hash, when the signing secrets exist.
+        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact.
         required: true
 
 permissions:
@@ -30,22 +29,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Content-addressed runtimes (docs/adr/0021-content-addressed-prebuilt-runtime.md, docs/adr/0057-downloaded-runtimes-and-per-game-variant.md):
-  # reuses the release `runtime-<variant>-<hash12>` of each variant whose inputs are unchanged and builds, signs and
-  # publishes the others first. The `release` job needs it, so it does not run either for a runtime pre-release.
-  runtime:
-    name: Runtimes
-    # The runtime pre-releases themselves (tags runtime-<variant>-<hash12> and runtime-catalog) are not app releases.
-    # The ones runtime.yml creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
-    if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
-    uses: ./.github/workflows/runtime.yml
-    with:
-      publish: true
-    secrets: inherit
-
   release:
     name: Build and upload DMG (${{ github.event.release.tag_name || inputs.version }})
-    needs: runtime
+    # Runtime releases (runtime-vX.Y.Z) are runtime.yml's; the runtime-<variant>-<hash12> and runtime-catalog
+    # pre-releases are created with GITHUB_TOKEN and start no workflow, and this skips them when published by hand.
+    if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
     runs-on: macos-15
     timeout-minutes: 75 # notarization can take a while
     env:
