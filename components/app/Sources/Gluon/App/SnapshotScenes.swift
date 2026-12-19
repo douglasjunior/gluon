@@ -185,6 +185,12 @@ enum SnapshotScenes {
 
     private static let progressScenes: [SnapshotScene] = [
         ("08-progress-running", { installTasks($0); $0.route = .progress }),
+        ("08e-progress-details", {
+            installTasks($0)
+            $0.logLines = (1...40).map { "[setup] step \($0): copying files" }
+            $0.showDetails = true
+            $0.route = .progress
+        }),
         ("08b-progress-failed", {
             installTasks(
                 $0,

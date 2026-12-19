@@ -7,7 +7,7 @@ struct DirectXView: View {
     @State private var targeted = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        ScreenScaffold(spacing: 16) {
             ScreenTitle(
                 title: "Add DirectX 12 support",
                 subtitle: """
@@ -19,7 +19,7 @@ struct DirectXView: View {
                 downloadCard
                 importCard
             }.fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        } footer: {
             Footer {
                 Button("Do this later") { model.presented = .postpone }.buttonStyle(TextAction())
             } trailing: {

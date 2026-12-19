@@ -7,35 +7,31 @@ struct ConnectView: View {
     private var tryOutOffered: Bool { model.tryOutAvailable != false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        ScreenScaffold(spacing: 16) {
             ScreenTitle(title: "Connect to Steam",
                         subtitle: tryOutOffered ? "Choose one. Both can be undone."
                                                 : "Add Gluon to Steam to play your Windows games.")
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 16) {
-                        choiceCard(ChoiceOption(
-                            choice: .install, title: "Install into Steam",
-                            body: "Your Windows games in Steam will run with Gluon. You can undo it any time.",
-                            tag: "Changes Steam", icon: "pencil.circle", recommended: tryOutOffered
-                        ))
-                        if tryOutOffered {
-                            choiceCard(ChoiceOption(
-                                choice: .compat, title: "Try it without changing Steam",
-                                body: "Opens Steam with Gluon from here. Steam.app itself is not modified.",
-                                tag: "Steam.app untouched", icon: "checkmark.shield", recommended: false
-                            ))
-                        }
-                    }
-                    defaultOption
-                    if model.steamChecked && model.steamPath == nil {
-                        WarningLabel(
-                            text: Text("Steam was not found on this Mac. Go back, install Steam, then check again.")
-                        )
-                    }
-                }.padding(2)
+            HStack(alignment: .top, spacing: 16) {
+                choiceCard(ChoiceOption(
+                    choice: .install, title: "Install into Steam",
+                    body: "Your Windows games in Steam will run with Gluon. You can undo it any time.",
+                    tag: "Changes Steam", icon: "pencil.circle", recommended: tryOutOffered
+                ))
+                if tryOutOffered {
+                    choiceCard(ChoiceOption(
+                        choice: .compat, title: "Try it without changing Steam",
+                        body: "Opens Steam with Gluon from here. Steam.app itself is not modified.",
+                        tag: "Steam.app untouched", icon: "checkmark.shield", recommended: false
+                    ))
+                }
             }
-            Spacer(minLength: 0)
+            defaultOption
+            if model.steamChecked && model.steamPath == nil {
+                WarningLabel(
+                    text: Text("Steam was not found on this Mac. Go back, install Steam, then check again.")
+                )
+            }
+        } footer: {
             Footer {
                 if model.choice == .install {
                     Text("Steam will be closed and reopened.").font(.system(size: 11)).foregroundColor(Theme.text3)

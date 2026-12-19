@@ -11,7 +11,7 @@ struct ProgressScreen: View {
     private var doneCount: Int { model.progress.rows.filter { $0.status == .done }.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        ScreenScaffold(spacing: 14, reveal: model.showDetails ? LogView.id : nil) {
             HStack(alignment: .top) {
                 ScreenTitle(title: LocalizedStringKey(model.progress.title),
                             subtitle: model.progress.failed
@@ -35,7 +35,7 @@ struct ProgressScreen: View {
             if model.showDetails {
                 LogView(text: model.logLines.suffix(Self.visibleLogLines).joined(separator: "\n"))
             }
-            Spacer(minLength: 0)
+        } footer: {
             Footer {
                 Button("Show details") { model.showDetails.toggle() }.buttonStyle(TextAction())
             } trailing: {

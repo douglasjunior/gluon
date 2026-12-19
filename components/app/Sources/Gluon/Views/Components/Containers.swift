@@ -1,6 +1,36 @@
 import SwiftUI
 import GluonCore
 
+/// A setup screen: its content scrolls when it is taller than the window (details opened, a longer language, a larger
+/// text size), and its footer stays at the bottom, always reachable. When `reveal` becomes the `id` of a view in the
+/// content (the log that "Show details" opens), the content scrolls to it, so what the user asked for is on screen.
+struct ScreenScaffold<Content: View, FooterContent: View>: View {
+    var spacing: CGFloat = 16
+    var reveal: String?
+    @ViewBuilder var content: Content
+    @ViewBuilder var footer: FooterContent
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    // The inner padding keeps the focus rings and borders at the edges from being clipped; the
+                    // outer one gives it back, so the content lines up with the footer.
+                    VStack(alignment: .leading, spacing: spacing) { content }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(2)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(-2)
+                .onChange(of: reveal) { _, target in
+                    guard let target else { return }
+                    withAnimation { proxy.scrollTo(target, anchor: .bottom) }
+                }
+            }
+            footer.padding(.top, spacing)
+        }
+    }
+}
+
 struct Footer<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
@@ -10,7 +40,8 @@ struct Footer<Leading: View, Trailing: View>: View {
     }
 }
 
-/// Dimmed modal container used for dialogs and sheets.
+/// Dimmed modal container used for dialogs and sheets. A dialog keeps its own height while it fits the window and
+/// scrolls inside it when it does not.
 struct Modal<Content: View>: View {
     var width: CGFloat = 520
     @ViewBuilder var content: Content
@@ -18,11 +49,19 @@ struct Modal<Content: View>: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
-            content.padding(24).frame(width: width)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bgSurface))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.borderSubtle))
+            ViewThatFits(in: .vertical) {
+                padded
+                ScrollView(.vertical) { padded }.scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(width: width)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bgSurface))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.borderSubtle))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.vertical, 24)
         }
     }
+
+    private var padded: some View { content.padding(24) }
 }
 
 struct Banner: View {
@@ -61,6 +100,9 @@ struct DetailsBox<Content: View>: View {
 
 /// Scrolling monospaced log shown under "Show details".
 struct LogView: View {
+    /// The `id` a `ScreenScaffold` reveals when the log opens.
+    static let id = "log"
+
     var text: String
 
     var body: some View {
@@ -69,7 +111,7 @@ struct LogView: View {
                 .foregroundColor(Theme.text2)
                 .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(10)
         }
-        .frame(height: 90).background(RoundedRectangle(cornerRadius: 8).fill(Theme.bgSurface))
+        .frame(height: 90).background(RoundedRectangle(cornerRadius: 8).fill(Theme.bgSurface)).id(Self.id)
     }
 }
 
