@@ -60,7 +60,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null)" = "$TAG" ]; then
-            echo "::error::$TAG is the repository's latest release, which must be an app release. Run: gh release edit $TAG --latest=false (or mark the last app release as latest), then rerun this workflow."
+            echo "::error::$TAG is the repository's latest release, which must be an app release. Mark the last app release as the latest (gh release edit vX.Y.Z --latest), then rerun this workflow."
             exit 1
           fi
 

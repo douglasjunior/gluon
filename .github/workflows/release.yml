@@ -90,6 +90,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: gh release upload "$TAG" dist/Gluon.dmg dist/Gluon.dmg.sha256 --clobber
 
+      # releases/latest/download/Gluon.dmg (the README's link) serves the latest release. Without one marked, GitHub
+      # picks the newest itself, which can be a runtime release (runtime-vX.Y.Z); marked, it stays the app's.
+      - name: Mark the release as the latest
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release edit "$TAG" --latest
+
       - name: Note in the release that it is not signed
         if: github.event_name == 'release' && env.SIGN != 'true'
         env:
