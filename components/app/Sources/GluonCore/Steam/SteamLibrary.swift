@@ -70,7 +70,11 @@ public struct SteamLibrary {
     private func compatMappedAppIDs(in mapping: [String: VDF.Value]) -> CompatMapped {
         var result = CompatMapped()
         for (appID, value) in mapping {
-            guard case .dict(let entry) = value, let toolName = VDF.string("name", entry) else { continue }
+            // An empty name is the "default" choice in the game's Compatibility tab: no tool of its own, so the game
+            // follows the global default, like a game with no entry.
+            guard case .dict(let entry) = value, let toolName = VDF.string("name", entry), !toolName.isEmpty else {
+                continue
+            }
             let isGlobalDefault = appID == SteamCompatMap.globalDefaultAppID
             if toolName == SteamSetup.toolID {
                 if isGlobalDefault { result.globalDefault = true } else { result.gluon.insert(appID) }

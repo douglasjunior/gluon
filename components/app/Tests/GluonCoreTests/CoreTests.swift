@@ -67,6 +67,33 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(withoutDefault.map(\.id), ["42"])
     }
 
+    /// Steam writes an entry with an empty tool name for a game whose Compatibility tab was opened and left on the
+    /// default; the game follows the global default like a game with no entry at all.
+    func testLibraryTreatsEmptyToolNameAsDefault() throws {
+        let fm = FileManager.default
+        let steam = tmp()
+        try fm.createDirectory(at: steam.appendingPathComponent("config"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: steam.appendingPathComponent("steamapps/compatdata/60/pfx"), withIntermediateDirectories: true)
+        try "\"AppState\" { \"appid\" \"60\" \"name\" \"Default Entry\" \"LastPlayed\" \"1700000000\" }"
+            .write(to: steam.appendingPathComponent("steamapps/appmanifest_60.acf"), atomically: true, encoding: .utf8)
+        let cfg = steam.appendingPathComponent("config/config.vdf")
+
+        try """
+        "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+          "0" { "name" "gluon_proton" "priority" "75" }
+          "60" { "name" "" "config" "" "priority" "250" }
+        } } } } }
+        """.write(to: cfg, atomically: true, encoding: .utf8)
+        XCTAssertEqual(SteamLibrary(steamSupport: steam).games().map(\.id), ["60"])
+
+        try """
+        "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+          "60" { "name" "" "config" "" "priority" "250" }
+        } } } } }
+        """.write(to: cfg, atomically: true, encoding: .utf8)
+        XCTAssertEqual(SteamLibrary(steamSupport: steam).games().map(\.id), [], "without the global default it is not Gluon's")
+    }
+
     func testStateRoundTrip() throws {
         let home = tmp(); let p = Paths(home: home)
         XCTAssertTrue(SetupState().defaultForWindowsGames, "a first setup uses Gluon for all Windows games")
