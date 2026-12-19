@@ -35,12 +35,10 @@ extension WineVariant {
         return good + lacks
     }
 
-    /// For a runtime that lacks DirectX 12, where its DirectX 12 games run instead on this macOS: "With ARM native
-    /// (FEX) as the default, these games run with Rosetta (x86)." Nil for a runtime that has it, or when none runs
-    /// them here.
+    /// The DirectX 12 screen's note, which names the runtime `replacement(for:on:)` gives those games: "With ARM
+    /// native (FEX) as the default, these games run with Rosetta (x86)." Nil when there is none.
     func directXNote(on macOS: OperatingSystemVersion) -> String? {
-        guard !satisfies(.direct3D12), let other = WineVariant.replacement(requiring: .direct3D12, on: macOS)
-        else { return nil }
+        guard let other = replacement(for: .direct3D12, on: macOS) else { return nil }
         return L("With %@ as the default, these games run with %@.", title, other.title)
     }
 

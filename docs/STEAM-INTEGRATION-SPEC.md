@@ -89,30 +89,35 @@ Each feature exists because disabling it in an ablation run broke something user
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
    during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
 
-Out of scope, measured as unnecessary: desktop shortcut and icon hooks, the earlier enabler's tool-lookup and
-local-redirect hooks ([Ablation runs](#ablation-runs)), non-Steam `.exe` shortcuts, the focus-stealing workaround, and
-extra WebUI routes.
+Out of scope, measured as unnecessary ([Ablation runs](#ablation-runs)): hooks on Steam's tool lookup, Windows-only
+lookup and local redirects, desktop shortcut and icon hooks, non-Steam `.exe` shortcuts, the focus-stealing workaround,
+and extra WebUI routes.
 
 ### Mac builds that cannot run
 
 Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`, arm64) and in `compat_log.txt`:
 
 - With app `0` mapped to Gluon and a game left on the default, `CCompatManager::GetCompatToolForApp` offers the global
-  tool only to apps in the set `CCompatManager::UpdateInvalidPlatformTracking` keeps: apps Steam's platform check says
+  tool only to apps in the set the invalid-platform tracking keeps (`CCompatManager::UpdateInvalidPlatformTracking`,
+  and `CCompatManager::YldRebuildInvalidPlatformTracking` when it rebuilds the set): apps Steam's platform check says
   do not run natively. That check reads the platform's `oslist` and `osarch` and passes an app whose `common/oslist`
   or one of whose depots names the platform, and whose `common/osarch` matches. Its third argument chooses the
-  platform: set (the tracking), the host's; clear (the app state, which gates the launch), the platform of the app's
-  compatibility tool when it has one, through `GetOSListOverrideForApp`.
+  platform: set, the host's, and only those two tracking functions set it; clear (the app state, which gates the
+  launch), the platform of the app's compatibility tool when it has one, through `GetOSListOverrideForApp`.
 - Steam's state of an app (`IClientAppManager` app state, the library's `is_invalid_os_type`) marks it as unable to
-  run when its `common/oslist` names `macos`, the running macOS is 10.15 or later, and its `common/osextended` names
-  neither `macos64` nor `macosapplesilicon`. The library then shows the 32-bit notice that links to Valve's Catalina
-  FAQ. The platform check does not look at `osextended`.
+  run when its `common/oslist` names `macos`, `OSTypesAreCompatible(GetOSType(), -82)` holds (-82 is macOS 10.15, so
+  the running macOS is 10.15 or later), and the build check, called with the app's info and -82, finds neither
+  `macos64` nor `macosapplesilicon` in its `common/osextended`. The library then shows the 32-bit notice that links to
+  Valve's Catalina FAQ. The platform check does not look at `osextended`.
 - So Half-Life 2 (220) and its episodes (340, 380, 420), Portal (400), Portal 2 (620), Left 4 Dead 2 (550) and
   Counter-Strike: Source (240), whose `osextended` is empty and whose `oslist` names `macos`, and Garry's Mod (4000),
   whose `oslist` is `windows,linux` but which has a `macos` depot and launch entry, pass the platform check (appinfo
   read from api.steamcmd.net on 2026-12-19). Steam runs their Mac build and logs `Tool 0 "" is unknown` instead of
   `Command prefix for tool 0`; games without a Mac build (PAYDAY 2, 218620; Deep Rock Galactic, 548430) run through
   Gluon.
+- Steam creates a game's Wine prefix (`compatdata/<appid>/pfx`) only when it runs the game through a compatibility
+  tool, so with `native_build_check` the games above get one the way Windows-only games do, and a game whose Mac build
+  runs gets none.
 
 ### CEG (Custom Executable Generation)
 
@@ -341,6 +346,7 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Launch wrapping | `/usr/bin/env` launch options work without it | Excluded |
 | Spawn filter | The enabler leaked into `gluon waitforexitandrun` (`ps eww`) | Required (`spawn_filter`) |
 | `steamui` patching | The Steam Play pages stayed hidden | Required (`webpatch`) |
+| Platform check (build 1797451042) | Left 4 Dead 2, whose Mac build is 32-bit only, left on the default ran its Mac build (`Tool 0 "" is unknown`) | Required (`native_build_check`) |
 
 ## Validating through Steam
 

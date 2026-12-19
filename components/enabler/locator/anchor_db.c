@@ -78,18 +78,21 @@ static const Field k_oslist_override[] = {
 };
 
 static const Field k_native_build_check[] = {
-    STR("tracking_string", native_build_check.tracking_string),
+    STR_LIST("tracking_strings", native_build_check.tracking_strings, native_build_check.tracking_string_count,
+             NATIVE_BUILD_STRINGS_MAX),
     U32("tracking_scan_back", native_build_check.tracking_scan_back),
     U32("tracking_scan_window", native_build_check.tracking_scan_window),
     STR_LIST("platform_strings", native_build_check.platform_strings, native_build_check.platform_string_count,
              NATIVE_BUILD_STRINGS_MAX),
     U32("platform_scan_window", native_build_check.platform_scan_window),
+    U32("platform_caller_scan_back", native_build_check.platform_caller_scan_back),
     STR_LIST("build_strings", native_build_check.build_strings, native_build_check.build_string_count,
              NATIVE_BUILD_STRINGS_MAX),
     U32("build_scan_back", native_build_check.build_scan_back),
     U32("build_scan_window", native_build_check.build_scan_window),
     U32("build_caller_scan_back", native_build_check.build_caller_scan_back),
     STR("os_type_symbol", native_build_check.os_type_symbol),
+    STR("os_compat_symbol", native_build_check.os_compat_symbol),
     STR("os_type_library", native_build_check.os_type_library),
 };
 

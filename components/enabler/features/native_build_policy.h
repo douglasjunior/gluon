@@ -4,14 +4,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* What Steam's own build check says about an app's build for macOS. */
+/* What Steam's own rule says about an app's build for macOS. */
 typedef enum {
     NATIVE_BUILD_UNKNOWN, /* Steam does not know the app */
     NATIVE_BUILD_RUNS,
     NATIVE_BUILD_CANNOT_RUN,
 } NativeBuildVerdict;
 
-/* Asks Steam's build check about the app; native_build_counts calls it only when the answer decides. */
+/* Steam's rule, as its app state applies it: a build cannot run when this macOS is one the rule covers (Steam's OS
+ * type comparison holds for it) and Steam's build check says the build does not support it. */
+NativeBuildVerdict native_build_verdict(bool app_found, bool os_in_scope, bool build_supports_os);
+
+/* Asks Steam about the app; native_build_counts calls it only when the answer decides. */
 typedef NativeBuildVerdict (*NativeBuildJudge)(uint32_t appid);
 
 /* The answer of Steam's platform check once native_build_check has its say (ADR 0064). steam_native is Steam's own

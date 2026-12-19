@@ -43,32 +43,86 @@ static uint32_t gpr_bit(uint32_t reg) {
     return reg < ARM64_REG_SP ? 1u << reg : 0;
 }
 
-static bool is_branch_without_link(uint32_t insn) {
-    /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ */
-    return (insn & 0xfc000000u) == 0x14000000u || (insn & 0xff000010u) == 0x54000000u ||
-           (insn & 0x7e000000u) == 0x34000000u || (insn & 0x7e000000u) == 0x36000000u;
+static bool is_conditional_branch(uint32_t insn) {
+    /* B.cond, CBZ/CBNZ, TBZ/TBNZ: the next instruction is still reached on this path. */
+    return (insn & 0xff000010u) == 0x54000000u || (insn & 0x7e000000u) == 0x34000000u ||
+           (insn & 0x7e000000u) == 0x36000000u;
 }
 
-/* Loads and stores: the registers a load fills and the base a pre- or post-index writes back. */
-static uint32_t load_store_writes(uint32_t insn) {
-    uint32_t rt = insn & 0x1fu, rn = (insn >> 5) & 0x1fu, rt2 = (insn >> 10) & 0x1fu;
+static bool leaves_straight_line(uint32_t insn) {
+    /* B, BR, RET: the next instruction is reached, if at all, from somewhere else. */
+    return (insn & 0xfc000000u) == 0x14000000u || (insn & 0xfffffc1fu) == 0xd61f0000u || insn == 0xd65f03c0u;
+}
+
+/* The fields of a load or store that say what it writes. */
+typedef struct {
+    uint32_t rt, rt2, rn, rs;
+    uint32_t size; /* bits 31:30 */
+    uint32_t opc;  /* bits 23:22 */
+    bool simd;     /* bit 26: the data registers are SIMD and FP ones */
+} LoadStore;
+
+static LoadStore load_store_fields(uint32_t insn) {
+    return (LoadStore){.rt = insn & 0x1fu,
+                       .rt2 = (insn >> 10) & 0x1fu,
+                       .rn = (insn >> 5) & 0x1fu,
+                       .rs = (insn >> 16) & 0x1fu,
+                       .size = insn >> 30,
+                       .opc = (insn >> 22) & 0x3u,
+                       .simd = (insn & (1u << 26)) != 0};
+}
+
+/* Exclusive, ordered and compare-and-swap: a load fills Rt (and Rt2 for a pair), a store-exclusive its status in Rs,
+ * a compare-and-swap the old value in Rs (and Rs + 1 for a pair). */
+static uint32_t exclusive_writes(uint32_t insn, LoadStore f) {
+    bool load = (insn & (1u << 22)) != 0, pair_or_cas = (insn & (1u << 21)) != 0, ordered = (insn & (1u << 23)) != 0;
+    bool casp = pair_or_cas && !ordered && f.rt2 == 31 && (insn >> 31) == 0;
+    uint32_t written = gpr_bit(f.rs);
+    if (casp && f.rs < 30) written |= gpr_bit(f.rs + 1);
+    if (load && !(ordered && pair_or_cas)) written |= gpr_bit(f.rt) | (pair_or_cas ? gpr_bit(f.rt2) : 0);
+    return written;
+}
+
+/* Pairs: a GPR load fills both registers; pre- and post-index (bits 24:23 = 11 or 01) write the base back. */
+static uint32_t pair_writes(uint32_t insn, LoadStore f) {
+    uint32_t index = (insn >> 23) & 0x3u;
     bool load = (insn & (1u << 22)) != 0;
-    if ((insn & 0x3a000000u) == 0x28000000u) { /* load/store pair */
-        uint32_t index = (insn >> 23) & 0x3u;  /* 1: post-index, 3: pre-index */
-        uint32_t written = load ? gpr_bit(rt) | gpr_bit(rt2) : 0;
-        return written | (index == 1 || index == 3 ? gpr_bit(rn) : 0);
-    }
-    /* Single register, immediate post-index (bits 11:10 = 01) or pre-index (11). */
-    bool writeback = (insn & 0x3b200000u) == 0x38000000u && (insn & 0x400u) != 0;
-    return (load ? gpr_bit(rt) : 0) | (writeback ? gpr_bit(rn) : 0);
+    uint32_t written = !f.simd && load ? gpr_bit(f.rt) | gpr_bit(f.rt2) : 0;
+    return written | (index == 1 || index == 3 ? gpr_bit(f.rn) : 0);
+}
+
+/* A single register load: opc 01 zero-extends, 10 and 11 sign-extend; size 11 with opc 10 is a prefetch. */
+static bool loads_gpr(LoadStore f) {
+    return !f.simd && f.opc != 0 && !(f.size == 3 && f.opc == 2);
+}
+
+/* Single register, with an unsigned offset (bit 24) or, below, the forms bits 21 and 11:10 pick. */
+static uint32_t single_writes(uint32_t insn, LoadStore f) {
+    uint32_t data = loads_gpr(f) ? gpr_bit(f.rt) : 0;
+    if (insn & (1u << 24)) return data;
+    uint32_t form = (insn >> 10) & 0x3u;
+    if (!(insn & (1u << 21))) return data | (form == 1 || form == 3 ? gpr_bit(f.rn) : 0); /* post-, pre-index */
+    if (form == 0) return f.simd ? 0 : gpr_bit(f.rt);                                     /* atomic: old value */
+    if (form & 1) return gpr_bit(f.rt) | (insn & (1u << 11) ? gpr_bit(f.rn) : 0);         /* LDRAA/LDRAB */
+    return data;                                                                          /* register offset */
+}
+
+static uint32_t load_store_writes(uint32_t insn) {
+    LoadStore f = load_store_fields(insn);
+    if ((insn & 0x3f000000u) == 0x08000000u) return exclusive_writes(insn, f);
+    if ((insn & 0x3b000000u) == 0x18000000u) return !f.simd && f.size != 3 ? gpr_bit(f.rt) : 0; /* literal; 11: PRFM */
+    if ((insn & 0x3a000000u) == 0x28000000u) return pair_writes(insn, f);
+    if ((insn & 0x3a000000u) == 0x38000000u) return single_writes(insn, f);
+    if ((insn & 0xbe000000u) == 0x0c000000u) return insn & (1u << 23) ? gpr_bit(f.rn) : 0; /* SIMD structures */
+    return gpr_bit(f.rt) | gpr_bit(f.rn); /* the other classes (RCpc, memory tags): assume both */
 }
 
 uint32_t macho_insn_written_gprs(uint32_t insn) {
-    if (insn == 0xd65f03c0u || (insn & 0xfffffc1fu) == 0xd61f0000u) return GPR_ALL; /* ret, br: control leaves */
+    if (leaves_straight_line(insn)) return GPR_ALL;
     if ((insn & 0xfc000000u) == 0x94000000u || (insn & 0xfffffc1fu) == 0xd63f0000u) return GPR_CALL_CLOBBERED;
-    if (is_branch_without_link(insn)) return 0;
+    if (is_conditional_branch(insn)) return 0;
     if ((insn & 0x0a000000u) == 0x08000000u) return load_store_writes(insn);
-    return gpr_bit(insn & 0x1fu);
+    return gpr_bit(insn & 0x1fu); /* data processing writes Rd; where Rd is not a GPR this only forgets more */
 }
 
 /* One instruction of the scan for adrp/add pairs: valid holds the registers whose page is known. */
@@ -255,6 +309,21 @@ bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm) {
     if ((insn & 0xffe0ffe0u) != 0xaa0003e0u) return false;
     if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
     if (out_rm) *out_rm = (uint8_t)((insn >> 16) & 0x1fu);
+    return true;
+}
+
+bool macho_decode_mov_wide(uint32_t insn, uint8_t *out_rd, uint64_t *out_value) {
+    /* MOVZ and MOVN, W or X: imm16 shifted by 16 * hw, inverted for MOVN, truncated to 32 bits for a W register. */
+    uint32_t op = insn & 0x7f800000u;
+    bool movn = op == 0x12800000u, movz = op == 0x52800000u;
+    bool wide = (insn & (1u << 31)) != 0;
+    uint32_t hw = (insn >> 21) & 0x3u;
+    if ((!movn && !movz) || (!wide && hw > 1)) return false;
+    uint64_t value = (uint64_t)((insn >> 5) & 0xffffu) << (16 * hw);
+    if (movn) value = ~value;
+    if (!wide) value &= 0xffffffffu;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_value) *out_value = value;
     return true;
 }
 

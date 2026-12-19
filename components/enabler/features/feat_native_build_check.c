@@ -6,32 +6,36 @@
 
 #include <limits.h>
 #include <stdio.h>
-#include <string.h>
 
-/* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator finds each one and
- * checks that a caller of the build check passes it what find returns; the argument registers and the return types
- * are taken from Steam's callers by hand (ANCHOR-MAINTENANCE.md, step 5). prepare runs before every find in Steam's
- * code, the platform check's own lookup included, so calling it again here does what Steam does. */
+/* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator proves which functions
+ * these are, that Steam passes the build check what find returns, and the OS type it passes with it; the argument
+ * registers, the return types and that Steam's app state compares that OS type with the running one before it calls
+ * the build check are taken from Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). prepare runs before every find
+ * in Steam's code, the platform check's own lookup included, so calling it again here does what Steam does. */
 static struct {
     bool (*orig_platform_check)(void *apps, uint32_t appid, bool host_platform);
     bool (*build_supports_os)(void *app_info, int32_t os_type);
     int32_t (*running_os_type)(void);
+    bool (*os_types_compatible)(int32_t running, int32_t required);
+    int32_t build_os_type;
     void *const *app_cache_slot;
     uint32_t app_list_offset;
     void (*app_list_prepare)(void *app_list);
     void *(*app_list_find)(void *app_list, uint32_t appid);
 } g_native_build;
 
-/* Steam's verdict on the app's build for macOS, from the app's info found the way the platform check finds it. */
+/* Steam's verdict on the app's build for macOS: the app found the way the platform check finds it, judged the way
+ * Steam's app state judges it. */
 static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     char *app_cache = *g_native_build.app_cache_slot;
-    if (!app_cache) return NATIVE_BUILD_UNKNOWN;
+    if (!app_cache) return native_build_verdict(false, false, false);
     void *app_list = app_cache + g_native_build.app_list_offset;
     g_native_build.app_list_prepare(app_list);
     void *app_info = g_native_build.app_list_find(app_list, appid);
-    if (!app_info) return NATIVE_BUILD_UNKNOWN;
-    return g_native_build.build_supports_os(app_info, g_native_build.running_os_type()) ? NATIVE_BUILD_RUNS
-                                                                                        : NATIVE_BUILD_CANNOT_RUN;
+    if (!app_info) return native_build_verdict(false, false, false);
+    int32_t os_type = g_native_build.build_os_type;
+    return native_build_verdict(true, g_native_build.os_types_compatible(g_native_build.running_os_type(), os_type),
+                                g_native_build.build_supports_os(app_info, os_type));
 }
 
 static bool hook_platform_check(void *apps, uint32_t appid, bool host_platform) {
@@ -43,25 +47,30 @@ static const char *not_located(const SteamclientCtx *ctx) {
     return ctx->native_build_check.failure;
 }
 
-/* The library steamclient.dylib imports the OS type from, next to it: path of steamclient.dylib's folder + name. */
-static bool library_next_to_steamclient(const EnablerConfig *cfg, const char *name, char *out, size_t out_cap) {
-    const char *slash = strrchr(cfg->steamclient_path, '/');
-    if (!slash) return false;
-    int written = snprintf(out, out_cap, "%.*s/%s", (int)(slash - cfg->steamclient_path), cfg->steamclient_path, name);
-    return written > 0 && (size_t)written < out_cap;
+/* Steam's OS type functions, from the library next to steamclient.dylib that steamclient.dylib imports them from. */
+static bool resolve_os_type_functions(const EnablerConfig *cfg, const NativeBuildCheckAnchor *anchor, char *detail,
+                                      size_t detail_cap) {
+    char library[PATH_MAX];
+    void *os_type = NULL, *compatible = NULL;
+    if (enabler_sibling_path(cfg->steamclient_path, anchor->os_type_library, library, sizeof(library))) {
+        os_type = enabler_symbol_in_image(anchor->os_type_symbol, library);
+        compatible = enabler_symbol_in_image(anchor->os_compat_symbol, library);
+    }
+    if (!os_type || !compatible) {
+        snprintf(detail, detail_cap, "%s not found in %s", os_type ? anchor->os_compat_symbol : anchor->os_type_symbol,
+                 anchor->os_type_library);
+        return false;
+    }
+    g_native_build.running_os_type = (int32_t (*)(void))os_type;
+    g_native_build.os_types_compatible = (bool (*)(int32_t, int32_t))compatible;
+    return true;
 }
 
 static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail, size_t detail_cap) {
     const NativeBuildCheckLoc *loc = &ctx->native_build_check;
-    const NativeBuildCheckAnchor *anchor = &ctx->db->native_build_check;
-    char library[PATH_MAX];
-    if (!library_next_to_steamclient(cfg, anchor->os_type_library, library, sizeof(library)) ||
-        !(g_native_build.running_os_type =
-              (int32_t (*)(void))enabler_symbol_in_image(anchor->os_type_symbol, library))) {
-        snprintf(detail, detail_cap, "%s not found in %s", anchor->os_type_symbol, anchor->os_type_library);
-        return false;
-    }
+    if (!resolve_os_type_functions(cfg, &ctx->db->native_build_check, detail, detail_cap)) return false;
     g_native_build.build_supports_os = (bool (*)(void *, int32_t))macho_image_ptr(&ctx->sc, loc->build_check_vm);
+    g_native_build.build_os_type = loc->build_os_type;
     g_native_build.app_cache_slot = (void *const *)macho_image_ptr(&ctx->sc, loc->app_cache_slot_vm);
     g_native_build.app_list_offset = loc->app_list_offset;
     g_native_build.app_list_prepare = (void (*)(void *))macho_image_ptr(&ctx->sc, loc->app_list_prepare_vm);

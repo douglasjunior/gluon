@@ -16,14 +16,18 @@
       "caller_scan_window": 512
     },
     "native_build_check": {
-      "tracking_string": "CCompatManager::UpdateInvalidPlatformTracking",
+      "tracking_strings": [
+        "CCompatManager::UpdateInvalidPlatformTracking",
+        "CCompatManager::YldRebuildInvalidPlatformTracking"
+      ],
       "tracking_scan_back": 128,
-      "tracking_scan_window": 256,
+      "tracking_scan_window": 512,
       "platform_strings": [
         "oslist",
         "osarch"
       ],
       "platform_scan_window": 256,
+      "platform_caller_scan_back": 32,
       "build_strings": [
         "macosapplesilicon",
         "macos64"
@@ -32,6 +36,7 @@
       "build_scan_window": 256,
       "build_caller_scan_back": 256,
       "os_type_symbol": "GetOSType",
+      "os_compat_symbol": "OSTypesAreCompatible",
       "os_type_library": "libvstdlib_s.dylib"
     },
     "compat_webui": {

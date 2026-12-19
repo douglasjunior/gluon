@@ -31,15 +31,16 @@ PURE_SRCS := \
 	features/compat_webui_layout.c \
 	features/webpatch_rules.c
 
-# Code with effects that the unit tests still run (logging, spawning steamservice.exe through a fake launcher).
+# Code with effects that the unit tests still run (logging, symbol lookup, spawning steamservice.exe through a fake
+# launcher).
 EFFECT_SRCS := \
 	core/enabler_log.c \
+	core/enabler_symbols.c \
 	features/ceg_run.c
 
 # Hooks and process-level wiring: only in the dylib.
 RUNTIME_SRCS := \
 	core/enabler_report.c \
-	core/enabler_symbols.c \
 	core/enabler_hooks.c \
 	core/enabler_init.c \
 	features/feat_ceg_extract.c \

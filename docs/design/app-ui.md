@@ -375,9 +375,8 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     Steam is opened from here"). Listed: installed games mapped to Gluon in `config.vdf`, and, while Gluon is the
     global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool; a game whose
     Compatibility tab is left on the default (an empty tool name) has no tool of its own (`CompatToolAssignments`).
-    Steam creates the prefix only for a game it runs through a compatibility tool, and it sends a game on the default
-    to Gluon when the game has no Mac build or a Mac build that cannot run on this macOS
-    ([0064](../adr/0064-route-unrunnable-mac-builds-to-the-default-tool.md)), so the list shows what Steam runs.
+    That is the set of games Steam runs through Gluon
+    ([Mac builds that cannot run](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
   - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native (FEX)",
     hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the runtime
     without it is disabled with the note after a dash in its name ("ARM native (FEX) — No DirectX 12 on ARM yet"; "No

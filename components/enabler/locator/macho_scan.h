@@ -30,8 +30,10 @@ uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_
 
 size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
                                  uint64_t *out_pcs, size_t max_results);
-/* The general-purpose registers (bit n for xn, n < 31) an instruction may write: its destination, what a load fills
- * and a pre- or post-index writes back, x0..x18 and x30 for a call, all of them for ret and br. */
+/* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
+ * destination, what a load fills (signed, atomic and exclusive ones included) and a pre- or post-index writes back,
+ * x0..x18 and x30 for a call, all of them for b, br and ret, after which the next instruction is not reached in a
+ * straight line. A forward scan that forgets these never keeps a value the code overwrote. */
 uint32_t macho_insn_written_gprs(uint32_t insn);
 
 /* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
@@ -62,6 +64,8 @@ bool macho_decode_add_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint8
 /* MOV Xd, Xm (ORR Xd, XZR, Xm). */
 bool macho_decode_mov_reg(uint32_t insn, uint8_t *out_rd, uint8_t *out_rm);
 bool macho_decode_mov_imm16(uint32_t insn, uint8_t *out_rd, uint32_t *out_imm);
+/* MOVZ or MOVN into a W or X register: the value it leaves there, zero-extended from 32 bits for a W register. */
+bool macho_decode_mov_wide(uint32_t insn, uint8_t *out_rd, uint64_t *out_value);
 bool macho_is_ret(uint32_t insn);
 bool macho_is_cmp_w0_zero(uint32_t insn);
 bool macho_is_cset_eq(uint32_t insn, uint8_t expected_rd);

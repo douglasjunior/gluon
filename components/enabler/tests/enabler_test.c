@@ -6,6 +6,7 @@
 #include "features/ceg_run.h"
 #include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
+#include "core/enabler_symbols.h"
 #include "features/native_build_policy.h"
 #include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
@@ -26,6 +27,7 @@
 #include <mach-o/loader.h>
 #include <mach/machine.h>
 #include <signal.h>
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -164,20 +166,64 @@ static void test_macho_image_refers_to_only_inside_the_window(void) {
     GLUON_ASSERT(macho_image_refers_to(&img, 0xff00, 0x20000, 0x20010));
 }
 
+static void assert_written(uint32_t insn, uint32_t expected) {
+    uint32_t written = macho_insn_written_gprs(insn);
+    if (written != expected) fprintf(stderr, "  insn 0x%08x writes 0x%08x, expected 0x%08x\n", insn, written, expected);
+    GLUON_ASSERT(written == expected);
+}
+
+static uint32_t x(unsigned reg) {
+    return 1u << reg;
+}
+
 static void test_macho_insn_written_gprs(void) {
-    const uint32_t call_clobbered = ((1u << 19) - 1) | (1u << 30);
-    GLUON_ASSERT(macho_insn_written_gprs(0x94000001u) == call_clobbered);            /* bl */
-    GLUON_ASSERT(macho_insn_written_gprs(0xd63f0100u) == call_clobbered);            /* blr x8 */
-    GLUON_ASSERT(macho_insn_written_gprs(0xd65f03c0u) == 0x7fffffffu);               /* ret */
-    GLUON_ASSERT(macho_insn_written_gprs(0x540000e1u) == 0);                         /* b.ne */
-    GLUON_ASSERT(macho_insn_written_gprs(0x8b170260u) == 1u << 0);                   /* add x0, x19, x23 */
-    GLUON_ASSERT(macho_insn_written_gprs(0xb9000668u) == 0);                         /* str w8, [x19, #4] */
-    GLUON_ASSERT(macho_insn_written_gprs(0xb9400668u) == 1u << 8);                   /* ldr w8, [x19, #4] */
-    GLUON_ASSERT(macho_insn_written_gprs(0xa9be4ff4u) == 0);                         /* stp x20, x19, [sp, #-0x20]! */
-    GLUON_ASSERT(macho_insn_written_gprs(0xa8c17bfdu) == ((1u << 29) | (1u << 30))); /* ldp x29, x30, [sp], #0x10 */
-    /* Pre- and post-index write their base back. */
-    GLUON_ASSERT(macho_insn_written_gprs(0xf8408420u) == ((1u << 0) | (1u << 1))); /* ldr x0, [x1], #8 */
-    GLUON_ASSERT(macho_insn_written_gprs(0xf8008c20u) == 1u << 1);                 /* str x0, [x1, #8]! */
+    const uint32_t call_clobbered = ((1u << 19) - 1) | x(30);
+    const uint32_t all = 0x7fffffffu;
+    /* Calls take x0..x18 and x30; anything that leaves the straight line takes all. */
+    assert_written(0x94000001u, call_clobbered); /* bl */
+    assert_written(0xd63f0100u, call_clobbered); /* blr x8 */
+    assert_written(0xd65f03c0u, all);            /* ret */
+    assert_written(0x14000000u, all);            /* b */
+    assert_written(0x540000e1u, 0);              /* b.ne */
+    assert_written(0xb4000000u, 0);              /* cbz x0 */
+    assert_written(0x8b170260u, x(0));           /* add x0, x19, x23 */
+    assert_written(0x12800a21u, x(1));           /* mov w1, #-0x52 */
+    /* Single register: every GPR load fills Rt, the signed ones included; SIMD and prefetch fill no GPR. */
+    assert_written(0xb9400668u, x(8)); /* ldr w8, [x19, #4] */
+    assert_written(0xb9800020u, x(0)); /* ldrsw x0, [x1] */
+    assert_written(0x79800020u, x(0)); /* ldrsh x0, [x1] */
+    assert_written(0x39c00020u, x(0)); /* ldrsb w0, [x1] */
+    assert_written(0xb89fc020u, x(0)); /* ldursw x0, [x1, #-4] */
+    assert_written(0xf8627820u, x(0)); /* ldr x0, [x1, x2, lsl #3] */
+    assert_written(0xb9000668u, 0);    /* str w8, [x19, #4] */
+    assert_written(0x38226820u, 0);    /* strb w0, [x1, x2] */
+    assert_written(0x3dc00020u, 0);    /* ldr q0, [x1] */
+    assert_written(0xf9800020u, 0);    /* prfm pldl1keep, [x1] */
+    /* Pre- and post-index write their base back, SIMD ones too. */
+    assert_written(0xf8408420u, x(0) | x(1)); /* ldr x0, [x1], #8 */
+    assert_written(0xf8008c20u, x(1));        /* str x0, [x1, #8]! */
+    assert_written(0x3c810420u, x(1));        /* str q0, [x1], #16 */
+    assert_written(0xf8201c20u, x(0) | x(1)); /* ldraa x0, [x1, #8]! */
+    /* Literal loads. */
+    assert_written(0x58000000u, x(0)); /* ldr x0, <literal> */
+    assert_written(0x9c000000u, 0);    /* ldr q0, <literal> */
+    /* Atomics fill Rt; exclusives fill Rt on a load and the status register on a store; CAS fills Rs. */
+    assert_written(0xf8220020u, x(0)); /* ldadd x2, x0, [x1] */
+    assert_written(0xf8228020u, x(0)); /* swp x2, x0, [x1] */
+    assert_written(0xc8037c22u, x(3)); /* stxr w3, x2, [x1] */
+    assert_written(0xc85f7c20u, x(0)); /* ldxr x0, [x1] */
+    assert_written(0xc8dffc20u, x(0)); /* ldar x0, [x1] */
+    assert_written(0xc89ffc20u, 0);    /* stlr x0, [x1] */
+    assert_written(0xc8a37c22u, x(3)); /* cas x3, x2, [x1] */
+    /* Pairs. */
+    assert_written(0xa9400820u, x(0) | x(2));   /* ldp x0, x2, [x1] */
+    assert_written(0xa8c17bfdu, x(29) | x(30)); /* ldp x29, x30, [sp], #0x10 */
+    assert_written(0xa9be4ff4u, 0);             /* stp x20, x19, [sp, #-0x20]! (sp is not a GPR here) */
+    assert_written(0xa9bf0820u, x(1));          /* stp x0, x2, [x1, #-16]! */
+    assert_written(0xad400420u, 0);             /* ldp q0, q1, [x1] */
+    /* SIMD structures write back only their base. */
+    assert_written(0x4cdf7020u, x(1)); /* ld1 {v0.16b}, [x1], #16 */
+    assert_written(0x4c407020u, 0);    /* ld1 {v0.16b}, [x1] */
 }
 
 static int g_judge_calls;
@@ -207,6 +253,31 @@ static void test_native_build_counts_changes_only_a_native_answer_about_the_maco
     GLUON_ASSERT(!counts_with(true, true, NATIVE_BUILD_CANNOT_RUN, &calls) && calls == 1);
     GLUON_ASSERT(counts_with(true, true, NATIVE_BUILD_RUNS, &calls) && calls == 1);
     GLUON_ASSERT(counts_with(true, true, NATIVE_BUILD_UNKNOWN, &calls) && calls == 1);
+}
+
+static void test_native_build_verdict_follows_steams_rule(void) {
+    GLUON_ASSERT(native_build_verdict(false, true, false) == NATIVE_BUILD_UNKNOWN);
+    GLUON_ASSERT(native_build_verdict(true, true, false) == NATIVE_BUILD_CANNOT_RUN);
+    GLUON_ASSERT(native_build_verdict(true, true, true) == NATIVE_BUILD_RUNS);
+    /* A macOS the rule does not cover: Steam does not mark the build, so neither does the hook. */
+    GLUON_ASSERT(native_build_verdict(true, false, false) == NATIVE_BUILD_RUNS);
+}
+
+static void test_enabler_sibling_path(void) {
+    char out[64];
+    GLUON_ASSERT(enabler_sibling_path("/S/MacOS/steamclient.dylib", "libvstdlib_s.dylib", out, sizeof(out)));
+    GLUON_ASSERT(strcmp(out, "/S/MacOS/libvstdlib_s.dylib") == 0);
+    GLUON_ASSERT(!enabler_sibling_path("steamclient.dylib", "lib.dylib", out, sizeof(out)));
+    GLUON_ASSERT(!enabler_sibling_path("/S/MacOS/steamclient.dylib", "", out, sizeof(out)));
+    GLUON_ASSERT(!enabler_sibling_path("/S/MacOS/steamclient.dylib", "libvstdlib_s.dylib", out, 12));
+}
+
+static void test_enabler_symbol_in_image_takes_only_the_named_image(void) {
+    Dl_info info;
+    GLUON_ASSERT(dladdr((void *)strlen, &info) != 0 && info.dli_fname);
+    GLUON_ASSERT(enabler_symbol_in_image("strlen", info.dli_fname) == dlsym(RTLD_DEFAULT, "strlen"));
+    GLUON_ASSERT(enabler_symbol_in_image("strlen", "/usr/lib/not-the-image.dylib") == NULL);
+    GLUON_ASSERT(enabler_symbol_in_image("gluon_no_such_symbol", info.dli_fname) == NULL);
 }
 
 static void test_macho_adrp_clobber(void) {
@@ -317,6 +388,9 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     assert_missing_key_fails(json, "platform_strings");
     assert_missing_key_fails(json, "os_type_symbol");
     assert_missing_key_fails(json, "os_type_library");
+    assert_missing_key_fails(json, "os_compat_symbol");
+    assert_missing_key_fails(json, "tracking_strings");
+    assert_missing_key_fails(json, "platform_caller_scan_back");
     assert_missing_key_fails(json, "build_caller_scan_back");
     assert_missing_key_fails(json, "hdr_flags_mask");
     assert_missing_key_fails(json, "vtable_dtor_slot");
@@ -899,6 +973,7 @@ enum {
     NATIVE_PREPARE_INDEX = 200,
     NATIVE_FIND_INDEX = 202,
     NATIVE_HELPER_INDEX = 204,
+    NATIVE_REBUILD_INDEX = 230, /* the second tracking function */
 };
 
 static uint64_t native_vm(size_t index) {
@@ -928,7 +1003,8 @@ static void build_native_image(NativeImage *n) {
     n->anchor = db.native_build_check;
 
     size_t offset = 1;
-    uint64_t tracking_str = native_add_string(n, &offset, n->anchor.tracking_string);
+    uint64_t tracking_str = native_add_string(n, &offset, n->anchor.tracking_strings[0]);
+    uint64_t rebuild_str = native_add_string(n, &offset, n->anchor.tracking_strings[1]);
     n->oslist_str = native_add_string(n, &offset, n->anchor.platform_strings[0]);
     n->osarch_str = native_add_string(n, &offset, n->anchor.platform_strings[1]);
     n->apple_silicon_str = native_add_string(n, &offset, n->anchor.build_strings[0]);
@@ -943,6 +1019,16 @@ static void build_native_image(NativeImage *n) {
     native_call(n, NATIVE_TRACKING_PROFILER_BL, NATIVE_HELPER_INDEX);
     native_call(n, NATIVE_TRACKING_SET_BL, NATIVE_HELPER_INDEX);
     native_call(n, NATIVE_TRACKING_CHECK_BL, NATIVE_PLATFORM_INDEX);
+
+    /* The second tracking function: it names itself, then asks the macOS-build question too. */
+    const size_t r = NATIVE_REBUILD_INDEX;
+    n->code[r] = 0xd10103ffu;     /* sub sp, sp, #0x40 */
+    n->code[r + 1] = 0xa9037bfdu; /* stp x29, x30, [sp, #0x30] */
+    n->code[r + 2] = insn_adrp(0, native_vm(r + 2), rebuild_str & ~0xfffULL);
+    n->code[r + 3] = insn_add_imm(0, 0, (uint32_t)(rebuild_str & 0xfff));
+    n->code[r + 4] = 0x52800022u; /* mov w2, #1 */
+    native_call(n, r + 5, NATIVE_PLATFORM_INDEX);
+    n->code[r + 6] = 0xd65f03c0u;
 
     const size_t p = NATIVE_PLATFORM_INDEX;
     memcpy(n->code + p, k_native_platform_insns, sizeof(k_native_platform_insns));
@@ -1155,8 +1241,67 @@ static void test_locate_native_build_check_names_a_missing_string(void) {
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build string not found"));
 
     build_native_image(&n);
-    snprintf(n.anchor.tracking_string, ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
+    snprintf(n.anchor.tracking_strings[1], ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking anchor not found"));
+}
+
+static void test_locate_native_build_check_needs_the_macos_question_only_from_the_tracking(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t c = NATIVE_CALLER_INDEX;
+
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_PLATFORM_BL - 1] = 0x52800022u; /* mov w2, #1 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_PLATFORM_BL - 1] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check question not read"));
+
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_PLATFORM_BL] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check questions not found"));
+}
+
+static void test_locate_native_build_check_reads_the_os_type_steam_asks_about(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t c = NATIVE_CALLER_INDEX, f = NATIVE_SPARE_INDEX;
+
+    build_native_image(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    GLUON_ASSERT(loc.build_os_type == -82);
+
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 1] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check OS type not read"));
+
+    /* Another caller that gives it a found app asks about another OS type. */
+    build_native_image(&n);
+    native_call(&n, f, NATIVE_FIND_INDEX);
+    n.code[f + 1] = 0x528000e1u; /* mov w1, #7 */
+    native_call(&n, f + 2, NATIVE_BUILD_INDEX);
+    n.code[f + 3] = 0xd65f03c0u;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check OS type is ambiguous"));
+}
+
+static void test_macho_decode_mov_wide(void) {
+    uint8_t rd = 0;
+    uint64_t value = 0;
+    GLUON_ASSERT(macho_decode_mov_wide(0x12800a21u, &rd, &value) && rd == 1 &&
+                 (int32_t)value == -82); /* mov w1, #-82 */
+    GLUON_ASSERT(value == 0xffffffaeu);
+    GLUON_ASSERT(macho_decode_mov_wide(0xd2a00022u, &rd, &value) && rd == 2 &&
+                 value == 0x10000u); /* mov x2, #0x10000 */
+    GLUON_ASSERT(macho_decode_mov_wide(0x92a00023u, &rd, &value) && rd == 3 &&
+                 value == ~0x10000ULL);                                                     /* movn x3, #1, lsl 16 */
+    GLUON_ASSERT(macho_decode_mov_wide(0x52800022u, &rd, &value) && rd == 2 && value == 1); /* mov w2, #1 */
+    GLUON_ASSERT(!macho_decode_mov_wide(0xaa0003f7u, &rd, &value));                         /* mov x23, x0 */
 }
 
 static void test_compat_proto_decodes_requests(void) {
@@ -2331,6 +2476,12 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_forgets_registers_a_call_or_a_write_takes);
     GLUON_RUN_TEST(test_locate_native_build_check_needs_a_caller_that_gives_the_found_app);
     GLUON_RUN_TEST(test_locate_native_build_check_names_a_missing_string);
+    GLUON_RUN_TEST(test_locate_native_build_check_needs_the_macos_question_only_from_the_tracking);
+    GLUON_RUN_TEST(test_locate_native_build_check_reads_the_os_type_steam_asks_about);
+    GLUON_RUN_TEST(test_macho_decode_mov_wide);
+    GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);
+    GLUON_RUN_TEST(test_enabler_sibling_path);
+    GLUON_RUN_TEST(test_enabler_symbol_in_image_takes_only_the_named_image);
     GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
     GLUON_RUN_TEST(test_macho_insn_written_gprs);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);

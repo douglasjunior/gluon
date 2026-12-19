@@ -67,6 +67,7 @@ typedef struct {
     const char *failure; /* why it was not located; NULL when it was */
     uint64_t platform_check_vm;
     uint64_t build_check_vm;
+    int32_t build_os_type; /* the OS type Steam's caller asks the build check about */
     /* The app lookup, read from the platform check's first instructions: the app list is at app_list_offset in the
      * object the pointer at app_cache_slot_vm points to; Steam calls prepare_vm on the list, then find_vm with the app
      * id, which returns the app's info or NULL. */

@@ -44,24 +44,30 @@ typedef struct {
 /* native_build_check (ADR 0064): Steam's check of whether an app runs natively on this platform, found among the
  * functions the invalid-platform tracking calls, and Steam's check of whether an app's build supports an OS type. */
 typedef struct {
-    char tracking_string[ANCHOR_STR_MAX]; /* the invalid-platform tracking names itself in its logs */
+    /* Each invalid-platform tracking function names itself in its logs; they are the only callers that ask the
+     * platform check about the app's macOS build, within tracking_scan_window bytes of their start. */
+    char tracking_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
+    size_t tracking_string_count;
     uint32_t tracking_scan_back;
-    uint32_t tracking_scan_window; /* bytes from the tracking function's start in which it calls the platform check */
+    uint32_t tracking_scan_window;
     /* The platform check is the callee that reads every one of these appinfo keys, within platform_scan_window bytes
      * of its start; it looks the app up in the same window. */
     char platform_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t platform_string_count;
     uint32_t platform_scan_window;
+    uint32_t platform_caller_scan_back; /* where a caller sets the platform check's third argument before the call */
     /* The build check is the one function that names every one of these OS values within build_scan_window bytes of
-     * its start. Some caller passes it the app the lookup found within build_caller_scan_back bytes before the call. */
+     * its start. Steam's callers that pass it the app the lookup found, within build_caller_scan_back bytes before the
+     * call, pass the same constant OS type there. */
     char build_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t build_string_count;
     uint32_t build_scan_back;
     uint32_t build_scan_window;
     uint32_t build_caller_scan_back;
-    /* The exported function that returns the running OS type, and the library next to steamclient.dylib that
-     * exports it (steamclient.dylib imports it from there). */
+    /* The exported functions that return the running OS type and compare two OS types, and the library next to
+     * steamclient.dylib that exports them (steamclient.dylib imports them from there). */
     char os_type_symbol[ANCHOR_STR_MAX];
+    char os_compat_symbol[ANCHOR_STR_MAX];
     char os_type_library[ANCHOR_STR_MAX];
 } NativeBuildCheckAnchor;
 

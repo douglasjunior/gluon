@@ -44,7 +44,7 @@ Gluon targets single-player games.
   helps you add.
 - ☁️ **Steam Cloud saves** and the **Steam overlay** (Shift+Tab, FPS counter) work.
 - 🪄 **A one-click setup app**, in English and Portuguese (Brazil). No Terminal, Homebrew or Xcode needed.
-- 🍎 **Native Mac games stay native.** If a game has a Mac version, Steam still runs that one.
+- 🍎 **Native Mac games stay native.** If a game has a Mac version that runs on your Mac, Steam still runs that one.
 - ↩️ **Everything is reversible.** One button puts Steam back the way it was.
 
 ## 🧭 Why Gluon?

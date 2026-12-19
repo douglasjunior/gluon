@@ -31,10 +31,18 @@ final class WineVariantTests: XCTestCase {
     }
 
     func testTheReplacementIsTheFirstRuntimeThatRunsTheRequirementOnThisMacOS() {
-        XCTAssertEqual(WineVariant.replacement(requiring: .direct3D12, on: version(26)), .cx)
-        XCTAssertEqual(WineVariant.replacement(requiring: .d3dMetal, on: version(15)), .cx)
-        XCTAssertEqual(WineVariant.replacement(requiring: .none, on: version(15)), WineVariant.allCases.first)
-        XCTAssertNil(WineVariant.replacement(requiring: .direct3D12, on: version(14)), "no runtime runs here")
+        for variant in WineVariant.allCases where !variant.satisfies(.direct3D12) {
+            XCTAssertEqual(variant.replacement(for: .direct3D12, on: version(26)), .cx)
+            XCTAssertEqual(variant.replacement(for: .d3dMetal, on: version(15)), .cx)
+            XCTAssertNil(variant.replacement(for: .direct3D12, on: version(14)), "no runtime runs it here")
+        }
+    }
+
+    func testARuntimeThatGivesTheRequirementHasNoReplacement() {
+        XCTAssertNil(WineVariant.cx.replacement(for: .direct3D12, on: version(26)))
+        for variant in WineVariant.allCases {
+            XCTAssertNil(variant.replacement(for: .none, on: version(26)))
+        }
     }
 
     func testEachRequirementIsAnsweredByItsOwnProperty() {
