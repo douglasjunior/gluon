@@ -96,7 +96,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   FEX emulated every x86 locked instruction with load/store exclusive loops; `ntdll-unix-macos-id-registers.patch`
   reports them ([0061](adr/0061-report-arm64-id-registers-on-macos.md)), which raised a contended 4-thread spin lock
   from 0.3M to 3.2M acquisitions/s, but BioShock through Steam with the patch (registers confirmed in its prefix)
-  froze and deadlocked as before. BioShock on `arm64` is parked; FEX invalidating translated code when memory
+  froze and deadlocked as before, and so did runs with `FEX_SMCCHECKS=none` and with `FEX_MULTIBLOCK=0`;
+  hardware TSO keeps x86 store order across threads (a message-passing test saw no violation). BioShock on `arm64` is
+  parked; FEX invalidating translated code when memory
   protections change ([FEX-Emu/FEX#6107](https://github.com/FEX-Emu/FEX/issues/6107)) is the next suspect. Batman:
   Arkham Origins was not run on `arm64`.
 - **BioShock (Steam 7670) runs in D3D10 and, with the lower DirectX option
