@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact. Runtimes it has to build are still published, by their input hash, when the signing secrets exist.
+        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact.
         required: true
 
 permissions:
@@ -29,35 +29,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Version of the test DMG (e.g. 0.2.0), used for its file name and the app's version. A manual run publishes no release; the DMG is a workflow artifact. Runtimes it has to build are still published, by their input hash, when the signing secrets exist.
-        required: true
-
-permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.event.release.tag_name || github.ref }}
-  cancel-in-progress: false
-
-jobs:
-  # Content-addressed runtimes (docs/adr/0021-content-addressed-prebuilt-runtime.md, docs/adr/0057-downloaded-runtimes-and-per-game-variant.md):
-  # reuses the release `runtime-<variant>-<hash12>` of each variant whose inputs are unchanged and builds, signs and
-  # publishes the others first. The `release` job needs it, so it does not run either for a runtime pre-release.
-  runtime:
-    name: Runtimes
-    # The runtime pre-releases themselves (tags runtime-<variant>-<hash12> and runtime-catalog) are not app releases.
-    # The ones runtime.yml creates with GITHUB_TOKEN start no workflow; this covers one published by hand.
-    if: ${{ !startsWith(github.event.release.tag_name, 'runtime-') }}
-    uses: ./.github/workflows/runtime.yml
-    with:
-      publish: true
-    secrets: inherit
-
   release:
     name: Build and upload DMG (${{ github.event.release.tag_name || inputs.version }})
     # The runtime pre-releases (tags runtime-<variant>-<hash12> and runtime-catalog) are not app releases. The ones
