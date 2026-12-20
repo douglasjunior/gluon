@@ -2695,8 +2695,20 @@ static void test_webpatch_failed_as_soon_as_a_script_holds_an_anchor_without_a_g
     GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 1U) == WEBPATCH_PENDING);
     GLUON_ASSERT(webpatch_tracker_on_script(&t, 6U, 2U) == WEBPATCH_FAILED);
     GLUON_ASSERT(t.ungated_anchors == 4U);
-    GLUON_ASSERT(webpatch_tracker_on_script(&t, 7U, 7U) == WEBPATCH_PENDING); /* already decided */
-    GLUON_ASSERT(t.outcome == WEBPATCH_FAILED && t.ungated_anchors == 4U);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 4U, 0U) == WEBPATCH_PENDING); /* already failed */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 7U, 7U) == WEBPATCH_OK);      /* a later script patches it */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 4U, 0U) == WEBPATCH_PENDING); /* ok is final */
+    GLUON_ASSERT(t.outcome == WEBPATCH_OK);
+}
+
+static void test_webpatch_anchor_patched_earlier_does_not_fail_in_a_later_script(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    webpatch_tracker_init(&t, &db);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 1U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 0U) == WEBPATCH_PENDING); /* names anchor 0, patched before */
+    GLUON_ASSERT(t.outcome == WEBPATCH_PENDING);
 }
 
 static void test_webpatch_not_failed_when_an_anchor_has_a_gated_and_an_ungated_occurrence(void) {
@@ -3824,6 +3836,7 @@ int main(void) {
     GLUON_RUN_TEST(test_webpatch_ok_once_every_anchor_is_patched);
     GLUON_RUN_TEST(test_webpatch_ok_wins_when_a_script_completes_the_set_with_an_ungated_anchor);
     GLUON_RUN_TEST(test_webpatch_failed_as_soon_as_a_script_holds_an_anchor_without_a_gate);
+    GLUON_RUN_TEST(test_webpatch_anchor_patched_earlier_does_not_fail_in_a_later_script);
     GLUON_RUN_TEST(test_webpatch_not_failed_when_an_anchor_has_a_gated_and_an_ungated_occurrence);
     GLUON_RUN_TEST(test_compat_layout_reads_tools_and_mappings);
     GLUON_RUN_TEST(test_compat_layout_survives_bad_pointers);

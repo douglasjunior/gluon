@@ -29,15 +29,17 @@ thing that says whether it holds an anchor.
 2. A gate is `(0,<mod>.<fn>)()` or `<fn>()` where `<fn>` is a bare identifier (not a method call) that an
    `import{...}from` clause of the same script binds, as `name` or `name as <fn>`. The nearest gate within
    `gate_scan_back` characters before an anchor is replaced.
-3. The outcome is `ok` once every anchor was patched in some script, `failed` as soon as a script holds an anchor none
-   of whose occurrences in it has a gate, and `pending` otherwise (Steam may serve its UI from the cache). No timer or
-   directory scan decides it, as in 0035.
+3. The outcome is `ok` once every anchor was patched in some script, `failed` as soon as a script holds an anchor that
+   no script so far has patched and none of whose occurrences in it has a gate, and `pending` otherwise (Steam may
+   serve its UI from the cache). Steam opens its scripts in any order, so an `ok` that comes later replaces a `failed`.
+   No timer or directory scan decides it, as in 0035.
 
 ### Consequences
 
 - Good: a UI update does not need a new anchor file; only a change of the gate's shape or of an anchor string does.
 - Bad: every UI script is read when Steam opens it (about 490 files, 103 MB, about 40 ms in total when measured), and a
-  script that holds an anchor string for another purpose without a gate marks the feature `failed`.
+  script that holds an anchor string for another purpose without a gate, opened before the script that patches that
+  anchor, reports `failed` until that script is opened.
 
 ## More Information
 

@@ -80,8 +80,8 @@ or in the section the feature links to:
    ([0065](adr/0065-find-steamui-scripts-by-content.md)). Steam names its UI scripts by the hash of their content and
    moves code between them, so every `.js` file under `steamui/` is read and the anchors are searched for in its text.
    A gate is `(0,<mod>.<fn>)()` or a call `<fn>()` of a function the script imports. The feature is `ok` once every
-   anchor was patched, `failed` as soon as a script holds an anchor with no gate before any of its occurrences, and
-   stays `pending` when Steam serves its UI from the cache and never opens the scripts.
+   anchor was patched, `failed` as soon as a script holds an anchor that no script has patched yet with no gate before any of its
+   occurrences (a later `ok` replaces it, since Steam opens the scripts in any order), and stays `pending` when Steam serves its UI from the cache and never opens the scripts.
 6. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every child
    process, keeping other libraries, so games and Wine never load it.
 7. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send

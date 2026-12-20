@@ -40,7 +40,8 @@ bool webpatch_apply(const char *input, size_t input_len, const AnchorDB *db, cha
 
 void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db);
 /* Records which anchors one script held and which of them it patched. Returns the new outcome when this call decided
- * it, WEBPATCH_PENDING otherwise. */
+ * it, WEBPATCH_PENDING otherwise: FAILED once a script holds an anchor that no script so far has patched, and OK once
+ * every anchor is patched, even after a FAILED. */
 WebpatchOutcome webpatch_tracker_on_script(WebpatchTracker *t, uint32_t anchors_seen, uint32_t anchors_patched);
 
 #endif

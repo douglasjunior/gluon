@@ -301,14 +301,19 @@ void webpatch_tracker_init(WebpatchTracker *t, const AnchorDB *db) {
 }
 
 WebpatchOutcome webpatch_tracker_on_script(WebpatchTracker *t, uint32_t anchors_seen, uint32_t anchors_patched) {
-    if (t->outcome != WEBPATCH_PENDING) return WEBPATCH_PENDING;
+    if (t->outcome == WEBPATCH_OK) return WEBPATCH_PENDING;
     t->patched_anchors |= anchors_patched;
-    const uint32_t ungated = anchors_seen & ~anchors_patched;
+    /* Steam opens its scripts in any order, so a script that patches an anchor may come after one that only names it:
+     * an anchor fails only while no script has patched it, and a later OK replaces a FAILED. */
+    const uint32_t ungated = anchors_seen & ~t->patched_anchors;
     if ((t->patched_anchors & t->required_anchors) == t->required_anchors) {
         t->outcome = WEBPATCH_OK;
-    } else if (ungated != 0) {
+        return WEBPATCH_OK;
+    }
+    if (t->outcome == WEBPATCH_PENDING && ungated != 0) {
         t->outcome = WEBPATCH_FAILED;
         t->ungated_anchors = ungated;
+        return WEBPATCH_FAILED;
     }
-    return t->outcome;
+    return WEBPATCH_PENDING;
 }
