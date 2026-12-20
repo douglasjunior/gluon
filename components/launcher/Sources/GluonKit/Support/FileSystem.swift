@@ -146,6 +146,11 @@ public enum FileSystem {
         return path
     }
 
+    /// The Z:\ form of a host path, as Wine sees it.
+    static func windowsPath(of hostPath: String) -> String {
+        "Z:" + hostPath.replacingOccurrences(of: "/", with: "\\")
+    }
+
     static func basename(_ path: String) -> String {
         guard let slash = path.lastIndex(of: "/") else { return path }
         return String(path[path.index(after: slash)...])
