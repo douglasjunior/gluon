@@ -167,4 +167,37 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(run(["runprogram", other]), 0)
         XCTAssertEqual(wineEnvironment["GLUON_D3D11"], "d3dmetal", "what the game gets")
     }
+
+    // MARK: The game's quirk arguments
+
+    private func runGame(_ args: [String], appId: String = "271590") -> Int32 {
+        run(["waitforexitandrun"] + args, env: environment(["SteamAppId": appId, "SteamGameId": appId]))
+    }
+
+    func testTheGameStartsWithItsQuirkSwitchOnceWhetherOrNotTheUserPassedIt() {
+        installRuntime(.cx)
+        XCTAssertEqual(runGame(["/g/PlayGTAV.exe", "-windowed"]), 0)
+        XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "/g/PlayGTAV.exe -windowed -nobattleye\n")
+        XCTAssertTrue(programLog.isEmpty)
+        XCTAssertEqual(runGame(["/g/PlayGTAV.exe", "-nobattleye"]), 0)
+        XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "/g/PlayGTAV.exe -nobattleye\n")
+    }
+
+    func testAProgramOfTheGamesWindowsGetsNoQuirkSwitch() {
+        installRuntime(.cx)
+        let env = environment(["SteamAppId": "271590", "SteamGameId": "271590"])
+        XCTAssertEqual(run(["runprogram", "/p/Launcher.lnk"], env: env), 0)
+        XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "start.exe /unix /p/Launcher.lnk\n")
+        XCTAssertEqual(run(["run", "/p/tool.exe"], env: env), 0)
+        XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "/p/tool.exe\n")
+    }
+
+    func testTheDryRunOfAGameShowsTheSwitchOnceAndNoneWithQuirksOff() {
+        installRuntime(.cx)
+        let ctx = makeContext(tmp, ["SteamAppId": "271590"])
+        var console: [String] = []
+        let ops = testOps(dryRun: true, stderr: { console.append($0) })
+        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/g/PlayGTAV.exe"], ctx: ctx, ops: ops), 0)
+        XCTAssertEqual(console.filter { $0.contains("quirk arguments -nobattleye") }.count, 1)
+    }
 }

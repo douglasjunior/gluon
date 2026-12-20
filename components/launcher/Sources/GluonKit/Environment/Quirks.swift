@@ -3,7 +3,8 @@ import Foundation
 /// Per-app fixes keyed by SteamAppId (Proton-style). Plain env entries are defaults (an exported variable wins);
 /// exeReplace swaps the program Steam asks for with the first existing candidate next to it, keeping extra args;
 /// variant is the runtime the game runs on unless the user chose one (`VariantResolver`); fexConfig sets FEX options
-/// for single programs of the game on the arm64 variant (`applyFexConfig`).
+/// for single programs of the game on the arm64 variant (`applyFexConfig`); arguments are switches the game's own
+/// command line gets (`extraArguments`).
 struct AppQuirk {
     var env: [String: String] = [:]
     /// Lowercased file name Steam asks for -> candidate paths relative to that file's directory, best first.
@@ -11,6 +12,8 @@ struct AppQuirk {
     var variant: WineVariant?
     /// Program file name, as FEX names its app config -> FEX option -> value.
     var fexConfig: [String: [String: String]] = [:]
+    /// Switches the launcher appends to the game's command line unless the user's own launch arguments name them.
+    var arguments: [String] = []
 }
 
 enum Quirks {
@@ -29,8 +32,10 @@ enum Quirks {
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
         "312660": AppQuirk(variant: .arm64),
-        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]]),
+        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"]),
     ]
+
+    // 271590 also starts without BattlEye with Rockstar's own -nobattleye switch; BattlEye does not run under Wine here.
 
     // MARK: Pure decisions
 
@@ -46,6 +51,15 @@ enum Quirks {
     /// The runtime the app's quirk asks for, or nil when it names none or quirks are off.
     static func variant(for appId: String, env: [String: String]) -> WineVariant? {
         isDisabled(env: env) ? nil : table[appId]?.variant
+    }
+
+    /// The quirk's switches that `args` (the program and the user's launch arguments) do not carry yet, in the table's
+    /// order. A switch counts as carried when an argument equals it, ignoring case: the user who passes it themselves
+    /// gets it once. Nothing when quirks are off.
+    static func extraArguments(for appId: String, args: [String], env: [String: String]) -> [String] {
+        guard !isDisabled(env: env) else { return [] }
+        let given = Set(args.dropFirst().map { $0.lowercased() })
+        return (table[appId]?.arguments ?? []).filter { !given.contains($0.lowercased()) }
     }
 
     /// A FEX app config holding `options`: the JSON FEX reads from `AppConfig/<program>.json`.

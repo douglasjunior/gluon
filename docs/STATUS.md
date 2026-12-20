@@ -353,7 +353,9 @@ about 0.8 s of CPU per frame, and with FEX's self-modifying-code checks off for 
 at 36–57 fps; the same option for the whole launch broke the launcher's Chromium (code 133), so it is set per program
 ([0066](adr/0066-per-program-fex-options-from-quirks.md)). Ruled out by measurement: the Steam overlay, Proton's
 `WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. BattlEye's `GTA5_BE.exe` exits with code 1 (no kernel
-driver under Wine); the Story Mode runs with the launch option `%command% -nobattleye`. On `cx` the installer stopped
+driver under Wine); the Story Mode runs with Rockstar's `-nobattleye` switch, which the game's quirk (`arguments`)
+appends to the command line, so the user needs no launch option (the quirk was added after the runs above and is not
+validated through Steam; the launch option was). On `cx` the installer stopped
 at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
 over long play, GTA IV (12210) through the same launcher.
 

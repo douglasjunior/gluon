@@ -90,4 +90,19 @@ final class QuirksTests: XCTestCase {
         XCTAssertEqual(exported["FEX_APP_CONFIG_LOCATION"], #"Z:\mine\"#)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp).cacheDir, "fex")))
     }
+
+    func testAGameGetsItsQuirkSwitchesUnlessTheUserPassedThemOrQuirksAreOff() {
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe"], env: [:]), ["-nobattleye"])
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe", "-windowed"], env: [:]),
+                       ["-nobattleye"])
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe", "-NoBattlEye"], env: [:]), [],
+                       "the user's own switch counts, in any case")
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe"],
+                                             env: ["GLUON_NO_QUIRKS": "1"]), [])
+        XCTAssertEqual(Quirks.extraArguments(for: "1", args: ["/g/a.exe"], env: [:]), [])
+    }
+
+    func testTheProgramItselfIsNotASwitch() {
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["-nobattleye"], env: [:]), ["-nobattleye"])
+    }
 }

@@ -146,7 +146,13 @@ public enum Launcher {
     private static func prepare(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) throws -> Prepared {
         // A program of the game's Windows is no game: the quirk that replaces the game's launcher must not replace it.
         let replaced = verb == .runProgram ? nil : Quirks.replaceExe(env: ctx.env, args: originalArgs, ops: ops)
-        let args = replaced?.args ?? originalArgs
+        var args = replaced?.args ?? originalArgs
+        // The game's own switches, from its quirk; a program of its Windows (`runprogram`) and the other verbs get none.
+        if verb == .waitForExitAndRun {
+            let extra = Quirks.extraArguments(for: Context.appId(ctx.env), args: args, env: ctx.env)
+            if !extra.isEmpty { ops.notice("gluon: quirk arguments \(extra.joined(separator: " "))\n") }
+            args += extra
+        }
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, hiding: game?.hidden, ops: ops)
