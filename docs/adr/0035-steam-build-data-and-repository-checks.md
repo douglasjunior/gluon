@@ -1,6 +1,6 @@
 # 0035 — Steam build data in anchor files, and what the repository checks enforce
 
-- Status: Amended by [0058](0058-steam-build-identified-by-steamclient-uuid.md), [0060](0060-build-dxmt-from-source.md)
+- Status: Amended by [0058](0058-steam-build-identified-by-steamclient-uuid.md), [0060](0060-build-dxmt-from-source.md), [0065](0065-find-steamui-scripts-by-content.md)
 - Date: 2026-12-07
 
 ## Context and Problem Statement

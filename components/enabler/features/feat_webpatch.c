@@ -57,33 +57,33 @@ static int open_patched_copy(int orig_fd, const char *data, size_t len) {
     return fd;
 }
 
-/* Names the anchors no listed script had a gate for. */
-static void describe_unpatched(uint32_t patched, char *detail, size_t cap) {
+/* Names the anchors a script held without any gate before them. */
+static void describe_ungated(uint32_t ungated, char *detail, size_t cap) {
     size_t n = (size_t)snprintf(detail, cap, "no gate found before");
     for (size_t i = 0; i < g_webpatch.db->webpatch_anchor_count && n < cap; i++) {
-        if (patched & ((uint32_t)1U << i)) continue;
+        if (!(ungated & ((uint32_t)1U << i))) continue;
         n += (size_t)snprintf(detail + n, cap - n, " '%s'", g_webpatch.db->webpatch_anchors[i]);
     }
 }
 
-static void record_outcome(int file_index, uint32_t anchors_patched) {
+static void record_outcome(uint32_t anchors_seen, uint32_t anchors_patched) {
     pthread_mutex_lock(&g_webpatch.lock);
-    WebpatchOutcome decided = webpatch_tracker_on_file(&g_webpatch.tracker, file_index, anchors_patched);
-    uint32_t patched = g_webpatch.tracker.patched_anchors;
+    WebpatchOutcome decided = webpatch_tracker_on_script(&g_webpatch.tracker, anchors_seen, anchors_patched);
+    uint32_t ungated = g_webpatch.tracker.ungated_anchors;
     pthread_mutex_unlock(&g_webpatch.lock);
     if (decided == WEBPATCH_OK) {
         enabler_report_ok(g_webpatch.cfg, k_feature, "all steamui anchors patched");
     } else if (decided == WEBPATCH_FAILED) {
         char detail[256];
-        describe_unpatched(patched, detail, sizeof(detail));
+        describe_ungated(ungated, detail, sizeof(detail));
         enabler_report_failed(g_webpatch.cfg, k_feature, detail);
     }
 }
 
-/* Returns a descriptor to the patched copy of a listed steamui script, or fd itself for any other file. */
+/* Returns a descriptor to the patched copy of a steamui script that has a gate to replace, or fd itself for any other
+ * file. */
 static int serve_patched(const char *path, int fd) {
-    int file_index = webpatch_target_file(path, g_webpatch.db);
-    if (file_index < 0) return fd;
+    if (!webpatch_is_steamui_script(path)) return fd;
 
     size_t len = 0;
     char *text = enabler_read_fd_bounded(fd, WEBPATCH_MAX_JS_BYTES, &len);
@@ -91,8 +91,9 @@ static int serve_patched(const char *path, int fd) {
     if (!text) return fd;
     char *patched = NULL;
     size_t patched_len = 0;
+    uint32_t anchors_seen = 0;
     uint32_t anchors_patched = 0;
-    bool applied = webpatch_apply(text, len, g_webpatch.db, &patched, &patched_len, &anchors_patched);
+    bool applied = webpatch_apply(text, len, g_webpatch.db, &patched, &patched_len, &anchors_seen, &anchors_patched);
     free(text);
     /* Running out of memory or failing to write the copy says nothing about the anchors: serve the original and leave
      * the outcome open. */
@@ -101,7 +102,7 @@ static int serve_patched(const char *path, int fd) {
         return fd;
     }
     if (!patched) {
-        record_outcome(file_index, 0);
+        if (anchors_seen != 0) record_outcome(anchors_seen, 0);
         return fd;
     }
     int patched_fd = open_patched_copy(fd, patched, patched_len);
@@ -110,7 +111,7 @@ static int serve_patched(const char *path, int fd) {
         gluon_log_error("webpatch: could not write the patched copy of %s", path);
         return fd;
     }
-    record_outcome(file_index, anchors_patched);
+    record_outcome(anchors_seen, anchors_patched);
     close(fd);
     return patched_fd;
 }
@@ -139,7 +140,7 @@ static int hook_openat(int dirfd, const char *path, int oflag, ...) {
 
 static FILE *hook_fopen(const char *path, const char *mode) {
     bool read_only = mode && mode[0] == 'r' && !strchr(mode, '+');
-    if (read_only && webpatch_target_file(path, g_webpatch.db) >= 0) {
+    if (read_only && webpatch_is_steamui_script(path)) {
         int fd = g_webpatch.orig_open(path, O_RDONLY | O_CLOEXEC, 0);
         if (fd >= 0) {
             fd = serve_patched(path, fd);
@@ -168,7 +169,8 @@ bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (!enabler_install_hooks(specs, sizeof(specs) / sizeof(specs[0]), detail, sizeof(detail))) {
         return enabler_report_failed(cfg, k_feature, detail);
     }
-    /* Undecided until Steam opens the listed scripts; it may never do so when its UI comes from the cache. */
+    /* Undecided until Steam opens the scripts that hold the anchors; it may never do so when its UI comes from the
+     * cache. */
     enabler_report_pending(cfg, k_feature, "awaiting steamui scripts");
     return true;
 }

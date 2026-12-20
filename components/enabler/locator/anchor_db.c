@@ -194,7 +194,6 @@ static const Field k_anchors[] = {
 };
 
 static const Field k_webpatch[] = {
-    STR_LIST("files", webpatch_files, webpatch_file_count, WEBPATCH_FILE_MAX),
     STR_LIST("anchors", webpatch_anchors, webpatch_anchor_count, WEBPATCH_ANCHOR_MAX),
     U32("gate_scan_back", webpatch_gate_scan_back),
     STR("replacement", webpatch_replacement),

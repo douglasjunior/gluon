@@ -8,13 +8,11 @@
 #include "locator/macho_identity.h"
 
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 4
+#define ANCHOR_SCHEMA_VERSION 5
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
     WEBPATCH_ANCHOR_MAX = 8,
-    /* webpatch.files entries. */
-    WEBPATCH_FILE_MAX = 4,
     /* Entries of each native_build_check string list. */
     NATIVE_BUILD_STRINGS_MAX = 4,
     /* Size of the stack buffer the WebUI hook gives Steam's request constructor. */
@@ -198,9 +196,6 @@ typedef struct {
     CegExtractAnchor ceg_extract;
     CegServicecallAnchor ceg_servicecall;
 
-    /* steamui scripts that must contain every webpatch anchor (by file name). */
-    char webpatch_files[WEBPATCH_FILE_MAX][ANCHOR_STR_MAX];
-    size_t webpatch_file_count;
     char webpatch_anchors[WEBPATCH_ANCHOR_MAX][ANCHOR_STR_MAX];
     size_t webpatch_anchor_count;
     uint32_t webpatch_gate_scan_back;

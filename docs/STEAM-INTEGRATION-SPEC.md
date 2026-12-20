@@ -47,7 +47,7 @@ fails with `AppError_46` / OS Error 260 ("Failed to spawn process" in `console_l
 
 ### What the Steam UI needs
 
-The compatibility UI in `steamui/sp.js` uses the `CompatManager` WebUI service, not the older
+The compatibility UI in the `steamui` scripts uses the `CompatManager` WebUI service, not the older
 `SteamClient.Apps.SpecifyCompatTool` (measured by searching all 271 JS files of build 1794536281). It calls:
 
 - `CompatManager.GetCompatTools#1`: request `{1: appid}`; response `{1: tools[], 2: aliases[], 3:
@@ -76,9 +76,12 @@ or in the section the feature links to:
 4. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
 5. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
-   compatibility gates, never changing files on disk. The anchor file names those scripts, because Steam moves UI code
-   between files across updates. The feature is `ok` once every gate is patched and `failed` once every named script was
-   opened without that; it stays `pending` when Steam serves its UI from the cache and never opens them.
+   compatibility gates, never changing files on disk
+   ([0065](adr/0065-find-steamui-scripts-by-content.md)). Steam names its UI scripts by the hash of their content and
+   moves code between them, so every `.js` file under `steamui/` is read and the anchors are searched for in its text.
+   A gate is `(0,<mod>.<fn>)()` or a call `<fn>()` of a function the script imports. The feature is `ok` once every
+   anchor was patched, `failed` as soon as a script holds an anchor with no gate before any of its occurrences, and
+   stays `pending` when Steam serves its UI from the cache and never opens the scripts.
 6. **`spawn_filter`**: remove the enabler from `DYLD_INSERT_LIBRARIES` and `STEAM_DYLD_INSERT_LIBRARIES` in every child
    process, keeping other libraries, so games and Wine never load it.
 7. **`terminate_fallback`**: when Steam's Stop cannot end a game started through Gluon (it is not an app bundle), send
@@ -184,7 +187,7 @@ would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsge
 
 Everything that depends on the Steam build lives in `components/enabler/anchors/<build>.json`, never in C code: the
 strings and scan windows that locate functions, the instruction constants the locators verify, the values no
-instruction shows, message ids and sizes, and the `steamui` anchors with the scripts that contain them. Values that
+instruction shows, message ids and sizes, and the `steamui` anchors. Values that
 instructions show (the compatibility manager's enabled flag, the tool vector, mapping and tool entry layout, the CEG
 job's offsets) are read from the code and are not in the file
 ([ADR 0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)).

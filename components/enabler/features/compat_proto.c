@@ -14,7 +14,7 @@ enum {
     PB_WIRE_FIXED32 = 5,
 };
 
-/* Field numbers of the CompatManager messages (measured in steamui/sp.js, see the spec). */
+/* Field numbers of the CompatManager messages (measured in the steamui scripts, see the spec). */
 enum {
     REQUEST_APPID = 1,
     SPECIFY_TOOL_NAME = 2,
