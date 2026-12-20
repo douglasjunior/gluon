@@ -40,7 +40,8 @@ public enum Launcher {
     private static func context(verb: Verb, args: [String], env: [String: String], ops: Ops) -> Context? {
         let appSupport = Context.appSupportDir(env: env)
         let appId = Context.appId(env)
-        let routing = D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
+        let routed = routingArguments(verb: verb, args: args, appSupport: appSupport, appId: appId)
+        let routing = D3D12Routing.decide(env: env, args: routed, cacheDir: Context.cacheDir(env: env), ops: ops)
         if verb == .waitForExitAndRun {
             GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.requirement = routing.requirement }
         }
@@ -58,6 +59,15 @@ public enum Launcher {
         }
         PendingRuntime.clear(appSupport: appSupport, appId: appId, ops: ops)
         return Context(resolution: resolution, env: env, routing: routing)
+    }
+
+    /// What `D3D12Routing` reads: the program Steam starts. A program Gluon.app opens in the game's Windows says nothing
+    /// about the game (a launcher built on a web engine can look like a Direct3D 12 title), and the game's runtime,
+    /// backends and prefix files must stay the game's, so it is the program the game last ran that decides.
+    private static func routingArguments(verb: Verb, args: [String], appSupport: String, appId: String) -> [String] {
+        guard verb == .runProgram else { return args }
+        let exe = GameState.load(appSupport: appSupport, appId: appId).exe
+        return exe.isEmpty ? [] : [exe]
     }
 
     // MARK: Launch
@@ -79,17 +89,17 @@ public enum Launcher {
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
-        if verb == .waitForExitAndRun && !ops.dryRun { return launchLogged(args: args, ctx: ctx, ops: ops) }
+        if verb.keepsLog && !ops.dryRun { return launchLogged(verb, args: args, ctx: ctx, ops: ops) }
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
-            guard verb == .waitForExitAndRun else {
+            guard verb.keepsLog else {
                 return runDirect(prepared.wine + prepared.args, env: prepared.env, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
-            var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: gameCommand(prepared, ctx: ctx),
+            var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: command(verb, prepared, ctx: ctx),
                                       actions: ops.actions)
             dryRun.cwd = prepared.replacedExeFolder
-            dryRun.log = logPath(ctx: ctx)
+            dryRun.log = logPath(verb, ctx: ctx)
             return report(dryRun)
         } catch {
             ops.fatal("gluon: \(error)\n")
@@ -97,10 +107,11 @@ public enum Launcher {
         }
     }
 
-    /// `waitforexitandrun` for real: the log opens before anything else, so that every notice of this launch lands in
-    /// it ahead of the game's output. The runtime stays locked against Gluon.app's updates until the game ends.
-    private static func launchLogged(args: [String], ctx: Context, ops: Ops) -> Int32 {
-        let path = logPath(ctx: ctx)
+    /// `waitforexitandrun` and `runprogram` for real: the log opens before anything else, so that every notice of this
+    /// launch lands in it ahead of the program's output. The runtime stays locked against Gluon.app's updates until
+    /// the program ends.
+    private static func launchLogged(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
+        let path = logPath(verb, ctx: ctx)
         let log: FileHandle
         do {
             log = try openLog(path, ctx: ctx, ops: ops)
@@ -114,7 +125,7 @@ public enum Launcher {
             lock = try RuntimeLock(runtime: ctx.root, mode: .shared)
         } catch RuntimeLock.Failure.busy {
             logged.fatal("gluon: Gluon.app is installing or removing the \(ctx.variant.rawValue) runtime; start the "
-                         + "game again when it has finished\n")
+                         + "\(verb == .runProgram ? "program" : "game") again when it has finished\n")
             return 1
         } catch {
             // A runtime Gluon cannot write to (a read-only development build) cannot be updated either.
@@ -123,7 +134,8 @@ public enum Launcher {
         }
         defer { withExtendedLifetime(lock) {} }
         do {
-            let prepared = try prepare(.waitForExitAndRun, args: args, ctx: ctx, ops: logged)
+            let prepared = try prepare(verb, args: args, ctx: ctx, ops: logged)
+            if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx) }
             return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
         } catch {
             logged.fatal("gluon: \(error)\n")
@@ -132,7 +144,8 @@ public enum Launcher {
     }
 
     private static func prepare(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) throws -> Prepared {
-        let replaced = Quirks.replaceExe(env: ctx.env, args: originalArgs, ops: ops)
+        // A program of the game's Windows is no game: the quirk that replaces the game's launcher must not replace it.
+        let replaced = verb == .runProgram ? nil : Quirks.replaceExe(env: ctx.env, args: originalArgs, ops: ops)
         let args = replaced?.args ?? originalArgs
         // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
         let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
@@ -166,8 +179,10 @@ public enum Launcher {
         return Spawn.run(cmd, env: env)
     }
 
-    private static func logPath(ctx: Context) -> String {
-        ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, lastRunLogName)
+    /// The game's log (GLUON_LOG_FILE moves it), or the program's: a program never writes into the game's log.
+    private static func logPath(_ verb: Verb, ctx: Context) -> String {
+        if verb == .runProgram { return ProgramRun.logPath(appSupport: ctx.appSupportDir) }
+        return ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, lastRunLogName)
     }
 
     /// Creates last-run.log (truncating the previous run's) and its folder.
@@ -176,6 +191,11 @@ public enum Launcher {
         let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
         if fd < 0 { throw OSErr.errno(errno, path) }
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    private static func command(_ verb: Verb, _ prepared: Prepared, ctx: Context) -> [String] {
+        verb == .runProgram ? WineCommand.start(wine: prepared.wine, args: prepared.args)
+                            : gameCommand(prepared, ctx: ctx)
     }
 
     /// The game goes through the bridge when the runtime ships it.
@@ -202,6 +222,19 @@ public enum Launcher {
                                          status: status, ctx: ctx, ops: ops)
         }
         return status
+    }
+
+    /// `runprogram`: Wine's shell starts the program, then the launcher stays (with the runtime locked) until the
+    /// prefix's wineserver ends. `start.exe /wait` would not do: it waits for a process it created itself, and Wine's
+    /// shell hands a shortcut to the shortcut handler, which starts the target without returning its process. The
+    /// server outlives its last program by a few seconds and also waits for what the program started, such as a game
+    /// its launcher opened. The program's status is not the launcher's: only a start that failed is.
+    private static func runProgramLogged(_ prepared: Prepared, log: FileHandle, ctx: Context) -> Int32 {
+        let started = Spawn.run(WineCommand.start(wine: prepared.wine, args: prepared.args), env: prepared.env,
+                                stdout: log)
+        guard started == 0 else { return started }
+        let wait = WineCommand.waitForServer(root: ctx.root, env: prepared.env, translation: ctx.variant.translation)
+        return Spawn.run(wait, env: prepared.env, stdout: log)
     }
 
     private static func report(_ dryRun: DryRunReport) -> Int32 {

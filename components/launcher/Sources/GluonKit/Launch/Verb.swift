@@ -1,11 +1,18 @@
-/// The verbs Steam passes to the compatibility tool: `gluon <verb> <program> [args...]`.
+/// The verbs Steam passes to the compatibility tool: `gluon <verb> <program> [args...]`, and `runprogram`, which only
+/// Gluon.app uses (`ProgramRun`).
 enum Verb: String {
     case waitForExitAndRun = "waitforexitandrun"
     case run
     case runInPrefix = "runinprefix"
     case getCompatPath = "getcompatpath"
     case getNativePath = "getnativepath"
+    /// Opens a program of the game's Windows (a Start menu shortcut or an executable, as a host path) the way
+    /// Windows' Start menu does, on the runtime, variant and settings of the game, until it has ended.
+    case runProgram = "runprogram"
 
     /// Path-translation queries: Gluon has no path mapping, so the argument is echoed back.
     var isPathQuery: Bool { self == .getCompatPath || self == .getNativePath }
+
+    /// Runs the program through the runtime lock and its own log: the game, and the program Gluon.app opens.
+    var keepsLog: Bool { self == .waitForExitAndRun || self == .runProgram }
 }

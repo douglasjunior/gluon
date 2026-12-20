@@ -35,7 +35,7 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 | `GLUON_RUNTIME_ROOT` | path | unset | Runs on the runtime in this folder (a development build such as `dist/runtimes/arm64`) instead of an installed one; its `share/gluon/variant` names the variant and wins over `GLUON_VARIANT`. A folder without that file stops the launch. |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the `cx` variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` (not `runprogram`, which always writes `last-program.log`) writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_GAME_DRIVE` | `0` | on | Diagnostic: `0` removes the game drive `S:`, so the game runs from its `Z:\Users\...` path and a path problem can be told from another one ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
@@ -194,6 +194,22 @@ moves `Documents`, `Saved Games`, `AppData/Local` and `AppData/Roaming` from the
 keeping the newer of two copies of a file and the other in `pfx/gluon-profile-backup`, and removes the mark. A launch
 that stops before that leaves the mark, and the next launch moves the saves. Anything else the game keeps in the prefix
 (registry, `ProgramData`) stays with the old prefix.
+
+## Open another program in a game's Windows
+
+On each game's card, Home lists the programs installed in that game's Wine prefix (**Other programs**), plus "Other
+program..." for any executable. Choosing one runs `gluon runprogram <host path> [args...]` on the runtime, variant and
+settings the game uses ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)). Use it for a launcher whose
+settings are out of reach when Steam starts it with the game (the Rockstar Games Launcher's cloud saves).
+
+- The list is the Start menu shortcuts of all users and of each real profile, then the Desktop, as Windows shows them,
+  without `.url` files and `Uninstall...` shortcuts. A game that never ran has no prefix and no entry.
+- Wine's own shell opens it (`start.exe /unix`), so a shortcut's target, arguments and working directory apply as on
+  Windows. The launcher stays, holding the runtime against updates, until the prefix's `wineserver` has ended.
+- The output is in `~/Library/Application Support/gluon/last-program.log` (one file, replaced by each program); the
+  game's `last-run.log` is untouched. A program records nothing about the game and has no Steam overlay or bridge.
+- Steam need not be running. The game may be running. Opening a program is refused while a `wineserver` runs in the
+  prefix on a variant other than the one the program would use.
 
 ## Valve's legacycompat files
 

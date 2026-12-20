@@ -281,7 +281,8 @@ render the game.
    start earlier or from elsewhere and never get them. The bridge sets neither when `STEAM_COMPAT_INSTALL_PATH` is
    missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
    the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
-   use the bridge and get no overlay.
+   use the bridge and get no overlay, and neither does `runprogram`, which is not a Steam verb: Gluon.app starts it
+   to open another program in a game's prefix ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)).
 3. In each process that inherits the insertion, the loader's constructor acts only when the process's program (argv[1]
    of the Wine process) is inside the game's install directory. Wine names a program the way it was started: the game,
    which Steam starts by its Unix path, as a Unix path (compared with `STEAM_COMPAT_INSTALL_PATH`, case-sensitive, both

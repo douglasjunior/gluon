@@ -343,6 +343,18 @@ check_launcher_chain() {
   [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
 }
 
+# `gluon runprogram` (Gluon.app's verb, ADR 0069) starts the program with Wine's shell, as a host path, with no Steam
+# bridge, and keeps its own log. The dry run says so without starting Wine.
+check_run_program() {
+  local report
+  report="$(GLUON_DRY_RUN=1 SteamAppId=1 STEAM_COMPAT_DATA_PATH="$PFX" "$LAUNCHER" runprogram /usr/bin/true 2>&1)" ||
+    { echo "the launcher's dry run failed"; return 1; }
+  grep -qx 'start.exe' <<<"$report" || { echo "the command does not run Wine's start.exe"; return 1; }
+  grep -qx '/unix' <<<"$report" || { echo "the program is not given as a host path (/unix)"; return 1; }
+  ! grep -q 'gluon_bridge' <<<"$report" || { echo "a program must not run behind the Steam bridge"; return 1; }
+  grep -q 'last-program.log$' <<<"$report" || { echo "the program does not have its own log"; return 1; }
+}
+
 # D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory
 # and DXMT follows it on the DLL path (ADR 0042). A stand-in GPTK folder (the x86_64-windows directory, no D3DMetal
 # files) makes the launcher route to D3DMetal without the imported toolkit. winemetal.dll exists only in DXMT, so the
@@ -603,6 +615,7 @@ main() {
   run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \
     gluon_wined3d "$SAMPLES/x87_callee_saved_test32.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
+  run_check "runprogram opens a program with Wine's shell and its own log" 1 "" check_run_program
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
   run_check "a game in a long library path starts from the game drive S:" 1 "" check_game_drive

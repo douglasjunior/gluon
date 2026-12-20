@@ -8,6 +8,17 @@ final class WineCommandTests: XCTestCase {
                        ["/usr/bin/arch", "-x86_64", "/usr/bin/env", "DYLD_FALLBACK_LIBRARY_PATH=/l:", "/rt/bin/wine"])
     }
 
+    func testTheShellStartsAHostPathAndTheServerWaitFollowsTheWinesWrapping() {
+        XCTAssertEqual(WineCommand.start(wine: ["/rt/bin/wine"], args: ["/p/a b.lnk", "-x"]),
+                       ["/rt/bin/wine", "start.exe", "/unix", "/p/a b.lnk", "-x"])
+        XCTAssertEqual(WineCommand.waitForServer(root: "/rt", env: [:], translation: .fex),
+                       ["/rt/bin/wineserver", "-w"])
+        XCTAssertEqual(WineCommand.waitForServer(root: "/rt", env: ["DYLD_FALLBACK_LIBRARY_PATH": "/l:"],
+                                                 translation: .rosetta),
+                       ["/usr/bin/arch", "-x86_64", "/usr/bin/env", "DYLD_FALLBACK_LIBRARY_PATH=/l:",
+                        "/rt/bin/wineserver", "-w"])
+    }
+
     func testFexRunsTheNativeWineDirectly() {
         XCTAssertEqual(WineCommand.wine(root: "/rt", env: ["DYLD_FALLBACK_LIBRARY_PATH": "/l:"], translation: .fex),
                        ["/rt/bin/wine"])
