@@ -35,7 +35,7 @@ static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     bool in_scope = g_native_build.os_types_compatible(g_native_build.running_os_type(), os_type);
     /* Steam calls the build check only behind that guard. */
     bool supports = !in_scope || g_native_build.build_supports_os(app_info, os_type);
-    return native_build_verdict(true, in_scope, supports);
+    return native_build_verdict(in_scope, supports);
 }
 
 static bool hook_platform_check(void *apps, uint32_t appid, bool host_platform) {

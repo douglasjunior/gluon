@@ -44,8 +44,9 @@ typedef struct {
 /* native_build_check (ADR 0064): Steam's check of whether an app runs natively on this platform, found among the
  * functions the invalid-platform tracking calls, and Steam's check of whether an app's build supports an OS type. */
 typedef struct {
-    /* Each invalid-platform tracking function names itself in its logs; they are the only callers that ask the
-     * platform check about the app's macOS build, within tracking_scan_window bytes of their start. */
+    /* Each invalid-platform tracking function names itself in its logs, at most tracking_scan_back bytes after its
+     * start; they are the only callers that ask the platform check about the app's macOS build, within the function
+     * (by the image's function starts) and at most tracking_scan_window bytes of its start. */
     char tracking_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t tracking_string_count;
     uint32_t tracking_scan_back;

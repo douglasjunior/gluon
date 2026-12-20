@@ -18,6 +18,7 @@ PURE_SRCS := \
 	core/enabler_process.c \
 	core/enabler_status.c \
 	locator/anchor_db.c \
+	locator/arm64_paths.c \
 	locator/arm64_values.c \
 	locator/macho_identity.c \
 	locator/macho_scan.c \

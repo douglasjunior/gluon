@@ -40,7 +40,7 @@ native already follows the global default the way Windows-only games do.
 2. Everything is located from Steam's code, with no address in the C and no symbol looked up. The locator reads the
    platform check, its app lookup, the build check and the guard Steam's app state puts before it, and proves the facts
    the hook relies on: that the macOS question comes only from the invalid-platform tracking, that both checks agree on
-   what an app is, and which OS type Steam asks about; any value it cannot read, or read on more than one path, fails
+   what an app is, and which OS type Steam asks about; any value it cannot read, or read with more than one value, fails
    the feature ([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md), step 5, lists what it proves and what is checked by
    hand). The anchor file (schema 4) holds the strings and the scan windows. The feature depends on `oslist_override`,
    which installs the Windows build of a game Steam does not count as native.

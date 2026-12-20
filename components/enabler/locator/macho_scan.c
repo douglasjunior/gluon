@@ -54,6 +54,11 @@ static bool is_return_or_indirect_jump(uint32_t insn) {
            (insn & 0xfffffbffu) == 0xd65f0bffu || (insn & 0xfefff800u) == 0xd61f0800u;
 }
 
+bool macho_insn_is_indirect_jump(uint32_t insn) {
+    /* BR Xn, and the pointer-authenticating BRAA/BRAB, BRAAZ/BRABZ */
+    return (insn & 0xfffffc1fu) == 0xd61f0000u || (insn & 0xfefff800u) == 0xd61f0800u;
+}
+
 static bool is_call(uint32_t insn) {
     /* BL, BLR Xn, and the pointer-authenticating BLRAA/BLRAB, BLRAAZ/BLRABZ */
     return (insn & 0xfc000000u) == 0x94000000u || (insn & 0xfffffc1fu) == 0xd63f0000u ||
@@ -144,10 +149,12 @@ uint32_t macho_insn_written_gprs(uint32_t insn) {
     if (load_store) return load_store_writes(insn);
     if (is_call(insn) || (insn & 0xff000000u) == 0xd4000000u) return GPR_CALL_CLOBBERED; /* calls, SVC and the like */
     if (macho_insn_leaves_straight_line(insn) || is_conditional_branch(insn)) return 0;
-    if ((insn & 0xfffff01fu) == 0xd503201fu) { /* HINT: the pointer authentication ones sign or check a register */
+    if ((insn & 0xfffff01fu) == 0xd503201fu) { /* HINT: a few of them write a fixed register */
         uint32_t op = (insn >> 5) & 0x7fu;
         if (op == 7 || (op >= 24 && op <= 31)) return gpr_bit(30); /* XPACLRI; PACIASP, AUTIASP and the like */
-        if (op >= 8 && op <= 15) return gpr_bit(17);               /* PACIA1716 and the like */
+        if (op == 8 || op == 10 || op == 12 || op == 14)
+            return gpr_bit(17);           /* PACIA1716, PACIB1716, AUTIA1716, AUTIB1716 */
+        if (op == 40) return gpr_bit(16); /* CHKFEAT X16 */
         return 0;
     }
     return gpr_bit(insn & 0x1fu); /* system instructions: MRS writes Rt; the others name no GPR there, or XZR */
@@ -284,18 +291,38 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
     return 0;
 }
 
-uint64_t macho_image_next_function(const MachoImage *img, uint64_t func_vm, uint64_t limit) {
-    uint64_t text_end = img->text_vmaddr + (img->text_size & ~(size_t)3);
-    if (limit > text_end) limit = text_end;
-    /* The function's own prologue spans its first two instructions at most. */
-    for (uint64_t pc = func_vm + 2 * ARM64_INSN_BYTES; pc < limit; pc += ARM64_INSN_BYTES) {
-        size_t start = 0;
-        if (function_starts_at(img->text, img->text_size, (size_t)(pc - img->text_vmaddr), &start)) {
-            uint64_t start_vm = img->text_vmaddr + start;
-            return start_vm > func_vm ? start_vm : limit;
+/* The next ULEB128 value at *p before end; false at the end or on a malformed one. */
+static bool read_uleb128(const uint8_t **p, const uint8_t *end, uint64_t *out) {
+    uint64_t value = 0;
+    for (unsigned shift = 0; *p < end && shift < 64; shift += 7) {
+        uint8_t byte = *(*p)++;
+        value |= (uint64_t)(byte & 0x7fu) << shift;
+        if (!(byte & 0x80u)) {
+            *out = value;
+            return true;
         }
     }
-    return limit;
+    return false;
+}
+
+bool macho_image_function_bounds(const MachoImage *img, uint64_t pc, uint64_t *start, uint64_t *end) {
+    const uint8_t *p = img->function_starts, *stop = p + img->function_starts_size;
+    uint64_t addr = img->image_vmaddr, delta = 0, found = 0;
+    if (!p) return false;
+    while (read_uleb128(&p, stop, &delta) && delta) {
+        addr += delta;
+        if (addr > pc) {
+            if (!found) return false;
+            *start = found;
+            *end = addr;
+            return true;
+        }
+        found = addr;
+    }
+    if (!found) return false;
+    *start = found;
+    *end = img->text_vmaddr + img->text_size;
+    return true;
 }
 
 bool macho_decode_adrp(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_page) {
@@ -438,12 +465,19 @@ uint32_t macho_encode_movz_w_imm16(uint8_t rd, uint16_t imm16) {
     return 0x52800000u | ((uint32_t)imm16 << 5) | (uint32_t)(rd & 31u);
 }
 
-/* Finds __TEXT,__text and __TEXT,__cstring. available is how many bytes after hdr may be read (a file), or 0 for an
- * image dyld mapped, whose load commands are trusted. */
-static bool find_text_sections(const struct mach_header_64 *hdr, size_t available, const struct section_64 **text,
-                               const struct section_64 **cstring) {
-    *text = NULL;
-    *cstring = NULL;
+/* The load commands an image is read from. */
+typedef struct {
+    const struct section_64 *text;
+    const struct section_64 *cstring;
+    const struct segment_command_64 *text_segment;
+    const struct segment_command_64 *linkedit;
+    const struct linkedit_data_command *function_starts;
+} ImageCommands;
+
+/* Finds __TEXT,__text, __TEXT,__cstring and the function starts. available is how many bytes after hdr may be read
+ * (a file), or 0 for an image dyld mapped, whose load commands are trusted. */
+static bool find_image_commands(const struct mach_header_64 *hdr, size_t available, ImageCommands *out) {
+    memset(out, 0, sizeof(*out));
     if (hdr->magic != MH_MAGIC_64) return false;
     if (available && sizeof(*hdr) + hdr->sizeofcmds > available) return false;
     const uint8_t *cmd = (const uint8_t *)(hdr + 1);
@@ -455,49 +489,67 @@ static bool find_text_sections(const struct mach_header_64 *hdr, size_t availabl
         const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
         if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__TEXT") == 0 &&
             sizeof(*seg) + (size_t)seg->nsects * sizeof(struct section_64) <= lc->cmdsize) {
+            out->text_segment = seg;
             const struct section_64 *sects = (const struct section_64 *)(seg + 1);
             for (uint32_t s = 0; s < seg->nsects; s++) {
-                if (strcmp(sects[s].sectname, "__text") == 0) *text = &sects[s];
-                if (strcmp(sects[s].sectname, "__cstring") == 0) *cstring = &sects[s];
+                if (strcmp(sects[s].sectname, "__text") == 0) out->text = &sects[s];
+                if (strcmp(sects[s].sectname, "__cstring") == 0) out->cstring = &sects[s];
             }
+        } else if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__LINKEDIT") == 0 && lc->cmdsize >= sizeof(*seg)) {
+            out->linkedit = seg;
+        } else if (lc->cmd == LC_FUNCTION_STARTS && lc->cmdsize >= sizeof(struct linkedit_data_command)) {
+            out->function_starts = (const struct linkedit_data_command *)lc;
         }
         cmd += lc->cmdsize;
     }
-    return *text && *cstring;
+    return out->text && out->cstring;
 }
 
 bool macho_image_from_header(const struct mach_header_64 *hdr, int64_t slide, MachoImage *out) {
     memset(out, 0, sizeof(*out));
-    const struct section_64 *text, *cstring;
-    if (!hdr || !find_text_sections(hdr, 0, &text, &cstring)) return false;
+    ImageCommands c;
+    if (!hdr || !find_image_commands(hdr, 0, &c)) return false;
     *out = (MachoImage){
-        .text = (const uint8_t *)(uintptr_t)(text->addr + (uint64_t)slide),
-        .text_size = (size_t)text->size,
-        .text_vmaddr = text->addr,
-        .cstring = (const uint8_t *)(uintptr_t)(cstring->addr + (uint64_t)slide),
-        .cstring_size = (size_t)cstring->size,
-        .cstring_vmaddr = cstring->addr,
+        .text = (const uint8_t *)(uintptr_t)(c.text->addr + (uint64_t)slide),
+        .text_size = (size_t)c.text->size,
+        .text_vmaddr = c.text->addr,
+        .cstring = (const uint8_t *)(uintptr_t)(c.cstring->addr + (uint64_t)slide),
+        .cstring_size = (size_t)c.cstring->size,
+        .cstring_vmaddr = c.cstring->addr,
         .slide = slide,
     };
+    /* dyld maps __LINKEDIT, where the function starts are, at its address. */
+    if (c.function_starts && c.linkedit && c.text_segment && c.function_starts->dataoff >= c.linkedit->fileoff) {
+        uint64_t vm = c.linkedit->vmaddr + (c.function_starts->dataoff - c.linkedit->fileoff);
+        out->function_starts = (const uint8_t *)(uintptr_t)(vm + (uint64_t)slide);
+        out->function_starts_size = c.function_starts->datasize;
+        out->image_vmaddr = c.text_segment->vmaddr;
+    }
     return true;
 }
 
 bool macho_image_from_file(const uint8_t *slice, size_t size, MachoImage *out) {
     memset(out, 0, sizeof(*out));
     const struct mach_header_64 *hdr = (const struct mach_header_64 *)slice;
-    const struct section_64 *text, *cstring;
-    if (size < sizeof(*hdr) || hdr->cputype != CPU_TYPE_ARM64 || !find_text_sections(hdr, size, &text, &cstring) ||
-        (uint64_t)text->offset + text->size > size || (uint64_t)cstring->offset + cstring->size > size) {
+    ImageCommands c;
+    if (size < sizeof(*hdr) || hdr->cputype != CPU_TYPE_ARM64 || !find_image_commands(hdr, size, &c) ||
+        (uint64_t)c.text->offset + c.text->size > size || (uint64_t)c.cstring->offset + c.cstring->size > size) {
         return false;
     }
     *out = (MachoImage){
-        .text = slice + text->offset,
-        .text_size = (size_t)text->size,
-        .text_vmaddr = text->addr,
-        .cstring = slice + cstring->offset,
-        .cstring_size = (size_t)cstring->size,
-        .cstring_vmaddr = cstring->addr,
+        .text = slice + c.text->offset,
+        .text_size = (size_t)c.text->size,
+        .text_vmaddr = c.text->addr,
+        .cstring = slice + c.cstring->offset,
+        .cstring_size = (size_t)c.cstring->size,
+        .cstring_vmaddr = c.cstring->addr,
     };
+    if (c.function_starts && c.text_segment &&
+        (uint64_t)c.function_starts->dataoff + c.function_starts->datasize <= size) {
+        out->function_starts = slice + c.function_starts->dataoff;
+        out->function_starts_size = c.function_starts->datasize;
+        out->image_vmaddr = c.text_segment->vmaddr;
+    }
     return true;
 }
 

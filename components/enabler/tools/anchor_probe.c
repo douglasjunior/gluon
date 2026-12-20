@@ -121,8 +121,7 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, cons
     const NativeBuildCheckLoc *n = &ctx->native_build_check;
     if (n->failure) return;
     printf("The build check's guard, in its caller (the hook calls these):\n");
-    printf("  os_type=0x%llx imports %s, os_compat=0x%llx imports %s\n", (u64)n->os_type_vm,
-           stub_name(slice, slice_size, n->os_type_vm), (u64)n->os_compat_vm,
+    printf("  os_type imports %s, os_compat imports %s\n", stub_name(slice, slice_size, n->os_type_vm),
            stub_name(slice, slice_size, n->os_compat_vm));
 }
 
