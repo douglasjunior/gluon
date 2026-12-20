@@ -8,13 +8,15 @@
 #include "locator/macho_identity.h"
 
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 3
+#define ANCHOR_SCHEMA_VERSION 4
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
     WEBPATCH_ANCHOR_MAX = 8,
     /* webpatch.files entries. */
     WEBPATCH_FILE_MAX = 4,
+    /* Entries of each native_build_check string list. */
+    NATIVE_BUILD_STRINGS_MAX = 4,
     /* Size of the stack buffer the WebUI hook gives Steam's request constructor. */
     ANCHOR_WEBUI_REQ_STACK_MAX = 512,
     /* Slots of the minimal message vtable compat_webui builds for its notification. */
@@ -38,6 +40,31 @@ typedef struct {
     uint32_t prologue_scan_back;
     uint32_t caller_scan_window;
 } OslistOverrideAnchor;
+
+/* native_build_check (ADR 0064): Steam's check of whether an app runs natively on this platform, found among the
+ * functions the invalid-platform tracking calls, and Steam's check of whether an app's build supports an OS type. */
+typedef struct {
+    /* Each invalid-platform tracking function names itself in its logs; they are the only callers that ask the
+     * platform check about the app's macOS build, within tracking_scan_window bytes of their start. */
+    char tracking_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
+    size_t tracking_string_count;
+    uint32_t tracking_scan_back;
+    uint32_t tracking_scan_window;
+    /* The platform check is the callee that reads every one of these appinfo keys, within platform_scan_window bytes
+     * of its start; it looks the app up in the same window. */
+    char platform_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
+    size_t platform_string_count;
+    uint32_t platform_scan_window;
+    uint32_t platform_caller_scan_back; /* where a caller sets the platform check's third argument before the call */
+    /* The build check is the one function that names every one of these OS values within build_scan_window bytes of
+     * its start. Steam's callers that pass it the app the lookup found guard the call, within build_caller_scan_back
+     * bytes before it, with Steam's comparison of the running OS type and the constant OS type they pass. */
+    char build_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
+    size_t build_string_count;
+    uint32_t build_scan_back;
+    uint32_t build_scan_window;
+    uint32_t build_caller_scan_back;
+} NativeBuildCheckAnchor;
 
 /* Build-pinned C++ layout constants that cannot be verified by ARM64 instruction decoding. */
 typedef struct {
@@ -163,6 +190,7 @@ typedef struct {
 
     CompatEnableAnchor compat_enable;
     OslistOverrideAnchor oslist_override;
+    NativeBuildCheckAnchor native_build_check;
     CompatWebuiAnchor compat_webui;
     TerminateAnchor terminate_fallback;
     CegExtractAnchor ceg_extract;

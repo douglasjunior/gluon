@@ -18,6 +18,7 @@ PURE_SRCS := \
 	core/enabler_process.c \
 	core/enabler_status.c \
 	locator/anchor_db.c \
+	locator/arm64_values.c \
 	locator/macho_identity.c \
 	locator/macho_scan.c \
 	locator/steamclient_locate.c \
@@ -26,6 +27,7 @@ PURE_SRCS := \
 	features/ceg_servicecall.c \
 	features/compat_proto.c \
 	features/env_filter.c \
+	features/native_build_policy.c \
 	features/terminate_policy.c \
 	features/compat_webui_layout.c \
 	features/webpatch_rules.c
@@ -44,6 +46,7 @@ RUNTIME_SRCS := \
 	features/feat_ceg_servicecall.c \
 	features/feat_compat_enable.c \
 	features/feat_compat_webui.c \
+	features/feat_native_build_check.c \
 	features/feat_oslist_override.c \
 	features/feat_spawn_filter.c \
 	features/feat_terminate.c \
@@ -64,21 +67,25 @@ $(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(D
 	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
 	codesign -f -s - $@ >/dev/null 2>&1
 
+# Mach-O reading only anchor_probe needs, on a file from disk: the unit tests run it, the dylib leaves it out.
+TOOL_SRCS := tools/macho_stubs.c
+
 probe: $(BUILD_DIR)/anchor_probe
 
-$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_INPUTS)
+$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(TOOL_SRCS) $(wildcard tools/*.h) $(PURE_INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
+	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(TOOL_SRCS) $(PURE_SRCS)
 
 test: $(BUILD_DIR)/enabler_test
 	$(BUILD_DIR)/enabler_test
 
-$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS) $(EFFECT_SRCS)
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(TOOL_SRCS) $(wildcard tools/*.h) \
+		$(PURE_INPUTS) $(EFFECT_SRCS)
 	mkdir -p $(BUILD_DIR)
-	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS) $(EFFECT_SRCS)
+	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(TOOL_SRCS) $(PURE_SRCS) $(EFFECT_SRCS)
 
 tidy:
-	$(call tidy,$(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
+	$(call tidy,$(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(TOOL_SRCS) tools/anchor_probe.c,$(CFLAGS))
 
 clean:
 	rm -rf $(BUILD_DIR)

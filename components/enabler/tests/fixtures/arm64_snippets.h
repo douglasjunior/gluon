@@ -200,4 +200,187 @@ static const uint32_t k_tool_loop_insns[] = {
 };
 enum { TOOL_LOOP_VALIDATOR_BL = 6, TOOL_LOOP_INDEX_ADD = 7, TOOL_LOOP_STRIDE_ADD = 9 };
 
+/* native_build_check in steamclient.dylib of Steam build 1797451042: the head of the invalid-platform tracking, the
+ * head of the platform check it calls, and the build check. Every adrp/add of a string and every bl is re-encoded. */
+static const uint32_t k_native_tracking_insns[] = {
+    0xd10103ffu, /* sub sp, sp, #0x40 */
+    0xa9024ff4u, /* stp x20, x19, [sp, #0x20] */
+    0xa9037bfdu, /* stp x29, x30, [sp, #0x30] */
+    0x9100c3fdu, /* add x29, sp, #0x30 */
+    0xaa0103f4u, /* mov x20, x1 */
+    0xaa0003f3u, /* mov x19, x0 */
+    0xb81ec3a1u, /* stur w1, [x29, #-0x14] */
+    0x90009d68u, /* adrp x8, (a global) */
+    0xf9468d08u, /* ldr x8, [x8, #0xd18] */
+    0xb9400108u, /* ldr w8, [x8] */
+    0x340000e8u, /* cbz w8, +0x1c */
+    0x90008760u, /* adrp x0, (the tracking string), re-encoded */
+    0x910e5800u, /* add x0, x0, (the tracking string), re-encoded */
+    0x910043e2u, /* add x2, sp, #0x10 */
+    0x52800081u, /* mov w1, #4 */
+    0x94000000u, /* bl (the profiler), re-encoded */
+    0x14000002u, /* b +8 */
+    0xd2800000u, /* mov x0, #0 */
+    0xf9000be0u, /* str x0, [sp, #0x10] */
+    0x34000254u, /* cbz w20, (further on) */
+    0x911a6260u, /* add x0, x19, #0x698 */
+    0xd10053a1u, /* sub x1, x29, #0x14 */
+    0x94000000u, /* bl (the set's remove), re-encoded */
+    0xf9418268u, /* ldr x8, [x19, #0x300] */
+    0x52876509u, /* mov w9, #0x3b28 */
+    0xb85ec3a1u, /* ldur w1, [x29, #-0x14] */
+    0x8b090100u, /* add x0, x8, x9 */
+    0x52800022u, /* mov w2, #1 */
+    0x94000000u, /* bl (the platform check), re-encoded */
+    0xd65f03c0u, /* ret (the real function goes on) */
+};
+enum {
+    NATIVE_TRACKING_STRING_ADRP = 11,
+    NATIVE_TRACKING_PROFILER_BL = 15,
+    NATIVE_TRACKING_SET_BL = 22,
+    NATIVE_TRACKING_CHECK_BL = 28
+};
+
+/* The platform check: the app cache pointer from a global slot, the app list at +0x1690 in it, prepare and find, then
+ * the platform's oslist and osarch keys. */
+static const uint32_t k_native_platform_insns[] = {
+    0xd10143ffu, /* sub sp, sp, #0x50 */
+    0xa9015ff8u, /* stp x24, x23, [sp, #0x10] */
+    0xa90257f6u, /* stp x22, x21, [sp, #0x20] */
+    0xa9034ff4u, /* stp x20, x19, [sp, #0x30] */
+    0xa9047bfdu, /* stp x29, x30, [sp, #0x40] */
+    0x910103fdu, /* add x29, sp, #0x40 */
+    0xaa0203f5u, /* mov x21, x2 */
+    0xaa0103f6u, /* mov x22, x1 */
+    0xaa0003f4u, /* mov x20, x0 */
+    0xf000aa68u, /* adrp x8, (the app cache slot), re-encoded */
+    0x913a6108u, /* add x8, x8, (the app cache slot), re-encoded */
+    0xf9400113u, /* ldr x19, [x8] */
+    0x5282d217u, /* mov w23, #0x1690 */
+    0x8b170260u, /* add x0, x19, x23 */
+    0x94000000u, /* bl (prepare), re-encoded */
+    0x8b170260u, /* add x0, x19, x23 */
+    0xaa1603e1u, /* mov x1, x22 */
+    0x94000000u, /* bl (find), re-encoded */
+    0xaa0003f3u, /* mov x19, x0 */
+    0xb4000540u, /* cbz x0, (further on) */
+    0xf90007ffu, /* str xzr, [sp, #0x8] */
+    0x910023e2u, /* add x2, sp, #0x8 */
+    0xaa1403e0u, /* mov x0, x20 */
+    0xaa1603e1u, /* mov x1, x22 */
+    0xaa1503e3u, /* mov x3, x21 */
+    0x94000000u, /* bl (the platform's keys), re-encoded */
+    0x910023e0u, /* add x0, sp, #0x8 */
+    0x94000000u, /* bl, re-encoded */
+    0xb0008e61u, /* adrp x1, (oslist), re-encoded */
+    0x911f4c21u, /* add x1, x1, (oslist), re-encoded */
+    0x94000000u, /* bl, re-encoded */
+    0xf0008d01u, /* adrp x1, (another string), re-encoded */
+    0x91025421u, /* add x1, x1, (another string), re-encoded */
+    0x94000000u, /* bl, re-encoded */
+    0xaa0003f5u, /* mov x21, x0 */
+    0x910023e0u, /* add x0, sp, #0x8 */
+    0x94000000u, /* bl, re-encoded */
+    0xb0008e61u, /* adrp x1, (osarch), re-encoded */
+    0x911f6821u, /* add x1, x1, (osarch), re-encoded */
+    0x94000000u, /* bl, re-encoded */
+    0xd65f03c0u, /* ret (the real function goes on) */
+};
+enum {
+    NATIVE_PLATFORM_SLOT_ADRP = 9,
+    NATIVE_PLATFORM_WAIT_BL = 14,
+    NATIVE_PLATFORM_FIND_BL = 17,
+    NATIVE_PLATFORM_OSLIST_ADRP = 28,
+    NATIVE_PLATFORM_OTHER_ADRP = 31,
+    NATIVE_PLATFORM_OSARCH_ADRP = 37
+};
+static const unsigned k_native_platform_other_bls[] = {25, 27, 30, 33, 36, 39};
+
+/* The build check: whether an app's build supports an OS type; it names the 64-bit and Apple silicon OS values. */
+static const uint32_t k_native_build_insns[] = {
+    0xa9be4ff4u, /* stp x20, x19, [sp, #-0x20]! */
+    0xa9017bfdu, /* stp x29, x30, [sp, #0x10] */
+    0x910043fdu, /* add x29, sp, #0x10 */
+    0xaa0103f3u, /* mov x19, x1 */
+    0xb9404808u, /* ldr w8, [x0, #0x48] */
+    0x7140091fu, /* cmp w8, #0x2, lsl #12 */
+    0x540000e1u, /* b.ne +0x1c */
+    0x11032e68u, /* add w8, w19, #0xcb */
+    0x7106511fu, /* cmp w8, #0x194 */
+    0x1a9f27e0u, /* cset w0, lo */
+    0xa9417bfdu, /* ldp x29, x30, [sp, #0x10] */
+    0xa8c24ff4u, /* ldp x20, x19, [sp], #0x20 */
+    0xd65f03c0u, /* ret */
+    0xaa0003f4u, /* mov x20, x0 */
+    0xaa1303e0u, /* mov x0, x19 */
+    0x12800a21u, /* mov w1, #-0x52 */
+    0x94000000u, /* bl (OSTypesAreCompatible), re-encoded */
+    0x34000360u, /* cbz w0, (further on) */
+    0xf9402280u, /* ldr x0, [x20, #0x40] */
+    0xd000a868u, /* adrp x8, (a key symbol) */
+    0xb9412101u, /* ldr w1, [x8, #0x120] */
+    0x52800002u, /* mov w2, #0 */
+    0x94000000u, /* bl, re-encoded */
+    0xb4fffe60u, /* cbz x0, (back) */
+    0xd000a868u, /* adrp x8, (a key symbol) */
+    0xb940c901u, /* ldr w1, [x8, #0xc8] */
+    0x94000000u, /* bl, re-encoded */
+    0xd0008de1u, /* adrp x1, (another string), re-encoded */
+    0x91025421u, /* add x1, x1, (another string), re-encoded */
+    0x94000000u, /* bl, re-encoded */
+    0x39400008u, /* ldrb w8, [x0] */
+    0x34000248u, /* cbz w8, (further on) */
+    0xaa0003f4u, /* mov x20, x0 */
+    0x90008f41u, /* adrp x1, (macos64), re-encoded */
+    0x913c7c21u, /* add x1, x1, (macos64), re-encoded */
+    0x94000000u, /* bl (strstr), re-encoded */
+    0xb50000c0u, /* cbnz x0, (true) */
+    0x90008f41u, /* adrp x1, (macosapplesilicon), re-encoded */
+    0x913c9c21u, /* add x1, x1, (macosapplesilicon), re-encoded */
+    0xaa1403e0u, /* mov x0, x20 */
+    0x94000000u, /* bl (strstr), re-encoded */
+    0xb4000060u, /* cbz x0, (false) */
+    0x52800020u, /* mov w0, #1 */
+    0xd65f03c0u, /* ret (the real function goes on) */
+};
+enum { NATIVE_BUILD_OTHER_ADRP = 27, NATIVE_BUILD_MACOS64_ADRP = 33, NATIVE_BUILD_APPLE_SILICON_ADRP = 37 };
+static const unsigned k_native_build_bls[] = {16, 22, 26, 29, 35, 40};
+
+/* A caller of the build check (Steam's app state): it keeps what find returned in x23 and passes it to the build
+ * check. */
+static const uint32_t k_native_caller_insns[] = {
+    0x94000000u, /* bl (find), re-encoded */
+    0xaa0003f7u, /* mov x23, x0 */
+    0xb40007e0u, /* cbz x0, (further on) */
+    0xaa1603e0u, /* mov x0, x22 */
+    0xaa1503e1u, /* mov x1, x21 */
+    0x52800002u, /* mov w2, #0 */
+    0x94000000u, /* bl (the platform check), re-encoded */
+    0x37000080u, /* tbnz w0, #0, +0x10 */
+    0xb9400668u, /* ldr w8, [x19, #0x4] */
+    0x321c0108u, /* orr w8, w8, #0x10 */
+    0xb9000668u, /* str w8, [x19, #0x4] */
+    0xb0008e61u, /* adrp x1, (another string), re-encoded */
+    0x913b2421u, /* add x1, x1, (another string), re-encoded */
+    0xaa1703e0u, /* mov x0, x23 */
+    0x94000000u, /* bl, re-encoded */
+    0x34000180u, /* cbz w0, (further on) */
+    0x94000000u, /* bl (GetOSType), re-encoded */
+    0x12800a21u, /* mov w1, #-0x52 */
+    0x94000000u, /* bl (OSTypesAreCompatible), re-encoded */
+    0x34000100u, /* cbz w0, (further on) */
+    0xaa1703e0u, /* mov x0, x23 */
+    0x12800a21u, /* mov w1, #-0x52 */
+    0x94000000u, /* bl (the build check), re-encoded */
+    0xd65f03c0u, /* ret (the real function goes on) */
+};
+enum {
+    NATIVE_CALLER_FIND_BL = 0,
+    NATIVE_CALLER_PLATFORM_BL = 6,
+    NATIVE_CALLER_OTHER_ADRP = 11,
+    NATIVE_CALLER_APP_TO_X0 = 20,
+    NATIVE_CALLER_BUILD_BL = 22
+};
+static const unsigned k_native_caller_other_bls[] = {14, 16, 18};
+
 #endif

@@ -73,6 +73,14 @@ public enum WineVariant: String, CaseIterable, Codable, Sendable {
         isSupported(on: version) && satisfies(requirement)
     }
 
+    /// The runtime a game that requires `requirement` runs on when this runtime is the suggestion: the first runtime
+    /// that runs it on this macOS. Nil when this runtime gives the game what it requires, or when no runtime runs it
+    /// here. The one rule behind a launch's choice and the setup's DirectX 12 note.
+    public func replacement(for requirement: RuntimeRequirement, on version: OperatingSystemVersion) -> WineVariant? {
+        guard !satisfies(requirement) else { return nil }
+        return Self.allCases.first { $0.runs(requiring: requirement, on: version) }
+    }
+
     /// msync is part of CodeWeavers' Wine; WineHQ Wine has no such option.
     var hasMsync: Bool { self == .cx }
 

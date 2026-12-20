@@ -4,6 +4,7 @@
 
 #include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
+#include "tools/macho_stubs.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
@@ -74,10 +75,24 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                c->path_offset, c->appid_offset, c->guid_drm_offset, c->guid_split_offset, c->guid_merge_offset,
                c->flags_offset);
     }
+    const NativeBuildCheckLoc *n = &ctx->native_build_check;
+    if (print_result("native_build_check", n->failure)) {
+        printf("  platform_check=0x%llx build_check=0x%llx os_type=0x%llx os_compat=0x%llx\n",
+               (u64)n->platform_check_vm, (u64)n->build_check_vm, (u64)n->os_type_vm, (u64)n->os_compat_vm);
+        printf("  read from the code: app_cache_slot=0x%llx app_list_offset=%u app_cache_wait=0x%llx "
+               "app_list_find=0x%llx build_os_type=%d\n",
+               (u64)n->app_cache_slot_vm, n->app_list_offset, (u64)n->app_cache_wait_vm, (u64)n->app_list_find_vm,
+               n->build_os_type);
+    }
+}
+
+static const char *stub_name(const uint8_t *slice, size_t slice_size, uint64_t stub) {
+    const char *name = stub ? macho_stub_import_name(slice, slice_size, stub) : NULL;
+    return name ? name : "(not a stub)";
 }
 
 /* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
-static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
+static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, const uint8_t *slice, size_t slice_size) {
     const CompatWebuiUnverifiedLayout *l = &db->compat_webui.unverified_layout;
     const CompatWebuiLoc *w = &ctx->compat_webui;
     printf("\n=== Not verifiable by the probe: check these (docs/ANCHOR-MAINTENANCE.md, step 5) ===\n");
@@ -103,6 +118,11 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            l->vtable_type_name_slot, l->vtable_serialize_slot);
     printf("libc++ std::string, in any code reading a message target name:\n");
     printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
+    const NativeBuildCheckLoc *n = &ctx->native_build_check;
+    printf("The build check's guard, in its caller (the hook calls these):\n");
+    printf("  os_type=0x%llx imports %s, os_compat=0x%llx imports %s\n", (u64)n->os_type_vm,
+           stub_name(slice, slice_size, n->os_type_vm), (u64)n->os_compat_vm,
+           stub_name(slice, slice_size, n->os_compat_vm));
 }
 
 static bool load_anchors(const char *path, AnchorDB *db) {
@@ -184,9 +204,10 @@ int main(int argc, char **argv) {
     SteamclientCtx ctx;
     steamclient_locate_all(&steamclient, &db, &ctx);
     print_verified(&db, &ctx);
-    print_unverified(&db, &ctx);
+    print_unverified(&db, &ctx, slice, slice_size);
     bool service_located = probe_steamservice(argv[1], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
-                   !ctx.terminate.failure && !ctx.ceg_extract.failure && service_located && uuid_matches;
+                   !ctx.terminate.failure && !ctx.ceg_extract.failure && !ctx.native_build_check.failure &&
+                   service_located && uuid_matches;
     return located ? 0 : 1;
 }

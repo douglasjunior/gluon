@@ -1,6 +1,7 @@
 public enum EnablerFeature: Equatable, Hashable, Comparable {
     case compatEnable
     case oslistOverride
+    case nativeBuildCheck
     case compatWebui
     case webpatch
     case spawnFilter
@@ -13,6 +14,7 @@ public enum EnablerFeature: Equatable, Hashable, Comparable {
         switch rawValue {
         case "compat_enable": self = .compatEnable
         case "oslist_override": self = .oslistOverride
+        case "native_build_check": self = .nativeBuildCheck
         case "compat_webui": self = .compatWebui
         case "webpatch": self = .webpatch
         case "spawn_filter": self = .spawnFilter
@@ -27,6 +29,7 @@ public enum EnablerFeature: Equatable, Hashable, Comparable {
         switch self {
         case .compatEnable: return "compat_enable"
         case .oslistOverride: return "oslist_override"
+        case .nativeBuildCheck: return "native_build_check"
         case .compatWebui: return "compat_webui"
         case .webpatch: return "webpatch"
         case .spawnFilter: return "spawn_filter"

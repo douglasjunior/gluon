@@ -1,7 +1,14 @@
 import Foundation
 import GluonCore
+import GluonKit
 
 extension AppModel {
+    /// The runtime the DirectX 12 screen speaks for: the one chosen in setup, else the default.
+    var directXVariant: WineVariant { inSetup ? setupVariant ?? defaultVariant : defaultVariant }
+
+    /// Where DirectX 12 games run instead of that runtime; nil when it runs them itself.
+    var directXNote: String? { directXVariant.directXNote(on: macOS) }
+
     func importGptk(_ url: URL) {
         gptkImport.busy = true
         gptkImport.error = nil

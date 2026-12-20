@@ -5,6 +5,7 @@ extension EnablerFeature {
         switch self {
         case .compatEnable: return L("Steam Play enablement")
         case .oslistOverride: return L("Windows-only game install gate")
+        case .nativeBuildCheck: return L("Default tool for 32-bit Mac games")
         case .compatWebui: return L("Compatibility picker routes")
         case .webpatch: return L("Compatibility UI panels")
         case .spawnFilter: return L("Child process environment filter")

@@ -65,16 +65,29 @@ struct Modal<Content: View>: View {
 }
 
 struct Banner: View {
-    var text: LocalizedStringKey
-    var lines: [LocalizedStringKey] = []
-    var icon = "info.circle.fill"
+    private let text: Text
+    private let lines: [Text]
+    private let icon: String
+
+    init(text: LocalizedStringKey, lines: [LocalizedStringKey] = [], icon: String = "info.circle.fill") {
+        self.text = Text(text)
+        self.lines = lines.map { Text($0) }
+        self.icon = icon
+    }
+
+    /// Text that is already localized, shown as it is.
+    init(verbatim text: String, icon: String = "info.circle.fill") {
+        self.text = Text(verbatim: text)
+        self.lines = []
+        self.icon = icon
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).foregroundColor(Theme.blue)
             VStack(alignment: .leading, spacing: 4) {
-                Text(text).foregroundColor(Theme.text1)
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in Text(line).foregroundColor(Theme.text1) }
+                text.foregroundColor(Theme.text1)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in line.foregroundColor(Theme.text1) }
             }.font(.system(size: 13))
             Spacer()
         }
