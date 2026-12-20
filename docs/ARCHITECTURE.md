@@ -138,7 +138,10 @@ d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git 
 The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed
 by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is
 replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's
-directory, and the swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing`
+directory, and the swap is a notice at the top of `last-run.log`), a runtime variant, and, on the `arm64` variant, FEX
+options for single programs of the game (written as FEX app configs to `~/Library/Caches/gluon/fex/<appid>/`, which
+`FEX_APP_CONFIG_LOCATION` names, [ADR 0066](adr/0066-per-program-fex-options-from-quirks.md)). The table owns nothing
+else. After it, `D3D12Routing`
 (a separate launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and
 sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11`
 already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12,

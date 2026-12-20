@@ -33,6 +33,7 @@ public enum EnvKey {
 
     // DXMT and Vulkan
     static let dxmtShaderCachePath = "DXMT_SHADER_CACHE_PATH"
+    static let fexAppConfigLocation = "FEX_APP_CONFIG_LOCATION"
     static let dxmtLogLevel = "DXMT_LOG_LEVEL"
     static let vkDriverFiles = "VK_DRIVER_FILES"
 

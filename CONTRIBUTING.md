@@ -82,8 +82,9 @@ Steam is integrated, signing, dependency pinning and so on). Read the relevant A
 
 ## Adding a per-game quirk
 
-Quirks are Proton-style per-app fixes keyed by Steam app id: environment defaults (an exported variable wins) and
-optionally `exe_replace` (run another executable instead of a broken launcher).
+Quirks are Proton-style per-app fixes keyed by Steam app id: environment defaults (an exported variable wins),
+optionally `exe_replace` (run another executable instead of a broken launcher), a runtime variant, and FEX options for
+single programs on the `arm64` variant (`fexConfig`).
 
 - The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Environment/Quirks.swift` (`Quirks.table`).
 - Add the entry with a one-line comment explaining why, add or adjust a test in

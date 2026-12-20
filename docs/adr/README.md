@@ -79,3 +79,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0063](0063-app-release-builds-no-runtime.md) | The app release builds no runtime | Accepted | 2026-12-19 |
 | [0064](0064-mac-builds-that-cannot-run-do-not-count-as-native.md) | A Mac build that cannot run on this macOS does not count as native | Proposed | 2026-12-19 |
 | [0065](0065-find-steamui-scripts-by-content.md) | Steam's UI scripts are found by content, and a gate may be a call of an imported function | Proposed | 2026-12-20 |
+| [0066](0066-per-program-fex-options-from-quirks.md) | Per-program FEX options come from the quirk table | Proposed | 2026-12-20 |

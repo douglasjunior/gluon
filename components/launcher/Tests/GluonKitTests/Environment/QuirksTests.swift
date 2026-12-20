@@ -58,4 +58,36 @@ final class QuirksTests: XCTestCase {
         XCTAssertNil(Quirks.variant(for: "312660", env: ["GLUON_NO_QUIRKS": "1"]))
         XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
     }
+
+    func testFexOptionsBecomeOneJsonConfigPerProgram() {
+        XCTAssertEqual(Quirks.fexAppConfig(["SMCChecks": "none", "Multiblock": "0"]),
+                       "{\n  \"Config\": {\n    \"Multiblock\": \"0\",\n    \"SMCChecks\": \"none\"\n  }\n}\n")
+    }
+
+    func testFexConfigIsWrittenForTheGameAndFexIsPointedAtIt() {
+        let ctx = makeContext(tmp, variant: .arm64)
+        var env = ["SteamAppId": "271590"]
+        Quirks.applyFexConfig(ctx: ctx, env: &env, ops: testOps(stderr: { _ in }))
+        let dir = FileSystem.join(ctx.cacheDir, "fex", "271590")
+        XCTAssertEqual(env["FEX_APP_CONFIG_LOCATION"], FileSystem.windowsPath(of: dir) + "\\")
+        XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(dir, "AppConfig/GTA5.exe.json")) ?? [], as: UTF8.self),
+                       Quirks.fexAppConfig(["SMCChecks": "none"]))
+    }
+
+    func testFexConfigNeedsFexAQuirkAndNoChoiceOfTheUser() {
+        let ops = testOps(stderr: { _ in })
+        var cx = ["SteamAppId": "271590"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .cx), env: &cx, ops: ops)
+        XCTAssertNil(cx["FEX_APP_CONFIG_LOCATION"])
+        var other = ["SteamAppId": "424242"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &other, ops: ops)
+        XCTAssertNil(other["FEX_APP_CONFIG_LOCATION"])
+        var off = ["SteamAppId": "271590", "GLUON_NO_QUIRKS": "1"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &off, ops: ops)
+        XCTAssertNil(off["FEX_APP_CONFIG_LOCATION"])
+        var exported = ["SteamAppId": "271590", "FEX_APP_CONFIG_LOCATION": #"Z:\mine\"#]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &exported, ops: ops)
+        XCTAssertEqual(exported["FEX_APP_CONFIG_LOCATION"], #"Z:\mine\"#)
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp).cacheDir, "fex")))
+    }
 }

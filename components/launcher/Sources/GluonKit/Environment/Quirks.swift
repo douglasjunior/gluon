@@ -2,12 +2,15 @@ import Foundation
 
 /// Per-app fixes keyed by SteamAppId (Proton-style). Plain env entries are defaults (an exported variable wins);
 /// exeReplace swaps the program Steam asks for with the first existing candidate next to it, keeping extra args;
-/// variant is the runtime the game runs on unless the user chose one (`VariantResolver`).
+/// variant is the runtime the game runs on unless the user chose one (`VariantResolver`); fexConfig sets FEX options
+/// for single programs of the game on the arm64 variant (`applyFexConfig`).
 struct AppQuirk {
     var env: [String: String] = [:]
     /// Lowercased file name Steam asks for -> candidate paths relative to that file's directory, best first.
     var exeReplace: [String: [String]] = [:]
     var variant: WineVariant?
+    /// Program file name, as FEX names its app config -> FEX option -> value.
+    var fexConfig: [String: [String: String]] = [:]
 }
 
 enum Quirks {
@@ -16,6 +19,8 @@ enum Quirks {
     // 1496790 Gotham Knights (UE4, D3D12 only) behind a 32-bit EOS bootstrapper: no D3D12 file name in its install and a
     // packed engine config, so automatic detection cannot see it.
     // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
+    // 271590 GTA V Legacy: its code protection keeps writing into pages of GTA5.exe that hold code, and FEX's page
+    // tracking retranslated them every frame (1 fps). Only GTA5.exe: the Rockstar launcher's Chromium JIT needs it.
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
         "1496790": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
@@ -24,6 +29,7 @@ enum Quirks {
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
         "312660": AppQuirk(variant: .arm64),
+        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]]),
     ]
 
     // MARK: Pure decisions
@@ -40,6 +46,18 @@ enum Quirks {
     /// The runtime the app's quirk asks for, or nil when it names none or quirks are off.
     static func variant(for appId: String, env: [String: String]) -> WineVariant? {
         isDisabled(env: env) ? nil : table[appId]?.variant
+    }
+
+    /// A FEX app config holding `options`: the JSON FEX reads from `AppConfig/<program>.json`.
+    static func fexAppConfig(_ options: [String: String]) -> String {
+        let lines = options.keys.sorted().map { "    \(jsonString($0)): \(jsonString(options[$0]!))" }
+        return "{\n  \"Config\": {\n" + lines.joined(separator: ",\n") + "\n  }\n}\n"
+    }
+
+    private static func jsonString(_ text: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]),
+              let json = String(bytes: data, encoding: .utf8) else { return "\"\"" }
+        return json
     }
 
     /// Candidate programs (full paths, best first) that replace `program`, per the app's exe_replace rules.
@@ -64,6 +82,27 @@ enum Quirks {
             return ([candidate] + args.dropFirst(), FileSystem.dirname(candidate))
         }
         return nil
+    }
+
+    /// Writes the app's FEX options as FEX app configs in a folder of the app's own and points FEX at it, on the arm64
+    /// variant. FEX reads `<FEX_APP_CONFIG_LOCATION>/AppConfig/<program>.json` for each program it starts, so the
+    /// options reach only the programs the quirk names. An exported FEX_APP_CONFIG_LOCATION wins; GLUON_NO_QUIRKS=1
+    /// writes nothing. A folder that cannot be written leaves FEX on its defaults. FEX would put its portable folder in
+    /// front of a path that does not start with "/", which the Z:\ form does not; Gluon never runs FEX portable.
+    static func applyFexConfig(ctx: Context, env: inout [String: String], ops: Ops) {
+        let appId = Context.appId(env)
+        guard ctx.variant.translation == .fex, !isDisabled(env: env), env[EnvKey.fexAppConfigLocation] == nil,
+              let programs = table[appId]?.fexConfig, !programs.isEmpty else { return }
+        let dir = FileSystem.join(ctx.cacheDir, "fex", appId)
+        do {
+            try ops.createDirectories(FileSystem.join(dir, "AppConfig"))
+            for (program, options) in programs {
+                try ops.writeFile(FileSystem.join(dir, "AppConfig", program + ".json"), fexAppConfig(options))
+            }
+            env[EnvKey.fexAppConfigLocation] = FileSystem.windowsPath(of: dir) + "\\"
+        } catch {
+            ops.notice("gluon: could not write the FEX options of app \(appId): \(error)\n")
+        }
     }
 
     /// Sets the app's table defaults for the variables the user has not exported (an exported variable always wins).

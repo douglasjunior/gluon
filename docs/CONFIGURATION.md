@@ -57,7 +57,9 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 
 Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
 (default `~/Library/Caches/gluon/dxmt/<variant>/<appid>`), `DXMT_LOG_LEVEL` (default `error`) and, on the `arm64`
-variant, `LMISXH_AKMOCL_EFLAGS` (default `0`). That last one is FEX-darwin's switch for carrying the extra emulated
+variant, `FEX_APP_CONFIG_LOCATION` (set only for games whose quirk has FEX options, to
+`~/Library/Caches/gluon/fex/<appid>/`, [ADR 0066](adr/0066-per-program-fex-options-from-quirks.md)) and
+`LMISXH_AKMOCL_EFLAGS` (default `0`). That last one is FEX-darwin's switch for carrying the extra emulated
 EFLAGS bits (PF, AF, DF) across context syncs: WineHQ's ARM64EC thread context holds only NZCV and TF, so with `0` FEX
 keeps its own values instead of reloading those bits from the context.
 

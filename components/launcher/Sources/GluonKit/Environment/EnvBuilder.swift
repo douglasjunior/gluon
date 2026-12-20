@@ -16,6 +16,7 @@ enum EnvBuilder {
         var env = input
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.applyDefaults(env: &env)
+        Quirks.applyFexConfig(ctx: ctx, env: &env, ops: ops)
         D3D12Routing.apply(ctx.routing, variant: ctx.variant, env: &env, ops: ops)
 
         let backends = selectBackends(ctx: ctx, env: &env, ops: ops)
