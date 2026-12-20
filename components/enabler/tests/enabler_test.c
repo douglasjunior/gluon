@@ -15,6 +15,7 @@
 #include "gluon_test.h"
 #include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
+#include "tools/macho_stubs.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
@@ -1155,7 +1156,7 @@ enum {
     NATIVE_BUILD_INDEX = 100,
     NATIVE_SPARE_INDEX = 160, /* room for another function a test adds */
     NATIVE_CALLER_INDEX = 170,
-    NATIVE_PREPARE_INDEX = 200,
+    NATIVE_WAIT_INDEX = 200,
     NATIVE_FIND_INDEX = 202,
     NATIVE_HELPER_INDEX = 204,
     NATIVE_REBUILD_INDEX = 240, /* the second tracking function */
@@ -1197,7 +1198,7 @@ static void build_native_image(NativeImage *n) {
     n->decoy_str = native_add_string(n, &offset, "decoy");
 
     for (size_t i = 0; i < 256; i++) n->code[i] = 0xd503201fu; /* nop */
-    n->code[NATIVE_PREPARE_INDEX] = n->code[NATIVE_FIND_INDEX] = n->code[NATIVE_HELPER_INDEX] = 0xd65f03c0u;
+    n->code[NATIVE_WAIT_INDEX] = n->code[NATIVE_FIND_INDEX] = n->code[NATIVE_HELPER_INDEX] = 0xd65f03c0u;
 
     memcpy(n->code, k_native_tracking_insns, sizeof(k_native_tracking_insns));
     reencode_adrp_add(n->code, NATIVE_TEXT_VM, NATIVE_TRACKING_STRING_ADRP, tracking_str);
@@ -1221,7 +1222,7 @@ static void build_native_image(NativeImage *n) {
     reencode_adrp_add(n->code, NATIVE_TEXT_VM, p + NATIVE_PLATFORM_OSLIST_ADRP, n->oslist_str);
     reencode_adrp_add(n->code, NATIVE_TEXT_VM, p + NATIVE_PLATFORM_OTHER_ADRP, n->decoy_str);
     reencode_adrp_add(n->code, NATIVE_TEXT_VM, p + NATIVE_PLATFORM_OSARCH_ADRP, n->osarch_str);
-    native_call(n, p + NATIVE_PLATFORM_PREPARE_BL, NATIVE_PREPARE_INDEX);
+    native_call(n, p + NATIVE_PLATFORM_WAIT_BL, NATIVE_WAIT_INDEX);
     native_call(n, p + NATIVE_PLATFORM_FIND_BL, NATIVE_FIND_INDEX);
     for (size_t i = 0; i < sizeof(k_native_platform_other_bls) / sizeof(k_native_platform_other_bls[0]); i++) {
         native_call(n, p + k_native_platform_other_bls[i], NATIVE_HELPER_INDEX);
@@ -1290,7 +1291,7 @@ static void test_locate_native_build_check_finds_both_checks_and_the_app_lookup(
     GLUON_ASSERT(loc.build_check_vm == native_vm(NATIVE_BUILD_INDEX));
     /* The lookup is read from the platform check's code, not from the anchor file. */
     GLUON_ASSERT(loc.app_cache_slot_vm == NATIVE_SLOT_VM && loc.app_list_offset == 0x1690);
-    GLUON_ASSERT(loc.app_list_prepare_vm == native_vm(NATIVE_PREPARE_INDEX));
+    GLUON_ASSERT(loc.app_cache_wait_vm == native_vm(NATIVE_WAIT_INDEX));
     GLUON_ASSERT(loc.app_list_find_vm == native_vm(NATIVE_FIND_INDEX));
 }
 
@@ -1354,6 +1355,13 @@ static void test_locate_native_build_check_reads_the_app_lookup_in_other_shapes(
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
 
+    /* The list's operands the other way around. */
+    build_native_image(&n);
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x8b1302e0u; /* add x0, x23, x19 */
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    GLUON_ASSERT(loc.app_list_offset == 0x1690);
+
     /* Another global loaded first (a stack guard, a counter): the slot is the one the list comes from. */
     build_native_image(&n);
     n.code[p + 1] = insn_adrp(9, native_vm(p + 1), NATIVE_SLOT_VM & ~0xfffULL);
@@ -1371,7 +1379,7 @@ static void test_locate_native_build_check_reads_the_app_lookup_in_other_shapes(
     native_encode(&n);
     GLUON_ASSERT(locate_native(&n, &loc) == NULL);
     GLUON_ASSERT(loc.app_list_offset == 0x690);
-    GLUON_ASSERT(loc.app_list_prepare_vm == native_vm(NATIVE_PREPARE_INDEX));
+    GLUON_ASSERT(loc.app_cache_wait_vm == native_vm(NATIVE_WAIT_INDEX));
     GLUON_ASSERT(loc.app_list_find_vm == native_vm(NATIVE_FIND_INDEX));
 }
 
@@ -1406,9 +1414,9 @@ static void test_locate_native_build_check_forgets_registers_a_call_or_a_write_t
 
     /* The list's offset in x9, which the prepare call may overwrite before find. */
     build_native_image(&n);
-    n.code[p + NATIVE_PLATFORM_PREPARE_BL - 2] = 0x5282d209u; /* mov w9, #0x1690 */
-    n.code[p + NATIVE_PLATFORM_PREPARE_BL - 1] = 0x8b090260u; /* add x0, x19, x9 */
-    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x8b090260u;    /* add x0, x19, x9 */
+    n.code[p + NATIVE_PLATFORM_WAIT_BL - 2] = 0x5282d209u; /* mov w9, #0x1690 */
+    n.code[p + NATIVE_PLATFORM_WAIT_BL - 1] = 0x8b090260u; /* add x0, x19, x9 */
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x8b090260u; /* add x0, x19, x9 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
 
@@ -1459,6 +1467,21 @@ static void test_locate_native_build_check_names_a_missing_string(void) {
     build_native_image(&n);
     snprintf(n.anchor.tracking_strings[1], ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string not found"));
+
+    /* More references to a tracking string than the scan keeps. */
+    build_native_image(&n);
+    {
+        const size_t f = 210;
+        uint64_t str = macho_image_find_string(&n.image, n.anchor.tracking_strings[1]);
+        n.code[f] = 0xd10103ffu; /* sub sp, sp, #0x40 */
+        for (size_t r = 0; r < 5; r++) {
+            n.code[f + 1 + 2 * r] = insn_adrp(1, native_vm(f + 1 + 2 * r), str & ~0xfffULL);
+            n.code[f + 2 + 2 * r] = insn_add_imm(1, 1, (uint32_t)(str & 0xfff));
+        }
+        n.code[f + 11] = 0xd65f03c0u;
+        native_encode(&n);
+    }
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string has too many references"));
 
     /* Another function names a tracking string too. */
     build_native_image(&n);
@@ -1562,6 +1585,12 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check OS type not read"));
 
+    /* A bool is tested in w0; testing all of x0 is not Steam's guard. */
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0xb4000080u; /* cbz x0, past the call */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+
     /* Steam tests the comparison's bool with tbz. */
     build_native_image(&n);
     n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0x360000c0u; /* tbz w0, #0, +0x18 (past the call) */
@@ -1635,6 +1664,12 @@ static void test_locate_native_build_check_reads_the_app_lookup_only_straight(vo
     static NativeImage n;
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
+
+    /* A branch inside the lookup skips the cache load and the offset. */
+    build_native_image(&n);
+    n.code[p + 8] = 0xb40000a2u; /* cbz x2, +20 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup not read"));
 
     /* Another path jumps into the lookup before find. */
     build_native_image(&n);

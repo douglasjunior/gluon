@@ -142,8 +142,8 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Games whose Mac build is 32-bit only** ([measured](STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)): Steam
   marks them "unable to run 32-bit games" (a prohibited sign in the library, which stays). Left on the default they
   run through Gluon with their Windows build ([0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)),
-  validated with Left 4 Dead 2. Not tried: a game whose Mac build is installed (Half-Life 2, Portal), which downloads
-  its Windows build first, and a native 64-bit Mac game left on the default, which keeps its Mac build.
+  validated with Left 4 Dead 2. Not tried: a game whose Mac build is installed (Half-Life 2, Portal), which should
+  download its Windows build first, and a native 64-bit Mac game left on the default, which should keep its Mac build.
 - **The overlay in a game without Steamworks is not validated yet** (ADR 0051): the overlay libraries load in the game's
   process, but no `GameOverlayActivated_t` reaches the shim there, so game input is probably not blocked while the
   overlay is open. A signal the shim can use without Steamworks is open.

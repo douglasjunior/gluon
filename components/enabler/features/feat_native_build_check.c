@@ -8,8 +8,9 @@
 /* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator proves which functions
  * these are and how Steam calls them: the app lookup the platform check starts with, and the guarded build check call
  * of Steam's app state, with what find returned and a constant OS type. The argument and return types are taken from
- * Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). prepare runs before every find in Steam's code, the platform
- * check's own lookup included, so calling it again here does what Steam does. */
+ * Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). app_cache_wait waits until Steam's app info cache is ready
+ * and runs before every find in Steam's code, the platform check's own lookup included, so calling it again here does
+ * what Steam does. */
 static struct {
     bool (*orig_platform_check)(void *apps, uint32_t appid, bool host_platform);
     bool (*build_supports_os)(void *app_info, int32_t os_type);
@@ -18,7 +19,7 @@ static struct {
     int32_t build_os_type;
     void *const *app_cache_slot;
     uint32_t app_list_offset;
-    void (*app_list_prepare)(void *app_list);
+    void (*app_cache_wait)(void *app_list); /* returns once Steam's app info cache is ready */
     void *(*app_list_find)(void *app_list, uint32_t appid);
 } g_native_build;
 
@@ -28,7 +29,7 @@ static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     char *app_cache = *g_native_build.app_cache_slot;
     if (!app_cache) return native_build_verdict(false, false, false);
     void *app_list = app_cache + g_native_build.app_list_offset;
-    g_native_build.app_list_prepare(app_list);
+    g_native_build.app_cache_wait(app_list);
     void *app_info = g_native_build.app_list_find(app_list, appid);
     if (!app_info) return native_build_verdict(false, false, false);
     int32_t os_type = g_native_build.build_os_type;
@@ -56,7 +57,7 @@ static bool install(const EnablerConfig *cfg, SteamclientCtx *ctx, char *detail,
     g_native_build.build_os_type = loc->build_os_type;
     g_native_build.app_cache_slot = (void *const *)macho_image_ptr(&ctx->sc, loc->app_cache_slot_vm);
     g_native_build.app_list_offset = loc->app_list_offset;
-    g_native_build.app_list_prepare = (void (*)(void *))macho_image_ptr(&ctx->sc, loc->app_list_prepare_vm);
+    g_native_build.app_cache_wait = (void (*)(void *))macho_image_ptr(&ctx->sc, loc->app_cache_wait_vm);
     g_native_build.app_list_find = (void *(*)(void *, uint32_t))macho_image_ptr(&ctx->sc, loc->app_list_find_vm);
 
     const EnablerHookSpec specs[] = {

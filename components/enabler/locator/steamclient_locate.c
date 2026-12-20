@@ -629,9 +629,11 @@ static const char *find_tracking(const MachoImage *sc, const NativeBuildCheckAnc
     out->window = anchor->tracking_scan_window;
     for (size_t i = 0; i < out->count; i++) {
         out->start[i] = 0;
+        if (xrefs[i].count == xrefs[i].cap) return "tracking string has too many references";
         for (size_t r = 0; r < xrefs[i].count; r++) {
             uint64_t fn = macho_find_prologue_back(sc->text, sc->text_size, sc->text_vmaddr, xrefs[i].pcs[r],
                                                    anchor->tracking_scan_back);
+            if (!fn) return "tracking anchor not found";
             if (out->start[i] && fn != out->start[i]) return "tracking anchor is ambiguous";
             out->start[i] = fn;
         }
@@ -739,10 +741,13 @@ static void lookup_step(LookupRegisters *l, const Arm64Values *regs, uint32_t in
     if (macho_decode_ldr_x_imm(insn, &rd, &rn, &imm) && arm64_holds_address(regs, rn)) {
         slot = regs->value[rn] + imm;
         cache = macho_gpr_bit(rd);
-    } else if (macho_decode_add_reg(insn, &rd, &rn, &rm) && (l->cache & macho_gpr_bit(rn)) &&
-               arm64_holds_constant(regs, rm)) {
-        reading_add(list_offset, (uint32_t)regs->value[rm]);
-        slot = l->slot[rn];
+    } else if (macho_decode_add_reg(insn, &rd, &rn, &rm) &&
+               (((l->cache & macho_gpr_bit(rn)) && arm64_holds_constant(regs, rm)) ||
+                ((l->cache & macho_gpr_bit(rm)) && arm64_holds_constant(regs, rn)))) {
+        uint8_t cache_reg = l->cache & macho_gpr_bit(rn) && arm64_holds_constant(regs, rm) ? rn : rm;
+        uint8_t offset_reg = cache_reg == rn ? rm : rn;
+        reading_add(list_offset, (uint32_t)regs->value[offset_reg]);
+        slot = l->slot[cache_reg];
         list = macho_gpr_bit(rd);
     } else if (macho_decode_add_imm(insn, &rd, &rn, &imm) && (l->cache & macho_gpr_bit(rn))) {
         reading_add(list_offset, imm);
@@ -764,8 +769,9 @@ static void lookup_step(LookupRegisters *l, const Arm64Values *regs, uint32_t in
 }
 
 /* The app lookup the platform check starts with: two calls with x0 = the app list, a pointer loaded from a global slot
- * plus a constant offset (by `add` or a copy): prepare, then find, which also takes the app id the check was called
- * with in w1. Both calls take the list from the same slot, which is the app cache's. */
+ * plus a constant offset (by `add` or a copy): the wait for the app cache, then find, which also takes the app id the
+ * check was called with in w1. Both calls take the list from the same slot, which is the app cache's, and the code
+ * from the check's start to find has no branch, so it runs on one path. */
 static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint32_t window, NativeBuildCheckLoc *out,
                                    StraightChecks *checks) {
     uint64_t limit = func_vm + window;
@@ -773,13 +779,14 @@ static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint3
     Arm64Values regs = {0};
     LookupRegisters lookup = {.app_id = macho_gpr_bit(1)};
     Reading list_offset = {0};
-    uint64_t calls[APP_LOOKUP_CALLS] = {0}, slots[APP_LOOKUP_CALLS] = {0}, find_pc = 0;
+    uint64_t calls[APP_LOOKUP_CALLS] = {0}, slots[APP_LOOKUP_CALLS] = {0}, find_pc = 0, first_branch = 0;
     size_t call_count = 0;
     bool loads_a_slot = false, find_takes_app_id = false;
 
     for (uint64_t pc = func_vm; pc < limit && call_count < APP_LOOKUP_CALLS; pc += ARM64_INSN_BYTES) {
         uint32_t insn = macho_read_u32_vm(sc, pc);
         uint64_t target = 0;
+        if (!first_branch && macho_decode_direct_branch(insn, pc, NULL)) first_branch = pc;
         if (macho_decode_bl(insn, pc, &target) && (lookup.list & macho_gpr_bit(0))) {
             if (call_count == APP_LOOKUP_CALLS - 1) find_takes_app_id = (lookup.app_id & macho_gpr_bit(1)) != 0;
             slots[call_count] = lookup.slot[0];
@@ -794,12 +801,13 @@ static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint3
     if (call_count < APP_LOOKUP_CALLS) return "app lookup calls not found";
     if (slots[0] != slots[1]) return "app cache slot is ambiguous";
     if (!find_takes_app_id) return "app lookup does not pass the app id";
+    if (first_branch && first_branch < find_pc) return "app lookup not read";
     const char *failure = reading_result(&list_offset, &out->app_list_offset, "app list offset not found",
                                          "app list offset is ambiguous");
     if (failure) return failure;
     if (!require_straight(checks, func_vm, find_pc, "app lookup not read")) return "too many stretches to check";
     out->app_cache_slot_vm = slots[0];
-    out->app_list_prepare_vm = calls[0];
+    out->app_cache_wait_vm = calls[0];
     out->app_list_find_vm = calls[1];
     return NULL;
 }
@@ -887,7 +895,8 @@ static bool read_build_guard(const MachoImage *sc, uint64_t call_pc, uint32_t sc
         uint32_t insn = macho_read_u32_vm(sc, pc), bit = 0;
         uint8_t rt = 0;
         uint64_t target = 0;
-        bool tests_bool = (macho_decode_cbz(insn, pc, &rt, &target) ||
+        bool w_reg = (insn >> 31) == 0; /* the bool is tested in w0, as a 32-bit register */
+        bool tests_bool = ((macho_decode_cbz(insn, pc, &rt, &target) && w_reg) ||
                            (macho_decode_tbz(insn, pc, &rt, &bit, &target) && bit == 0)) &&
                           rt == 0;
         if (tests_bool && target > call_pc) cbz_pc = pc;
@@ -968,11 +977,11 @@ static const char *locate_native_build_check(const MachoImage *sc, const NativeB
         return "tracking string not found";
     }
     /* One pass for the references the whole text holds: the first to each tracking string, all to a build string. */
-    uint64_t tracking_xrefs[NATIVE_BUILD_STRINGS_MAX][TRACKING_XREF_CAP], build_xrefs[BUILD_XREF_CAP + 1];
+    uint64_t tracking_xrefs[NATIVE_BUILD_STRINGS_MAX][TRACKING_XREF_CAP + 1], build_xrefs[BUILD_XREF_CAP + 1];
     MachoRefQuery xrefs[NATIVE_BUILD_STRINGS_MAX + 1];
     size_t tracking_count = anchor->tracking_string_count;
     for (size_t i = 0; i < tracking_count; i++) {
-        xrefs[i] = (MachoRefQuery){.target = tracking_strs[i], .pcs = tracking_xrefs[i], .cap = TRACKING_XREF_CAP};
+        xrefs[i] = (MachoRefQuery){.target = tracking_strs[i], .pcs = tracking_xrefs[i], .cap = TRACKING_XREF_CAP + 1};
     }
     xrefs[tracking_count] = (MachoRefQuery){.target = build_strs[0], .pcs = build_xrefs, .cap = BUILD_XREF_CAP + 1};
     macho_image_find_xrefs(sc, xrefs, tracking_count + 1);

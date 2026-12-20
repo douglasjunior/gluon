@@ -23,10 +23,6 @@ bool macho_arm64_slice_range(const uint8_t *head, size_t head_size, uint64_t *ou
 /* The UUID of the arm64 image of the Mach-O file at path, reading only its headers. */
 bool macho_file_arm64_uuid(const char *path, MachoUuid *out);
 
-/* The name of the symbol the stub at stub_vmaddr of a 64-bit image read from disk jumps to ("_GetOSType"), from the
- * image's indirect symbol table; NULL when stub_vmaddr is not a stub. The name points into image. */
-const char *macho_stub_import_name(const uint8_t *image, size_t image_size, uint64_t stub_vmaddr);
-
 /* Upper-case text form, as dwarfdump --uuid prints it. */
 bool macho_uuid_parse(const char *text, MachoUuid *out);
 void macho_uuid_format(const MachoUuid *uuid, char out[MACHO_UUID_TEXT_BYTES]);

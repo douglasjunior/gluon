@@ -4,6 +4,7 @@
 
 #include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
+#include "tools/macho_stubs.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
@@ -78,9 +79,9 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     if (print_result("native_build_check", n->failure)) {
         printf("  platform_check=0x%llx build_check=0x%llx os_type=0x%llx os_compat=0x%llx\n",
                (u64)n->platform_check_vm, (u64)n->build_check_vm, (u64)n->os_type_vm, (u64)n->os_compat_vm);
-        printf("  read from the code: app_cache_slot=0x%llx app_list_offset=%u app_list_prepare=0x%llx "
+        printf("  read from the code: app_cache_slot=0x%llx app_list_offset=%u app_cache_wait=0x%llx "
                "app_list_find=0x%llx build_os_type=%d\n",
-               (u64)n->app_cache_slot_vm, n->app_list_offset, (u64)n->app_list_prepare_vm, (u64)n->app_list_find_vm,
+               (u64)n->app_cache_slot_vm, n->app_list_offset, (u64)n->app_cache_wait_vm, (u64)n->app_list_find_vm,
                n->build_os_type);
     }
 }

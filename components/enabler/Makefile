@@ -67,21 +67,25 @@ $(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(D
 	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(DOBBY_LIB) -lc++
 	codesign -f -s - $@ >/dev/null 2>&1
 
+# Mach-O reading only anchor_probe needs, on a file from disk: the unit tests run it, the dylib leaves it out.
+TOOL_SRCS := tools/macho_stubs.c
+
 probe: $(BUILD_DIR)/anchor_probe
 
-$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(PURE_INPUTS)
+$(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(TOOL_SRCS) $(wildcard tools/*.h) $(PURE_INPUTS)
 	mkdir -p $(BUILD_DIR)
-	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(PURE_SRCS)
+	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(TOOL_SRCS) $(PURE_SRCS)
 
 test: $(BUILD_DIR)/enabler_test
 	$(BUILD_DIR)/enabler_test
 
-$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(PURE_INPUTS) $(EFFECT_SRCS)
+$(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(TOOL_SRCS) $(wildcard tools/*.h) \
+		$(PURE_INPUTS) $(EFFECT_SRCS)
 	mkdir -p $(BUILD_DIR)
-	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(PURE_SRCS) $(EFFECT_SRCS)
+	clang $(TEST_FLAGS) -o $@ tests/enabler_test.c $(TOOL_SRCS) $(PURE_SRCS) $(EFFECT_SRCS)
 
 tidy:
-	$(call tidy,$(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) tools/anchor_probe.c,$(CFLAGS))
+	$(call tidy,$(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(TOOL_SRCS) tools/anchor_probe.c,$(CFLAGS))
 
 clean:
 	rm -rf $(BUILD_DIR)

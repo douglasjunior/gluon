@@ -73,11 +73,11 @@ typedef struct {
     uint64_t os_compat_vm;
     int32_t build_os_type;
     /* The app lookup, read from the platform check's first instructions: the app list is at app_list_offset in the
-     * object the pointer at app_cache_slot_vm points to; Steam calls app_list_prepare_vm on the list, then
+     * object the pointer at app_cache_slot_vm points to; Steam calls app_cache_wait_vm on the list, then
      * app_list_find_vm with the list and the app id, which returns the app's info or NULL. */
     uint64_t app_cache_slot_vm;
     uint32_t app_list_offset;
-    uint64_t app_list_prepare_vm;
+    uint64_t app_cache_wait_vm;
     uint64_t app_list_find_vm;
 } NativeBuildCheckLoc;
 

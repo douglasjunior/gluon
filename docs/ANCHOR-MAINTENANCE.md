@@ -37,7 +37,7 @@ added.
    the code" it prints the values the locators took from the instructions: the compatibility manager's `flag_offset`;
    the `compat_webui` `tools_vec_offset`, `mappings_map_offset` and tool entry layout (`tool_entry_stride`,
    `tool_name_offset`, `tool_display_name_offset`); the `ceg_extract` path, app id, GUID and flags offsets; and the
-   `native_build_check` app lookup (`app_cache_slot`, `app_list_offset`, `app_list_prepare`, `app_list_find`) and the
+   `native_build_check` app lookup (`app_cache_slot`, `app_list_offset`, `app_cache_wait`, `app_list_find`) and the
    OS type Steam asks its build check about with its guard (`build_os_type`, `os_type`, `os_compat`). They are
    not in the anchor file, so no edit is needed when they move; a locator whose evidence is missing or ambiguous fails
    instead, and that is the case to fix in step 4.
@@ -72,8 +72,8 @@ added.
    call. The probe prints the symbols the guard's two stubs import: check they are `_GetOSType` and
    `_OSTypesAreCompatible`. By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1`
    and `w2` and returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a
-   bool; neither check's address is stored in data (a vtable); prepare is called before every find, not paired with a
-   release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
+   bool; neither check's address is stored in data (a vtable); `app_cache_wait` only waits for Steam's app info
+   cache (`CAppInfoCache::BlockOnInitialization`), runs before every find and is not paired with a release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
    `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under

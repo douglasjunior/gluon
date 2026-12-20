@@ -56,8 +56,8 @@ default for every game would take native 64-bit Mac games away from their Mac bu
 
 ### Consequences
 
-- Good: games whose only Mac build is 32-bit run through Gluon when left on the default, and Steam installs their
-  Windows build ([the measured ones](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
+- Good: games whose only Mac build is 32-bit run their Windows build through Gluon when left on the default
+  ([the measured ones](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
 - Good: the rule follows Steam's own data and code, so a game Valve updates to a 64-bit Mac build goes back to it.
 - Bad: a native 64-bit Mac game whose appinfo does not declare `osextended` goes to Gluon; Steam's library already
   shows the 32-bit notice for such a game when its `oslist` names `macos`. Other app types Steam launches (demos,
