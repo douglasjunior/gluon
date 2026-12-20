@@ -1,0 +1,154 @@
+What: winemac answers ExtEscape MACDRV_ESCAPE_GET_SURFACE and MACDRV_ESCAPE_RELEASE_SURFACE, which hand a renderer
+the CAMetalLayer of a new client surface of a DC's window and end that surface, and shows the Metal layer of a child
+window of another process in its root window, at the child's place. Needs winemac-dxmt-metal-view.patch.
+Why: DXMT's swapchain on a window of another process (patches/dxmt/0003) asks winemac for the layer through these
+escapes; without them it refuses such a window. The Rockstar Games Launcher draws its Social Club pages in a child
+process that presents into a child window of the launcher's window, so the launcher stayed blank. Only a top-level
+window has a Cocoa window to host the exported layer, and upstream refuses a child ("Cross-process child window Metal
+swapchains are not implemented"), so the child's layer goes to its root's owner, placed at the child's client rect in
+the root's client area.
+Source: the escapes are those of Wine merge request 11058 by Marc-Aurel Zent ("winemac: Implement ExtEscape queries
+for Metal layer creation and release"), on Wine 12's client surfaces; the child placement is Gluon's.
+Removal: when Wine ships the escapes and cross-process child swapchains.
+
+--- a/dlls/winemac.drv/gdi.c
++++ b/dlls/winemac.drv/gdi.c
+@@ -206,7 +206,68 @@
+     default:
+         dev = GET_NEXT_PHYSDEV( dev, pGetDeviceCaps );
+         return dev->funcs->pGetDeviceCaps( dev, cap );
++    }
++}
++
++
++/***********************************************************************
++ *              ExtEscape (MACDRV.@)
++ *
++ * GET_SURFACE gives a renderer the CAMetalLayer of a new client surface of the DC's window, and RELEASE_SURFACE ends
++ * that surface. A window of another process gets a layer this process exports, which the window's owner shows.
++ */
++static INT macdrv_ExtEscape(PHYSDEV dev, INT escape, INT in_count, LPCVOID in_data,
++                            INT out_count, LPVOID out_data)
++{
++    switch (escape)
++    {
++    case QUERYESCSUPPORT:
++        if (in_data && in_count >= sizeof(DWORD))
++        {
++            switch (*(const INT *)in_data)
++            {
++            case MACDRV_ESCAPE_GET_SURFACE:
++            case MACDRV_ESCAPE_RELEASE_SURFACE:
++                return TRUE;
++            }
++        }
++        break;
++
++    case MACDRV_ESCAPE_GET_SURFACE:
++    {
++        struct macdrv_escape_surface *data = out_data;
++        struct macdrv_client_surface *surface;
++        HWND hwnd = NtUserWindowFromDC(dev->hdc);
++
++        if (!data || out_count < sizeof(*data) || !hwnd) return FALSE;
++
++        /* Upstream macdrv_CreateClientSurface dereferences the surface before testing it, so it never returns NULL. */
++        surface = impl_from_client_surface(macdrv_CreateClientSurface(hwnd, 0, FALSE));
++        if (!macdrv_client_surface_acquire_metal_swapchain(surface))
++        {
++            client_surface_release(&surface->client);
++            return FALSE;
++        }
++
++        data->surface = (UINT_PTR)surface;
++        data->layer = (UINT_PTR)macdrv_swapchain_get_layer(surface->metal_swapchain);
++        return TRUE;
+     }
++
++    case MACDRV_ESCAPE_RELEASE_SURFACE:
++    {
++        const struct macdrv_escape_surface *data = in_data;
++        struct macdrv_client_surface *surface;
++
++        if (!data || in_count < sizeof(*data)) return FALSE;
++
++        if ((surface = (struct macdrv_client_surface *)(UINT_PTR)data->surface))
++            client_surface_release(&surface->client);
++        return TRUE;
++    }
++    }
++
++    return FALSE;
+ }
+ 
+ 
+@@ -215,6 +276,7 @@
+     .dc_funcs.pCreateCompatibleDC = macdrv_CreateCompatibleDC,
+     .dc_funcs.pCreateDC = macdrv_CreateDC,
+     .dc_funcs.pDeleteDC = macdrv_DeleteDC,
++    .dc_funcs.pExtEscape = macdrv_ExtEscape,
+     .dc_funcs.pGetDeviceCaps = macdrv_GetDeviceCaps,
+     .dc_funcs.pGetDeviceGammaRamp = macdrv_GetDeviceGammaRamp,
+     .dc_funcs.pSetDeviceGammaRamp = macdrv_SetDeviceGammaRamp,
+--- a/dlls/winemac.drv/macdrv.h
++++ b/dlls/winemac.drv/macdrv.h
+@@ -402,4 +402,18 @@
+ }
+ 
+ #undef BOOL
++/* ExtEscape codes, the ones of Wine's merge request "winemac: Implement ExtEscape queries for Metal layer creation
++ * and release" that DXMT calls. */
++enum macdrv_escape_codes
++{
++    MACDRV_ESCAPE_GET_SURFACE = 6790,
++    MACDRV_ESCAPE_RELEASE_SURFACE,
++};
++
++struct macdrv_escape_surface
++{
++    UINT64 surface; /* struct macdrv_client_surface *, owned by the caller until RELEASE_SURFACE */
++    UINT64 layer;   /* CAMetalLayer * */
++};
++
+ #endif  /* __WINE_MACDRV_H */
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1182,16 +1182,15 @@
+     }
+     else
+     {
++        HWND root = NtUserGetAncestor(hwnd, GA_ROOT);
++        UINT dpi = NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI);
+         RECT rect;
+ 
+-        if (NtUserGetAncestor(hwnd, GA_ROOT) != hwnd)
+-        {
+-            FIXME("Cross-process child window Metal swapchains are not implemented\n");
+-            return false;
+-        }
+-
+-        if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return false;
+-        surface->metal_swapchain = macdrv_create_offscreen_swapchain(hwnd, cgrect_from_rect(rect));
++        if (!NtUserGetClientRect(hwnd, &rect, dpi)) return false;
++        /* Only a top-level window has a Cocoa window to host the layer. A child's layer goes to its root's owner, at
++         * the child's place in the root's client area. */
++        if (root != hwnd) NtUserMapWindowPoints(hwnd, root, (POINT *)&rect, 2, dpi);
++        surface->metal_swapchain = macdrv_create_offscreen_swapchain(root, cgrect_from_rect(rect));
+     }
+ 
+     return surface->metal_swapchain != NULL;
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -3774,8 +3774,11 @@
+     offscreen_layer.magnificationFilter = kCAFilterNearest;
+     offscreen_layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
+     offscreen_layer.contentsScale = retina_on ? 2.0 : 1.0;
+-    [offscreen_layer setBounds:cgrect_mac_from_win(bounds)];
++    /* bounds is the layer's place in the host window's client area: a child window's layer is not at its origin. */
++    CGRect frame = cgrect_mac_from_win(bounds);
++    [offscreen_layer setBounds:CGRectMake(0, 0, frame.size.width, frame.size.height)];
+     [offscreen_layer setAnchorPoint:CGPointMake(0, 0)];
++    [offscreen_layer setPosition:frame.origin];
+ 
+     /* Export the CAMetalLayer from the rendering process, then have the
+      * target HWND's owner host it using CALayerHost. */

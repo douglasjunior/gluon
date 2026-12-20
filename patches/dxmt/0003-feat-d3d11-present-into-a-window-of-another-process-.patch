@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Douglas Nassif Roma Junior <nassifrroma@gmail.com>
+Date: Sun, 20 Dec 2026 15:07:29 -0300
+Subject: [PATCH] feat(d3d11): present into a window of another process through
+ winemac
+
+CreateSwapChain refused a window of another process ("cross-process
+swapchain not supported yet"), so a program whose renderer runs in a
+child process got no image. The Rockstar Games Launcher draws its
+Social Club pages in such a process, into a child window of the
+launcher's window, and stayed blank.
+
+For a window of another process, ask winemac for the CAMetalLayer of a
+new client surface with ExtEscape MACDRV_ESCAPE_GET_SURFACE and end it
+with MACDRV_ESCAPE_RELEASE_SURFACE when the swapchain goes; winemac
+exports that layer to the window's process, which shows it. A window of
+this process keeps its Metal view from the HWND, as before, and a driver
+without the escapes still refuses a window of another process.
+
+Upstream: the escapes and their use come from DXMT pull request 166 by
+Marc-Aurel Zent, closed unmerged while upstream waits for Wine's
+cross-process GL and Vulkan interface. That pull request moves every
+swapchain to the escapes; this one keeps them to windows of another
+process. The winemac side is
+patches/wine-arm64/winemac-metal-surface-escape.patch.
+
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index e32145f..a37634d 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -27,6 +27,31 @@
+ #include <cfloat>
+ #include <format>
+ 
++/* winemac's escapes for the Metal layer of a window of another process: GET_SURFACE creates a client surface of the
++ * DC's window and returns it with its CAMetalLayer, RELEASE_SURFACE ends it. */
++#define MACDRV_ESCAPE_GET_SURFACE     6790
++#define MACDRV_ESCAPE_RELEASE_SURFACE 6791
++
++struct macdrv_escape_surface
++{
++    UINT64 surface; /* Opaque pointer to struct macdrv_client_surface */
++    UINT64 layer;   /* Opaque pointer to CAMetalLayer */
++};
++
++static bool IsWindowOfAnotherProcess(HWND hWnd) {
++  DWORD window_process_id;
++  GetWindowThreadProcessId(hWnd, &window_process_id);
++  return GetProcessId(GetCurrentProcess()) != window_process_id;
++}
++
++static bool DriverExportsSurfaces(HWND hWnd) {
++  HDC hdc = GetDC(hWnd);
++  int escape = MACDRV_ESCAPE_GET_SURFACE;
++  int supported = ExtEscape(hdc, QUERYESCSUPPORT, sizeof(escape), (LPCSTR)&escape, 0, NULL);
++  ReleaseDC(hWnd, hdc);
++  return supported > 0;
++}
++
+ /**
+ Ref: https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-setmaximumframelatency
+ This value is 1 by default.
+@@ -132,11 +157,28 @@ public:
+       monitor_(wsi::getWindowMonitor(hWnd)),
+       hud(WMT::DeveloperHUDProperties::instance()) {
+ 
+-    native_view_ = WMT::CreateMetalViewFromHWND((intptr_t)hWnd, pDevice->GetMTLDevice(), layer_weak_);
++    /* A window of another process has no view here: its driver exports a layer that the window's process shows. */
++    if (IsWindowOfAnotherProcess(hWnd)) {
++      HDC hdc = GetDC(hWnd);
++      struct macdrv_escape_surface surfaceInfo = {0};
++      if (ExtEscape(hdc, MACDRV_ESCAPE_GET_SURFACE, 0, NULL, sizeof(surfaceInfo), (LPSTR)&surfaceInfo) > 0 &&
++          surfaceInfo.layer) {
++        client_surface_.handle = surfaceInfo.surface;
++        layer_weak_.handle = surfaceInfo.layer;
++      }
++      ReleaseDC(hWnd, hdc);
+ 
+-    if (!native_view_) {
+-      ERR("Failed to create metal view, it seems like your Wine has no exported symbols needed by DXMT.");
+-      abort();
++      if (!layer_weak_) {
++        ERR("Failed to get the Metal layer of a window of another process through MACDRV_ESCAPE_GET_SURFACE.");
++        abort();
++      }
++    } else {
++      native_view_ = WMT::CreateMetalViewFromHWND((intptr_t)hWnd, pDevice->GetMTLDevice(), layer_weak_);
++
++      if (!native_view_) {
++        ERR("Failed to create metal view, it seems like your Wine has no exported symbols needed by DXMT.");
++        abort();
++      }
+     }
+ 
+     if constexpr (EnableMetalFX) {
+@@ -207,7 +249,16 @@ public:
+ 
+   ~MTLD3D11SwapChain() {
+     device_context_->WaitUntilGPUIdle();
+-    WMT::ReleaseMetalView(native_view_);
++    if (client_surface_ != nullptr) {
++      HDC hdc = GetDC(hWnd);
++      struct macdrv_escape_surface surfaceInfo = {0};
++      surfaceInfo.surface = client_surface_.handle;
++      ExtEscape(hdc, MACDRV_ESCAPE_RELEASE_SURFACE, sizeof(surfaceInfo), (LPCSTR)&surfaceInfo, 0, NULL);
++      ReleaseDC(hWnd, hdc);
++    } else {
++      WMT::ReleaseMetalView(native_view_);
++    }
++    client_surface_ = {};
+     native_view_ = {};
+     CloseHandle(present_semaphore_);
+   };
+@@ -1073,6 +1124,7 @@ private:
+   Com<IDXGIFactory1> factory_;
+   Com<IMTLDXGIDevice> dxgi_device_;
+   WMT::Object native_view_;
++  WMT::Object client_surface_;
+   WMT::MetalLayer layer_weak_;
+   ULONG presentation_count_;
+   DXGI_SWAP_CHAIN_DESC1 desc_;
+@@ -1113,10 +1165,8 @@ CreateSwapChain(
+     return DXGI_ERROR_INVALID_CALL;
+   InitReturnPtr(ppSwapChain);
+ 
+-  DWORD window_process_id;
+-  GetWindowThreadProcessId(hWnd, &window_process_id);
+-  if (GetProcessId(GetCurrentProcess()) != window_process_id) {
+-    ERR("CreateSwapChain: cross-process swapchain not supported yet");
++  if (IsWindowOfAnotherProcess(hWnd) && !DriverExportsSurfaces(hWnd)) {
++    ERR("CreateSwapChain: cross-process swapchain needs MACDRV_ESCAPE_GET_SURFACE, which the window's driver lacks");
+     return E_FAIL;
+   }
+ 
+diff --git a/src/util/util_win32_compat.h b/src/util/util_win32_compat.h
+index 87c8505..1e346f3 100644
+--- a/src/util/util_win32_compat.h
++++ b/src/util/util_win32_compat.h
+@@ -104,6 +104,23 @@ inline BOOL DuplicateHandle(HANDLE   hSourceProcessHandle,
+   return FALSE;
+ }
+ 
++#define QUERYESCSUPPORT 8
++
++inline HDC GetDC(HWND hWnd) {
++  dxmt::Logger::warn("GetDC not implemented.");
++  return nullptr;
++}
++
++inline int ReleaseDC(HWND hWnd, HDC hDC) {
++  dxmt::Logger::warn("ReleaseDC not implemented.");
++  return 0;
++}
++
++inline int ExtEscape(HDC hdc, int nEscape, int cbInput, LPCSTR lpszInData, int cbOutput, LPSTR lpszOutData) {
++  dxmt::Logger::warn("ExtEscape not implemented.");
++  return 0;
++}
++
+ 
+ #define ARRAYSIZE(a) (sizeof(a)/sizeof(*(a)))
+ 
