@@ -27,6 +27,8 @@
 #include <mach-o/loader.h>
 #include <mach/machine.h>
 #include <signal.h>
+#include <mach-o/loader.h>
+#include <mach-o/nlist.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -189,6 +191,8 @@ static void test_macho_insn_written_gprs(void) {
     assert_written(0xd73f0909u, call_clobbered); /* blraa x8, x9 */
     assert_written(0xd65f0bffu, 0);              /* retaa */
     assert_written(0x54000011u, 0);              /* bc.ne */
+    assert_written(0xd4001001u, call_clobbered); /* svc #0x80 */
+    assert_written(0xf83fd020u, 0xffu);          /* ld64b x0, [x1]: x0..x7 */
     assert_written(0x540000e1u, 0);              /* b.ne */
     assert_written(0xb4000000u, 0);              /* cbz x0 */
     assert_written(0x8b170260u, x(0));           /* add x0, x19, x23 */
@@ -346,6 +350,63 @@ static void test_arm64_values_follow_addresses_and_constants_through_straight_co
     uint64_t value = 0, set_at = 0;
     GLUON_ASSERT(!arm64_constant_before(&img, 0x1001c, 28, 3, &value, &set_at)); /* past the b */
     GLUON_ASSERT(arm64_constant_before(&img, 0x10010, 16, 2, &value, &set_at) && value == 1 && set_at == 0x1000c);
+}
+
+/* A 64-bit image with two symbol stubs at 0x1000 and 0x100c, importing _B and _A through the indirect symbol table. */
+static size_t build_stub_image(uint8_t *image, size_t cap) {
+    memset(image, 0, cap);
+    struct {
+        struct mach_header_64 header;
+        struct segment_command_64 text;
+        struct section_64 stubs;
+        struct symtab_command symtab;
+        struct dysymtab_command dysymtab;
+    } commands = {0};
+    const uint32_t indirect_offset = 1024, symbols_offset = 1088, strings_offset = 1152;
+    commands.header = (struct mach_header_64){.magic = MH_MAGIC_64,
+                                              .cputype = CPU_TYPE_ARM64,
+                                              .filetype = MH_DYLIB,
+                                              .ncmds = 3,
+                                              .sizeofcmds = sizeof(commands) - sizeof(struct mach_header_64)};
+    commands.text =
+        (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                    .cmdsize = sizeof(struct segment_command_64) + sizeof(struct section_64),
+                                    .segname = "__TEXT",
+                                    .nsects = 1};
+    commands.stubs = (struct section_64){.sectname = "__stubs",
+                                         .segname = "__TEXT",
+                                         .addr = 0x1000,
+                                         .size = 24,
+                                         .flags = S_SYMBOL_STUBS,
+                                         .reserved1 = 1,
+                                         .reserved2 = 12};
+    commands.symtab = (struct symtab_command){.cmd = LC_SYMTAB,
+                                              .cmdsize = sizeof(struct symtab_command),
+                                              .symoff = symbols_offset,
+                                              .nsyms = 2,
+                                              .stroff = strings_offset,
+                                              .strsize = 7};
+    commands.dysymtab = (struct dysymtab_command){.cmd = LC_DYSYMTAB,
+                                                  .cmdsize = sizeof(struct dysymtab_command),
+                                                  .indirectsymoff = indirect_offset,
+                                                  .nindirectsyms = 3};
+    memcpy(image, &commands, sizeof(commands));
+    const uint32_t indirect[] = {0, 1, 0};
+    memcpy(image + indirect_offset, indirect, sizeof(indirect));
+    struct nlist_64 symbols[2] = {{.n_un.n_strx = 1}, {.n_un.n_strx = 4}};
+    memcpy(image + symbols_offset, symbols, sizeof(symbols));
+    memcpy(image + strings_offset, "\0_A\0_B\0", 7);
+    return strings_offset + 7;
+}
+
+static void test_macho_stub_import_name_reads_the_indirect_symbol_table(void) {
+    static uint8_t image[2048];
+    size_t size = build_stub_image(image, sizeof(image));
+    GLUON_ASSERT(strcmp(macho_stub_import_name(image, size, 0x1000), "_B") == 0);
+    GLUON_ASSERT(strcmp(macho_stub_import_name(image, size, 0x100c), "_A") == 0);
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1004) == NULL); /* inside a stub */
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x2000) == NULL); /* not in the stubs */
+    GLUON_ASSERT(macho_stub_import_name(image, 1100, 0x1000) == NULL); /* the tables run past the image */
 }
 
 static int g_judge_calls;
@@ -1477,15 +1538,79 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
 
     /* A path from between the lookup and the guard jumps over the guard. */
     build_native_image(&n);
-    n.code[c + 8] = 0x540001a1u; /* b.ne +0x34: to the mov w1 right before the call */
+    n.code[c + 8] = 0x54000181u; /* b.ne +0x30: to the copy of the app into x0 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+
+    /* A path inside the stretch skips the copy of the app into x0. */
+    build_native_image(&n);
+    n.code[c + 8] = 0x540001a1u; /* b.ne +0x34: past the copy */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+
+    /* A branch inside the stretch that goes back. */
+    build_native_image(&n);
+    n.code[c + 8] = 0x54ffffe1u; /* b.ne -4 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
 
     /* Code elsewhere jumps between the lookup and the call: neither the app nor the OS type is proven there. */
     build_native_image(&n);
     n.code[NATIVE_SPARE_INDEX] = insn_b(native_vm(NATIVE_SPARE_INDEX), native_vm(c + NATIVE_CALLER_BUILD_BL - 1));
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+}
+
+static void test_locate_native_build_check_sees_tail_calls_and_taken_addresses(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t f = NATIVE_SPARE_INDEX;
+
+    /* A tail call that asks the macOS question from outside the tracking. */
+    build_native_image(&n);
+    n.code[f] = 0x52800022u; /* mov w2, #1 */
+    n.code[f + 1] = insn_b(native_vm(f + 1), native_vm(NATIVE_PLATFORM_INDEX));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+
+    /* A wrapper that passes its own question on. */
+    build_native_image(&n);
+    n.code[f + 1] = insn_b(native_vm(f + 1), native_vm(NATIVE_PLATFORM_INDEX));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check question not read"));
+
+    /* Code that takes either check's address to call it through a register. */
+    build_native_image(&n);
+    n.code[f] = insn_adrp(16, native_vm(f), native_vm(NATIVE_PLATFORM_INDEX) & ~0xfffULL);
+    n.code[f + 1] = insn_add_imm(16, 16, (uint32_t)(native_vm(NATIVE_PLATFORM_INDEX) & 0xfff));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check is called through a pointer"));
+
+    build_native_image(&n);
+    n.code[f] = insn_adrp(16, native_vm(f), native_vm(NATIVE_BUILD_INDEX) & ~0xfffULL);
+    n.code[f + 1] = insn_add_imm(16, 16, (uint32_t)(native_vm(NATIVE_BUILD_INDEX) & 0xfff));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check is called through a pointer"));
+}
+
+static void test_locate_native_build_check_reads_the_app_lookup_only_straight(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t p = NATIVE_PLATFORM_INDEX;
+
+    /* Another path jumps into the lookup before find. */
+    build_native_image(&n);
+    n.code[NATIVE_SPARE_INDEX] = insn_b(native_vm(NATIVE_SPARE_INDEX), native_vm(p + NATIVE_PLATFORM_FIND_BL - 1));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup not read"));
+
+    /* A 32-bit copy keeps the app id, not a pointer: the list copied as w0 is no list. */
+    build_native_image(&n);
+    n.code[p + NATIVE_PLATFORM_SLOT_ADRP + 3] = 0x911a4278u; /* add x24, x19, #0x690 */
+    n.code[p + NATIVE_PLATFORM_SLOT_ADRP + 4] = 0xaa1803e0u; /* mov x0, x24 */
+    n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x2a1803e0u;   /* mov w0, w24 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
 }
 
 static void test_macho_decode_mov_wide(void) {
@@ -2681,10 +2806,13 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_needs_the_macos_question_only_from_the_tracking);
     GLUON_RUN_TEST(test_locate_native_build_check_reads_the_os_type_steam_asks_about);
     GLUON_RUN_TEST(test_locate_native_build_check_needs_steams_guard_before_the_build_check);
+    GLUON_RUN_TEST(test_locate_native_build_check_sees_tail_calls_and_taken_addresses);
+    GLUON_RUN_TEST(test_locate_native_build_check_reads_the_app_lookup_only_straight);
     GLUON_RUN_TEST(test_macho_decode_mov_wide);
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);
     GLUON_RUN_TEST(test_macho_image_find_jumps_in);
+    GLUON_RUN_TEST(test_macho_stub_import_name_reads_the_indirect_symbol_table);
     GLUON_RUN_TEST(test_arm64_values_follow_addresses_and_constants_through_straight_code);
     GLUON_RUN_TEST(test_macho_image_find_xrefs_answers_several_targets_in_one_pass);
     GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);

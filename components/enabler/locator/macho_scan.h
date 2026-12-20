@@ -33,7 +33,7 @@ uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
 
 uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle);
 
-/* The references to one address a scan collects (adrp/add pairs, or calls): up to cap pcs, in address order. */
+/* The references to one address that a scan for adrp/add pairs collects: up to cap pcs, in address order. */
 typedef struct {
     uint64_t target;
     uint64_t *pcs;
@@ -47,7 +47,7 @@ size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t
                                  uint64_t *out_pcs, size_t max_results);
 /* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
  * destination, what a load fills (signed, atomic and exclusive ones included) and a pre- or post-index writes back,
- * and x0..x18 and x30 for a call. */
+ * and x0..x18 and x30 for a call or an exception-generating instruction (svc). */
 uint32_t macho_insn_written_gprs(uint32_t insn);
 /* What a forward scan of values must forget at insn: what it writes, or every register when it leaves the straight
  * line. */
@@ -118,8 +118,18 @@ void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 
 /* Convenience wrappers operating on a MachoImage. */
 uint64_t macho_image_find_string(const MachoImage *img, const char *needle);
-/* The calls (`bl`) to each query's target, in one pass that stops once each has cap of them. */
-void macho_image_find_calls(const MachoImage *img, MachoRefQuery *queries, size_t query_count);
+/* The calls to a function: up to cap pcs of a `bl` or a `b` (a tail call) to target, in address order, and whether
+ * some code forms its address with an adrp/add pair, to call it through a register. */
+typedef struct {
+    uint64_t target;
+    uint64_t *pcs;
+    size_t cap;
+    size_t count;
+    bool address_taken;
+} MachoCallQuery;
+
+/* Every query in one pass over the code. Pointers to the function stored in data are not seen. */
+void macho_image_find_calls(const MachoImage *img, MachoCallQuery *queries, size_t query_count);
 uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *needle, size_t max_back_bytes,
                                          uint64_t *out_xref_pc);
 

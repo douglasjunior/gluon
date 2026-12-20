@@ -86,7 +86,12 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
 }
 
 /* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
-static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
+static const char *stub_name(const uint8_t *slice, size_t slice_size, uint64_t stub) {
+    const char *name = stub ? macho_stub_import_name(slice, slice_size, stub) : NULL;
+    return name ? name : "(not a stub)";
+}
+
+static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, const uint8_t *slice, size_t slice_size) {
     const CompatWebuiUnverifiedLayout *l = &db->compat_webui.unverified_layout;
     const CompatWebuiLoc *w = &ctx->compat_webui;
     printf("\n=== Not verifiable by the probe: check these (docs/ANCHOR-MAINTENANCE.md, step 5) ===\n");
@@ -112,6 +117,11 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx) {
            l->vtable_type_name_slot, l->vtable_serialize_slot);
     printf("libc++ std::string, in any code reading a message target name:\n");
     printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
+    const NativeBuildCheckLoc *n = &ctx->native_build_check;
+    printf("The build check's guard, in its caller (the hook calls these):\n");
+    printf("  os_type=0x%llx imports %s, os_compat=0x%llx imports %s\n", (u64)n->os_type_vm,
+           stub_name(slice, slice_size, n->os_type_vm), (u64)n->os_compat_vm,
+           stub_name(slice, slice_size, n->os_compat_vm));
 }
 
 static bool load_anchors(const char *path, AnchorDB *db) {
@@ -193,7 +203,7 @@ int main(int argc, char **argv) {
     SteamclientCtx ctx;
     steamclient_locate_all(&steamclient, &db, &ctx);
     print_verified(&db, &ctx);
-    print_unverified(&db, &ctx);
+    print_unverified(&db, &ctx, slice, slice_size);
     bool service_located = probe_steamservice(argv[1], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
                    !ctx.terminate.failure && !ctx.ceg_extract.failure && !ctx.native_build_check.failure &&

@@ -119,6 +119,9 @@ static uint32_t single_writes(uint32_t insn, LoadStore f) {
 
 static uint32_t load_store_writes(uint32_t insn) {
     LoadStore f = load_store_fields(insn);
+    if ((insn & 0xfffffc00u) == 0xf83fd000u) { /* LD64B fills Rt..Rt+7 */
+        return f.rt <= 23 ? 0xffu << f.rt : ~0u << f.rt;
+    }
     /* The most common form first: a single register with an unsigned offset, no write-back. */
     if ((insn & 0x3b000000u) == 0x39000000u) return loads_gpr(f) ? gpr_bit(f.rt) : 0;
     if ((insn & 0x3f000000u) == 0x08000000u) return exclusive_writes(insn, f);
@@ -134,7 +137,7 @@ uint32_t macho_insn_written_gprs(uint32_t insn) {
     /* Data processing writes Rd; where Rd is not a GPR, this only forgets more. */
     if (!load_store && !branch_or_system) return gpr_bit(insn & 0x1fu);
     if (load_store) return load_store_writes(insn);
-    if (is_call(insn)) return GPR_CALL_CLOBBERED;
+    if (is_call(insn) || (insn & 0xff000000u) == 0xd4000000u) return GPR_CALL_CLOBBERED; /* calls, SVC and the like */
     if (macho_insn_leaves_straight_line(insn) || is_conditional_branch(insn)) return 0;
     return gpr_bit(insn & 0x1fu); /* system instructions: MRS writes Rt; the others name no GPR there, or XZR */
 }
@@ -146,27 +149,48 @@ uint32_t macho_insn_forgotten_gprs(uint32_t insn) {
 /* One instruction of the scan for adrp/add pairs: valid holds the registers whose page is known. A page survives a
  * `b`, because compilers hoist an adrp above a jump to the block that adds its offset, and an add that lands exactly
  * on the target is evidence enough; it does not survive ret or br, which end a function. */
-static void track_adrp_add_insn(uint32_t insn, uint64_t pc, uint64_t reg_page[32], uint32_t *valid,
-                                MachoRefQuery *queries, size_t query_count, size_t *open) {
+/* The pages adrp put in registers, as a scan for adrp/add pairs follows them. */
+typedef struct {
+    uint64_t page[32];
+    uint32_t valid;
+} PageRegisters;
+
+/* One instruction of that scan: the address an add forms from a known page, or 0. keep_page says which pages are
+ * worth following; NULL for all. */
+static inline __attribute__((always_inline)) uint64_t page_step(PageRegisters *p, uint32_t insn, uint64_t pc,
+                                                                const uint64_t *keep_page, size_t keep_count) {
     uint8_t rd = 0, rn = 0;
     uint32_t imm12 = 0;
-    uint64_t page = 0;
+    uint64_t page = 0, formed = 0;
     if (macho_decode_adrp(insn, pc, &rd, &page)) {
-        reg_page[rd] = page;
-        *valid |= gpr_bit(rd);
-        return;
+        bool keep = keep_page == NULL;
+        for (size_t k = 0; k < keep_count && !keep; k++) keep = keep_page[k] == page;
+        if (keep) {
+            p->page[rd] = page;
+            p->valid |= gpr_bit(rd);
+        } else {
+            p->valid &= ~gpr_bit(rd);
+        }
+        return 0;
     }
-    if (*valid == 0) return;
-    if (macho_decode_add_imm(insn, &rd, &rn, &imm12) && (*valid & gpr_bit(rn))) {
-        for (size_t q = 0; q < query_count; q++) {
-            MachoRefQuery *query = &queries[q];
-            if (query->count < query->cap && reg_page[rn] + imm12 == query->target) {
-                query->pcs[query->count++] = pc;
-                if (query->count == query->cap) (*open)--;
-            }
+    if (p->valid == 0) return 0;
+    if (macho_decode_add_imm(insn, &rd, &rn, &imm12) && (p->valid & gpr_bit(rn))) formed = p->page[rn] + imm12;
+    p->valid &= is_return_or_indirect_jump(insn) ? 0 : ~macho_insn_written_gprs(insn);
+    return formed;
+}
+
+static inline __attribute__((always_inline)) void track_adrp_add_insn(uint32_t insn, uint64_t pc, PageRegisters *pages,
+                                                                      MachoRefQuery *queries, size_t query_count,
+                                                                      size_t *open) {
+    uint64_t formed = page_step(pages, insn, pc, NULL, 0);
+    if (!formed) return;
+    for (size_t q = 0; q < query_count; q++) {
+        MachoRefQuery *query = &queries[q];
+        if (query->count < query->cap && formed == query->target) {
+            query->pcs[query->count++] = pc;
+            if (query->count == query->cap) (*open)--;
         }
     }
-    *valid &= is_return_or_indirect_jump(insn) ? 0 : ~macho_insn_written_gprs(insn);
 }
 
 static void find_xrefs_in(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, MachoRefQuery *queries,
@@ -177,12 +201,10 @@ static void find_xrefs_in(const uint8_t *text, size_t text_size, uint64_t text_v
         if (queries[q].target && queries[q].cap) open++;
     }
     if (!text || text_size < 8) return;
-    uint64_t reg_page[32] = {0};
-    uint32_t valid = 0;
+    PageRegisters pages = {.valid = 0};
     size_t aligned_size = text_size & ~(size_t)3;
     for (size_t off = 0; off < aligned_size && open > 0; off += ARM64_INSN_BYTES) {
-        track_adrp_add_insn(macho_read_u32_le(text + off), text_vmaddr + off, reg_page, &valid, queries, query_count,
-                            &open);
+        track_adrp_add_insn(macho_read_u32_le(text + off), text_vmaddr + off, &pages, queries, query_count, &open);
     }
 }
 
@@ -534,22 +556,27 @@ void macho_image_find_jumps_in(const MachoImage *img, MachoStraightRange *ranges
     }
 }
 
-void macho_image_find_calls(const MachoImage *img, MachoRefQuery *queries, size_t query_count) {
-    size_t open = 0;
+void macho_image_find_calls(const MachoImage *img, MachoCallQuery *queries, size_t query_count) {
+    enum { CALL_QUERY_MAX = 8 };
+    uint64_t target_pages[CALL_QUERY_MAX]; /* only adrp to a target's page can start a reference to it */
+    size_t page_count = 0;
     for (size_t q = 0; q < query_count; q++) {
         queries[q].count = 0;
-        if (queries[q].target && queries[q].cap) open++;
+        queries[q].address_taken = false;
+        if (q < CALL_QUERY_MAX) target_pages[page_count++] = queries[q].target & ~(uint64_t)0xfff;
     }
+    PageRegisters pages = {.valid = 0};
     size_t aligned_size = img->text_size & ~(size_t)3;
-    for (size_t off = 0; off < aligned_size && open > 0; off += ARM64_INSN_BYTES) {
+    for (size_t off = 0; off < aligned_size; off += ARM64_INSN_BYTES) {
         uint64_t pc = img->text_vmaddr + off, target = 0;
-        if (!macho_decode_bl(macho_read_u32_le(img->text + off), pc, &target)) continue;
+        uint32_t insn = macho_read_u32_le(img->text + off);
+        bool jumps = macho_decode_bl(insn, pc, &target) || macho_decode_b(insn, pc, &target);
+        uint64_t formed = query_count <= CALL_QUERY_MAX ? page_step(&pages, insn, pc, target_pages, page_count)
+                                                        : page_step(&pages, insn, pc, NULL, 0);
         for (size_t q = 0; q < query_count; q++) {
-            MachoRefQuery *query = &queries[q];
-            if (query->count < query->cap && target == query->target) {
-                query->pcs[query->count++] = pc;
-                if (query->count == query->cap) open--;
-            }
+            MachoCallQuery *query = &queries[q];
+            if (formed && formed == query->target) query->address_taken = true;
+            if (jumps && target == query->target && query->count < query->cap) query->pcs[query->count++] = pc;
         }
     }
 }

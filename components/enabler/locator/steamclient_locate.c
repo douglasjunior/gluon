@@ -689,9 +689,10 @@ static const char *check_straight(const MachoImage *sc, StraightChecks *checks) 
 /* The hook changes the platform check's answer to the macOS-build question only, so Steam must ask it only from the
  * tracking functions, and ask the other question (the tool's platform) somewhere. Every caller passes a constant. */
 static const char *check_platform_questions(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
-                                            const TrackingFunctions *t, const MachoRefQuery *callers,
+                                            const TrackingFunctions *t, const MachoCallQuery *callers,
                                             StraightChecks *checks) {
     if (callers->count == callers->cap) return "platform check has too many callers";
+    if (callers->address_taken) return "platform check is called through a pointer";
     const uint64_t *calls = callers->pcs;
     bool host = false, tool = false;
     for (size_t i = 0; i < callers->count; i++) {
@@ -739,11 +740,13 @@ static void lookup_step(LookupRegisters *l, const Arm64Values *regs, uint32_t in
         reading_add(list_offset, imm);
         slot = l->slot[rn];
         list = macho_gpr_bit(rd);
-    } else if (macho_decode_mov_reg(insn, &rd, &rm) || macho_decode_mov_wreg(insn, &rd, &rm)) {
+    } else if (macho_decode_mov_reg(insn, &rd, &rm)) {
         app_id = l->app_id & macho_gpr_bit(rm) ? macho_gpr_bit(rd) : 0;
         cache = l->cache & macho_gpr_bit(rm) ? macho_gpr_bit(rd) : 0;
         list = l->list & macho_gpr_bit(rm) ? macho_gpr_bit(rd) : 0;
         if (rm < ARM64_REG_SP) slot = l->slot[rm];
+    } else if (macho_decode_mov_wreg(insn, &rd, &rm)) { /* 32 bits: the app id fits, a pointer does not */
+        app_id = l->app_id & macho_gpr_bit(rm) ? macho_gpr_bit(rd) : 0;
     }
     uint32_t forgotten = macho_insn_forgotten_gprs(insn);
     l->app_id = (l->app_id & ~forgotten) | app_id;
@@ -755,13 +758,14 @@ static void lookup_step(LookupRegisters *l, const Arm64Values *regs, uint32_t in
 /* The app lookup the platform check starts with: two calls with x0 = the app list, a pointer loaded from a global slot
  * plus a constant offset (by `add` or a copy): prepare, then find, which also takes the app id the check was called
  * with in w1. Both calls take the list from the same slot, which is the app cache's. */
-static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint32_t window, NativeBuildCheckLoc *out) {
+static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint32_t window, NativeBuildCheckLoc *out,
+                                   StraightChecks *checks) {
     uint64_t limit = func_vm + window;
     if (limit > text_end(sc)) limit = text_end(sc);
     Arm64Values regs = {0};
     LookupRegisters lookup = {.app_id = macho_gpr_bit(1)};
     Reading list_offset = {0};
-    uint64_t calls[APP_LOOKUP_CALLS] = {0}, slots[APP_LOOKUP_CALLS] = {0};
+    uint64_t calls[APP_LOOKUP_CALLS] = {0}, slots[APP_LOOKUP_CALLS] = {0}, find_pc = 0;
     size_t call_count = 0;
     bool loads_a_slot = false, find_takes_app_id = false;
 
@@ -772,6 +776,7 @@ static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint3
             if (call_count == APP_LOOKUP_CALLS - 1) find_takes_app_id = (lookup.app_id & macho_gpr_bit(1)) != 0;
             slots[call_count] = lookup.slot[0];
             calls[call_count++] = target;
+            find_pc = pc;
         }
         lookup_step(&lookup, &regs, insn, &list_offset);
         loads_a_slot |= lookup.cache != 0;
@@ -784,6 +789,7 @@ static const char *read_app_lookup(const MachoImage *sc, uint64_t func_vm, uint3
     const char *failure = reading_result(&list_offset, &out->app_list_offset, "app list offset not found",
                                          "app list offset is ambiguous");
     if (failure) return failure;
+    if (!require_straight(checks, func_vm, find_pc, "app lookup not read")) return "app lookup not read";
     out->app_cache_slot_vm = slots[0];
     out->app_list_prepare_vm = calls[0];
     out->app_list_find_vm = calls[1];
@@ -810,25 +816,38 @@ static const char *find_build_check(const MachoImage *sc, const NativeBuildCheck
     return NULL;
 }
 
-/* The pc of the call to find_vm whose result the call at call_pc gets in x0, kept in other registers by `mov` and in
- * no register a later write or call took; 0 when there is none. That the call is reached straight from it is for the
- * caller to require; a branch inside the stretch that skips a copy is not seen, which Steam's caller has none of. */
+/* The pc of the call to find_vm whose result the call at call_pc gets in x0 on every path from it: kept in other
+ * registers by `mov`, in no register a later write or call took, with a forward branch inside the stretch joining
+ * what each path keeps; 0 when there is none, or when a branch inside goes back. That no path from outside jumps in
+ * is for the caller to require. */
 static uint64_t found_app_call(const MachoImage *sc, uint64_t call_pc, uint32_t scan_back, uint64_t find_vm) {
+    enum { STRETCH_MAX = 1024 };
     uint64_t from = call_pc > sc->text_vmaddr + scan_back ? call_pc - scan_back : sc->text_vmaddr;
+    size_t length = (size_t)((call_pc - from) / ARM64_INSN_BYTES);
+    if (length > STRETCH_MAX) return 0;
+    uint32_t joined[STRETCH_MAX + 1]; /* at each instruction, what every branch into it keeps; all bits when none */
+    for (size_t k = 0; k <= length; k++) joined[k] = ~0u;
     uint32_t app_regs = 0; /* the registers that hold the app */
     uint64_t find_pc = 0;
-    for (uint64_t pc = from; pc < call_pc; pc += ARM64_INSN_BYTES) {
+    for (size_t k = 0; k < length; k++) {
+        uint64_t pc = from + k * ARM64_INSN_BYTES, target = 0;
         uint32_t insn = macho_read_u32_vm(sc, pc);
+        app_regs &= joined[k];
         uint8_t rd = 0, rm = 0;
-        uint64_t target = 0;
         bool copies_app = macho_decode_mov_reg(insn, &rd, &rm) && (app_regs & macho_gpr_bit(rm));
+        if (find_pc && macho_decode_direct_branch(insn, pc, &target) && target > from && target <= call_pc) {
+            if (target <= pc) return 0;
+            joined[(target - from) / ARM64_INSN_BYTES] &= app_regs;
+        }
         app_regs &= ~macho_insn_forgotten_gprs(insn);
         if (macho_decode_bl(insn, pc, &target) && target == find_vm) {
             app_regs = macho_gpr_bit(0);
             find_pc = pc;
+            for (size_t later = k + 1; later <= length; later++) joined[later] = ~0u;
         }
         if (copies_app) app_regs |= macho_gpr_bit(rd);
     }
+    app_regs &= joined[length];
     return app_regs & macho_gpr_bit(0) ? find_pc : 0;
 }
 
@@ -881,8 +900,9 @@ static bool read_build_guard(const MachoImage *sc, uint64_t call_pc, uint32_t sc
  * is reached only straight from the find call and from the guard. The hook asks the same question with the same
  * functions. */
 static const char *read_build_callers(const MachoImage *sc, const NativeBuildCheckAnchor *anchor,
-                                      const MachoRefQuery *callers, NativeBuildCheckLoc *loc, StraightChecks *checks) {
+                                      const MachoCallQuery *callers, NativeBuildCheckLoc *loc, StraightChecks *checks) {
     if (callers->count == callers->cap) return "build check has too many callers";
+    if (callers->address_taken) return "build check is called through a pointer";
     const uint64_t *calls = callers->pcs;
     bool takes_found_app = false;
     for (size_t i = 0; i < callers->count; i++) {
@@ -938,19 +958,19 @@ static const char *locate_native_build_check(const MachoImage *sc, const NativeB
 
     TrackingFunctions tracking;
     if (!find_tracking(sc, anchor, xrefs, &tracking)) return "tracking anchor not found";
+    StraightChecks checks = {.count = 0};
     const char *failure = find_platform_check(sc, anchor, &tracking, platform_strs, &out->platform_check_vm);
-    if (!failure) failure = read_app_lookup(sc, out->platform_check_vm, anchor->platform_scan_window, out);
+    if (!failure) failure = read_app_lookup(sc, out->platform_check_vm, anchor->platform_scan_window, out, &checks);
     if (!failure) failure = find_build_check(sc, anchor, build_strs, &xrefs[tracking_count], &out->build_check_vm);
     if (failure) return failure;
 
     /* One pass for the callers of both checks. */
     uint64_t platform_calls[CALLER_CAP + 1], build_calls[CALLER_CAP + 1];
-    MachoRefQuery callers[] = {
+    MachoCallQuery callers[] = {
         {.target = out->platform_check_vm, .pcs = platform_calls, .cap = CALLER_CAP + 1},
         {.target = out->build_check_vm, .pcs = build_calls, .cap = CALLER_CAP + 1},
     };
     macho_image_find_calls(sc, callers, 2);
-    StraightChecks checks = {.count = 0};
     failure = check_platform_questions(sc, anchor, &tracking, &callers[0], &checks);
     if (!failure) failure = read_build_callers(sc, anchor, &callers[1], out, &checks);
     if (!failure) failure = check_straight(sc, &checks);
