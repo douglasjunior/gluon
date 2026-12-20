@@ -1,0 +1,71 @@
+What: turns a button press on a tray icon into its double-click message (WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK,
+WM_MBUTTONDBLCLK) in winemac's systray.c when it repeats the previous press of the same button on the same icon within
+NtUserGetDoubleClickTime() and within SM_CXDOUBLECLK/SM_CYDOUBLECLK of it. A double click clears the icon's state, so a
+third press is a plain press, as on Windows. The state is per icon, in struct tray_icon.
+Why: winemac took the double click from [NSEvent clickCount], and on current macOS a status item's view receives every
+press with a click count of 1, even for fast double clicks. The Rockstar Games Launcher opens its window only on
+WM_LBUTTONDBLCLK from its tray icon, so clicking the icon did nothing. win32u derives double clicks of windows the same
+way, from the time and distance of two presses (message.c), so the driver now does the same for the icon.
+Removal: drop this patch when macOS reports a click count for status items again and the driver reads it, or when
+upstream Wine derives the double click itself.
+
+--- a/dlls/winemac.drv/systray.c
++++ b/dlls/winemac.drv/systray.c
+@@ -43,6 +43,9 @@
+     DWORD               state;              /* state flags */
+     WineStatusItem     *status_item;
+     UINT                version;
++    UINT                last_press_msg;     /* the *BUTTONDOWN message of the last press, 0 after a double click */
++    DWORD               last_press_time;    /* NtGetTickCount() at that press */
++    int                 last_press_x, last_press_y;
+ };
+ 
+ static struct list icon_list = LIST_INIT(icon_list);
+@@ -288,8 +291,35 @@
+         return FALSE;
+     }
+     return TRUE;
++}
++
++/***********************************************************************
++ *              press_to_dblclk
++ *
++ * Turns a button press into its double-click message when it repeats the previous press of the same
++ * button on the same icon within the double-click time and distance, as win32u does for windows.
++ * macOS does not report a usable click count for status items.
++ */
++static UINT press_to_dblclk(struct tray_icon *icon, UINT msg, int x, int y)
++{
++    DWORD now = NtGetTickCount();
++
++    if (icon->last_press_msg == msg &&
++        now - icon->last_press_time <= NtUserGetDoubleClickTime() &&
++        abs(x - icon->last_press_x) <= NtUserGetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
++        abs(y - icon->last_press_y) <= NtUserGetSystemMetrics(SM_CYDOUBLECLK) / 2)
++    {
++        icon->last_press_msg = 0;
++        return msg + WM_LBUTTONDBLCLK - WM_LBUTTONDOWN;
++    }
++
++    icon->last_press_msg = msg;
++    icon->last_press_time = now;
++    icon->last_press_x = x;
++    icon->last_press_y = y;
++    return msg;
+ }
+ 
+ /***********************************************************************
+  *              macdrv_status_item_mouse_button
+  *
+@@ -322,8 +352,9 @@
+ 
+             if (!event->status_item_mouse_button.down)
+                 msg += WM_LBUTTONUP - WM_LBUTTONDOWN;
+-            else if (event->status_item_mouse_button.count % 2 == 0)
+-                msg += WM_LBUTTONDBLCLK - WM_LBUTTONDOWN;
++            else
++                msg = press_to_dblclk(icon, msg, event->status_item_mouse_button.x,
++                                      event->status_item_mouse_button.y);
+ 
+             send_message(icon->owner, WM_MACDRV_ACTIVATE_ON_FOLLOWING_FOCUS, 0, 0);
+ 

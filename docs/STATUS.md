@@ -191,6 +191,9 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **The D3D12 detector's scan cache** (`~/Library/Caches/gluon/d3d12/`) stores `""` for "nothing found" instead of an
   absent value.
 - **After a failed first install, Restore Steam leads to Home** although setup is not complete.
+- **Right clicks and control clicks on a Windows tray icon produce no event** in a `WINEDEBUG=+systray` trace on
+  macOS 27 (the Rockstar Games Launcher's icon), so its context menu cannot be opened. Left clicks and double clicks
+  arrive ([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)). Cause not diagnosed.
 
 ## Roadmap and backlog
 
@@ -353,6 +356,12 @@ at 36–57 fps; the same option for the whole launch broke the launcher's Chromi
 driver under Wine); the Story Mode runs with the launch option `%command% -nobattleye`. On `cx` the installer stopped
 at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
 over long play, GTA IV (12210) through the same launcher.
+
+The launcher's tray icon did nothing when clicked: macOS 27 reports a click count of 1 for every press on a status
+item, and the launcher opens its window only on `WM_LBUTTONDBLCLK`. `winemac-tray-double-click.patch` (both variants)
+derives the double click from the timing and distance of two presses, as win32u does
+([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)); measured with the launcher's icon on `arm64`, where the
+window then opened. Not validated: `cx`, beyond that the patch applies.
 
 ## User actions
 

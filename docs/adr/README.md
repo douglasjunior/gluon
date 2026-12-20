@@ -81,3 +81,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0065](0065-find-steamui-scripts-by-content.md) | Steam's UI scripts are found by content, and a gate may be a call of an imported function | Proposed | 2026-12-20 |
 | [0066](0066-per-program-fex-options-from-quirks.md) | Per-program FEX options come from the quirk table | Proposed | 2026-12-20 |
 | [0067](0067-dxmt-swapchains-on-windows-of-another-process.md) | DXMT swapchains on windows of another process, through winemac escapes | Proposed | 2026-12-20 |
+| [0068](0068-derive-tray-icon-double-clicks-from-timing.md) | Tray icon double clicks are derived from click timing | Proposed | 2026-12-20 |
