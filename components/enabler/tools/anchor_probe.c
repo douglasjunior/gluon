@@ -96,28 +96,34 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, cons
     const CompatWebuiUnverifiedLayout *l = &db->compat_webui.unverified_layout;
     const CompatWebuiLoc *w = &ctx->compat_webui;
     printf("\n=== Not verifiable by the probe: check these (docs/ANCHOR-MAINTENANCE.md, step 5) ===\n");
-    printf("Messages, in BDispatchMessage 0x%llx and BAsyncSend 0x%llx:\n", (u64)w->dispatch_vm, (u64)w->async_send_vm);
-    printf("  req_msg_stack_size=%u req_invalid_offset=%u msg_header_offset=%u msg_type_offset=%u\n",
-           l->req_msg_stack_size, l->req_invalid_offset, l->msg_header_offset, l->msg_type_offset);
-    printf("  hdr_target_name_offset=%u hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n",
-           l->hdr_target_name_offset, l->hdr_eresult_offset, l->hdr_flags_offset, l->hdr_flags_mask);
-    printf("Reply body, in the reply constructor 0x%llx:\n", (u64)w->msg_ctor_reply_vm);
-    printf("  msg_body_vec_bytes=%u (the vector at msg_body_vec_offset=%u)\n", l->msg_body_vec_bytes,
-           db->compat_webui.msg_body_vec_offset);
-    printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
-           (u64)ctx->oslist_override.func_vm);
-    printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u\n", l->tools_vec_elems_offset,
-           l->tools_vec_count_offset);
-    printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
-    printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
-           "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
-           l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset, l->map_node_val_offset,
-           l->mapping_name_offset, l->specify_priority);
-    printf("Notification vtable, in ThreadedBroadcastNotification 0x%llx:\n", (u64)w->broadcast_vm);
-    printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_serialize_slot=%u\n", l->vtable_dtor_slot,
-           l->vtable_type_name_slot, l->vtable_serialize_slot);
-    printf("libc++ std::string, in any code reading a message target name:\n");
-    printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
+    /* Each group names the functions to read it in, so it is printed only when they were located. */
+    if (w->failure || ctx->oslist_override.failure) {
+        printf("compat_webui or oslist_override is not located: fix it first (step 4)\n");
+    } else {
+        printf("Messages, in BDispatchMessage 0x%llx and BAsyncSend 0x%llx:\n", (u64)w->dispatch_vm,
+               (u64)w->async_send_vm);
+        printf("  req_msg_stack_size=%u req_invalid_offset=%u msg_header_offset=%u msg_type_offset=%u\n",
+               l->req_msg_stack_size, l->req_invalid_offset, l->msg_header_offset, l->msg_type_offset);
+        printf("  hdr_target_name_offset=%u hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n",
+               l->hdr_target_name_offset, l->hdr_eresult_offset, l->hdr_flags_offset, l->hdr_flags_mask);
+        printf("Reply body, in the reply constructor 0x%llx:\n", (u64)w->msg_ctor_reply_vm);
+        printf("  msg_body_vec_bytes=%u (the vector at msg_body_vec_offset=%u)\n", l->msg_body_vec_bytes,
+               db->compat_webui.msg_body_vec_offset);
+        printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
+               (u64)ctx->oslist_override.func_vm);
+        printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u\n", l->tools_vec_elems_offset,
+               l->tools_vec_count_offset);
+        printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
+        printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
+               "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
+               l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset,
+               l->map_node_val_offset, l->mapping_name_offset, l->specify_priority);
+        printf("Notification vtable, in ThreadedBroadcastNotification 0x%llx:\n", (u64)w->broadcast_vm);
+        printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_serialize_slot=%u\n", l->vtable_dtor_slot,
+               l->vtable_type_name_slot, l->vtable_serialize_slot);
+        printf("libc++ std::string, in any code reading a message target name:\n");
+        printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
+    }
     const NativeBuildCheckLoc *n = &ctx->native_build_check;
     if (n->failure) return;
     printf("The build check's guard, in its caller (the hook calls these):\n");

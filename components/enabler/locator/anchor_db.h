@@ -58,8 +58,9 @@ typedef struct {
     uint32_t platform_scan_window;
     uint32_t platform_caller_scan_back; /* where a caller sets the platform check's third argument before the call */
     /* The build check is the one function that names every one of these OS values within build_scan_window bytes of
-     * its start. Steam's callers that pass it the app the lookup found guard the call, within build_caller_scan_back
-     * bytes before it, with Steam's comparison of the running OS type and the constant OS type they pass. */
+     * its start, the first at most build_scan_back bytes from it (by the image's function starts). Steam's callers that
+     * pass it the app the lookup found guard the call, within build_caller_scan_back bytes before it, with Steam's
+     * comparison of the running OS type and the constant OS type they pass. */
     char build_strings[NATIVE_BUILD_STRINGS_MAX][ANCHOR_STR_MAX];
     size_t build_string_count;
     uint32_t build_scan_back;

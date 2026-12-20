@@ -309,7 +309,9 @@ bool macho_image_function_bounds(const MachoImage *img, uint64_t pc, uint64_t *s
     const uint8_t *p = img->function_starts, *stop = p + img->function_starts_size;
     uint64_t addr = img->image_vmaddr, delta = 0, found = 0;
     if (!p) return false;
-    while (read_uleb128(&p, stop, &delta) && delta) {
+    for (;;) {
+        if (!read_uleb128(&p, stop, &delta)) return false; /* a table cut short or malformed */
+        if (!delta) break;
         addr += delta;
         if (addr > pc) {
             if (!found) return false;
@@ -487,7 +489,8 @@ static bool find_image_commands(const struct mach_header_64 *hdr, size_t availab
             return false;
         }
         const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
-        if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__TEXT") == 0 &&
+        bool segment = lc->cmd == LC_SEGMENT_64 && lc->cmdsize >= sizeof(*seg);
+        if (segment && strcmp(seg->segname, "__TEXT") == 0 &&
             sizeof(*seg) + (size_t)seg->nsects * sizeof(struct section_64) <= lc->cmdsize) {
             out->text_segment = seg;
             const struct section_64 *sects = (const struct section_64 *)(seg + 1);
@@ -495,7 +498,7 @@ static bool find_image_commands(const struct mach_header_64 *hdr, size_t availab
                 if (strcmp(sects[s].sectname, "__text") == 0) out->text = &sects[s];
                 if (strcmp(sects[s].sectname, "__cstring") == 0) out->cstring = &sects[s];
             }
-        } else if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__LINKEDIT") == 0 && lc->cmdsize >= sizeof(*seg)) {
+        } else if (segment && strcmp(seg->segname, "__LINKEDIT") == 0) {
             out->linkedit = seg;
         } else if (lc->cmd == LC_FUNCTION_STARTS && lc->cmdsize >= sizeof(struct linkedit_data_command)) {
             out->function_starts = (const struct linkedit_data_command *)lc;

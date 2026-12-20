@@ -268,6 +268,14 @@ static void test_macho_insn_leaves_straight_line(void) {
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd61f091fu));  /* braaz x8 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd71f0909u));  /* braa x8, x9 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd4200020u));  /* brk #1 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f0120u));      /* br x9 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd71f0801u));      /* braa x0, x1 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd71f0c43u));      /* brab x2, x3 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f089fu));      /* braaz x4 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f0cbfu));      /* brabz x5 */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd65f03c0u));     /* ret */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd65f0bffu));     /* retaa */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd73f0801u));     /* blraa x0, x1 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0x00000000u));  /* udf #0 */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd4001001u)); /* svc #0x80 returns */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd73f0909u)); /* blraa x8, x9 */
@@ -389,6 +397,10 @@ static void test_arm64_paths_join_what_each_path_carries(void) {
     GLUON_ASSERT(arm64_paths_at(&paths, 0x1010) && state == 0x0c); /* falls through and joins both branches */
     GLUON_ASSERT(!arm64_paths_skip(&paths));
 
+    /* Any number of branches to one target. */
+    arm64_paths_init(&paths, &state, targets, sizeof(state), and_join);
+    for (size_t k = 0; k <= ARM64_PATHS_MAX; k++) GLUON_ASSERT(arm64_paths_branch(&paths, 0x3000));
+
     /* Eight targets ahead at once, not nine. */
     arm64_paths_init(&paths, &state, targets, sizeof(state), and_join);
     for (uint64_t k = 1; k <= ARM64_PATHS_MAX; k++) GLUON_ASSERT(arm64_paths_branch(&paths, 0x2000 + 4 * k));
@@ -400,9 +412,10 @@ static void test_arm64_paths_join_what_each_path_carries(void) {
 /* LC_FUNCTION_STARTS: ULEB128 offsets from the image's start; a pc lies in the last function that starts at or
  * before it. */
 static void test_macho_image_function_bounds_reads_the_function_starts(void) {
-    static const uint8_t starts[] = {0x80, 0x20, 0x10, 0x84, 0x01, 0x00}; /* 0x1000, +0x10, +0x84 */
+    static const uint8_t starts[] = {0x80, 0x20, 0x10, 0x84, 0x01,
+                                     0x80, 0x80, 0x01, 0x00}; /* +0x1000, +0x10, +0x84, +0x4000 */
     MachoImage img = {.text_vmaddr = 0x1000,
-                      .text_size = 0x200,
+                      .text_size = 0x5000,
                       .function_starts = starts,
                       .function_starts_size = sizeof(starts),
                       .image_vmaddr = 0};
@@ -410,8 +423,11 @@ static void test_macho_image_function_bounds_reads_the_function_starts(void) {
     GLUON_ASSERT(macho_image_function_bounds(&img, 0x1000, &start, &end) && start == 0x1000 && end == 0x1010);
     GLUON_ASSERT(macho_image_function_bounds(&img, 0x100c, &start, &end) && start == 0x1000 && end == 0x1010);
     GLUON_ASSERT(macho_image_function_bounds(&img, 0x1090, &start, &end) && start == 0x1010 && end == 0x1094);
-    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1100, &start, &end) && start == 0x1094 && end == 0x1200);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1100, &start, &end) && start == 0x1094 && end == 0x5094);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x5100, &start, &end) && start == 0x5094 && end == 0x6000);
     GLUON_ASSERT(!macho_image_function_bounds(&img, 0xffc, &start, &end)); /* before every function */
+    img.function_starts_size = 6; /* cut inside the last offset, before the end mark */
+    GLUON_ASSERT(!macho_image_function_bounds(&img, 0x1100, &start, &end));
     img.function_starts = NULL;
     GLUON_ASSERT(!macho_image_function_bounds(&img, 0x1000, &start, &end));
 }
@@ -449,6 +465,50 @@ static void test_macho_image_from_file_finds_the_function_starts(void) {
     GLUON_ASSERT(macho_image_from_file(image, sizeof(image), &img));
     uint64_t start = 0, end = 0;
     GLUON_ASSERT(macho_image_function_bounds(&img, 0x4230, &start, &end) && start == 0x4220 && end == 0x4240);
+
+    /* A table that runs past the file is not read. */
+    GLUON_ASSERT(macho_image_from_file(image, 0x302, &img) && img.function_starts == NULL);
+}
+
+/* An image dyld mapped finds its function starts in __LINKEDIT at its address, which is not its file offset. */
+static void test_macho_image_from_header_finds_the_function_starts(void) {
+    static uint64_t memory[0x1100 / 8]; /* the image as mapped: __TEXT at 0x1000, __LINKEDIT at 0x1c00 */
+    uint8_t *mapped = (uint8_t *)memory;
+    memset(mapped, 0, sizeof(memory));
+    struct {
+        struct mach_header_64 header;
+        struct segment_command_64 text;
+        struct section_64 sections[2];
+        struct segment_command_64 linkedit;
+        struct linkedit_data_command starts;
+    } c = {0};
+    c.header = (struct mach_header_64){.magic = MH_MAGIC_64,
+                                       .cputype = CPU_TYPE_ARM64,
+                                       .filetype = MH_DYLIB,
+                                       .ncmds = 3,
+                                       .sizeofcmds = sizeof(c) - sizeof(struct mach_header_64)};
+    c.text = (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                         .cmdsize = sizeof(struct segment_command_64) + 2 * sizeof(struct section_64),
+                                         .segname = "__TEXT",
+                                         .vmaddr = 0x1000,
+                                         .nsects = 2};
+    c.sections[0] = (struct section_64){.sectname = "__text", .segname = "__TEXT", .addr = 0x1200, .size = 0x40};
+    c.sections[1] = (struct section_64){.sectname = "__cstring", .segname = "__TEXT", .addr = 0x1240, .size = 0x10};
+    c.linkedit = (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                             .cmdsize = sizeof(struct segment_command_64),
+                                             .segname = "__LINKEDIT",
+                                             .vmaddr = 0x1c00,
+                                             .fileoff = 0x800};
+    c.starts = (struct linkedit_data_command){
+        .cmd = LC_FUNCTION_STARTS, .cmdsize = sizeof(struct linkedit_data_command), .dataoff = 0x810, .datasize = 4};
+    memcpy(mapped, &c, sizeof(c));
+    static const uint8_t starts[] = {0x80, 0x04, 0x20, 0x00}; /* 0x1200, 0x1220 */
+    memcpy(mapped + 0xc10, starts, sizeof(starts));           /* __LINKEDIT's 0x1c00 + (0x810 - 0x800), as mapped */
+    int64_t slide = (int64_t)((uintptr_t)mapped - 0x1000);
+    MachoImage img;
+    GLUON_ASSERT(macho_image_from_header((const struct mach_header_64 *)(const void *)mapped, slide, &img));
+    uint64_t start = 0, end = 0;
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1230, &start, &end) && start == 0x1220 && end == 0x1240);
 }
 
 /* Where two paths meet, a register keeps a value only when both paths left the same one there. */
@@ -2094,7 +2154,7 @@ static void test_locate_native_build_check_keeps_its_limits(void) {
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string has too many references"));
 }
 
-static void test_locate_native_build_check_rejects_two_slots_and_reads_whole_functions(void) {
+static void test_locate_native_build_check_rejects_two_slots(void) {
     static NativeImage n;
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
@@ -2106,17 +2166,29 @@ static void test_locate_native_build_check_rejects_two_slots_and_reads_whole_fun
     n.code[p + 13] = 0x8b170320u; /* add x0, x25, x23 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app cache slot is ambiguous"));
+}
 
-    /* The tracking function's name is read by code that no function start covers. */
+/* The tracking functions are the functions the image's function starts put the references in, bounded by the
+ * anchor's distances. */
+static void test_locate_native_build_check_reads_the_tracking_functions_from_the_function_starts(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+
+    /* No table: nothing is known about functions. */
+    build_native_image(&n);
+    n.image.function_starts = NULL;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "image lists no function starts"));
+
+    /* No function starts at or before the reference. */
     build_native_image(&n);
     native_set_function_starts(&n, k_native_function_starts + 1,
                                sizeof(k_native_function_starts) / sizeof(k_native_function_starts[0]) - 1);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string is referenced outside a function"));
 
-    /* Or that starts further back than the anchor allows. */
+    /* The function starts further back than the anchor allows. */
     build_native_image(&n);
     n.anchor.tracking_scan_back = 16;
-    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string is referenced outside a function"));
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string is referenced too far into its function"));
 
     /* The tracking ends where the next function starts, whatever the anchor's window: the platform check's own
      * caller in Steam's app state lies past it. */
@@ -2125,6 +2197,40 @@ static void test_locate_native_build_check_rejects_two_slots_and_reads_whole_fun
     n.code[NATIVE_CALLER_INDEX + NATIVE_CALLER_PLATFORM_BL - 1] = 0x52800022u; /* mov w2, #1 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+
+    /* And at the anchor's window, whatever the function: the first tracking function's question lies past 64 bytes,
+     * the second one's within them. */
+    build_native_image(&n);
+    n.anchor.tracking_scan_window = 64;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+}
+
+/* More shapes of the path from find to the build check call. */
+static void test_locate_native_build_check_joins_at_the_build_check_call(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t e = NATIVE_EXTRA_INDEX;
+
+    /* A branch straight to the call, on a path where x0 is not the app: the caller takes no found app. */
+    build_native_image(&n);
+    native_call(&n, e, NATIVE_FIND_INDEX);
+    n.code[e + 1] = 0xaa0003f3u;                                                    /* mov x19, x0 */
+    n.code[e + 2] = 0xd2800000u;                                                    /* mov x0, #0 */
+    n.code[e + 3] = insn_cbz(9, native_vm(e + 3), native_vm(e + 5)) & ~0x80000000u; /* cbz w9, the call */
+    n.code[e + 4] = 0xaa1303e0u;                                                    /* mov x0, x19 */
+    native_call(&n, e + 5, NATIVE_BUILD_INDEX);
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    /* Code after a b is reached by no path from find: x0 is still the app at the call, so this caller needs Steam's
+     * guard. */
+    build_native_image(&n);
+    native_call(&n, e, NATIVE_FIND_INDEX);
+    n.code[e + 1] = insn_b(native_vm(e + 1), native_vm(e + 3));
+    n.code[e + 2] = 0xd2800000u; /* mov x0, #0 */
+    native_call(&n, e + 3, NATIVE_BUILD_INDEX);
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
 }
 
 /* A platform check of its own at the extra index, which the tracking functions call instead: its lookup starts
@@ -3480,7 +3586,9 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_keeps_its_limits);
     GLUON_RUN_TEST(test_locate_native_build_check_follows_every_path_of_the_lookup);
     GLUON_RUN_TEST(test_locate_native_build_check_follows_the_path_to_the_build_check);
-    GLUON_RUN_TEST(test_locate_native_build_check_rejects_two_slots_and_reads_whole_functions);
+    GLUON_RUN_TEST(test_locate_native_build_check_rejects_two_slots);
+    GLUON_RUN_TEST(test_locate_native_build_check_reads_the_tracking_functions_from_the_function_starts);
+    GLUON_RUN_TEST(test_locate_native_build_check_joins_at_the_build_check_call);
     GLUON_RUN_TEST(test_macho_decode_mov_wide);
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);
@@ -3491,6 +3599,7 @@ int main(void) {
     GLUON_RUN_TEST(test_arm64_paths_join_what_each_path_carries);
     GLUON_RUN_TEST(test_macho_image_function_bounds_reads_the_function_starts);
     GLUON_RUN_TEST(test_macho_image_from_file_finds_the_function_starts);
+    GLUON_RUN_TEST(test_macho_image_from_header_finds_the_function_starts);
     GLUON_RUN_TEST(test_macho_image_find_calls_answers_each_target);
     GLUON_RUN_TEST(test_macho_image_find_xrefs_answers_several_targets_in_one_pass);
     GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);

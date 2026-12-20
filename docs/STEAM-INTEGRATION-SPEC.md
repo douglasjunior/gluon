@@ -62,8 +62,8 @@ Play UI unless the script is patched.
 
 ### Features
 
-Each feature exists because disabling it broke something users need (see [Ablation runs](#ablation-runs), and
-[Mac builds that cannot run](#mac-builds-that-cannot-run) for `native_build_check`):
+Each feature exists because disabling it broke something users need; the evidence is in [Ablation runs](#ablation-runs)
+or in the section the feature links to:
 
 1. **`compat_enable`**: keep Steam Play enabled. `steamclient.dylib` starts with its compatibility flag off on macOS and
    loads local compatibility tools only when the host is Linux.
@@ -87,7 +87,8 @@ Each feature exists because disabling it broke something users need (see [Ablati
    the request flags of a compatibility-tool launch, as Steam for Linux does
    ([CEG](#ceg-custom-executable-generation), [0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
-   during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
+   during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub
+   ([CEG](#ceg-custom-executable-generation)).
 
 Out of scope, measured unnecessary ([Ablation runs](#ablation-runs)): hooks on Steam's tool lookup, Windows-only
 lookup and local redirects, desktop shortcut and icon hooks, and the focus-stealing workaround. Also out of scope,
@@ -116,7 +117,7 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
   `Command prefix for tool 0`; games without a Mac build (PAYDAY 2, 218620; Deep Rock Galactic, 548430) run through
   Gluon.
 - Measured in Steam with `native_build_check` disabled: Left 4 Dead 2 left on the default ran its Mac build
-  (`Tool 0 "" is unknown`); with it, Gluon (`Command prefix for tool 0 "Gluon"`).
+  (`Tool 0 "" is unknown`); with it, Gluon (`Command prefix for tool 0`).
 - Opening a game's Compatibility tab and leaving it on the default writes a `CompatToolMapping` entry whose `"name"` is
   empty (`"name" ""`) in `config.vdf`; Steam treats it as no tool of the game's own, so the game follows the global
   default (`Command prefix for tool 0` in `compat_log.txt`). Forcing a tool writes that tool's name.

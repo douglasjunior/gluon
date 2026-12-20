@@ -631,9 +631,10 @@ static const char *find_tracking(const MachoImage *sc, const NativeBuildCheckAnc
         if (xrefs[i].count == xrefs[i].cap) return "tracking string has too many references";
         for (size_t r = 0; r < xrefs[i].count; r++) {
             uint64_t start = 0, end = 0, pc = xrefs[i].pcs[r];
-            if (!macho_image_function_bounds(sc, pc, &start, &end) || pc - start > anchor->tracking_scan_back) {
+            if (!macho_image_function_bounds(sc, pc, &start, &end))
                 return "tracking string is referenced outside a function";
-            }
+            if (pc - start > anchor->tracking_scan_back)
+                return "tracking string is referenced too far into its function";
             if (out->start[i] && start != out->start[i]) return "tracking anchor is ambiguous";
             out->start[i] = start;
             out->end[i] = end < start + anchor->tracking_scan_window ? end : start + anchor->tracking_scan_window;
@@ -853,9 +854,9 @@ static const char *find_build_check(const MachoImage *sc, const NativeBuildCheck
     if (first_string->count == first_string->cap) return "build string has too many references";
     uint64_t found = 0;
     for (size_t i = 0; i < first_string->count; i++) {
-        uint64_t fn = macho_find_prologue_back(sc->text, sc->text_size, sc->text_vmaddr, first_string->pcs[i],
-                                               anchor->build_scan_back);
-        if (!fn || fn == found || !refers_to_all(sc, fn, anchor->build_scan_window, strs, anchor->build_string_count)) {
+        uint64_t fn = 0, end = 0, pc = first_string->pcs[i];
+        if (!macho_image_function_bounds(sc, pc, &fn, &end) || pc - fn > anchor->build_scan_back || fn == found ||
+            !refers_to_all(sc, fn, anchor->build_scan_window, strs, anchor->build_string_count)) {
             continue;
         }
         if (found) return "build check is ambiguous";
@@ -1020,6 +1021,7 @@ static const char *locate_native_build_check(const MachoImage *sc, const NativeB
     xrefs[tracking_count] = (MachoRefQuery){.target = build_strs[0], .pcs = build_xrefs, .cap = BUILD_XREF_CAP + 1};
     macho_image_find_xrefs(sc, xrefs, tracking_count + 1);
 
+    if (!sc->function_starts) return "image lists no function starts";
     TrackingFunctions tracking;
     const char *tracking_failure = find_tracking(sc, anchor, xrefs, &tracking);
     if (tracking_failure) return tracking_failure;

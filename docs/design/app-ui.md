@@ -374,8 +374,8 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     because it requires what only another runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Listed: installed games mapped to Gluon in `config.vdf`, and, while Gluon is the
-    global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool, an entry with an
-    empty tool name being no tool of the game's own. That is the set of games Steam runs through Gluon
+    global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool. An entry with an
+    empty tool name is no tool of the game's own. That is the set of games Steam runs through Gluon
     ([Mac builds that cannot run](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
   - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native (FEX)",
     hint "If a game has problems, try the other option." For a game the launcher found to need DirectX 12, the runtime

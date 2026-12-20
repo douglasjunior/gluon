@@ -91,7 +91,7 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
                                   size_t max_back_bytes);
 bool macho_is_prologue_start(uint32_t insn);
 /* The function pc lies in, by the image's function starts: [*start, *end), *end being the next function's start or
- * the end of the code; false when the image lists no function at or before pc. */
+ * the end of the code; false when the image lists no function at or before pc, or its table is cut short. */
 bool macho_image_function_bounds(const MachoImage *img, uint64_t pc, uint64_t *start, uint64_t *end);
 
 /* ADRP Xd, label: the register and the 4 KiB page it gets. */
