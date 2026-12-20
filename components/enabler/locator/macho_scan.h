@@ -33,7 +33,7 @@ uint32_t macho_read_u32_vm(const MachoImage *img, uint64_t vmaddr);
 
 uint64_t macho_find_cstring(const uint8_t *cstring, size_t cstring_size, uint64_t cstring_vmaddr, const char *needle);
 
-/* The references to one address that a scan for adrp/add pairs collects: up to cap pcs, in address order. */
+/* The references to one address that a scan for adrp/add pairs (or adr) collects: up to cap pcs, in address order. */
 typedef struct {
     uint64_t target;
     uint64_t *pcs;
@@ -52,9 +52,11 @@ uint32_t macho_insn_written_gprs(uint32_t insn);
 /* What a forward scan of values must forget at insn: what it writes, or every register when it leaves the straight
  * line. */
 uint32_t macho_insn_forgotten_gprs(uint32_t insn);
-/* b, br and ret: the next instruction is reached, if at all, from somewhere else, so a forward scan of values must
- * forget them all. */
+/* b, br, ret, brk and udf: the next instruction is reached, if at all, from somewhere else, so a forward scan of
+ * values must forget them all. */
 bool macho_insn_leaves_straight_line(uint32_t insn);
+/* ADR Xd, <label>: the address it forms. */
+bool macho_decode_adr(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_target);
 /* B, B.cond, CBZ/CBNZ and TBZ/TBNZ: where they jump. */
 bool macho_decode_direct_branch(uint32_t insn, uint64_t pc, uint64_t *out_target);
 /* CBZ Wt or Xt: the register it tests and where it jumps when it is zero. */
@@ -119,7 +121,7 @@ void *macho_image_ptr(const MachoImage *img, uint64_t unslid_vmaddr);
 /* Convenience wrappers operating on a MachoImage. */
 uint64_t macho_image_find_string(const MachoImage *img, const char *needle);
 /* The calls to a function: up to cap pcs of a `bl` or a `b` (a tail call) to target, in address order, and whether
- * some code forms its address with an adrp/add pair, to call it through a register. */
+ * some code forms its address with an adrp/add pair or adr, to call it through a register. */
 typedef struct {
     uint64_t target;
     uint64_t *pcs;

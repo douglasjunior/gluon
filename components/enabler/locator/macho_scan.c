@@ -61,7 +61,9 @@ static bool is_call(uint32_t insn) {
 }
 
 bool macho_insn_leaves_straight_line(uint32_t insn) {
-    return (insn & 0xfc000000u) == 0x14000000u || is_return_or_indirect_jump(insn);
+    /* B, RET, BR, and BRK and UDF, which trap */
+    return (insn & 0xfc000000u) == 0x14000000u || is_return_or_indirect_jump(insn) ||
+           (insn & 0xffe0001fu) == 0xd4200000u || (insn & 0xffff0000u) == 0;
 }
 
 /* The fields of a load or store that say what it writes. */
@@ -112,9 +114,12 @@ static uint32_t single_writes(uint32_t insn, LoadStore f) {
     if (insn & (1u << 24)) return data;
     uint32_t form = (insn >> 10) & 0x3u;
     if (!(insn & (1u << 21))) return data | (form == 1 || form == 3 ? gpr_bit(f.rn) : 0); /* post-, pre-index */
-    if (form == 0) return f.simd ? 0 : gpr_bit(f.rt);                                     /* atomic: old value */
-    if (form & 1) return gpr_bit(f.rt) | (insn & (1u << 11) ? gpr_bit(f.rn) : 0);         /* LDRAA/LDRAB */
-    return data;                                                                          /* register offset */
+    if (form == 0) { /* atomics fill Rt with the old value; ST64BV and ST64BV0 put a status in Rs */
+        bool st64bv = (insn & 0xffe0ec00u) == 0xf820a000u;
+        return f.simd ? 0 : gpr_bit(f.rt) | (st64bv ? gpr_bit(f.rs) : 0);
+    }
+    if (form & 1) return gpr_bit(f.rt) | (insn & (1u << 11) ? gpr_bit(f.rn) : 0); /* LDRAA/LDRAB */
+    return data;                                                                  /* register offset */
 }
 
 static uint32_t load_store_writes(uint32_t insn) {
@@ -129,7 +134,7 @@ static uint32_t load_store_writes(uint32_t insn) {
     if ((insn & 0x3a000000u) == 0x28000000u) return pair_writes(insn, f);
     if ((insn & 0x3a000000u) == 0x38000000u) return single_writes(insn, f);
     if ((insn & 0xbe000000u) == 0x0c000000u) return insn & (1u << 23) ? gpr_bit(f.rn) : 0; /* SIMD structures */
-    return gpr_bit(f.rt) | gpr_bit(f.rn); /* the other classes (RCpc, memory tags): assume both */
+    return gpr_bit(f.rt) | gpr_bit(f.rn) | gpr_bit(f.rs); /* the other classes (RCpc, tags, SWPP): assume all */
 }
 
 uint32_t macho_insn_written_gprs(uint32_t insn) {
@@ -146,22 +151,25 @@ uint32_t macho_insn_forgotten_gprs(uint32_t insn) {
     return macho_insn_leaves_straight_line(insn) ? ~0u : macho_insn_written_gprs(insn);
 }
 
-/* One instruction of the scan for adrp/add pairs: valid holds the registers whose page is known. A page survives a
- * `b`, because compilers hoist an adrp above a jump to the block that adds its offset, and an add that lands exactly
- * on the target is evidence enough; it does not survive ret or br, which end a function. */
-/* The pages adrp put in registers, as a scan for adrp/add pairs follows them. */
+/* The pages adrp put in registers, as a scan for adrp/add pairs follows them; valid holds the registers whose page is
+ * known. A page survives a `b`, because compilers hoist an adrp above a jump to the block that adds its offset, and
+ * an add that lands exactly on the target is evidence enough; it does not survive ret or br, which end a function. */
 typedef struct {
     uint64_t page[32];
     uint32_t valid;
 } PageRegisters;
 
-/* One instruction of that scan: the address an add forms from a known page, or 0. keep_page says which pages are
- * worth following; NULL for all. */
+/* One instruction of that scan: the address an add forms from a known page, or that an adr forms (the linker turns a
+ * near adrp/add pair into adr), or 0. keep_page says which pages are worth following; NULL for all. */
 static inline __attribute__((always_inline)) uint64_t page_step(PageRegisters *p, uint32_t insn, uint64_t pc,
                                                                 const uint64_t *keep_page, size_t keep_count) {
     uint8_t rd = 0, rn = 0;
     uint32_t imm12 = 0;
     uint64_t page = 0, formed = 0;
+    if (macho_decode_adr(insn, pc, &rd, &formed)) {
+        p->valid &= ~gpr_bit(rd);
+        return formed;
+    }
     if (macho_decode_adrp(insn, pc, &rd, &page)) {
         bool keep = keep_page == NULL;
         for (size_t k = 0; k < keep_count && !keep; k++) keep = keep_page[k] == page;
@@ -502,6 +510,15 @@ bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, ui
     uint64_t xref_pc = 0;
     return macho_find_adrp_add_xrefs(img->text + (size_t)(from - img->text_vmaddr), (size_t)(to - from), from,
                                      target_vmaddr, &xref_pc, 1) == 1;
+}
+
+bool macho_decode_adr(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_target) {
+    if ((insn & 0x9f000000u) != 0x10000000u) return false;
+    uint32_t imm = (((insn >> 5) & 0x7ffffu) << 2) | ((insn >> 29) & 0x3u);
+    int64_t offset = (int64_t)((int32_t)(imm << 11) >> 11);
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_target) *out_target = pc + (uint64_t)offset;
+    return true;
 }
 
 bool macho_decode_direct_branch(uint32_t insn, uint64_t pc, uint64_t *out_target) {

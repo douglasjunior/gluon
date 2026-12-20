@@ -85,12 +85,12 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
     }
 }
 
-/* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
 static const char *stub_name(const uint8_t *slice, size_t slice_size, uint64_t stub) {
     const char *name = stub ? macho_stub_import_name(slice, slice_size, stub) : NULL;
     return name ? name : "(not a stub)";
 }
 
+/* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
 static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, const uint8_t *slice, size_t slice_size) {
     const CompatWebuiUnverifiedLayout *l = &db->compat_webui.unverified_layout;
     const CompatWebuiLoc *w = &ctx->compat_webui;

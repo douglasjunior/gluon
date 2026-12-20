@@ -77,6 +77,12 @@ static uint32_t insn_bl(uint64_t pc, uint64_t target) {
     return 0x94000000u | ((uint32_t)off & 0x03ffffffu);
 }
 
+/* ADR Xd, target. */
+static uint32_t insn_adr(uint8_t rd, uint64_t pc, uint64_t target) {
+    uint32_t offset = (uint32_t)(target - pc) & 0x1fffffu;
+    return 0x10000000u | ((offset & 3u) << 29) | ((offset >> 2) << 5) | (rd & 31u);
+}
+
 static uint32_t insn_b(uint64_t pc, uint64_t target) {
     int64_t off = ((int64_t)target - (int64_t)pc) >> 2;
     return 0x14000000u | ((uint32_t)off & 0x03ffffffu);
@@ -181,22 +187,24 @@ static uint32_t x(unsigned reg) {
 static void test_macho_insn_written_gprs(void) {
     const uint32_t call_clobbered = ((1u << 19) - 1) | x(30);
     /* Calls take x0..x18 and x30; jumps write nothing. */
-    assert_written(0x94000001u, call_clobbered); /* bl */
-    assert_written(0xd63f0100u, call_clobbered); /* blr x8 */
-    assert_written(0xd65f03c0u, 0);              /* ret */
-    assert_written(0xd65f0020u, 0);              /* ret x1 */
-    assert_written(0xd61f0100u, 0);              /* br x8 */
-    assert_written(0x14000000u, 0);              /* b */
-    assert_written(0xd63f091fu, call_clobbered); /* blraaz x8 */
-    assert_written(0xd73f0909u, call_clobbered); /* blraa x8, x9 */
-    assert_written(0xd65f0bffu, 0);              /* retaa */
-    assert_written(0x54000011u, 0);              /* bc.ne */
-    assert_written(0xd4001001u, call_clobbered); /* svc #0x80 */
-    assert_written(0xf83fd020u, 0xffu);          /* ld64b x0, [x1]: x0..x7 */
-    assert_written(0x540000e1u, 0);              /* b.ne */
-    assert_written(0xb4000000u, 0);              /* cbz x0 */
-    assert_written(0x8b170260u, x(0));           /* add x0, x19, x23 */
-    assert_written(0x12800a21u, x(1));           /* mov w1, #-0x52 */
+    assert_written(0x94000001u, call_clobbered);     /* bl */
+    assert_written(0xd63f0100u, call_clobbered);     /* blr x8 */
+    assert_written(0xd65f03c0u, 0);                  /* ret */
+    assert_written(0xd65f0020u, 0);                  /* ret x1 */
+    assert_written(0xd61f0100u, 0);                  /* br x8 */
+    assert_written(0x14000000u, 0);                  /* b */
+    assert_written(0xd63f091fu, call_clobbered);     /* blraaz x8 */
+    assert_written(0xd73f0909u, call_clobbered);     /* blraa x8, x9 */
+    assert_written(0xd65f0bffu, 0);                  /* retaa */
+    assert_written(0x54000011u, 0);                  /* bc.ne */
+    assert_written(0xd4001001u, call_clobbered);     /* svc #0x80 */
+    assert_written(0xf83fd020u, 0xffu);              /* ld64b x0, [x1]: x0..x7 */
+    assert_written(0xf825b020u, x(0) | x(5));        /* st64bv x5, x0, [x1]: the status in x5 */
+    assert_written(0x19218040u, x(0) | x(1) | x(2)); /* swpp x0, x1, [x2], at least both data registers */
+    assert_written(0x540000e1u, 0);                  /* b.ne */
+    assert_written(0xb4000000u, 0);                  /* cbz x0 */
+    assert_written(0x8b170260u, x(0));               /* add x0, x19, x23 */
+    assert_written(0x12800a21u, x(1));               /* mov w1, #-0x52 */
     /* Single register: every GPR load fills Rt, the signed ones included; SIMD and prefetch fill no GPR. */
     assert_written(0xb9400668u, x(8)); /* ldr w8, [x19, #4] */
     assert_written(0xb9800020u, x(0)); /* ldrsw x0, [x1] */
@@ -244,6 +252,9 @@ static void test_macho_insn_leaves_straight_line(void) {
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd65f0fffu));  /* retab */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd61f091fu));  /* braaz x8 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd71f0909u));  /* braa x8, x9 */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0xd4200020u));  /* brk #1 */
+    GLUON_ASSERT(macho_insn_leaves_straight_line(0x00000000u));  /* udf #0 */
+    GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd4001001u)); /* svc #0x80 returns */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd73f0909u)); /* blraa x8, x9 */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0x94000001u)); /* bl */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xb4000000u)); /* cbz x0 */
@@ -262,6 +273,9 @@ static void test_macho_decode_direct_branch(void) {
     GLUON_ASSERT(macho_decode_cbz(0x34000180u, 0x1000, &rt, &target) && rt == 0 && target == 0x1030); /* cbz w0 */
     GLUON_ASSERT(!macho_decode_cbz(0x35000180u, 0x1000, &rt, &target));                               /* cbnz w0 */
     GLUON_ASSERT(macho_decode_direct_branch(0x54000011u, 0x1000, &target) && target == 0x1000);       /* bc.ne +0 */
+    GLUON_ASSERT(macho_decode_adr(0x100091a3u, 0x1000, &rt, &target) && rt == 3 && target == 0x2234); /* adr +0x1234 */
+    GLUON_ASSERT(macho_decode_adr(0x10ffffc4u, 0x1004, &rt, &target) && rt == 4 && target == 0xffc);  /* adr -8 */
+    GLUON_ASSERT(!macho_decode_adr(0x90000003u, 0x1000, &rt, &target));                               /* adrp */
     uint32_t bit = 9;
     GLUON_ASSERT(macho_decode_tbz(0x36000080u, 0x1000, &rt, &bit, &target) && rt == 0 && bit == 0 &&
                  target == 0x1010);                                           /* tbz w0, #0 */
@@ -321,6 +335,14 @@ static void test_macho_image_find_xrefs_answers_several_targets_in_one_pass(void
                                {.target = 0x21010, .pcs = c, .cap = 1}};
     macho_image_find_xrefs(&img, queries, 3);
     GLUON_ASSERT(queries[0].count == 1 && a[0] == 0x10004);
+    /* adr forms an address too. */
+    code[4] = insn_adr(5, 0x10010, 0x20040);
+    encode_insns(code, 8, text);
+    macho_image_find_xrefs(&img, queries, 3);
+    GLUON_ASSERT(queries[1].count == 2 && b[1] == 0x10010);
+    code[4] = insn_add_imm(3, 1, 0x10);
+    encode_insns(code, 8, text);
+    macho_image_find_xrefs(&img, queries, 3);
     GLUON_ASSERT(queries[1].count == 1 && b[0] == 0x1000c);
     GLUON_ASSERT(queries[2].count == 1 && c[0] == 0x10018);
 }
@@ -1438,6 +1460,16 @@ static void test_locate_native_build_check_names_a_missing_string(void) {
     snprintf(n.anchor.tracking_strings[1], ANCHOR_STR_MAX, "%s", "CCompatManager::NotThere");
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string not found"));
 
+    /* Another function names a tracking string too. */
+    build_native_image(&n);
+    native_add_function(&n, macho_image_find_string(&n.image, n.anchor.tracking_strings[1]), 0);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking anchor is ambiguous"));
+
+    /* A window longer than the app's path is followed. */
+    build_native_image(&n);
+    n.anchor.build_caller_scan_back = 8192;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build caller scan window is too large"));
+
     /* The string is there but no code names it. */
     build_native_image(&n);
     n.code[NATIVE_REBUILD_INDEX + 3] = 0xd503201fu; /* the add that forms the second tracking string */
@@ -1591,6 +1623,12 @@ static void test_locate_native_build_check_sees_tail_calls_and_taken_addresses(v
     n.code[f + 1] = insn_add_imm(16, 16, (uint32_t)(native_vm(NATIVE_BUILD_INDEX) & 0xfff));
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check is called through a pointer"));
+
+    /* The linker's near form of that pair. */
+    build_native_image(&n);
+    n.code[f] = insn_adr(16, native_vm(f), native_vm(NATIVE_PLATFORM_INDEX));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check is called through a pointer"));
 }
 
 static void test_locate_native_build_check_reads_the_app_lookup_only_straight(void) {
@@ -1611,6 +1649,41 @@ static void test_locate_native_build_check_reads_the_app_lookup_only_straight(vo
     n.code[p + NATIVE_PLATFORM_FIND_BL - 2] = 0x2a1803e0u;   /* mov w0, w24 */
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+}
+
+/* Another caller of the build check at index 210 that keeps the app in x19 on both arms of an if/else. */
+static void native_add_if_else_caller(NativeImage *n, uint32_t else_arm) {
+    const size_t f = 210;
+    native_call(n, f, NATIVE_FIND_INDEX);
+    n->code[f + 1] = 0xb4000060u; /* cbz x0, +12: the else arm */
+    n->code[f + 2] = 0xaa0003f3u; /* mov x19, x0 */
+    n->code[f + 3] = 0x14000002u; /* b +8: the join */
+    n->code[f + 4] = else_arm;
+    native_call(n, f + 5, NATIVE_HELPER_INDEX); /* the running OS type */
+    n->code[f + 6] = 0x12800a21u;               /* mov w1, #-82 */
+    native_call(n, f + 7, NATIVE_HELPER_INDEX); /* the comparison */
+    n->code[f + 8] = 0x34000080u;               /* cbz w0, +16: past the call */
+    n->code[f + 9] = 0xaa1303e0u;               /* mov x0, x19 */
+    n->code[f + 10] = 0x12800a21u;              /* mov w1, #-82 */
+    native_call(n, f + 11, NATIVE_BUILD_INDEX);
+    n->code[f + 12] = 0xd65f03c0u;
+    native_encode(n);
+}
+
+static void test_locate_native_build_check_joins_the_arms_of_an_if_else(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t app_to_x0 = NATIVE_CALLER_INDEX + NATIVE_CALLER_APP_TO_X0; /* the usual caller no longer counts */
+
+    build_native_image(&n);
+    n.code[app_to_x0] = 0xd503201fu;
+    native_add_if_else_caller(&n, 0xaa0003f3u /* mov x19, x0 */);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    build_native_image(&n);
+    n.code[app_to_x0] = 0xd503201fu;
+    native_add_if_else_caller(&n, 0xd503201fu /* the else arm keeps nothing */);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
 }
 
 static void test_macho_decode_mov_wide(void) {
@@ -2808,6 +2881,7 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_needs_steams_guard_before_the_build_check);
     GLUON_RUN_TEST(test_locate_native_build_check_sees_tail_calls_and_taken_addresses);
     GLUON_RUN_TEST(test_locate_native_build_check_reads_the_app_lookup_only_straight);
+    GLUON_RUN_TEST(test_locate_native_build_check_joins_the_arms_of_an_if_else);
     GLUON_RUN_TEST(test_macho_decode_mov_wide);
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);

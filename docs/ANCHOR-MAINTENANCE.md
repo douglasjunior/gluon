@@ -65,16 +65,16 @@ added.
    For `native_build_check`, check what the hook assumes beyond what the locator proves ([ADR
    0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)). The locator proves that every call or tail
    call to the platform check passes a constant third argument, 1 only from the tracking functions, and that no code
-   takes either check's address; that find gets the app id the platform check got; and that a caller passes the build
-   check what find returned, on every path from it, and a constant OS type (`build_os_type`) behind a guard that
-   compares the result of one call (`os_type`) with it through another (`os_compat`). Each value counts only when no
-   direct branch from elsewhere jumps between where it is set and the call. The probe prints the symbols the guard's two
-   stubs import: check they are `_GetOSType` and `_OSTypesAreCompatible`. By hand: the platform check takes the apps
-   object, the app id and the question in `x0`, `w1` and `w2` and returns a bool; the build check takes the app's info
-   and the OS type in `x0` and `w1` and returns a bool; neither check's address is stored in data (a vtable); prepare is
-   called before every find, not paired with a release. A wrong one shows up as Steam running the Mac build of a
-   32-bit-only game (`Tool 0 "" is unknown` in `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac
-   game going to Gluon.
+   takes either check's address (with an adrp/add pair or adr); that find gets the app id the platform check got; and
+   that a caller passes the build check what find returned, on every path from it, and a constant OS type
+   (`build_os_type`) behind a guard that compares the result of one call (`os_type`) with it through another
+   (`os_compat`). Each value counts only when no direct branch from elsewhere jumps between where it is set and the
+   call. The probe prints the symbols the guard's two stubs import: check they are `_GetOSType` and
+   `_OSTypesAreCompatible`. By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1`
+   and `w2` and returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a
+   bool; neither check's address is stored in data (a vtable); prepare is called before every find, not paired with a
+   release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
+   `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under
    `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in

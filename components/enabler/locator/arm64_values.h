@@ -7,8 +7,8 @@
 #include <stdint.h>
 
 /* What a forward scan of straight code knows about each general-purpose register: an address (adrp, then add) or a
- * constant (MOVZ, MOVN), and the pc that set it. Any other write, a call (x0..x18) included, forgets it, and b, br and
- * ret forget them all. */
+ * constant (MOVZ, MOVN), and the pc that set it. Any other write, a call (x0..x18 and x30) included, forgets it, and
+ * what leaves the straight line (b, br, ret, brk, udf) forgets them all. */
 typedef struct {
     uint32_t addresses;
     uint32_t constants;
