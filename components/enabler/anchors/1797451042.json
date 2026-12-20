@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "steam_build": "1797451042",
   "steamclient_uuid": "4313D74A-9684-3612-97C2-2C05A01D8EDF",
   "arch": "arm64",
@@ -126,9 +126,6 @@
     }
   },
   "webpatch": {
-    "files": [
-      "sp.js"
-    ],
     "anchors": [
       "#AppProperties_CompatibilityPage",
       "#Settings_Page_Compatibility",

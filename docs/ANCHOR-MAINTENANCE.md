@@ -82,10 +82,11 @@ added.
    with a release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
    `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac game going to Gluon.
 
-   For `webpatch`, check that every file in `webpatch.files` exists under
-   `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/` and contains each string in
-   `webpatch.anchors`, preceded within `gate_scan_back` characters by a `(0,<mod>.<fn>)()` gate. If the UI code moved to
-   another file, list that file instead.
+   For `webpatch`, check that each string in `webpatch.anchors` occurs in some script under
+   `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamui/`, preceded within
+   `gate_scan_back` characters by a gate: `(0,<mod>.<fn>)()`, or `<fn>()` where the script imports `<fn>` (`import{...,
+   <name> as <fn>,...}from"..."`). The scripts are named by content hash and change with every UI update, so no file
+   name is recorded. A string that occurs without a gate in front is fine when another occurrence has one.
 
 6. **Validate:** run `make -C components/enabler test`, `./scripts/lint.sh --strict`, and launch Steam in try-out mode
    confirming that the features report `"ok"` in `~/Library/Application Support/gluon/steam-status.jsonl`. `webpatch`

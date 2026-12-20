@@ -796,7 +796,7 @@ static void test_anchor_db_valid_load(void) {
     char err[192];
     GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
 
-    GLUON_ASSERT(db.schema_version == 4);
+    GLUON_ASSERT(db.schema_version == 5);
     GLUON_ASSERT(db.native_build_check.platform_string_count == 2 && db.native_build_check.build_string_count == 2);
     GLUON_ASSERT(strcmp(db.native_build_check.build_strings[0], "macosapplesilicon") == 0);
     GLUON_ASSERT(db.native_build_check.tracking_string_count == 2);
@@ -832,7 +832,7 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     GLUON_ASSERT(
         !anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
     GLUON_ASSERT(
-        !anchor_db_parse_json("{\"schema_version\":4,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
+        !anchor_db_parse_json("{\"schema_version\":5,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "platform_strings");
     assert_missing_key_fails(json, "tracking_strings");
@@ -2438,14 +2438,16 @@ static void test_compat_proto_encodes_tools_response(void) {
     GLUON_ASSERT(compat_proto_encode_get_tools_resp(resp, 8, tools, 1, "gluon_proton", "gluon_proton") == -1);
 }
 
-static void test_webpatch_targets_only_listed_steamui_files(void) {
-    AnchorDB db;
-    load_shipped_anchors(&db);
-    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/sp.js", &db) == 0);
-    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/chunks/sp.js", &db) == 0);
-    GLUON_ASSERT(webpatch_target_file("/Users/u/Steam/steamui/library.js", &db) == -1);
-    GLUON_ASSERT(webpatch_target_file("/Users/u/other/sp.js", &db) == -1);
-    GLUON_ASSERT(webpatch_target_file(NULL, &db) == -1);
+static void test_webpatch_targets_every_steamui_script(void) {
+    GLUON_ASSERT(webpatch_is_steamui_script("/Users/u/Steam/steamui/sp.js"));
+    GLUON_ASSERT(webpatch_is_steamui_script("/Users/u/Steam/steamui/chunk~5ad53110ba.js"));
+    GLUON_ASSERT(webpatch_is_steamui_script("/Users/u/Steam/steamui/chunks/library.js"));
+    GLUON_ASSERT(!webpatch_is_steamui_script("/Users/u/other/sp.js"));
+    GLUON_ASSERT(!webpatch_is_steamui_script("/Users/u/Steam/steamui/sp.js.map"));
+    GLUON_ASSERT(!webpatch_is_steamui_script("/Users/u/Steam/steamui/library.css"));
+    GLUON_ASSERT(!webpatch_is_steamui_script("/Users/u/Steam/steamui/js"));
+    GLUON_ASSERT(!webpatch_is_steamui_script("/Users/u/Steam/steamui/"));
+    GLUON_ASSERT(!webpatch_is_steamui_script(NULL));
 }
 
 static size_t count_occurrences(const char *haystack, const char *needle) {
@@ -2463,9 +2465,10 @@ static void test_webpatch_replaces_every_gate_in_steam_ui_fixture(void) {
     GLUON_ASSERT(fixture != NULL);
     char *out = NULL;
     size_t out_len = 0;
+    uint32_t seen = 0;
     uint32_t patched = 0;
-    GLUON_ASSERT(webpatch_apply(fixture, len, &db, &out, &out_len, &patched));
-    GLUON_ASSERT(patched == 7U && out_len == strlen(out));
+    GLUON_ASSERT(webpatch_apply(fixture, len, &db, &out, &out_len, &seen, &patched));
+    GLUON_ASSERT(seen == 7U && patched == 7U && out_len == strlen(out));
     GLUON_ASSERT(count_occurrences(out, "(!0)") == count_occurrences(fixture, "(!0)") + 4);
     GLUON_ASSERT(strstr(out, "(0,h.CI)()") == NULL && strstr(out, "(0,C.CI)()") == NULL);
     GLUON_ASSERT(strstr(out, "(!0)&&Rr.push") != NULL);
@@ -2487,14 +2490,15 @@ static void test_webpatch_reports_anchors_without_a_gate(void) {
     memcpy(js + 300, ungated, strlen(ungated));
     char *out = NULL;
     size_t out_len = 0;
+    uint32_t seen = 0;
     uint32_t patched = 0;
-    GLUON_ASSERT(webpatch_apply(js, 300 + strlen(ungated), &db, &out, &out_len, &patched));
-    GLUON_ASSERT(patched == 1U && out != NULL);
+    GLUON_ASSERT(webpatch_apply(js, 300 + strlen(ungated), &db, &out, &out_len, &seen, &patched));
+    GLUON_ASSERT(seen == 3U && patched == 1U && out != NULL);
     free(out);
 
     const char *unrelated = "console.log('hello steam');";
-    GLUON_ASSERT(webpatch_apply(unrelated, strlen(unrelated), &db, &out, &out_len, &patched));
-    GLUON_ASSERT(out == NULL && patched == 0U);
+    GLUON_ASSERT(webpatch_apply(unrelated, strlen(unrelated), &db, &out, &out_len, &seen, &patched));
+    GLUON_ASSERT(out == NULL && seen == 0U && patched == 0U);
 }
 
 static void test_webpatch_matches_the_shortest_gate_at_the_start(void) {
@@ -2503,8 +2507,9 @@ static void test_webpatch_matches_the_shortest_gate_at_the_start(void) {
     const char *js = "(0,a.b)()&&\"#AppProperties_CompatibilityPage\";";
     char *out = NULL;
     size_t out_len = 0;
+    uint32_t seen = 0;
     uint32_t patched = 0;
-    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, &patched));
+    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, &seen, &patched));
     GLUON_ASSERT(patched == 1U && strncmp(out, "(!0)&&", 6) == 0);
     free(out);
 }
@@ -2522,10 +2527,142 @@ static void test_webpatch_many_matches_do_not_crowd_out_other_anchors(void) {
                          "(0,m.fn)()&&\"#Settings_Page_Compatibility\";(0,m.fn)()&&\"#Settings_SteamPlay_SteamPlay\";");
     char *out = NULL;
     size_t out_len = 0;
+    uint32_t seen = 0;
     uint32_t patched = 0;
-    GLUON_ASSERT(webpatch_apply(js, len, &db, &out, &out_len, &patched));
+    GLUON_ASSERT(webpatch_apply(js, len, &db, &out, &out_len, &seen, &patched));
     GLUON_ASSERT(patched == 7U && count_occurrences(out, "(!0)") == 42);
     GLUON_ASSERT(strstr(out, "(0,m.fn)()") == NULL);
+    free(out);
+}
+
+static const char k_imports[] = "import{Tn as gt,a,b as c}from\"./chunk~3126832f23.js?contenthash=ab\";";
+
+/* Runs webpatch_apply on prefix + js and returns the patched text (NULL when nothing was patched). */
+static char *apply_webpatch(const char *js, uint32_t *seen, uint32_t *patched) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    char *out = NULL;
+    size_t out_len = 0;
+    GLUON_ASSERT(webpatch_apply(js, strlen(js), &db, &out, &out_len, seen, patched));
+    return out;
+}
+
+static void test_webpatch_patches_a_call_of_an_imported_function(void) {
+    uint32_t seen = 0;
+    uint32_t patched = 0;
+    char js[512];
+    snprintf(js, sizeof(js), "%sgt()&&o.push({title:A(`#AppProperties_CompatibilityPage`)});", k_imports);
+    char *out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && seen == 1U && patched == 1U);
+    GLUON_ASSERT(strstr(out, "(!0)&&o.push({title:A(`#AppProperties_CompatibilityPage`)});") != NULL);
+    GLUON_ASSERT(strstr(out, "gt()") == NULL && strncmp(out, k_imports, strlen(k_imports)) == 0);
+    free(out);
+
+    snprintf(js, sizeof(js), "%sfunction w(e){return gt()?(0,Y.jsxs)(J,{label:A(`#Settings_SteamPlay_SteamPlay`)",
+             k_imports);
+    out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && seen == 4U && patched == 4U && strstr(out, "return (!0)?") != NULL);
+    free(out);
+}
+
+static void test_webpatch_import_clause_forms(void) {
+    const struct {
+        const char *imports;
+        bool patched;
+    } cases[] = {
+        {"import{gt}from\"./c.js\";", true},                              /* unaliased, only entry */
+        {"import{a,gt}from\"./c.js\";", true},                            /* unaliased, last entry */
+        {"import{gt,a}from\"./c.js\";", true},                            /* unaliased, first entry */
+        {"import d,{a as gt}from\"./c.js\";", true},                      /* with a default binding */
+        {"import { a as gt , b } from \"./c.js\";", true},                /* spaced */
+        {"import{a}from\"./x.js\";import{b as gt}from\"./y.js\";", true}, /* second clause */
+        {"import{gt as z}from\"./c.js\";", false},                        /* gt is the exported name, not the binding */
+        {"import{gtx,gu}from\"./c.js\";", false},                         /* longer and same-length other names */
+        {"import{a asgt}from\"./c.js\";", false},                         /* no space after as */
+        {"import{a as}from\"./c.js\";", false},                           /* nothing after as */
+        {"import{a gt}from\"./c.js\";", false},                           /* two names without as */
+        {"import{a as gt x}from\"./c.js\";", false},                      /* trailing text after the local name */
+        {"import{a as gt};", false},                                      /* not followed by from */
+        {"import{a as gt}fro", false},                                    /* from cut off by the end of the script */
+        {"import{a as gt", false},                                        /* unterminated */
+        {"import d{a as gt}from\"./c.js\";", false},                      /* a default binding needs a comma */
+        {"import d from\"./c.js\";", false},                              /* no braces */
+        {"import d;{a as gt}from\"./c.js\";", false},        /* a default binding followed by something else */
+        {"import(\"./c.js\").then(({a as gt})=>0);", false}, /* dynamic import */
+        {"reimport{a as gt}from\"./c.js\";", false},         /* the keyword inside a longer name */
+        {"x.import{a as gt}from\"./c.js\";", false},         /* a property named import */
+        {"/*a as gt,*/var o={a as gt,};", false},            /* `as gt,` outside any import clause */
+        {"", false},                                         /* nothing imported */
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char js[512];
+        snprintf(js, sizeof(js), "%sgt()&&A(`#Settings_Page_Compatibility`)", cases[i].imports);
+        uint32_t seen = 0;
+        uint32_t patched = 0;
+        char *out = apply_webpatch(js, &seen, &patched);
+        GLUON_ASSERT(seen == 2U);
+        GLUON_ASSERT(patched == (cases[i].patched ? 2U : 0U));
+        GLUON_ASSERT((out != NULL) == cases[i].patched);
+        free(out);
+    }
+}
+
+static void test_webpatch_leaves_other_calls_alone(void) {
+    const char *scripts[] = {
+        "import{gt}from\"./c.js\";x.gt()&&A(`#Settings_Page_Compatibility`)",   /* a method call */
+        "import{gt}from\"./c.js\";(0,gt)()&&A(`#Settings_Page_Compatibility`)", /* neither accepted form */
+        "import{gt}from\"./c.js\";(a)()&&A(`#Settings_Page_Compatibility`)",    /* a call of an expression */
+        "import{gt}from\"./c.js\";gt(1)&&A(`#Settings_Page_Compatibility`)",    /* a call with arguments */
+        "import{gt}from\"./c.js\";gt&&A(`#Settings_Page_Compatibility`)",       /* not a call */
+        "import{1a}from\"./c.js\";1a()&&A(`#Settings_Page_Compatibility`)",     /* not an identifier */
+        "gt()&&A(`#Settings_Page_Compatibility`)",                              /* nothing imported, gate first */
+    };
+    for (size_t i = 0; i < sizeof(scripts) / sizeof(scripts[0]); i++) {
+        uint32_t seen = 0;
+        uint32_t patched = 0;
+        char *out = apply_webpatch(scripts[i], &seen, &patched);
+        GLUON_ASSERT(out == NULL && seen == 2U && patched == 0U);
+    }
+}
+
+static void test_webpatch_nearest_imported_gate_wins_over_other_calls(void) {
+    uint32_t seen = 0;
+    uint32_t patched = 0;
+    char js[512];
+    /* A call of a name that is not imported between the gate and the anchor is not the gate. */
+    snprintf(js, sizeof(js), "%sgt()&&f()&&A(`#Settings_Page_Compatibility`)", k_imports);
+    char *out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && patched == 2U && strstr(out, "(!0)&&f()&&A(") != NULL);
+    free(out);
+}
+
+static void test_webpatch_patches_both_gate_forms_in_one_script(void) {
+    uint32_t seen = 0;
+    uint32_t patched = 0;
+    char js[1024];
+    snprintf(js, sizeof(js),
+             "%s(0,h.CI)()&&Rr.push({title:A(`#AppProperties_CompatibilityPage`)}),Compat:{visible:t&&gt(),title:A(`#"
+             "Settings_Page_Compatibility`)},function w(){return gt()?A(`#Settings_SteamPlay_SteamPlay`):0}",
+             k_imports);
+    char *out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && seen == 7U && patched == 7U);
+    GLUON_ASSERT(strstr(out, "(0,h.CI)()") == NULL && strstr(out, "gt()") == NULL);
+    GLUON_ASSERT(count_occurrences(out, "(!0)") == 3);
+    free(out);
+}
+
+static void test_webpatch_seen_counts_anchors_without_a_gate(void) {
+    uint32_t seen = 0;
+    uint32_t patched = 0;
+    /* Two occurrences of one anchor, one gated and one not (another component), and an anchor with none. */
+    char js[1024];
+    snprintf(js, sizeof(js),
+             "%sfunction w(){return "
+             "gt()?A(`#Settings_SteamPlay_SteamPlay`):0}%*sA(`#Settings_SteamPlay_SteamPlay`)A(`#AppProperties_"
+             "CompatibilityPage`)",
+             k_imports, 300, "");
+    char *out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && seen == 5U && patched == 4U);
     free(out);
 }
 
@@ -2533,22 +2670,62 @@ static void test_webpatch_ok_once_every_anchor_is_patched(void) {
     AnchorDB db;
     load_shipped_anchors(&db);
     WebpatchTracker t;
-    db.webpatch_file_count = 2; /* a second listed file, so the first one alone cannot decide failure */
     webpatch_tracker_init(&t, &db);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 1U) == WEBPATCH_PENDING);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, 1, 6U) == WEBPATCH_OK);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 0U) == WEBPATCH_PENDING); /* already decided */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 0U, 0U) == WEBPATCH_PENDING); /* a script without anchors */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 1U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 6U, 6U) == WEBPATCH_OK);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 0U) == WEBPATCH_PENDING); /* already decided */
     GLUON_ASSERT(t.outcome == WEBPATCH_OK);
 }
 
-static void test_webpatch_failed_once_every_listed_file_lacked_anchors(void) {
+static void test_webpatch_ok_wins_when_a_script_completes_the_set_with_an_ungated_anchor(void) {
     AnchorDB db;
     load_shipped_anchors(&db);
     WebpatchTracker t;
     webpatch_tracker_init(&t, &db);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 3U) == WEBPATCH_FAILED);
-    GLUON_ASSERT(webpatch_tracker_on_file(&t, 0, 7U) == WEBPATCH_PENDING);
-    GLUON_ASSERT(t.outcome == WEBPATCH_FAILED);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 3U, 3U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 7U, 4U) == WEBPATCH_OK);
+}
+
+static void test_webpatch_failed_as_soon_as_a_script_holds_an_anchor_without_a_gate(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    webpatch_tracker_init(&t, &db);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 1U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 6U, 2U) == WEBPATCH_FAILED);
+    GLUON_ASSERT(t.ungated_anchors == 4U);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 4U, 0U) == WEBPATCH_PENDING); /* already failed */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 7U, 7U) == WEBPATCH_OK);      /* a later script patches it */
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 4U, 0U) == WEBPATCH_PENDING); /* ok is final */
+    GLUON_ASSERT(t.outcome == WEBPATCH_OK);
+}
+
+static void test_webpatch_anchor_patched_earlier_does_not_fail_in_a_later_script(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    webpatch_tracker_init(&t, &db);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 1U) == WEBPATCH_PENDING);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, 1U, 0U) == WEBPATCH_PENDING); /* names anchor 0, patched before */
+    GLUON_ASSERT(t.outcome == WEBPATCH_PENDING);
+}
+
+static void test_webpatch_not_failed_when_an_anchor_has_a_gated_and_an_ungated_occurrence(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    WebpatchTracker t;
+    webpatch_tracker_init(&t, &db);
+    uint32_t seen = 0;
+    uint32_t patched = 0;
+    char js[1024];
+    snprintf(js, sizeof(js),
+             "%sfunction w(){return gt()?A(`#Settings_SteamPlay_SteamPlay`):0}%*sA(`#Settings_SteamPlay_SteamPlay`)",
+             k_imports, 300, "");
+    char *out = apply_webpatch(js, &seen, &patched);
+    GLUON_ASSERT(out != NULL && seen == 4U && patched == 4U);
+    free(out);
+    GLUON_ASSERT(webpatch_tracker_on_script(&t, seen, patched) == WEBPATCH_PENDING);
 }
 
 /* Synthetic Steam objects laid out with the shipped anchor file's offsets. */
@@ -2886,6 +3063,22 @@ static void test_anchor_db_find_by_uuid(void) {
     remove_dir_files(dir);
 }
 
+static void test_anchor_db_ignores_the_removed_webpatch_files_key(void) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    char *webpatch = strstr(json, "\"webpatch\": {");
+    GLUON_ASSERT(webpatch != NULL);
+    char *brace = strchr(webpatch, '{') + 1;
+    char *text = NULL;
+    GLUON_ASSERT(asprintf(&text, "%.*s\"files\": [\"sp.js\"],%s", (int)(brace - json), json, brace) > 0);
+    AnchorDB db;
+    char err[192];
+    GLUON_ASSERT(anchor_db_parse_json(text, &db, err, sizeof(err)));
+    GLUON_ASSERT(db.webpatch_anchor_count == 3);
+    free(text);
+    free(json);
+}
+
 static void test_anchor_db_rejects_old_schema_and_bad_uuid(void) {
     char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
@@ -2894,9 +3087,9 @@ static void test_anchor_db_rejects_old_schema_and_bad_uuid(void) {
 
     char *old = strdup(json);
     GLUON_ASSERT(old != NULL);
-    char *hit = strstr(old, "\"schema_version\": 4");
+    char *hit = strstr(old, "\"schema_version\": 5");
     GLUON_ASSERT(hit != NULL);
-    hit[strlen("\"schema_version\": 4") - 1] = '3';
+    hit[strlen("\"schema_version\": 5") - 1] = '4';
     GLUON_ASSERT(!anchor_db_parse_json(old, &db, err, sizeof(err)));
     GLUON_ASSERT(strstr(err, "schema_version") != NULL);
     free(old);
@@ -3629,13 +3822,22 @@ int main(void) {
     GLUON_RUN_TEST(test_ceg_run_refuses_a_game_outside_a_steam_library);
     GLUON_RUN_TEST(test_compat_proto_decodes_requests);
     GLUON_RUN_TEST(test_compat_proto_encodes_tools_response);
-    GLUON_RUN_TEST(test_webpatch_targets_only_listed_steamui_files);
+    GLUON_RUN_TEST(test_webpatch_targets_every_steamui_script);
     GLUON_RUN_TEST(test_webpatch_replaces_every_gate_in_steam_ui_fixture);
     GLUON_RUN_TEST(test_webpatch_reports_anchors_without_a_gate);
     GLUON_RUN_TEST(test_webpatch_matches_the_shortest_gate_at_the_start);
     GLUON_RUN_TEST(test_webpatch_many_matches_do_not_crowd_out_other_anchors);
+    GLUON_RUN_TEST(test_webpatch_patches_a_call_of_an_imported_function);
+    GLUON_RUN_TEST(test_webpatch_import_clause_forms);
+    GLUON_RUN_TEST(test_webpatch_leaves_other_calls_alone);
+    GLUON_RUN_TEST(test_webpatch_nearest_imported_gate_wins_over_other_calls);
+    GLUON_RUN_TEST(test_webpatch_patches_both_gate_forms_in_one_script);
+    GLUON_RUN_TEST(test_webpatch_seen_counts_anchors_without_a_gate);
     GLUON_RUN_TEST(test_webpatch_ok_once_every_anchor_is_patched);
-    GLUON_RUN_TEST(test_webpatch_failed_once_every_listed_file_lacked_anchors);
+    GLUON_RUN_TEST(test_webpatch_ok_wins_when_a_script_completes_the_set_with_an_ungated_anchor);
+    GLUON_RUN_TEST(test_webpatch_failed_as_soon_as_a_script_holds_an_anchor_without_a_gate);
+    GLUON_RUN_TEST(test_webpatch_anchor_patched_earlier_does_not_fail_in_a_later_script);
+    GLUON_RUN_TEST(test_webpatch_not_failed_when_an_anchor_has_a_gated_and_an_ungated_occurrence);
     GLUON_RUN_TEST(test_compat_layout_reads_tools_and_mappings);
     GLUON_RUN_TEST(test_compat_layout_survives_bad_pointers);
     GLUON_RUN_TEST(test_compat_layout_reads_short_and_long_tagged_strings);
@@ -3646,6 +3848,7 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_uuid_text);
     GLUON_RUN_TEST(test_macho_file_arm64_uuid);
     GLUON_RUN_TEST(test_anchor_db_find_by_uuid);
+    GLUON_RUN_TEST(test_anchor_db_ignores_the_removed_webpatch_files_key);
     GLUON_RUN_TEST(test_anchor_db_rejects_old_schema_and_bad_uuid);
     GLUON_RUN_TEST(test_config_resolves_steamclient_path);
     GLUON_RUN_TEST(test_config_disable_list);

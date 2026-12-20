@@ -48,7 +48,7 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0032](0032-gptk-import-only-no-redistribution.md) | Apple Game Porting Toolkit (D3DMetal) is never redistributed | Accepted | 2026-12-07 |
 | [0033](0033-lsteamclient-redistribution-and-licensing.md) | Distribute compiled lsteamclient under Steamworks SDK and LGPL terms | Amended by 0040 | 2026-12-07 |
 | [0034](0034-steam-integration-updates-and-amendments.md) | Steam integration updates and historical ADR amendments | Superseded by 0035 | 2026-12-07 |
-| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Amended by 0058, 0060 | 2026-12-07 |
+| [0035](0035-steam-build-data-and-repository-checks.md) | Steam build data in anchor files, and what the repository checks enforce | Amended by 0058, 0060, 0065 | 2026-12-07 |
 | [0036](0036-no-migration-from-pre-release-installs.md) | No migration from pre-release installs | Accepted | 2026-12-09 |
 | [0037](0037-ship-wine-mono.md) | Ship Wine Mono in the runtime | Amended by 0043 | 2026-12-11 |
 | [0038](0038-ship-freetype-and-wine-fonts.md) | Ship FreeType and Wine's fonts | Accepted | 2026-12-11 |
@@ -78,3 +78,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | 0062 | *Number unused; see [0063](0063-app-release-builds-no-runtime.md)* | — | — |
 | [0063](0063-app-release-builds-no-runtime.md) | The app release builds no runtime | Accepted | 2026-12-19 |
 | [0064](0064-mac-builds-that-cannot-run-do-not-count-as-native.md) | A Mac build that cannot run on this macOS does not count as native | Proposed | 2026-12-19 |
+| [0065](0065-find-steamui-scripts-by-content.md) | Steam's UI scripts are found by content, and a gate may be a call of an imported function | Proposed | 2026-12-20 |
