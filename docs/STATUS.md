@@ -359,6 +359,16 @@ validated through Steam; the launch option was). On `cx` the installer stopped
 at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
 over long play, GTA IV (12210) through the same launcher.
 
+The Rockstar Games Launcher started from Steam runs the game at once, blocks its window meanwhile and exits with the
+game, so its settings (cloud saves) were out of reach. Home now lists the programs of the game's Windows on its card
+(**Other programs**: the Start menu shortcuts, such as "Rockstar Games Launcher", and "Other program..."), opened with
+`gluon runprogram` through Wine's own shell on the runtime the game uses ([0069](adr/0069-open-another-program-in-a-games-windows.md)),
+and **Reset this game's Windows** moves the prefixes to the Trash so Steam Cloud can bring the saves back
+([0070](adr/0070-reset-a-games-windows-to-the-trash.md)). Not validated through Steam: any of it (the unit and dry-run
+tests only). In particular: that the shortcut opens the launcher's window and settings, that the launcher's wait for the
+prefix's `wineserver` ends when the program does, that a program starts with Steam closed and with the game running, and
+that the Trash receives the prefixes. `last-program.log` is the log of the last program.
+
 Known issue: in fullscreen the game's picture goes black (reported while testing, not diagnosed). The game's quirk
 carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)); neither the tip's
 sheet nor its row on Home has been seen in the running app.
