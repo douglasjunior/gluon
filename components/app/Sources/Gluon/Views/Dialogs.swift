@@ -265,3 +265,46 @@ struct GameResetDialog: View {
         }
     }
 }
+
+/// What the user has to do themselves for a game to work, shown when the game starts (ADR 0071).
+struct GameTipsDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: TipsOffer
+
+    var body: some View {
+        Modal(width: 480) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("Before you play %@", offer.gameName))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                GameTipList(tips: offer.tips)
+                Text("The game keeps starting meanwhile. You can read this again on the game's card in Home.")
+                    .font(.system(size: 12)).foregroundColor(Theme.text3).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Close") { model.closeTips(offer) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Got it, don't show again") { model.dismissTips(offer) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}
+
+/// A game's tips, one per line.
+struct GameTipList: View {
+    let tips: [GameTip]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(tips, id: \.id) { tip in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lightbulb.fill").font(.system(size: 12)).foregroundColor(Theme.warn)
+                    Text(verbatim: L(tip.text)).font(.system(size: 13)).foregroundColor(Theme.text1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

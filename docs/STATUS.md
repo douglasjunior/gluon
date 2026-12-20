@@ -359,6 +359,10 @@ validated through Steam; the launch option was). On `cx` the installer stopped
 at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
 over long play, GTA IV (12210) through the same launcher.
 
+Known issue: in fullscreen the game's picture goes black (reported while testing, not diagnosed). The game's quirk
+carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)); neither the tip's
+sheet nor its row on Home has been seen in the running app.
+
 The launcher's tray icon did nothing when clicked: macOS 27 reports a click count of 1 for every press on a status
 item, and the launcher opens its window only on `WM_LBUTTONDBLCLK`. `winemac-tray-double-click.patch` (both variants)
 derives the double click from the timing and distance of two presses, as win32u does

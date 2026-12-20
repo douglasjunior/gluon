@@ -34,6 +34,7 @@ public struct RuntimeOffer: Identifiable, Equatable {
 public enum GameOffer: Equatable {
     case suggestion(RunSuggestionOffer)
     case runtime(RuntimeOffer)
+    case tips(TipsOffer)
 
     /// The offer's game and content, so a game can hold one of each kind and a new offer for it is not taken for
     /// one already shown.
@@ -41,6 +42,7 @@ public enum GameOffer: Equatable {
         switch self {
         case .suggestion(let offer): return "suggestion:\(offer.id):\(offer.suggestion.token)"
         case .runtime(let offer): return "runtime:\(offer.id):\(offer.variant.rawValue):\(offer.reason.rawValue)"
+        case .tips(let offer): return "tips:\(offer.id):\(offer.tips.map(\.id).joined(separator: ","))"
         }
     }
 
@@ -48,6 +50,7 @@ public enum GameOffer: Equatable {
         switch self {
         case .suggestion(let offer): return offer.gameName
         case .runtime(let offer): return offer.gameName
+        case .tips(let offer): return offer.gameName
         }
     }
 
@@ -55,6 +58,7 @@ public enum GameOffer: Equatable {
         switch self {
         case .suggestion(let offer): return offer.id
         case .runtime(let offer): return offer.id
+        case .tips(let offer): return offer.id
         }
     }
 }

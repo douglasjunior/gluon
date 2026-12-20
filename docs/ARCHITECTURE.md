@@ -142,7 +142,10 @@ directory, and the swap is a notice at the top of `last-run.log`), a runtime var
 options for single programs of the game (written as FEX app configs to `~/Library/Caches/gluon/fex/<appid>/`, which
 `FEX_APP_CONFIG_LOCATION` names, [ADR 0066](adr/0066-per-program-fex-options-from-quirks.md)), and `arguments`: switches
 appended to the game's command line by `waitforexitandrun` only (never `runprogram`), skipped when the user's launch
-arguments already carry the same switch in any case, and noted in the log. The table owns nothing else. After it, `D3D12Routing`
+arguments already carry the same switch in any case, and noted in the log, and `tips`, what only the user can do for the game
+([ADR 0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)): at the game's start the launcher records the ones
+not dismissed in the game's file and opens Gluon.app, which shows them as a `GameOffer` and on the game's card. The
+table owns nothing else. After it, `D3D12Routing`
 (a separate launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and
 sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11`
 already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12,

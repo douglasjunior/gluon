@@ -14,6 +14,8 @@ struct AppQuirk {
     var fexConfig: [String: [String: String]] = [:]
     /// Switches the launcher appends to the game's command line unless the user's own launch arguments name them.
     var arguments: [String] = []
+    /// What the user has to do themselves (`GameTip`); Gluon shows it before the game's first start and on Home.
+    var tips: [GameTip] = []
 }
 
 enum Quirks {
@@ -32,7 +34,10 @@ enum Quirks {
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
         "312660": AppQuirk(variant: .arm64),
-        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"]),
+        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"], tips: [
+            // The picture goes black in fullscreen; the in-game Screen Type setting is the user's.
+            GameTip(id: "windowed-mode", text: "Keep the game in windowed mode. In fullscreen the picture goes black."),
+        ]),
     ]
 
     // 271590 also starts without BattlEye with Rockstar's own -nobattleye switch; BattlEye does not run under Wine here.

@@ -149,6 +149,7 @@ public enum Launcher {
         var args = replaced?.args ?? originalArgs
         // The game's own switches, from its quirk; a program of its Windows (`runprogram`) and the other verbs get none.
         if verb == .waitForExitAndRun {
+            GameTips.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
             let extra = Quirks.extraArguments(for: Context.appId(ctx.env), args: args, env: ctx.env)
             if !extra.isEmpty { ops.notice("gluon: quirk arguments \(extra.joined(separator: " "))\n") }
             args += extra

@@ -223,6 +223,18 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
 - It keeps the rest of Steam's data folder, the game's install folder, `games/<appid>.json` (runtime choice, DirectX
   choice) and Gluon's caches.
 
+## Per-game tips
+
+A game can have tips: what the user has to do themselves for it to work, which Gluon cannot do for them (GTA V:
+keep the game in windowed mode, because in fullscreen the picture goes black). They are data in `Quirks.table`
+(`tips`: an id and the English text), explained in [ADR 0071](adr/0071-per-game-tips-for-what-the-user-must-do.md).
+
+- When the game starts through Steam, the launcher records the tips the user has not dismissed in `games/<appid>.json`
+  (`pendingTips`) and opens Gluon.app in the background; the game starts at once, whatever Gluon.app does.
+- Gluon.app shows them in a sheet. "Got it, don't show again" dismisses them (`dismissedTips`, by id, so a tip added
+  later is shown); closing the sheet keeps them pending. The game's card in Home always lists its tips.
+- `GLUON_NO_QUIRKS=1` records no tips. Translations are the tip's English text in `pt-BR.lproj/Localizable.strings`.
+
 ## Valve's legacycompat files
 
 Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll`, which macOS Steam does not have

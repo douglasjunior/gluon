@@ -24,12 +24,17 @@ public struct GameState: Codable, Equatable {
     /// What the game's last launch required of its runtime (`D3D12Routing`), which Gluon.app cannot tell without
     /// starting the game and needs to offer the runtimes the launcher would pick.
     public var requirement = RuntimeRequirement.none
+    /// The ids of the game's tips (`GameTip`) the user has not dismissed, as the launcher found them at the game's last
+    /// start: Gluon.app shows them and clears them when the user dismisses them.
+    public var pendingTips: [String] = []
+    /// The ids of the tips the user dismissed; a tip added later is shown again.
+    public var dismissedTips = Set<String>()
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
-             requirement
+             requirement, pendingTips, dismissedTips
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -51,6 +56,9 @@ public struct GameState: Codable, Equatable {
         variant = value(.variant, defaults.variant)
         pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
         requirement = value(.requirement, defaults.requirement)
+        pendingTips = value(.pendingTips, defaults.pendingTips)
+        let dismissedIds: [String] = value(.dismissedTips, [])
+        dismissedTips = Set(dismissedIds)
     }
 
     /// Writes `dismissedSuggestions` sorted, so a file does not change when nothing did.
@@ -65,6 +73,8 @@ public struct GameState: Codable, Equatable {
         try values.encodeIfPresent(variant, forKey: .variant)
         try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
         try values.encode(requirement, forKey: .requirement)
+        try values.encode(pendingTips, forKey: .pendingTips)
+        try values.encode(dismissedTips.sorted(), forKey: .dismissedTips)
     }
 
     // MARK: Derived
@@ -88,6 +98,7 @@ public struct GameState: Codable, Equatable {
         pendingSuggestion = other.pendingSuggestion
         pendingRuntime = other.pendingRuntime
         requirement = other.requirement
+        pendingTips = other.pendingTips
     }
 
     /// The user's choice of the lower path; making it ends a pending suggestion of it.
@@ -100,6 +111,12 @@ public struct GameState: Codable, Equatable {
     public mutating func chooseVariant(_ variant: WineVariant?) {
         self.variant = variant
         if case .variant? = pendingSuggestion { pendingSuggestion = nil }
+    }
+
+    /// "Got it": the tips are not shown again, here or at the game's next start.
+    public mutating func dismissTips(_ ids: [String]) {
+        dismissedTips.formUnion(ids)
+        pendingTips.removeAll { dismissedTips.contains($0) }
     }
 
     /// "Not now": the suggestion is withdrawn and not made again.

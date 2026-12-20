@@ -92,6 +92,25 @@ extension AppModel {
         refreshGameStates()
     }
 
+    /// "Got it, don't show again": the tips are dismissed for good.
+    func dismissTips(_ offer: TipsOffer) {
+        closeOffer(.tips(offer))
+        let ids = offer.tips.map(\.id)
+        guard !dryRun else {
+            gameStates[offer.id]?.dismissTips(ids)
+            return
+        }
+        do {
+            try gameStore.dismissTips(ids, appId: offer.id)
+        } catch {
+            add("Could not save the answer: \(error)")
+        }
+        refreshGameStates()
+    }
+
+    /// Closing the sheet any other way keeps the tips pending: they come back the next time the app runs.
+    func closeTips(_ offer: TipsOffer) { closeOffer(.tips(offer)) }
+
     private func closeOffer(_ offer: RunSuggestionOffer) { closeOffer(.suggestion(offer)) }
 
     private func closeOffer(_ offer: GameOffer) {
@@ -118,6 +137,7 @@ extension GameOffer {
         switch self {
         case .suggestion(let offer): return .runSuggestion(offer)
         case .runtime(let offer): return .runtimeOffer(offer)
+        case .tips(let offer): return .gameTips(offer)
         }
     }
 }

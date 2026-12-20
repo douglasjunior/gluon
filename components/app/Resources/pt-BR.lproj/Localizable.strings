@@ -335,3 +335,8 @@
 "It goes to the Trash, so you can get it back. Games that use Steam Cloud get their saves back from the cloud on the next start." = "Vai para o Lixo, então você pode recuperar. Jogos que usam a Nuvem da Steam recebem os saves de volta da nuvem no próximo início.";
 "Progress the game keeps only on this Mac is lost, unless you restore it from the Trash." = "O progresso que o jogo guarda só neste Mac se perde, a menos que você o restaure do Lixo.";
 "Reset" = "Redefinir";
+"Keep the game in windowed mode. In fullscreen the picture goes black." = "Deixe o jogo no modo janela. Em tela cheia a imagem fica preta.";
+"Before you play %@" = "Antes de jogar %@";
+"The game keeps starting meanwhile. You can read this again on the game's card in Home." = "O jogo continua abrindo enquanto isso. Você pode ler isto de novo no card do jogo, na Home.";
+"Got it, don't show again" = "Entendi, não mostrar de novo";
+"Tips" = "Dicas";

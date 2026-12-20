@@ -17,6 +17,7 @@ struct GameCard: View {
                     Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                     Text(verbatim: HomeView.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
                     if let tag { Badge(text: tag, icon: "checkmark.circle") }
+                    tipsRow
                     variantRow
                     programsRow
                     resetRow
@@ -26,6 +27,17 @@ struct GameCard: View {
                 }
                 Spacer()
             }
+        }
+    }
+
+    /// What the user has to do themselves for this game, dismissed or not.
+    @ViewBuilder private var tipsRow: some View {
+        let tips = GameTips.tips(for: game.id)
+        if !tips.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tips").font(.system(size: 13)).foregroundColor(Theme.text1)
+                GameTipList(tips: tips)
+            }.padding(.top, 6)
         }
     }
 
