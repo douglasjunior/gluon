@@ -334,6 +334,26 @@ varargs exit thunks break `secur32`'s TLS handshake (Wine for `arm64` is built w
 as closed while its 32-bit launcher handed over to the 64-bit game, which the bridge's wait for every game process
 fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
+### GTA V on the `arm64` variant
+
+Four causes, each measured through Steam on an Apple M5 with GTA V Legacy (271590). The Rockstar Games Launcher
+installer looped at 100% CPU: it writes past the end of a heap block, which `FLG_HEAP_ENABLE_TAIL_CHECK` for
+`Rockstar-Games-Launcher.exe` absorbs (`patches/wine-arm64/rockstar-launcher-heap-tail.patch`; CodeWeavers' Wine adds
+the tail to every block). The launcher then stayed gray: its Social Club pages run in a Chromium child process that
+presents into a child window of the launcher, which neither DXMT nor winemac served
+([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)). The game window turned black on every focus while
+the game kept presenting about 64 fps: a dump of the window's views showed DXMT's client view hidden, because
+`macdrv_surface_flush` hides a window's client view whenever the window paints through GDI, and only
+`client_surface_present`, which DXMT never calls, shows it again; `winemac-dxmt-metal-view.patch` leaves a view shown
+while a DXMT swapchain presents into it. Last, gameplay ran at 1 fps with the GPU mostly idle: the main thread spent
+about 0.8 s of CPU per frame, and with FEX's self-modifying-code checks off for `GTA5.exe` the same prologue scene ran
+at 36–57 fps; the same option for the whole launch broke the launcher's Chromium (code 133), so it is set per program
+([0066](adr/0066-per-program-fex-options-from-quirks.md)). Ruled out by measurement: the Steam overlay, Proton's
+`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. BattlEye's `GTA5_BE.exe` exits with code 1 (no kernel
+driver under Wine); the Story Mode runs with the launch option `%command% -nobattleye`. On `cx` the installer stopped
+at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
+over long play, GTA IV (12210) through the same launcher.
+
 ## User actions
 
 Pending actions that need the user, because they touch the host or `Steam.app`:
