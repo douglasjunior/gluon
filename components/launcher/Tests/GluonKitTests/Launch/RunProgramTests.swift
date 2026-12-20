@@ -13,7 +13,8 @@ final class RunProgramTests: XCTestCase {
 
     private func environment(_ extra: [String: String] = [:]) -> [String: String] {
         var env = ["HOME": FileSystem.join(tmp, "home"), "GLUON_APP_SUPPORT": support]
-        env.merge(ProgramRun.environment(appId: "7", compatData: compat, installPath: install)) { _, new in new }
+        env.merge(ProgramRun.environment(appId: "7", compatData: compat, installPath: install,
+                                                           steamClientDir: FileSystem.join(tmp, "steamclient"))) { _, new in new }
         return env.merging(extra) { _, new in new }
     }
 

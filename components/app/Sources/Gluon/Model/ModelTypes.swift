@@ -33,6 +33,16 @@ enum Presented: Equatable {
     case runtimeOffer(RuntimeOffer)
     /// "Switch how this game runs?", before a game's runtime changes.
     case variantChange(VariantChange)
+    /// A program of a game's Windows cannot open until the runtime the game runs on is downloaded.
+    case programNeedsRuntime(ProgramRuntimeOffer)
+    /// A program did not open: the launcher stopped soon after it started.
+    case programFailed(ProgramFailure)
+}
+
+/// The download that opening a program of a game's Windows waits for.
+struct ProgramRuntimeOffer: Equatable {
+    var gameName: String
+    var variant: WineVariant
 }
 
 /// A game's runtime choice waiting for the user's confirmation; `variant` nil goes back to the default.

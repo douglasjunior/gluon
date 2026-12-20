@@ -13,15 +13,13 @@ public enum ProgramRun {
     public static func logPath(appSupport: String) -> String { FileSystem.join(appSupport, logName) }
 
     /// What the launcher reads of a game's environment, for the game `appId` installed in `installPath` whose Steam
-    /// data folder is `compatData`. `steamClientDir` is the Steam client's folder holding `steamclient.dylib`, to give
-    /// only when it is not in Steam's default location. Nothing here lets a program reach Steam's overlay or services:
-    /// that is the game's, through Steam.
+    /// data folder is `compatData`. `steamClientDir` is the Steam client's folder holding `steamclient.dylib`; the
+    /// launcher falls back to Steam's default location when it holds none. Nothing here lets a program reach Steam's
+    /// overlay or services: that is the game's, through Steam.
     public static func environment(appId: String, compatData: String, installPath: String,
-                                   steamClientDir: String? = nil) -> [String: String] {
-        var env = [EnvKey.steamAppId: appId, EnvKey.steamGameId: appId,
-                   EnvKey.steamCompatDataPath: compatData, EnvKey.steamCompatInstallPath: installPath]
-        if let steamClientDir { env[EnvKey.steamCompatClientInstallPath] = steamClientDir }
-        return env
+                                   steamClientDir: String) -> [String: String] {
+        [EnvKey.steamAppId: appId, EnvKey.steamGameId: appId, EnvKey.steamCompatDataPath: compatData,
+         EnvKey.steamCompatInstallPath: installPath, EnvKey.steamCompatClientInstallPath: steamClientDir]
     }
 
     /// What the app must not pass on from its own environment: development knobs that would move the program to

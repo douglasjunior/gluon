@@ -1,0 +1,92 @@
+import AppKit
+import GluonCore
+import GluonKit
+
+/// Opening another program in a game's Windows from Home (ADR 0069): what the game's prefix lists, and the start.
+extension AppModel {
+    /// A game that ran has a prefix; one that never did has none, and Home offers nothing for it.
+    func hasPrefix(_ appId: String) -> Bool { programs[appId] != nil }
+
+    /// Re-reads the programs of every game's prefix, off the main thread: a prefix holds many folders.
+    func refreshPrograms() {
+        let library = SteamLibrary(steamSupport: paths.steamSupport)
+        let ids = games.map(\.id)
+        Task {
+            programs = await Task.detached(priority: .utility) {
+                var found: [String: [PrefixProgram]] = [:]
+                for id in ids {
+                    guard let installation = library.installation(ofAppID: id),
+                          let prefix = GamePrefix(compatData: installation.compatData.path) else { continue }
+                    found[id] = PrefixProgramFinder(prefix: URL(fileURLWithPath: prefix.path)).programs()
+                }
+                return found
+            }.value
+        }
+    }
+
+    /// Opens a listed program or a file the user picked in the game's Windows. Checks come first: the runtime the
+    /// game runs on has to be installed, and a running Wine server of the prefix must be on that runtime
+    /// (`ProgramStartDecision`).
+    func openProgram(_ file: URL, title: String, appId: String, gameName: String) {
+        guard !programsRunning.contains(file.path),
+              let installation = SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId),
+              let prefix = GamePrefix(compatData: installation.compatData.path) else { return }
+        homeNote = nil
+        let variant = effectiveVariant(of: appId)
+        let decision = ProgramStartDecision.decide(variant: variant, installed: isInstalled(variant),
+                                                   prefixVariant: prefix.activeVariant(),
+                                                   serverRunning: prefix.hasLiveServer())
+        switch decision {
+        case .needsRuntime(let needed):
+            presented = .programNeedsRuntime(ProgramRuntimeOffer(gameName: gameName, variant: needed))
+        case let .refuseWhileRunning(running, wanted):
+            homeNote = L("Close %@ first. It runs on %@, and this program would use %@.", gameName, running.title,
+                         wanted.title)
+        case .start:
+            start(file, title: title, installation: installation, gameName: gameName, variant: variant)
+        }
+    }
+
+    private func start(_ file: URL, title: String, installation: GameInstallation, gameName: String,
+                       variant: WineVariant) {
+        if dryRun {
+            add("[dry-run] would open \(file.path) in \(gameName) (\(installation.appId), \(variant.rawValue))")
+            return
+        }
+        add("Opening \(title) in \(gameName) (\(installation.appId), \(variant.rawValue))")
+        programsRunning.insert(file.path)
+        let launcher = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport)
+        let environment = ProgramLauncher.environment(for: installation, steamClientDir: paths.steamClientDir)
+        Task {
+            let outcome = await launcher.start(file, environment: environment)
+            programsRunning.remove(file.path)
+            add("\(title) ended: \(outcome)")
+            if let failure = ProgramFailure.of(outcome, title: title), presented == nil {
+                presented = .programFailed(failure)
+            }
+        }
+    }
+
+    /// Where the file picker for "Other program..." opens: the game's `C:` drive.
+    func programPickerFolder(appId: String) -> URL? {
+        SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId)?
+            .compatData.appendingPathComponent("pfx/drive_c")
+    }
+
+    /// The runtime offer's Download.
+    func acceptProgramRuntime(_ offer: ProgramRuntimeOffer) {
+        presented = nil
+        Task { await downloadRuntime(offer.variant) }
+    }
+
+    /// The file of the last program's log, which "Show log" reveals.
+    func showProgramLog() {
+        presented = nil
+        let log = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport).logFile
+        if FileManager.default.fileExists(atPath: log.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([log])
+        } else {
+            NSWorkspace.shared.open(paths.appSupport)
+        }
+    }
+}

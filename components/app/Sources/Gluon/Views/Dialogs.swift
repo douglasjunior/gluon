@@ -171,3 +171,64 @@ struct VariantChangeDialog: View {
         }
     }
 }
+
+/// Offers the runtime a game runs on, which a program of its Windows needs and which is not downloaded yet.
+struct ProgramRuntimeDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: ProgramRuntimeOffer
+
+    var body: some View {
+        Modal(width: 460) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("%@ uses %@, which is not downloaded yet.", offer.gameName, offer.variant.title))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("""
+                Programs in a game's Windows open with the same runtime as the game. \
+                Download it, then open the program again.
+                """)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                if let refusal = model.runtimeRefusal(offer.variant) {
+                    WarningLabel(text: Text(verbatim: refusal.message)).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Download") { model.acceptProgramRuntime(offer) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                        .disabled(model.runtimeRefusal(offer.variant) != nil)
+                }
+            }
+        }
+    }
+}
+
+/// Says a program did not open, with what the launcher last said and the log.
+struct ProgramFailedDialog: View {
+    @EnvironmentObject var model: AppModel
+    let failure: ProgramFailure
+
+    var body: some View {
+        Modal(width: 500) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: failure.heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: failure.message).font(.system(size: 13)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !failure.detail.isEmpty {
+                    Text(verbatim: failure.detail).font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Theme.text3).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button("Close") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Show log") { model.showProgramLog() }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}

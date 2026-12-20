@@ -18,6 +18,7 @@ extension AppModel {
         let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
         games = currentGames
         refreshGameStates()
+        refreshPrograms()
         refreshRuntimes()
         gptkImported = GptkImporter(paths: paths).isImported()
         refreshConfigDefault()

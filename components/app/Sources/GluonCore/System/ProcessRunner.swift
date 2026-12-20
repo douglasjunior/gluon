@@ -26,11 +26,14 @@ private let newline = UInt8(ascii: "\n")
 /// never blocks the calling thread (everything runs on background queues).
 public enum ProcessRunner {
     private static func makeProcess(_ executable: String, _ arguments: [String],
-                                    env: [String: String]?, pipe: Pipe) -> Process {
+                                    env: [String: String]?, inherit: (String) -> Bool, pipe: Pipe) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        if let env { process.environment = ProcessInfo.processInfo.environment.merging(env) { $1 } }
+        if let env {
+            let inherited = ProcessInfo.processInfo.environment.filter { inherit($0.key) }
+            process.environment = inherited.merging(env) { $1 }
+        }
         process.standardOutput = pipe
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
@@ -50,11 +53,11 @@ public enum ProcessRunner {
 
     @discardableResult
     public static func run(_ executable: String, _ arguments: [String] = [], env: [String: String]? = nil,
-                           timeout: TimeInterval? = nil,
+                           inherit: (String) -> Bool = { _ in true }, timeout: TimeInterval? = nil,
                            onLine: (@Sendable (String) -> Void)? = nil) async throws -> ProcessResult {
         let state = RunState()
         let pipe = Pipe()
-        let process = makeProcess(executable, arguments, env: env, pipe: pipe)
+        let process = makeProcess(executable, arguments, env: env, inherit: inherit, pipe: pipe)
         state.process = process
 
         /// Records `data` and forwards every completed line (and, when `final`, the unterminated rest).

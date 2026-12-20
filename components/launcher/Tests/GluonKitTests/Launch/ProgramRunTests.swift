@@ -4,15 +4,12 @@ import XCTest
 final class ProgramRunTests: XCTestCase {
     func testTheEnvironmentIsWhatSteamGivesAGame() {
         XCTAssertEqual(ProgramRun.environment(appId: "271590", compatData: "/L/compatdata/271590",
-                                              installPath: "/L/common/GTA V"),
+                                              installPath: "/L/common/GTA V",
+                                              steamClientDir: "/S/MacOS"),
                        ["SteamAppId": "271590", "SteamGameId": "271590",
                         "STEAM_COMPAT_DATA_PATH": "/L/compatdata/271590",
-                        "STEAM_COMPAT_INSTALL_PATH": "/L/common/GTA V"])
-    }
-
-    func testTheSteamClientFolderIsGivenOnlyWhenItIsNotTheDefault() {
-        let env = ProgramRun.environment(appId: "1", compatData: "/c", installPath: "/i", steamClientDir: "/S")
-        XCTAssertEqual(env["STEAM_COMPAT_CLIENT_INSTALL_PATH"], "/S")
+                        "STEAM_COMPAT_INSTALL_PATH": "/L/common/GTA V",
+                        "STEAM_COMPAT_CLIENT_INSTALL_PATH": "/S/MacOS"])
     }
 
     func testTheAppPassesOnNeitherTheRuntimeKnobsNorTheLoadersVariables() {

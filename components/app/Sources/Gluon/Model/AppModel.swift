@@ -97,6 +97,11 @@ final class AppModel: ObservableObject {
     @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
     /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
     @Published var gameStates: [String: GameState] = [:]
+    /// The programs each game's Windows lists, by Steam app id; a game without a prefix has no entry
+    /// (`AppModel+Programs`).
+    @Published var programs: [String: [PrefixProgram]] = [:]
+    /// The files of the programs Gluon opened that have not ended yet.
+    @Published var programsRunning: Set<String> = []
     /// Offers that wait for the open dialog to close, oldest first.
     @Published var offerQueue: [GameOffer] = []
 

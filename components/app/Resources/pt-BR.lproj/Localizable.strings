@@ -312,3 +312,16 @@
 "A development copy of Gluon installs no downloaded runtime. Link one with gluon-setup install." = "Uma cópia de desenvolvimento do Gluon não instala runtimes baixados. Vincule um com gluon-setup install.";
 "Checking the signature…" = "Verificando a assinatura…";
 "Getting the list of runtimes…" = "Buscando a lista de runtimes…";
+"Other programs" = "Outros programas";
+"Open a program installed in this game's Windows, such as its launcher's settings." = "Abra um programa instalado no Windows deste jogo, como as configurações do launcher dele.";
+"Open..." = "Abrir...";
+"Other program..." = "Outro programa...";
+"%@ (running)" = "%@ (aberto)";
+"Choose a program in %@'s Windows" = "Escolha um programa no Windows de %@";
+"%@ uses %@, which is not downloaded yet." = "%@ usa %@, que ainda não foi baixado.";
+"Programs in a game's Windows open with the same runtime as the game. Download it, then open the program again." = "Os programas do Windows de um jogo abrem com o mesmo runtime do jogo. Baixe-o e abra o programa de novo.";
+"Close %@ first. It runs on %@, and this program would use %@." = "Feche antes %@. Ele roda com %@, e este programa usaria %@.";
+"%@ did not open" = "%@ não abriu";
+"Gluon could not open it in this game's Windows. The log has the details." = "O Gluon não conseguiu abri-lo no Windows deste jogo. O log tem os detalhes.";
+"Show log" = "Mostrar o log";
+"Gluon's tool is not installed at %@." = "A ferramenta do Gluon não está instalada em %@.";

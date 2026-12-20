@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import GluonCore
 import GluonKit
 
@@ -17,6 +18,7 @@ struct GameCard: View {
                     Text(verbatim: HomeView.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
                     if let tag { Badge(text: tag, icon: "checkmark.circle") }
                     variantRow
+                    programsRow
                     if let state = model.gameStates[game.id], let lower = state.lower {
                         lowerDirectXRow(state: state, lower: lower)
                     }
@@ -44,6 +46,46 @@ struct GameCard: View {
             }
             RuntimeProgressView(variant: model.effectiveVariant(of: game.id))
         }.padding(.top, 6)
+    }
+
+    /// The programs installed in the game's Windows, such as its launcher, and any other program in it. Hidden for a
+    /// game that never ran, which has no Windows yet.
+    @ViewBuilder private var programsRow: some View {
+        if let programs = model.programs[game.id] {
+            let caption = Text("Open a program installed in this game's Windows, such as its launcher's settings.")
+            OptionRow(title: Text("Other programs"), caption: caption) {
+                Menu("Open...") {
+                    ForEach(programs) { program in
+                        Button { open(program.url, title: program.title) } label: {
+                            Text(verbatim: menuTitle(program))
+                        }.disabled(model.programsRunning.contains(program.url.path))
+                    }
+                    if !programs.isEmpty { Divider() }
+                    Button("Other program...") { chooseProgram() }
+                }.fixedSize().disabled(model.modalOpen)
+            }.padding(.top, 6)
+        }
+    }
+
+    private func menuTitle(_ program: PrefixProgram) -> String {
+        let name = program.folder.map { "\(program.title) (\($0))" } ?? program.title
+        return model.programsRunning.contains(program.url.path) ? L("%@ (running)", name) : name
+    }
+
+    private func open(_ file: URL, title: String) {
+        model.openProgram(file, title: title, appId: game.id, gameName: game.name)
+    }
+
+    /// A file picker in the game's Windows, for a program that made no shortcut.
+    private func chooseProgram() {
+        let panel = NSOpenPanel()
+        panel.message = L("Choose a program in %@'s Windows", game.name)
+        panel.allowedContentTypes = [UTType(filenameExtension: "exe")].compactMap { $0 }
+        panel.directoryURL = model.programPickerFolder(appId: game.id)
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        open(file, title: file.deletingPathExtension().lastPathComponent)
     }
 
     /// Only for games whose executable names more than one Direct3D generation.
