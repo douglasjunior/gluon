@@ -22,6 +22,9 @@ bool arm64_holds_constant(const Arm64Values *values, uint8_t reg);
 /* The registers after the instruction at pc. */
 void arm64_values_step(Arm64Values *values, uint32_t insn, uint64_t pc);
 
+/* What both into and other know, as where two paths meet; set_at keeps into's. */
+void arm64_values_join(Arm64Values *into, const Arm64Values *other);
+
 /* What the code in the scan_back bytes before pc leaves in the registers when it reaches pc. */
 Arm64Values arm64_values_at(const MachoImage *img, uint64_t pc, uint32_t scan_back);
 

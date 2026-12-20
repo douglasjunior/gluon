@@ -62,8 +62,8 @@ Play UI unless the script is patched.
 
 ### Features
 
-Each feature exists because disabling it in an ablation run broke something users need (see
-[Ablation runs](#ablation-runs)):
+Each feature exists because disabling it broke something users need; the evidence is in [Ablation runs](#ablation-runs)
+or in the section the feature links to:
 
 1. **`compat_enable`**: keep Steam Play enabled. `steamclient.dylib` starts with its compatibility flag off on macOS and
    loads local compatibility tools only when the host is Linux.
@@ -87,11 +87,12 @@ Each feature exists because disabling it in an ablation run broke something user
    the request flags of a compatibility-tool launch, as Steam for Linux does
    ([CEG](#ceg-custom-executable-generation), [0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
-   during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
+   during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub
+   ([CEG](#ceg-custom-executable-generation)).
 
-Out of scope, measured as unnecessary ([Ablation runs](#ablation-runs)): hooks on Steam's tool lookup, Windows-only
-lookup and local redirects, desktop shortcut and icon hooks, non-Steam `.exe` shortcuts, the focus-stealing workaround,
-and extra WebUI routes.
+Out of scope, measured unnecessary ([Ablation runs](#ablation-runs)): hooks on Steam's tool lookup, Windows-only
+lookup and local redirects, desktop shortcut and icon hooks, and the focus-stealing workaround. Also out of scope,
+without a measurement: non-Steam `.exe` shortcuts and extra WebUI routes.
 
 ### Mac builds that cannot run
 
@@ -115,6 +116,11 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
   read from api.steamcmd.net on 2026-12-19). Steam runs their Mac build and logs `Tool 0 "" is unknown` instead of
   `Command prefix for tool 0`; games without a Mac build (PAYDAY 2, 218620; Deep Rock Galactic, 548430) run through
   Gluon.
+- Measured in Steam with `native_build_check` disabled: Left 4 Dead 2 left on the default ran its Mac build
+  (`Tool 0 "" is unknown`); with it, Gluon (`Command prefix for tool 0`).
+- Opening a game's Compatibility tab and leaving it on the default writes a `CompatToolMapping` entry whose `"name"` is
+  empty (`"name" ""`) in `config.vdf`; Steam treats it as no tool of the game's own, so the game follows the global
+  default (`Command prefix for tool 0` in `compat_log.txt`). Forcing a tool writes that tool's name.
 - Steam creates a game's Wine prefix (`compatdata/<appid>/pfx`) only when it runs the game through a compatibility
   tool, so with `native_build_check` the games above get one the way Windows-only games do, and a game whose Mac build
   runs gets none.
@@ -346,7 +352,6 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Launch wrapping | `/usr/bin/env` launch options work without it | Excluded |
 | Spawn filter | The enabler leaked into `gluon waitforexitandrun` (`ps eww`) | Required (`spawn_filter`) |
 | `steamui` patching | The Steam Play pages stayed hidden | Required (`webpatch`) |
-| Platform check (build 1797451042) | Left 4 Dead 2, whose Mac build is 32-bit only, left on the default ran its Mac build (`Tool 0 "" is unknown`) | Required (`native_build_check`) |
 
 ## Validating through Steam
 

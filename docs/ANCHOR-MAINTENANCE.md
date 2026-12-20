@@ -38,9 +38,10 @@ added.
    the `compat_webui` `tools_vec_offset`, `mappings_map_offset` and tool entry layout (`tool_entry_stride`,
    `tool_name_offset`, `tool_display_name_offset`); the `ceg_extract` path, app id, GUID and flags offsets; and the
    `native_build_check` app lookup (`app_cache_slot`, `app_list_offset`, `app_cache_wait`, `app_list_find`) and the
-   OS type Steam asks its build check about with its guard (`build_os_type`, `os_type`, `os_compat`). They are
-   not in the anchor file, so no edit is needed when they move; a locator whose evidence is missing or ambiguous fails
-   instead, and that is the case to fix in step 4.
+   OS type Steam asks its build check about (`build_os_type`). For that feature it also prints, on the line before
+   "read from the code", the addresses of the functions it located: the platform check, the build check and the guard's
+   `os_type` and `os_compat`. None of these values and addresses is in the anchor file, so no edit is needed when they
+   move; a locator whose evidence is missing or ambiguous fails instead, and that is the case to fix in step 4.
 
 4. **Fix any failing verified anchors.** If `anchor_probe` exits non-zero, disassemble the failing function in the arm64
    slice (`otool -tvV -arch arm64` or `llvm-objdump --macho --disassemble --arch-name=arm64`) around the anchor string
@@ -64,16 +65,21 @@ added.
 
    For `native_build_check`, check what the hook assumes beyond what the locator proves ([ADR
    0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)). The locator proves that every call or tail
-   call to the platform check passes a constant third argument, 1 only from the tracking functions, and that no code
-   takes either check's address (with an adrp/add pair or adr); that find gets the app id the platform check got; and
-   that a caller passes the build check what find returned, on every path from it, and a constant OS type
-   (`build_os_type`) behind a guard that compares the result of one call (`os_type`) with it through another
-   (`os_compat`). Each value counts only when no direct branch from elsewhere jumps between where it is set and the
-   call. The probe prints the symbols the guard's two stubs import: check they are `_GetOSType` and
-   `_OSTypesAreCompatible`. By hand: the platform check takes the apps object, the app id and the question in `x0`, `w1`
-   and `w2` and returns a bool; the build check takes the app's info and the OS type in `x0` and `w1` and returns a
-   bool; neither check's address is stored in data (a vtable); `app_cache_wait` only waits for Steam's app info
-   cache (`CAppInfoCache::BlockOnInitialization`), runs before every find and is not paired with a release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
+   call to the platform check passes a constant third argument, 1 only from inside the tracking functions (each the
+   function the image's function starts, `LC_FUNCTION_STARTS`, put its name's reference in, at most `tracking_scan_back`
+   bytes from its start, and read up to `tracking_scan_window` bytes), and that no code takes either check's address
+   (with an adrp/add pair or adr); that every path from the platform check's start goes through the wait and find (no
+   branch back or past them, no jump through a register, no return before find), with the list from one slot, and that
+   find gets the app id the platform check got; and that a caller passes the build check what find returned, on every
+   path from it, and a constant OS type (`build_os_type`) behind a guard that compares the result of one call
+   (`os_type`) with it through another (`os_compat`). Each value counts only when no direct branch from elsewhere jumps
+   between where it is set and the call. When the feature is located, the probe prints, under "Not verifiable by the
+   probe", the symbols the guard's two stubs import: check they are `_GetOSType` and `_OSTypesAreCompatible`. By hand:
+   the platform check takes the apps object, the app id and the question in `x0`, `w1` and `w2` and returns a bool; the
+   build check takes the app's info and the OS type in `x0` and `w1` and returns a bool; neither check's address is
+   stored in data (a vtable); `app_cache_wait` waits for Steam's app info cache
+   (`CAppInfoCache::BlockOnInitialization`), the platform check's own lookup calls it before find, and it is not paired
+   with a release. A wrong one shows up as Steam running the Mac build of a 32-bit-only game (`Tool 0 "" is unknown` in
    `compat_log.txt`), as `AppError_29` when it is launched, or as every Mac game going to Gluon.
 
    For `webpatch`, check that every file in `webpatch.files` exists under

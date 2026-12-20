@@ -20,6 +20,11 @@ typedef struct {
     size_t cstring_size;
     uint64_t cstring_vmaddr;
     int64_t slide;
+    /* LC_FUNCTION_STARTS: ULEB128 offsets of each function from the previous one, the first from image_vmaddr (the
+     * __TEXT segment's address); NULL when the image has none. */
+    const uint8_t *function_starts;
+    size_t function_starts_size;
+    uint64_t image_vmaddr;
 } MachoImage;
 
 /* Bit n stands for xn (n < 31) in a set of general-purpose registers; sp and xzr have none. */
@@ -43,15 +48,19 @@ typedef struct {
 
 /* Every query in one pass over the code, which stops once each has cap references. */
 void macho_image_find_xrefs(const MachoImage *img, MachoRefQuery *queries, size_t query_count);
-size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
-                                 uint64_t *out_pcs, size_t max_results);
+/* The pcs where code forms target_vmaddr (adrp/add, or adr), up to max_results, in address order. */
+size_t macho_find_address_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
+                                uint64_t *out_pcs, size_t max_results);
 /* The general-purpose registers (bit n for xn, n < 31) an instruction may write, never fewer than it does: its
  * destination, what a load fills (signed, atomic and exclusive ones included) and a pre- or post-index writes back,
- * and x0..x18 and x30 for a call or an exception-generating instruction (svc). */
+ * the fixed register of a HINT that writes one (pointer authentication, CHKFEAT), and x0..x18 and x30 for a call or
+ * an exception-generating instruction (svc). */
 uint32_t macho_insn_written_gprs(uint32_t insn);
 /* What a forward scan of values must forget at insn: what it writes, or every register when it leaves the straight
  * line. */
 uint32_t macho_insn_forgotten_gprs(uint32_t insn);
+/* BR and its pointer-authenticating forms: a jump whose target the code does not show (a switch table, say). */
+bool macho_insn_is_indirect_jump(uint32_t insn);
 /* b, br, ret, brk and udf: the next instruction is reached, if at all, from somewhere else, so a forward scan of
  * values must forget them all. */
 bool macho_insn_leaves_straight_line(uint32_t insn);
@@ -75,12 +84,15 @@ typedef struct {
  * are not seen. */
 void macho_image_find_jumps_in(const MachoImage *img, MachoStraightRange *ranges, size_t range_count);
 
-/* Whether the code in [from, to) of img takes the address of target_vmaddr with an adrp/add pair. */
+/* Whether the code in [from, to) of img takes the address of target_vmaddr (adrp/add, or adr). */
 bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, uint64_t target_vmaddr);
 
 uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t pc,
                                   size_t max_back_bytes);
 bool macho_is_prologue_start(uint32_t insn);
+/* The function pc lies in, by the image's function starts: [*start, *end), *end being the next function's start or
+ * the end of the code; false when the image lists no function at or before pc, or its table is cut short. */
+bool macho_image_function_bounds(const MachoImage *img, uint64_t pc, uint64_t *start, uint64_t *end);
 
 /* ADRP Xd, label: the register and the 4 KiB page it gets. */
 bool macho_decode_adrp(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_page);

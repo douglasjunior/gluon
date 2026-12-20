@@ -58,7 +58,7 @@ static bool has_mov_w(const MachoImage *img, uint64_t from, uint64_t to, uint32_
 static uint64_t find_thread_process(const MachoImage *img, const CegServicecallAnchor *anchor, uint64_t call) {
     uint64_t name = macho_image_find_string(img, anchor->work_item_string);
     uint64_t xref = 0;
-    if (!name || macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, name, &xref, 1) == 0) return 0;
+    if (!name || macho_find_address_xrefs(img->text, img->text_size, img->text_vmaddr, name, &xref, 1) == 0) return 0;
     uint64_t text_end = img->text_vmaddr + img->text_size;
     uint64_t work = xref + ARM64_INSN_BYTES;
     if (work + ARM64_INSN_BYTES > text_end || !macho_is_ret(macho_read_u32_vm(img, work))) return 0;

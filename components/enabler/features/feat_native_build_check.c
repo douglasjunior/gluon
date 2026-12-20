@@ -8,9 +8,8 @@
 /* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator proves which functions
  * these are and how Steam calls them: the app lookup the platform check starts with, and the guarded build check call
  * of Steam's app state, with what find returned and a constant OS type. The argument and return types are taken from
- * Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). app_cache_wait waits until Steam's app info cache is ready
- * and runs before every find in Steam's code, the platform check's own lookup included, so calling it again here does
- * what Steam does. */
+ * Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). app_cache_wait waits until Steam's app info cache is ready;
+ * the platform check's own lookup calls it before find, so calling it again here does what that lookup does. */
 static struct {
     bool (*orig_platform_check)(void *apps, uint32_t appid, bool host_platform);
     bool (*build_supports_os)(void *app_info, int32_t os_type);
@@ -27,16 +26,16 @@ static struct {
  * Steam's app state judges it, without its test that `oslist` names `macos` (ADR 0064). */
 static NativeBuildVerdict judge_with_steam(uint32_t appid) {
     char *app_cache = *g_native_build.app_cache_slot;
-    if (!app_cache) return native_build_verdict(false, false, false);
+    if (!app_cache) return NATIVE_BUILD_UNKNOWN;
     void *app_list = app_cache + g_native_build.app_list_offset;
     g_native_build.app_cache_wait(app_list);
     void *app_info = g_native_build.app_list_find(app_list, appid);
-    if (!app_info) return native_build_verdict(false, false, false);
+    if (!app_info) return NATIVE_BUILD_UNKNOWN;
     int32_t os_type = g_native_build.build_os_type;
     bool in_scope = g_native_build.os_types_compatible(g_native_build.running_os_type(), os_type);
     /* Steam calls the build check only behind that guard. */
     bool supports = !in_scope || g_native_build.build_supports_os(app_info, os_type);
-    return native_build_verdict(true, in_scope, supports);
+    return native_build_verdict(in_scope, supports);
 }
 
 static bool hook_platform_check(void *apps, uint32_t appid, bool host_platform) {

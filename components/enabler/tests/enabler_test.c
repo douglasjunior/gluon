@@ -7,6 +7,7 @@
 #include "features/ceg_servicecall.h"
 #include "features/compat_proto.h"
 #include "features/native_build_policy.h"
+#include "locator/arm64_paths.h"
 #include "locator/arm64_values.h"
 #include "features/compat_webui_layout.h"
 #include "features/env_filter.h"
@@ -78,6 +79,11 @@ static uint32_t insn_bl(uint64_t pc, uint64_t target) {
     return 0x94000000u | ((uint32_t)off & 0x03ffffffu);
 }
 
+/* CBZ Xt, target. */
+static uint32_t insn_cbz(uint8_t rt, uint64_t pc, uint64_t target) {
+    return 0xb4000000u | ((((uint32_t)((target - pc) / 4)) & 0x7ffffu) << 5) | (rt & 31u);
+}
+
 /* ADR Xd, target. */
 static uint32_t insn_adr(uint8_t rd, uint64_t pc, uint64_t target) {
     uint32_t offset = (uint32_t)(target - pc) & 0x1fffffu;
@@ -144,8 +150,8 @@ static void test_macho_adrp_xrefs_and_decode(void) {
     encode_insns(k_arm64_test_insns, sizeof(k_arm64_test_insns) / 4, text_buf);
 
     uint64_t pcs[4];
-    GLUON_ASSERT(macho_find_adrp_add_xrefs(text_buf, sizeof(text_buf), 0x10000, 0x20010, pcs,
-                                           sizeof(pcs) / sizeof(pcs[0])) == 1);
+    GLUON_ASSERT(
+        macho_find_address_xrefs(text_buf, sizeof(text_buf), 0x10000, 0x20010, pcs, sizeof(pcs) / sizeof(pcs[0])) == 1);
     GLUON_ASSERT(pcs[0] == 0x1000c);
     GLUON_ASSERT(macho_find_prologue_back(text_buf, sizeof(text_buf), 0x10000, pcs[0], 64) == 0x10000);
 
@@ -201,6 +207,14 @@ static void test_macho_insn_written_gprs(void) {
     assert_written(0xd4001001u, call_clobbered);     /* svc #0x80 */
     assert_written(0xf83fd020u, 0xffu);              /* ld64b x0, [x1]: x0..x7 */
     assert_written(0xf825b020u, x(0) | x(5));        /* st64bv x5, x0, [x1]: the status in x5 */
+    assert_written(0xd503233fu, x(30));              /* paciasp signs x30 */
+    assert_written(0xd50323bfu, x(30));              /* autiasp */
+    assert_written(0xd50320ffu, x(30));              /* xpaclri */
+    assert_written(0xd503211fu, x(17));              /* pacia1716 signs x17 */
+    assert_written(0xd50321dfu, x(17));              /* autib1716 */
+    assert_written(0xd503201fu, 0);                  /* nop */
+    assert_written(0xd503213fu, 0);                  /* hint #9 */
+    assert_written(0xd503251fu, x(16));              /* chkfeat x16 */
     assert_written(0x19218040u, x(0) | x(1) | x(2)); /* swpp x0, x1, [x2], at least both data registers */
     assert_written(0x540000e1u, 0);                  /* b.ne */
     assert_written(0xb4000000u, 0);                  /* cbz x0 */
@@ -254,6 +268,14 @@ static void test_macho_insn_leaves_straight_line(void) {
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd61f091fu));  /* braaz x8 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd71f0909u));  /* braa x8, x9 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0xd4200020u));  /* brk #1 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f0120u));      /* br x9 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd71f0801u));      /* braa x0, x1 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd71f0c43u));      /* brab x2, x3 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f089fu));      /* braaz x4 */
+    GLUON_ASSERT(macho_insn_is_indirect_jump(0xd61f0cbfu));      /* brabz x5 */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd65f03c0u));     /* ret */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd65f0bffu));     /* retaa */
+    GLUON_ASSERT(!macho_insn_is_indirect_jump(0xd73f0801u));     /* blraa x0, x1 */
     GLUON_ASSERT(macho_insn_leaves_straight_line(0x00000000u));  /* udf #0 */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd4001001u)); /* svc #0x80 returns */
     GLUON_ASSERT(!macho_insn_leaves_straight_line(0xd73f0909u)); /* blraa x8, x9 */
@@ -281,6 +303,8 @@ static void test_macho_decode_direct_branch(void) {
     GLUON_ASSERT(macho_decode_tbz(0x36000080u, 0x1000, &rt, &bit, &target) && rt == 0 && bit == 0 &&
                  target == 0x1010);                                           /* tbz w0, #0 */
     GLUON_ASSERT(!macho_decode_tbz(0x37000080u, 0x1000, &rt, &bit, &target)); /* tbnz */
+    GLUON_ASSERT(macho_decode_tbz(0xb6080040u, 0x1000, &rt, &bit, &target) && rt == 0 && bit == 33 &&
+                 target == 0x1008); /* tbz x0, #33, +8: b5 adds 32 */
 }
 
 static bool jumped_into(const MachoImage *img, uint64_t from, uint64_t to) {
@@ -346,6 +370,193 @@ static void test_macho_image_find_xrefs_answers_several_targets_in_one_pass(void
     macho_image_find_xrefs(&img, queries, 3);
     GLUON_ASSERT(queries[1].count == 1 && b[0] == 0x1000c);
     GLUON_ASSERT(queries[2].count == 1 && c[0] == 0x10018);
+}
+
+static void and_join(void *into, const void *other) {
+    *(uint32_t *)into &= *(const uint32_t *)other;
+}
+
+/* The paths of a forward scan: each target gets the join of the branches to it, joined again with the path that
+ * falls through; a stopped path resumes only at a target. */
+static void test_arm64_paths_join_what_each_path_carries(void) {
+    uint32_t state = 0xff, targets[ARM64_PATHS_MAX];
+    Arm64Paths paths;
+    arm64_paths_init(&paths, &state, targets, sizeof(state), and_join);
+    GLUON_ASSERT(arm64_paths_at(&paths, 0x1000) && !arm64_paths_skip(&paths));
+    state = 0x0f;
+    GLUON_ASSERT(arm64_paths_branch(&paths, 0x1010)); /* carries 0x0f */
+    state = 0x3c;
+    GLUON_ASSERT(arm64_paths_branch(&paths, 0x1010)); /* the same target: 0x0f & 0x3c */
+    state = 0xf0;
+    GLUON_ASSERT(arm64_paths_branch(&paths, 0x1008)); /* another target, its own state */
+    GLUON_ASSERT(arm64_paths_skip(&paths));
+    arm64_paths_stop(&paths); /* a b: nothing falls through */
+    GLUON_ASSERT(!arm64_paths_at(&paths, 0x1004));
+    GLUON_ASSERT(arm64_paths_at(&paths, 0x1008) && state == 0xf0); /* only the branch's state */
+    state = 0x3f;                                                  /* the path writes */
+    GLUON_ASSERT(arm64_paths_at(&paths, 0x1010) && state == 0x0c); /* falls through and joins both branches */
+    GLUON_ASSERT(!arm64_paths_skip(&paths));
+
+    /* Any number of branches to one target. */
+    arm64_paths_init(&paths, &state, targets, sizeof(state), and_join);
+    for (size_t k = 0; k <= ARM64_PATHS_MAX; k++) GLUON_ASSERT(arm64_paths_branch(&paths, 0x3000));
+
+    /* Eight targets ahead at once, not nine. */
+    arm64_paths_init(&paths, &state, targets, sizeof(state), and_join);
+    for (uint64_t k = 1; k <= ARM64_PATHS_MAX; k++) GLUON_ASSERT(arm64_paths_branch(&paths, 0x2000 + 4 * k));
+    GLUON_ASSERT(!arm64_paths_branch(&paths, 0x2000 + 4 * (ARM64_PATHS_MAX + 1)));
+    arm64_paths_restart(&paths);
+    GLUON_ASSERT(!arm64_paths_skip(&paths) && arm64_paths_at(&paths, 0x2004));
+}
+
+/* LC_FUNCTION_STARTS: ULEB128 offsets from the image's start; a pc lies in the last function that starts at or
+ * before it. */
+static void test_macho_image_function_bounds_reads_the_function_starts(void) {
+    static const uint8_t starts[] = {0x80, 0x20, 0x10, 0x84, 0x01,
+                                     0x80, 0x80, 0x01, 0x00}; /* +0x1000, +0x10, +0x84, +0x4000 */
+    MachoImage img = {.text_vmaddr = 0x1000,
+                      .text_size = 0x5000,
+                      .function_starts = starts,
+                      .function_starts_size = sizeof(starts),
+                      .image_vmaddr = 0};
+    uint64_t start = 0, end = 0;
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1000, &start, &end) && start == 0x1000 && end == 0x1010);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x100c, &start, &end) && start == 0x1000 && end == 0x1010);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1090, &start, &end) && start == 0x1010 && end == 0x1094);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1100, &start, &end) && start == 0x1094 && end == 0x5094);
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x5100, &start, &end) && start == 0x5094 && end == 0x6000);
+    GLUON_ASSERT(!macho_image_function_bounds(&img, 0xffc, &start, &end)); /* before every function */
+    img.function_starts_size = 6; /* cut inside the last offset, before the end mark */
+    GLUON_ASSERT(!macho_image_function_bounds(&img, 0x1100, &start, &end));
+    img.function_starts = NULL;
+    GLUON_ASSERT(!macho_image_function_bounds(&img, 0x1000, &start, &end));
+}
+
+/* An image read from a file finds its function starts at their file offset. */
+static void test_macho_image_from_file_finds_the_function_starts(void) {
+    static uint8_t image[1024];
+    memset(image, 0, sizeof(image));
+    struct {
+        struct mach_header_64 header;
+        struct segment_command_64 text;
+        struct section_64 sections[2];
+        struct linkedit_data_command starts;
+    } c = {0};
+    c.header = (struct mach_header_64){.magic = MH_MAGIC_64,
+                                       .cputype = CPU_TYPE_ARM64,
+                                       .filetype = MH_DYLIB,
+                                       .ncmds = 2,
+                                       .sizeofcmds = sizeof(c) - sizeof(struct mach_header_64)};
+    c.text = (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                         .cmdsize = sizeof(struct segment_command_64) + 2 * sizeof(struct section_64),
+                                         .segname = "__TEXT",
+                                         .vmaddr = 0x4000,
+                                         .nsects = 2};
+    c.sections[0] =
+        (struct section_64){.sectname = "__text", .segname = "__TEXT", .addr = 0x4200, .size = 0x40, .offset = 0x200};
+    c.sections[1] = (struct section_64){
+        .sectname = "__cstring", .segname = "__TEXT", .addr = 0x4240, .size = 0x10, .offset = 0x240};
+    c.starts = (struct linkedit_data_command){
+        .cmd = LC_FUNCTION_STARTS, .cmdsize = sizeof(struct linkedit_data_command), .dataoff = 0x300, .datasize = 4};
+    memcpy(image, &c, sizeof(c));
+    static const uint8_t starts[] = {0x80, 0x04, 0x20, 0x00}; /* 0x4200, 0x4220 */
+    memcpy(image + 0x300, starts, sizeof(starts));
+    MachoImage img;
+    GLUON_ASSERT(macho_image_from_file(image, sizeof(image), &img));
+    uint64_t start = 0, end = 0;
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x4230, &start, &end) && start == 0x4220 && end == 0x4240);
+
+    /* A table that runs past the file is not read. */
+    GLUON_ASSERT(macho_image_from_file(image, 0x302, &img) && img.function_starts == NULL);
+}
+
+/* An image dyld mapped finds its function starts in __LINKEDIT at its address, which is not its file offset. */
+static void test_macho_image_from_header_finds_the_function_starts(void) {
+    static uint64_t memory[0x1100 / 8]; /* the image as mapped: __TEXT at 0x1000, __LINKEDIT at 0x1c00 */
+    uint8_t *mapped = (uint8_t *)memory;
+    memset(mapped, 0, sizeof(memory));
+    struct {
+        struct mach_header_64 header;
+        struct segment_command_64 text;
+        struct section_64 sections[2];
+        struct segment_command_64 linkedit;
+        struct linkedit_data_command starts;
+    } c = {0};
+    c.header = (struct mach_header_64){.magic = MH_MAGIC_64,
+                                       .cputype = CPU_TYPE_ARM64,
+                                       .filetype = MH_DYLIB,
+                                       .ncmds = 3,
+                                       .sizeofcmds = sizeof(c) - sizeof(struct mach_header_64)};
+    c.text = (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                         .cmdsize = sizeof(struct segment_command_64) + 2 * sizeof(struct section_64),
+                                         .segname = "__TEXT",
+                                         .vmaddr = 0x1000,
+                                         .nsects = 2};
+    c.sections[0] = (struct section_64){.sectname = "__text", .segname = "__TEXT", .addr = 0x1200, .size = 0x40};
+    c.sections[1] = (struct section_64){.sectname = "__cstring", .segname = "__TEXT", .addr = 0x1240, .size = 0x10};
+    c.linkedit = (struct segment_command_64){.cmd = LC_SEGMENT_64,
+                                             .cmdsize = sizeof(struct segment_command_64),
+                                             .segname = "__LINKEDIT",
+                                             .vmaddr = 0x1c00,
+                                             .fileoff = 0x800};
+    c.starts = (struct linkedit_data_command){
+        .cmd = LC_FUNCTION_STARTS, .cmdsize = sizeof(struct linkedit_data_command), .dataoff = 0x810, .datasize = 4};
+    memcpy(mapped, &c, sizeof(c));
+    static const uint8_t starts[] = {0x80, 0x04, 0x20, 0x00}; /* 0x1200, 0x1220 */
+    memcpy(mapped + 0xc10, starts, sizeof(starts));           /* __LINKEDIT's 0x1c00 + (0x810 - 0x800), as mapped */
+    int64_t slide = (int64_t)((uintptr_t)mapped - 0x1000);
+    MachoImage img;
+    GLUON_ASSERT(macho_image_from_header((const struct mach_header_64 *)(const void *)mapped, slide, &img));
+    uint64_t start = 0, end = 0;
+    GLUON_ASSERT(macho_image_function_bounds(&img, 0x1230, &start, &end) && start == 0x1220 && end == 0x1240);
+}
+
+/* Where two paths meet, a register keeps a value only when both paths left the same one there. */
+static void test_arm64_values_join_keeps_what_both_paths_know(void) {
+    Arm64Values a = {0}, b = {0};
+    arm64_values_step(&a, 0x52800021u, 0x1000); /* mov w1, #1 */
+    arm64_values_step(&a, 0x52800042u, 0x1004); /* mov w2, #2 */
+    arm64_values_step(&a, 0x52800063u, 0x1008); /* mov w3, #3 */
+    arm64_values_step(&b, 0x52800021u, 0x2000); /* mov w1, #1 */
+    arm64_values_step(&b, 0x52800062u, 0x2004); /* mov w2, #3 */
+    arm64_values_join(&a, &b);
+    GLUON_ASSERT(arm64_holds_constant(&a, 1) && a.value[1] == 1 && a.set_at[1] == 0x1000);
+    GLUON_ASSERT(!arm64_holds_constant(&a, 2)); /* different values */
+    GLUON_ASSERT(!arm64_holds_constant(&a, 3)); /* one path only */
+
+    /* Addresses too. */
+    Arm64Values c = {0}, d = {0};
+    arm64_values_step(&c, insn_adrp(8, 0x1000, 0x20000), 0x1000);
+    arm64_values_step(&c, insn_adrp(9, 0x1004, 0x20000), 0x1004);
+    arm64_values_step(&d, insn_adrp(8, 0x2000, 0x20000), 0x2000);
+    arm64_values_step(&d, insn_adrp(9, 0x2004, 0x30000), 0x2004);
+    arm64_values_join(&c, &d);
+    GLUON_ASSERT(arm64_holds_address(&c, 8) && !arm64_holds_address(&c, 9));
+}
+
+/* Direct calls and tail calls to each target, and code that forms a target's address, in one pass; past eight
+ * targets the pass follows every page. */
+static void test_macho_image_find_calls_answers_each_target(void) {
+    uint32_t code[16];
+    for (size_t i = 0; i < 16; i++) code[i] = 0xd503201fu;
+    const uint64_t base = 0x10000;
+    uint64_t targets[9];
+    for (size_t q = 0; q < 9; q++) targets[q] = base + 0x1000 * (q + 1);
+    code[0] = insn_bl(base, targets[0]);
+    code[1] = insn_b(base + 4, targets[0]); /* a tail call */
+    code[2] = insn_bl(base + 8, targets[8]);
+    code[3] = insn_adrp(16, base + 12, targets[8] & ~0xfffULL); /* x16 = the last target */
+    code[4] = insn_add_imm(16, 16, (uint32_t)(targets[8] & 0xfff));
+    uint8_t text[sizeof(code)];
+    encode_insns(code, 16, text);
+    MachoImage img = {.text = text, .text_size = sizeof(text), .text_vmaddr = base};
+    uint64_t pcs[9][4];
+    MachoCallQuery queries[9];
+    for (size_t q = 0; q < 9; q++) queries[q] = (MachoCallQuery){.target = targets[q], .pcs = pcs[q], .cap = 4};
+    macho_image_find_calls(&img, queries, 9);
+    GLUON_ASSERT(queries[0].count == 2 && pcs[0][0] == base && pcs[0][1] == base + 4 && !queries[0].address_taken);
+    GLUON_ASSERT(queries[8].count == 1 && pcs[8][0] == base + 8 && queries[8].address_taken);
+    GLUON_ASSERT(queries[1].count == 0 && !queries[1].address_taken);
 }
 
 static void test_arm64_values_follow_addresses_and_constants_through_straight_code(void) {
@@ -427,9 +638,26 @@ static void test_macho_stub_import_name_reads_the_indirect_symbol_table(void) {
     size_t size = build_stub_image(image, sizeof(image));
     GLUON_ASSERT(strcmp(macho_stub_import_name(image, size, 0x1000), "_B") == 0);
     GLUON_ASSERT(strcmp(macho_stub_import_name(image, size, 0x100c), "_A") == 0);
-    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1004) == NULL); /* inside a stub */
-    GLUON_ASSERT(macho_stub_import_name(image, size, 0x2000) == NULL); /* not in the stubs */
-    GLUON_ASSERT(macho_stub_import_name(image, 1100, 0x1000) == NULL); /* the tables run past the image */
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1004) == NULL);     /* inside a stub */
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x2000) == NULL);     /* not in the stubs */
+    GLUON_ASSERT(macho_stub_import_name(image, 1100, 0x1000) == NULL);     /* the tables run past the image */
+    GLUON_ASSERT(macho_stub_import_name(image, size - 1, 0x1000) == NULL); /* "_B" has no terminator in the image */
+
+    /* A local or absolute indirect symbol names no import. */
+    uint32_t local = 0x80000000u;
+    memcpy(image + 1024 + 4, &local, sizeof(local)); /* the first stub's entry */
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1000) == NULL);
+
+    /* A name outside the string table. */
+    size = build_stub_image(image, sizeof(image));
+    struct nlist_64 far = {.n_un.n_strx = 99};
+    memcpy(image + 1088 + sizeof(far), &far, sizeof(far)); /* the symbol the first stub imports */
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1000) == NULL);
+
+    /* Not a 64-bit Mach-O. */
+    size = build_stub_image(image, sizeof(image));
+    image[0] ^= 0xff;
+    GLUON_ASSERT(macho_stub_import_name(image, size, 0x1000) == NULL);
 }
 
 static int g_judge_calls;
@@ -462,11 +690,10 @@ static void test_native_build_counts_changes_only_a_native_answer_about_the_maco
 }
 
 static void test_native_build_verdict_follows_steams_rule(void) {
-    GLUON_ASSERT(native_build_verdict(false, true, false) == NATIVE_BUILD_UNKNOWN);
-    GLUON_ASSERT(native_build_verdict(true, true, false) == NATIVE_BUILD_CANNOT_RUN);
-    GLUON_ASSERT(native_build_verdict(true, true, true) == NATIVE_BUILD_RUNS);
+    GLUON_ASSERT(native_build_verdict(true, false) == NATIVE_BUILD_CANNOT_RUN);
+    GLUON_ASSERT(native_build_verdict(true, true) == NATIVE_BUILD_RUNS);
     /* A macOS the rule does not cover: Steam does not mark the build, so neither does the hook. */
-    GLUON_ASSERT(native_build_verdict(true, false, false) == NATIVE_BUILD_RUNS);
+    GLUON_ASSERT(native_build_verdict(false, false) == NATIVE_BUILD_RUNS);
 }
 
 static void test_macho_adrp_clobber(void) {
@@ -475,7 +702,7 @@ static void test_macho_adrp_clobber(void) {
     uint8_t clobber_text[sizeof(clobber)];
     encode_insns(clobber, 4, clobber_text);
     uint64_t pcs[2];
-    GLUON_ASSERT(macho_find_adrp_add_xrefs(clobber_text, sizeof(clobber_text), 0x1000, 0x11020, pcs, 2) == 0);
+    GLUON_ASSERT(macho_find_address_xrefs(clobber_text, sizeof(clobber_text), 0x1000, 0x11020, pcs, 2) == 0);
 }
 
 static void test_macho_prologue_skips_mid_sub_sp(void) {
@@ -501,6 +728,39 @@ static void assert_missing_key_fails(const char *base_json, const char *key_to_r
     GLUON_ASSERT(!anchor_db_parse_json(copy, &bad, err, sizeof(err)));
     GLUON_ASSERT(strstr(err, key_to_remove) != NULL);
     free(copy);
+}
+
+/* The shipped anchor file with the list at key replaced by list_text: whether it parses, and the error. */
+static bool parses_with_list(const char *key, const char *list_text, char *err, size_t err_cap) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    char pattern[128];
+    snprintf(pattern, sizeof(pattern), "\"%s\":", key);
+    char *hit = strstr(json, pattern);
+    GLUON_ASSERT(hit != NULL);
+    char *open = strchr(hit, '['), *close = open ? strchr(open, ']') : NULL;
+    GLUON_ASSERT(open && close);
+    size_t prefix = (size_t)(open - json), list = strlen(list_text), suffix = strlen(close + 1);
+    char *copy = (char *)malloc(prefix + list + suffix + 1);
+    GLUON_ASSERT(copy != NULL);
+    memcpy(copy, json, prefix);
+    memcpy(copy + prefix, list_text, list);
+    memcpy(copy + prefix + list, close + 1, suffix + 1);
+    AnchorDB db;
+    bool ok = anchor_db_parse_json(copy, &db, err, err_cap);
+    free(copy);
+    free(json);
+    return ok;
+}
+
+/* A string list holds one to NATIVE_BUILD_STRINGS_MAX strings, so the locator never gets an empty one. */
+static void test_anchor_db_keeps_string_lists_within_their_bounds(void) {
+    char err[192];
+    GLUON_ASSERT(parses_with_list("build_strings", "[\"a\", \"b\", \"c\", \"d\"]", err, sizeof(err)));
+    GLUON_ASSERT(!parses_with_list("build_strings", "[\"a\", \"b\", \"c\", \"d\", \"e\"]", err, sizeof(err)));
+    GLUON_ASSERT(strstr(err, "too many entries") && strstr(err, "build_strings"));
+    GLUON_ASSERT(!parses_with_list("tracking_strings", "[]", err, sizeof(err)));
+    GLUON_ASSERT(strstr(err, "tracking_strings") != NULL);
 }
 
 static void assert_key_value_rejected(const char *base_json, const char *key, const char *bad_value_text) {
@@ -1119,7 +1379,8 @@ static void test_locate_terminate_finds_kill_function(void) {
     GLUON_ASSERT(loc.func_vm == s.terminate_vm);
 }
 
-static void test_locate_all_fills_every_feature(void) {
+/* ceg_extract and native_build_check have fixtures of their own. */
+static void test_locate_all_fills_the_features_of_the_synthetic_steamclient(void) {
     SyntheticSteamclient s;
     build_synthetic_steamclient(&s);
     SteamclientCtx ctx;
@@ -1142,9 +1403,10 @@ static void test_locate_rejects_code_that_differs_from_the_anchor_file(void) {
 typedef struct {
     NativeBuildCheckAnchor anchor;
     MachoImage image;
-    uint32_t code[256];
-    uint8_t text[256 * 4];
+    uint32_t code[512];
+    uint8_t text[512 * 4];
     uint8_t cstr[512];
+    uint8_t function_starts[64];
     uint64_t oslist_str, osarch_str, macos64_str, apple_silicon_str, decoy_str;
 } NativeImage;
 
@@ -1159,7 +1421,10 @@ enum {
     NATIVE_WAIT_INDEX = 200,
     NATIVE_FIND_INDEX = 202,
     NATIVE_HELPER_INDEX = 204,
+    NATIVE_COMPAT_INDEX = 206,  /* the guard's comparison */
     NATIVE_REBUILD_INDEX = 240, /* the second tracking function */
+    NATIVE_EXTRA_INDEX = 256,   /* room for the many calls or references a limit test adds */
+    NATIVE_INSNS = 512,
 };
 
 static uint64_t native_vm(size_t index) {
@@ -1182,6 +1447,38 @@ static void native_encode(NativeImage *n) {
     encode_insns(n->code, sizeof(n->code) / 4, n->text);
 }
 
+/* The image's function starts (LC_FUNCTION_STARTS), at these instruction indexes in increasing order. */
+static void native_set_function_starts(NativeImage *n, const size_t *starts, size_t count) {
+    size_t at = 0;
+    uint64_t previous = NATIVE_TEXT_VM - 0x1000; /* the __TEXT segment starts with the header, before the code */
+    for (size_t i = 0; i < count; i++) {
+        uint64_t delta = native_vm(starts[i]) - previous;
+        previous = native_vm(starts[i]);
+        do {
+            uint8_t byte = delta & 0x7fu;
+            delta >>= 7;
+            n->function_starts[at++] = byte | (delta ? 0x80u : 0);
+        } while (delta);
+    }
+    n->function_starts[at++] = 0;
+    n->image.function_starts = n->function_starts;
+    n->image.function_starts_size = at;
+    n->image.image_vmaddr = NATIVE_TEXT_VM - 0x1000;
+}
+
+/* The functions of the image: the tracking, the platform check, the build check, the spare function, the function
+ * Steam's app state caller lies in, the callees, the second tracking function. */
+static const size_t k_native_function_starts[] = {0,
+                                                  NATIVE_PLATFORM_INDEX,
+                                                  NATIVE_BUILD_INDEX,
+                                                  NATIVE_SPARE_INDEX,
+                                                  NATIVE_CALLER_INDEX - 2,
+                                                  NATIVE_WAIT_INDEX,
+                                                  NATIVE_FIND_INDEX,
+                                                  NATIVE_HELPER_INDEX,
+                                                  NATIVE_COMPAT_INDEX,
+                                                  NATIVE_REBUILD_INDEX};
+
 static void build_native_image(NativeImage *n) {
     AnchorDB db;
     load_shipped_anchors(&db);
@@ -1197,8 +1494,9 @@ static void build_native_image(NativeImage *n) {
     n->macos64_str = native_add_string(n, &offset, n->anchor.build_strings[1]);
     n->decoy_str = native_add_string(n, &offset, "decoy");
 
-    for (size_t i = 0; i < 256; i++) n->code[i] = 0xd503201fu; /* nop */
+    for (size_t i = 0; i < NATIVE_INSNS; i++) n->code[i] = 0xd503201fu; /* nop */
     n->code[NATIVE_WAIT_INDEX] = n->code[NATIVE_FIND_INDEX] = n->code[NATIVE_HELPER_INDEX] = 0xd65f03c0u;
+    n->code[NATIVE_COMPAT_INDEX] = 0xd65f03c0u;
 
     memcpy(n->code, k_native_tracking_insns, sizeof(k_native_tracking_insns));
     reencode_adrp_add(n->code, NATIVE_TEXT_VM, NATIVE_TRACKING_STRING_ADRP, tracking_str);
@@ -1243,6 +1541,8 @@ static void build_native_image(NativeImage *n) {
     native_call(n, c + NATIVE_CALLER_FIND_BL, NATIVE_FIND_INDEX);
     native_call(n, c + NATIVE_CALLER_PLATFORM_BL, NATIVE_PLATFORM_INDEX);
     native_call(n, c + NATIVE_CALLER_BUILD_BL, NATIVE_BUILD_INDEX);
+    native_call(n, c + NATIVE_CALLER_OS_TYPE_BL, NATIVE_HELPER_INDEX);
+    native_call(n, c + NATIVE_CALLER_OS_COMPAT_BL, NATIVE_COMPAT_INDEX);
     for (size_t i = 0; i < sizeof(k_native_caller_other_bls) / sizeof(k_native_caller_other_bls[0]); i++) {
         native_call(n, c + k_native_caller_other_bls[i], NATIVE_HELPER_INDEX);
     }
@@ -1254,6 +1554,8 @@ static void build_native_image(NativeImage *n) {
                             .cstring = n->cstr,
                             .cstring_size = sizeof(n->cstr),
                             .cstring_vmaddr = NATIVE_CSTRING_VM};
+    native_set_function_starts(n, k_native_function_starts,
+                               sizeof(k_native_function_starts) / sizeof(k_native_function_starts[0]));
 }
 
 /* A function at the spare index that names the given strings (second_str may be 0). */
@@ -1412,7 +1714,7 @@ static void test_locate_native_build_check_forgets_registers_a_call_or_a_write_t
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
 
-    /* The list's offset in x9, which the prepare call may overwrite before find. */
+    /* The list's offset in x9, which the wait call may overwrite before find. */
     build_native_image(&n);
     n.code[p + NATIVE_PLATFORM_WAIT_BL - 2] = 0x5282d209u; /* mov w9, #0x1690 */
     n.code[p + NATIVE_PLATFORM_WAIT_BL - 1] = 0x8b090260u; /* add x0, x19, x9 */
@@ -1488,11 +1790,6 @@ static void test_locate_native_build_check_names_a_missing_string(void) {
     native_add_function(&n, macho_image_find_string(&n.image, n.anchor.tracking_strings[1]), 0);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking anchor is ambiguous"));
 
-    /* A window longer than the app's path is followed. */
-    build_native_image(&n);
-    n.anchor.build_caller_scan_back = 8192;
-    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build caller scan window is too large"));
-
     /* The string is there but no code names it. */
     build_native_image(&n);
     n.code[NATIVE_REBUILD_INDEX + 3] = 0xd503201fu; /* the add that forms the second tracking string */
@@ -1515,10 +1812,24 @@ static void test_locate_native_build_check_needs_the_macos_question_only_from_th
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check question not read"));
 
+    /* The other question is Steam's business: the hook leaves it alone, asked or not. */
     build_native_image(&n);
     n.code[c + NATIVE_CALLER_PLATFORM_BL] = 0xd503201fu;
     native_encode(&n);
-    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check questions not found"));
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    /* Only the other question: nothing for the hook to judge. */
+    build_native_image(&n);
+    n.code[NATIVE_TRACKING_CHECK_BL - 1] = 0x52800002u; /* mov w2, #0 */
+    n.code[NATIVE_REBUILD_INDEX + 4] = 0x52800002u;     /* mov w2, #0 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check is never asked about the macOS build"));
+
+    /* A question that is neither. */
+    build_native_image(&n);
+    n.code[NATIVE_REBUILD_INDEX + 4] = 0x52800042u; /* mov w2, #2 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check question not read"));
 
     /* The tool's question in the caller's own block, but another path jumps in right before the call. */
     build_native_image(&n);
@@ -1564,8 +1875,8 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
 
     build_native_image(&n);
     GLUON_ASSERT(locate_native(&n, &loc) == NULL);
-    GLUON_ASSERT(loc.os_type_vm == native_vm(NATIVE_HELPER_INDEX) &&
-                 loc.os_compat_vm == native_vm(NATIVE_HELPER_INDEX));
+    GLUON_ASSERT(loc.os_type_vm == native_vm(NATIVE_HELPER_INDEX));
+    GLUON_ASSERT(loc.os_compat_vm == native_vm(NATIVE_COMPAT_INDEX));
 
     /* No test of the comparison's result before the call. */
     build_native_image(&n);
@@ -1588,6 +1899,32 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
     /* A bool is tested in w0; testing all of x0 is not Steam's guard. */
     build_native_image(&n);
     n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0xb4000080u; /* cbz x0, past the call */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+
+    /* A test of another bit, or one that lands before the call, is no guard. */
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0x36080100u; /* tbz w0, #1, +0x20 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0xaa1703e0u; /* mov x0, x23 */
+    n.code[c + NATIVE_CALLER_BUILD_BL - 2] = 0x34000020u; /* cbz w0, +4 (before the call) */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+
+    /* A test of another register. */
+    build_native_image(&n);
+    n.code[c + NATIVE_CALLER_BUILD_BL - 3] = 0x34000101u; /* cbz w1, +0x20 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+
+    /* x0 replaced between the OS type and the comparison. */
+    build_native_image(&n);
+    native_call(&n, c + NATIVE_CALLER_OS_TYPE_BL - 2, NATIVE_HELPER_INDEX); /* bl os_type */
+    n.code[c + NATIVE_CALLER_OS_TYPE_BL - 1] = 0x12800a21u;                 /* mov w1, #-0x52 */
+    n.code[c + NATIVE_CALLER_OS_TYPE_BL] = 0xaa1703e0u;                     /* mov x0, x23 */
+    n.code[c + NATIVE_CALLER_OS_TYPE_BL + 1] = 0xd503201fu;
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
 
@@ -1615,7 +1952,7 @@ static void test_locate_native_build_check_needs_steams_guard_before_the_build_c
     native_encode(&n);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
 
-    /* Code elsewhere jumps between the lookup and the call: neither the app nor the OS type is proven there. */
+    /* Code elsewhere jumps between the lookup and the call: the found app is not proven there. */
     build_native_image(&n);
     n.code[NATIVE_SPARE_INDEX] = insn_b(native_vm(NATIVE_SPARE_INDEX), native_vm(c + NATIVE_CALLER_BUILD_BL - 1));
     native_encode(&n);
@@ -1665,17 +2002,39 @@ static void test_locate_native_build_check_reads_the_app_lookup_only_straight(vo
     NativeBuildCheckLoc loc;
     const size_t p = NATIVE_PLATFORM_INDEX;
 
-    /* A branch inside the lookup skips the cache load and the offset. */
+    /* A branch inside the lookup skips the cache load and the offset: where the paths meet, no list is known. */
     build_native_image(&n);
     n.code[p + 8] = 0xb40000a2u; /* cbz x2, +20 */
     native_encode(&n);
-    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup not read"));
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+
+    /* A profiler scope at the start: a branch over a call that leaves the lookup's registers alone. */
+    build_native_image(&n);
+    n.code[p + 2] = 0xaa0103f6u; /* mov x22, x1 */
+    n.code[p + 4] = 0x34000048u; /* cbz w8, +8 */
+    native_call(&n, p + 5, NATIVE_HELPER_INDEX);
+    n.code[p + 6] = n.code[p + 7] = n.code[p + 8] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    GLUON_ASSERT(loc.app_cache_slot_vm == NATIVE_SLOT_VM && loc.app_list_offset == 0x1690);
+
+    /* A branch over the wait call: one path does not wait. */
+    build_native_image(&n);
+    n.code[p + 8] = insn_cbz(2, native_vm(p + 8), native_vm(p + NATIVE_PLATFORM_WAIT_BL + 1)); /* cbz x2 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup skips a call on some path"));
+
+    /* A branch that goes back. */
+    build_native_image(&n);
+    n.code[p + 8] = insn_b(native_vm(p + 8), native_vm(p + 6));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup branches back"));
 
     /* Another path jumps into the lookup before find. */
     build_native_image(&n);
     n.code[NATIVE_SPARE_INDEX] = insn_b(native_vm(NATIVE_SPARE_INDEX), native_vm(p + NATIVE_PLATFORM_FIND_BL - 1));
     native_encode(&n);
-    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup not read"));
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup is jumped into"));
 
     /* A 32-bit copy keeps the app id, not a pointer: the list copied as w0 is no list. */
     build_native_image(&n);
@@ -1719,6 +2078,313 @@ static void test_locate_native_build_check_joins_the_arms_of_an_if_else(void) {
     n.code[app_to_x0] = 0xd503201fu;
     native_add_if_else_caller(&n, 0xd503201fu /* the else arm keeps nothing */);
     GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+}
+
+/* n pairs of `mov w2, #0` and a call to the platform check (the tool question), from the extra index on. */
+static void native_add_tool_questions(NativeImage *n, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        n->code[NATIVE_EXTRA_INDEX + 2 * i] = 0x52800002u; /* mov w2, #0 */
+        native_call(n, NATIVE_EXTRA_INDEX + 2 * i + 1, NATIVE_PLATFORM_INDEX);
+    }
+    native_encode(n);
+}
+
+/* n calls to the build check that give it no found app, from the extra index on. */
+static void native_add_build_calls(NativeImage *n, size_t count) {
+    for (size_t i = 0; i < count; i++) native_call(n, NATIVE_EXTRA_INDEX + i, NATIVE_BUILD_INDEX);
+    native_encode(n);
+}
+
+/* n references to the first build string, from the extra index on. */
+static void native_add_build_string_refs(NativeImage *n, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        size_t at = NATIVE_EXTRA_INDEX + 2 * i;
+        n->code[at] = insn_adrp(1, native_vm(at), n->apple_silicon_str & ~0xfffULL);
+        n->code[at + 1] = insn_add_imm(1, 1, (uint32_t)(n->apple_silicon_str & 0xfff));
+    }
+    native_encode(n);
+}
+
+/* The second tracking function naming itself count times. */
+static void native_name_rebuild(NativeImage *n, size_t count) {
+    const size_t r = NATIVE_REBUILD_INDEX;
+    uint64_t str = macho_image_find_string(&n->image, n->anchor.tracking_strings[1]);
+    for (size_t i = 1; i < count; i++) {
+        n->code[r + 4 + 2 * i] = insn_adrp(1, native_vm(r + 4 + 2 * i), str & ~0xfffULL);
+        n->code[r + 5 + 2 * i] = insn_add_imm(1, 1, (uint32_t)(str & 0xfff));
+    }
+    n->code[r + 4 + 2 * count] = 0xd65f03c0u;
+    native_encode(n);
+}
+
+static void test_locate_native_build_check_keeps_its_limits(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+
+    /* 64 callers of the platform check (the tracking functions and Steam's app state have 3). */
+    build_native_image(&n);
+    native_add_tool_questions(&n, 61);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    build_native_image(&n);
+    native_add_tool_questions(&n, 62);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check has too many callers"));
+
+    /* 64 callers of the build check. */
+    build_native_image(&n);
+    native_add_build_calls(&n, 63);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    build_native_image(&n);
+    native_add_build_calls(&n, 64);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check has too many callers"));
+
+    /* 16 references to the first build string. */
+    build_native_image(&n);
+    native_add_build_string_refs(&n, 15);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    build_native_image(&n);
+    native_add_build_string_refs(&n, 16);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build string has too many references"));
+
+    /* 4 references to a tracking string. */
+    build_native_image(&n);
+    native_name_rebuild(&n, 4);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    build_native_image(&n);
+    native_name_rebuild(&n, 5);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string has too many references"));
+}
+
+static void test_locate_native_build_check_rejects_two_slots(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t p = NATIVE_PLATFORM_INDEX;
+
+    /* The wait gets a list from another slot than find. */
+    build_native_image(&n);
+    n.code[p + 6] = insn_adrp(24, native_vm(p + 6), NATIVE_SLOT_VM & ~0xfffULL);
+    n.code[p + 8] = 0xf9475319u;  /* ldr x25, [x24, #0xea0]: the slot after the cache's */
+    n.code[p + 13] = 0x8b170320u; /* add x0, x25, x23 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app cache slot is ambiguous"));
+}
+
+/* The tracking functions are the functions the image's function starts put the references in, bounded by the
+ * anchor's distances. */
+static void test_locate_native_build_check_reads_the_tracking_functions_from_the_function_starts(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+
+    /* No table: nothing is known about functions. */
+    build_native_image(&n);
+    n.image.function_starts = NULL;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "image lists no function starts"));
+
+    /* No function starts at or before the reference. */
+    build_native_image(&n);
+    native_set_function_starts(&n, k_native_function_starts + 1,
+                               sizeof(k_native_function_starts) / sizeof(k_native_function_starts[0]) - 1);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string is referenced outside a function"));
+
+    /* The function starts further back than the anchor allows. */
+    build_native_image(&n);
+    n.anchor.tracking_scan_back = 16;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "tracking string is referenced too far into its function"));
+
+    /* The tracking ends where the next function starts, whatever the anchor's window: the platform check's own
+     * caller in Steam's app state lies past it. */
+    build_native_image(&n);
+    n.anchor.tracking_scan_window = 4096;
+    n.code[NATIVE_CALLER_INDEX + NATIVE_CALLER_PLATFORM_BL - 1] = 0x52800022u; /* mov w2, #1 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+
+    /* And at the anchor's window, whatever the function: the first tracking function's question lies past 64 bytes,
+     * the second one's within them. */
+    build_native_image(&n);
+    n.anchor.tracking_scan_window = 64;
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "platform check judges the macOS build outside the tracking"));
+}
+
+/* More shapes of the path from find to the build check call. */
+static void test_locate_native_build_check_joins_at_the_build_check_call(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t e = NATIVE_EXTRA_INDEX;
+
+    /* A branch straight to the call, on a path where x0 is not the app: the caller takes no found app. */
+    build_native_image(&n);
+    native_call(&n, e, NATIVE_FIND_INDEX);
+    n.code[e + 1] = 0xaa0003f3u;                                                    /* mov x19, x0 */
+    n.code[e + 2] = 0xd2800000u;                                                    /* mov x0, #0 */
+    n.code[e + 3] = insn_cbz(9, native_vm(e + 3), native_vm(e + 5)) & ~0x80000000u; /* cbz w9, the call */
+    n.code[e + 4] = 0xaa1303e0u;                                                    /* mov x0, x19 */
+    native_call(&n, e + 5, NATIVE_BUILD_INDEX);
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    /* Code after a b is reached by no path from find: x0 is still the app at the call, so this caller needs Steam's
+     * guard. */
+    build_native_image(&n);
+    native_call(&n, e, NATIVE_FIND_INDEX);
+    n.code[e + 1] = insn_b(native_vm(e + 1), native_vm(e + 3));
+    n.code[e + 2] = 0xd2800000u; /* mov x0, #0 */
+    native_call(&n, e + 3, NATIVE_BUILD_INDEX);
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check guard not found"));
+}
+
+/* A platform check of its own at the extra index, which the tracking functions call instead: its lookup starts
+ * with branches forward, each to a target of its own. */
+static void native_platform_check_with_branches(NativeImage *n, size_t branches) {
+    const size_t e = NATIVE_EXTRA_INDEX;
+    size_t at = e;
+    n->code[at++] = 0xd10143ffu; /* sub sp, sp, #0x50 */
+    n->code[at++] = 0xa9015ff8u; /* stp x24, x23, [sp, #0x10] */
+    n->code[at++] = 0xaa0103f6u; /* mov x22, x1 */
+    size_t first_target = at + branches;
+    for (size_t k = 0; k < branches; k++, at++) {
+        n->code[at] = 0x34000009u | (((uint32_t)(first_target + k - at) & 0x7ffffu) << 5); /* cbz w9, (its target) */
+    }
+    at += branches; /* the targets: nops */
+    n->code[at] = insn_adrp(8, native_vm(at), NATIVE_SLOT_VM & ~0xfffULL);
+    n->code[at + 1] = insn_add_imm(8, 8, NATIVE_SLOT_VM & 0xfff);
+    n->code[at + 2] = 0xf9400113u; /* ldr x19, [x8] */
+    n->code[at + 3] = 0x5282d217u; /* mov w23, #0x1690 */
+    n->code[at + 4] = 0x8b170260u; /* add x0, x19, x23 */
+    native_call(n, at + 5, NATIVE_WAIT_INDEX);
+    n->code[at + 6] = 0x8b170260u; /* add x0, x19, x23 */
+    n->code[at + 7] = 0xaa1603e1u; /* mov x1, x22 */
+    native_call(n, at + 8, NATIVE_FIND_INDEX);
+    n->code[at + 9] = insn_adrp(1, native_vm(at + 9), n->oslist_str & ~0xfffULL);
+    n->code[at + 10] = insn_add_imm(1, 1, (uint32_t)(n->oslist_str & 0xfff));
+    n->code[at + 11] = insn_adrp(1, native_vm(at + 11), n->osarch_str & ~0xfffULL);
+    n->code[at + 12] = insn_add_imm(1, 1, (uint32_t)(n->osarch_str & 0xfff));
+    n->code[at + 13] = 0xd65f03c0u;
+    native_call(n, NATIVE_TRACKING_CHECK_BL, e);
+    native_call(n, NATIVE_REBUILD_INDEX + 5, e);
+    native_encode(n);
+    size_t starts[sizeof(k_native_function_starts) / sizeof(k_native_function_starts[0]) + 1];
+    memcpy(starts, k_native_function_starts, sizeof(k_native_function_starts));
+    starts[sizeof(starts) / sizeof(starts[0]) - 1] = e;
+    native_set_function_starts(n, starts, sizeof(starts) / sizeof(starts[0]));
+}
+
+/* The lookup's paths: an if/else, a profiler scope, the slot both paths load, and what fails the read. */
+static void test_locate_native_build_check_follows_every_path_of_the_lookup(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t p = NATIVE_PLATFORM_INDEX;
+
+    /* An if/else that passes the app id on both arms. */
+    build_native_image(&n);
+    n.code[p + 2] = insn_cbz(2, native_vm(p + 2), native_vm(p + 5));
+    n.code[p + 3] = 0xaa0103f6u; /* mov x22, x1 */
+    n.code[p + 4] = insn_b(native_vm(p + 4), native_vm(p + 6));
+    n.code[p + 5] = 0xaa0103f6u; /* mov x22, x1 */
+    n.code[p + 7] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    /* One arm that does not, either one. */
+    n.code[p + 5] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup does not pass the app id"));
+    n.code[p + 3] = 0xd503201fu;
+    n.code[p + 5] = 0xaa0103f6u; /* mov x22, x1 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup does not pass the app id"));
+
+    /* Both paths load the cache: from one slot it is the cache, from two it is no cache. */
+    build_native_image(&n);
+    n.code[p + 2] = 0xaa0103f6u; /* mov x22, x1 */
+    n.code[p + 3] = insn_adrp(24, native_vm(p + 3), NATIVE_SLOT_VM & ~0xfffULL);
+    n.code[p + 4] = insn_cbz(2, native_vm(p + 4), native_vm(p + 7));
+    n.code[p + 5] = 0xf9474f13u; /* ldr x19, [x24, #0xe98]: the same slot */
+    n.code[p + 6] = insn_b(native_vm(p + 6), native_vm(p + NATIVE_PLATFORM_SLOT_ADRP + 3));
+    n.code[p + 7] = n.code[p + 8] = 0xd503201fu;
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL && loc.app_cache_slot_vm == NATIVE_SLOT_VM);
+    n.code[p + 5] = 0xf9475313u; /* ldr x19, [x24, #0xea0]: the next slot */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup calls not found"));
+
+    /* A branch that skips the slot's address: where the paths meet, x8 holds no address. */
+    build_native_image(&n);
+    n.code[p + 8] = insn_cbz(2, native_vm(p + 8), native_vm(p + NATIVE_PLATFORM_SLOT_ADRP + 2));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app cache load not found"));
+
+    /* A return before the wait: one path leaves without find. */
+    build_native_image(&n);
+    n.code[p + 2] = 0xaa0103f6u; /* mov x22, x1 */
+    n.code[p + 3] = 0x35000041u; /* cbnz w1, +8 */
+    n.code[p + 4] = 0xd65f03c0u; /* ret */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup returns before find"));
+
+    /* A switch table: where it jumps is not in the code. */
+    build_native_image(&n);
+    n.code[p + 8] = 0xd61f0120u; /* br x9 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup jumps through a register"));
+
+    /* A branch past the window. */
+    build_native_image(&n);
+    n.code[p + 8] = insn_cbz(2, native_vm(p + 8), native_vm(p + 70));
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup branches past its window"));
+
+    /* Eight branches ahead at once, not nine. */
+    build_native_image(&n);
+    native_platform_check_with_branches(&n, ARM64_PATHS_MAX);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL && loc.platform_check_vm == native_vm(NATIVE_EXTRA_INDEX));
+    build_native_image(&n);
+    native_platform_check_with_branches(&n, ARM64_PATHS_MAX + 1);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "app lookup has too many branches"));
+}
+
+/* Another caller of the build check at the extra index: find, then branches forward, each to a target of its own,
+ * then the call, with no app in x0 (only the branches matter). */
+static void native_build_caller_with_branches(NativeImage *n, size_t branches) {
+    size_t at = NATIVE_EXTRA_INDEX;
+    native_call(n, at++, NATIVE_FIND_INDEX);
+    size_t first_target = at + branches;
+    for (size_t k = 0; k < branches; k++, at++) {
+        n->code[at] = 0x34000009u | (((uint32_t)(first_target + k - at) & 0x7ffffu) << 5); /* cbz w9 */
+    }
+    at += branches;
+    n->code[at++] = 0xd2800000u; /* mov x0, #0 */
+    native_call(n, at, NATIVE_BUILD_INDEX);
+    native_encode(n);
+}
+
+/* The path from find to the build check call: a loop drops only the paths before it, a jump through a register leaves
+ * nothing proven, and the branches ahead are capped. */
+static void test_locate_native_build_check_follows_the_path_to_the_build_check(void) {
+    static NativeImage n;
+    NativeBuildCheckLoc loc;
+    const size_t c = NATIVE_CALLER_INDEX;
+
+    /* A loop after one find call, then another find call that the app comes from. */
+    build_native_image(&n);
+    n.code[c + 2] = 0x54ffffe1u; /* b.ne -4 */
+    native_call(&n, c + 3, NATIVE_FIND_INDEX);
+    n.code[c + 4] = 0xaa0003f7u; /* mov x23, x0 */
+    native_encode(&n);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+
+    /* A jump through a register between find and the call. */
+    build_native_image(&n);
+    n.code[c + 8] = 0xd61f0120u; /* br x9 */
+    native_encode(&n);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check never takes a found app"));
+
+    /* Eight branches ahead at once, not nine. */
+    build_native_image(&n);
+    native_build_caller_with_branches(&n, ARM64_PATHS_MAX);
+    GLUON_ASSERT(locate_native(&n, &loc) == NULL);
+    build_native_image(&n);
+    native_build_caller_with_branches(&n, ARM64_PATHS_MAX + 1);
+    GLUON_ASSERT(failed_with(locate_native(&n, &loc), "build check caller has too many branches"));
 }
 
 static void test_macho_decode_mov_wide(void) {
@@ -2917,14 +3583,27 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_native_build_check_sees_tail_calls_and_taken_addresses);
     GLUON_RUN_TEST(test_locate_native_build_check_reads_the_app_lookup_only_straight);
     GLUON_RUN_TEST(test_locate_native_build_check_joins_the_arms_of_an_if_else);
+    GLUON_RUN_TEST(test_locate_native_build_check_keeps_its_limits);
+    GLUON_RUN_TEST(test_locate_native_build_check_follows_every_path_of_the_lookup);
+    GLUON_RUN_TEST(test_locate_native_build_check_follows_the_path_to_the_build_check);
+    GLUON_RUN_TEST(test_locate_native_build_check_rejects_two_slots);
+    GLUON_RUN_TEST(test_locate_native_build_check_reads_the_tracking_functions_from_the_function_starts);
+    GLUON_RUN_TEST(test_locate_native_build_check_joins_at_the_build_check_call);
     GLUON_RUN_TEST(test_macho_decode_mov_wide);
     GLUON_RUN_TEST(test_macho_insn_leaves_straight_line);
     GLUON_RUN_TEST(test_macho_decode_direct_branch);
     GLUON_RUN_TEST(test_macho_image_find_jumps_in);
     GLUON_RUN_TEST(test_macho_stub_import_name_reads_the_indirect_symbol_table);
     GLUON_RUN_TEST(test_arm64_values_follow_addresses_and_constants_through_straight_code);
+    GLUON_RUN_TEST(test_arm64_values_join_keeps_what_both_paths_know);
+    GLUON_RUN_TEST(test_arm64_paths_join_what_each_path_carries);
+    GLUON_RUN_TEST(test_macho_image_function_bounds_reads_the_function_starts);
+    GLUON_RUN_TEST(test_macho_image_from_file_finds_the_function_starts);
+    GLUON_RUN_TEST(test_macho_image_from_header_finds_the_function_starts);
+    GLUON_RUN_TEST(test_macho_image_find_calls_answers_each_target);
     GLUON_RUN_TEST(test_macho_image_find_xrefs_answers_several_targets_in_one_pass);
     GLUON_RUN_TEST(test_native_build_verdict_follows_steams_rule);
+    GLUON_RUN_TEST(test_anchor_db_keeps_string_lists_within_their_bounds);
     GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
     GLUON_RUN_TEST(test_macho_insn_written_gprs);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);
@@ -2932,7 +3611,7 @@ int main(void) {
     GLUON_RUN_TEST(test_locate_compat_webui_finds_the_validator_that_names_both_fields);
     GLUON_RUN_TEST(test_locate_compat_webui_rejects_tool_layouts_it_cannot_read);
     GLUON_RUN_TEST(test_locate_terminate_finds_kill_function);
-    GLUON_RUN_TEST(test_locate_all_fills_every_feature);
+    GLUON_RUN_TEST(test_locate_all_fills_the_features_of_the_synthetic_steamclient);
     GLUON_RUN_TEST(test_locate_rejects_code_that_differs_from_the_anchor_file);
     GLUON_RUN_TEST(test_locate_ceg_extract_finds_the_stub_the_job_runs);
     GLUON_RUN_TEST(test_locate_ceg_extract_rejects_ambiguous_or_missing_stub_loads);

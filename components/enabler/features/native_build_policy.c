@@ -1,7 +1,6 @@
 #include "features/native_build_policy.h"
 
-NativeBuildVerdict native_build_verdict(bool app_found, bool os_in_scope, bool build_supports_os) {
-    if (!app_found) return NATIVE_BUILD_UNKNOWN;
+NativeBuildVerdict native_build_verdict(bool os_in_scope, bool build_supports_os) {
     return os_in_scope && !build_supports_os ? NATIVE_BUILD_CANNOT_RUN : NATIVE_BUILD_RUNS;
 }
 
