@@ -241,8 +241,8 @@ enum {
     NATIVE_TRACKING_CHECK_BL = 28
 };
 
-/* The platform check: the app cache pointer from a global slot, the app list at +0x1690 in it, prepare and find, then
- * the platform's oslist and osarch keys. */
+/* The platform check: the app cache pointer from a global slot, the app list at +0x1690 in it, the wait for the app
+ * cache and find, then the platform's oslist and osarch keys. */
 static const uint32_t k_native_platform_insns[] = {
     0xd10143ffu, /* sub sp, sp, #0x50 */
     0xa9015ff8u, /* stp x24, x23, [sp, #0x10] */
@@ -258,7 +258,7 @@ static const uint32_t k_native_platform_insns[] = {
     0xf9400113u, /* ldr x19, [x8] */
     0x5282d217u, /* mov w23, #0x1690 */
     0x8b170260u, /* add x0, x19, x23 */
-    0x94000000u, /* bl (prepare), re-encoded */
+    0x94000000u, /* bl (the wait for the app cache), re-encoded */
     0x8b170260u, /* add x0, x19, x23 */
     0xaa1603e1u, /* mov x1, x22 */
     0x94000000u, /* bl (find), re-encoded */
@@ -378,9 +378,11 @@ enum {
     NATIVE_CALLER_FIND_BL = 0,
     NATIVE_CALLER_PLATFORM_BL = 6,
     NATIVE_CALLER_OTHER_ADRP = 11,
+    NATIVE_CALLER_OS_TYPE_BL = 16,
+    NATIVE_CALLER_OS_COMPAT_BL = 18,
     NATIVE_CALLER_APP_TO_X0 = 20,
     NATIVE_CALLER_BUILD_BL = 22
 };
-static const unsigned k_native_caller_other_bls[] = {14, 16, 18};
+static const unsigned k_native_caller_other_bls[] = {14};
 
 #endif

@@ -194,7 +194,8 @@ Rules: status is never colour alone (icon + text). Body text ≥ 4.5:1 against i
 Every Mac user has an Apple ID and can download Apple's free Game Porting Toolkit, so this is a normal setup step, not
 an optional extra. The screen's job is to explain clearly how to get it. The toolkit is D3DMetal, which only a runtime
 with `WineVariant.supportsD3DMetal` (today Rosetta (x86)) uses. The step is there whatever runtime is chosen, because
-a DirectX 12 game runs on that runtime whichever is the default.
+when the runtime suggested for a game cannot run DirectX 12, a launch runs it on the first runtime that can
+(`WineVariant.replacement`, today Rosetta (x86)), which uses the toolkit.
 - **Title:** Add DirectX 12 support. **Subtitle:** "Many recent games use DirectX 12. Gluon runs them with Apple's free
   Game Porting Toolkit. Gluon can't include it, but getting it takes a few minutes."
 - **Runtime note** (an info banner under the subtitle, only when the runtime chosen in setup, or the default outside
@@ -373,8 +374,8 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     because it requires what only another runtime has (DirectX 12, or D3DMetal) is a dialog, below, not a card.
   - Game cards: title; "Last played 3 days ago · 2.1 GB"; badge "Runs with Gluon" (try-out: "Runs with Gluon when
     Steam is opened from here"). Listed: installed games mapped to Gluon in `config.vdf`, and, while Gluon is the
-    global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool; a game whose
-    Compatibility tab is left on the default (an empty tool name) has no tool of its own (`CompatToolAssignments`).
+    global default, installed games with a Wine prefix (`compatdata/<appid>/pfx`) and no other tool; an entry with an
+    empty tool name is no tool of the game's own ([spec](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
     That is the set of games Steam runs through Gluon
     ([Mac builds that cannot run](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
   - **Runs with** on every game card: a menu with "Default: <default runtime>", "Rosetta (x86)" and "ARM native (FEX)",

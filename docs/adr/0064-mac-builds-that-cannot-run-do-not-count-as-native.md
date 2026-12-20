@@ -7,9 +7,9 @@
 
 With Gluon as Steam's default compatibility tool (app `0`), a game left on the default runs through Gluon only when
 Steam's platform check says it does not run natively ([spec](../STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)).
-That check accepts any app with a Mac build, by `common/oslist` or by a `macos` depot. Many Source games (Half-Life 2,
-Portal 2, Left 4 Dead 2, Garry's Mod) still ship a 32-bit Mac build, which no macOS since 10.15 runs. Steam knows it:
-its app state marks such a game when `common/osextended` names neither `macos64` nor `macosapplesilicon`, and the
+That check accepts any app with a Mac build, by `common/oslist` or by a `macos` depot. Some games still ship only a
+32-bit Mac build, which no macOS since 10.15 runs (the measured ones are in that spec section). Steam knows it: its
+app state marks such a game when `common/osextended` names neither `macos64` nor `macosapplesilicon`, and the
 library shows the 32-bit notice. But the platform check ignores `osextended`, so Steam launches the Mac build, which
 cannot start, and the user has to pick Gluon in each game's Compatibility tab.
 
@@ -61,8 +61,9 @@ default for every game would take native 64-bit Mac games away from their Mac bu
 - Good: the rule follows Steam's own data and code, so a game Valve updates to a 64-bit Mac build goes back to it.
 - Bad: a native 64-bit Mac game whose appinfo does not declare `osextended` goes to Gluon; Steam's library already
   shows the 32-bit notice for such a game when its `oslist` names `macos`. Other app types Steam launches (demos,
-  tools) follow the same rule; none was measured. Choosing a tool, or none, in the game's
-  Compatibility tab still decides for that game.
+  tools) follow the same rule; none was measured. Forcing a tool in the game's Compatibility tab still decides for that
+  game; leaving the tab unforced follows the default, so a game this rule routes to Gluon cannot be sent back to its Mac
+  build from that tab.
 - Bad: one more feature to locate on each Steam build; when it fails, these games run their Mac build again, and Home
   shows the Steam compatibility notice.
 

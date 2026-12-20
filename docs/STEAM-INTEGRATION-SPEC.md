@@ -89,8 +89,8 @@ Each feature exists because disabling it in an ablation run broke something user
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
    during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub.
 
-Out of scope, measured as unnecessary ([Ablation runs](#ablation-runs)): hooks on Steam's tool lookup, Windows-only
-lookup and local redirects, desktop shortcut and icon hooks, non-Steam `.exe` shortcuts, the focus-stealing workaround,
+Out of scope: hooks on Steam's tool lookup, Windows-only lookup and local redirects, desktop shortcut and icon hooks
+and the focus-stealing workaround (measured unnecessary, [Ablation runs](#ablation-runs)), non-Steam `.exe` shortcuts
 and extra WebUI routes.
 
 ### Mac builds that cannot run
@@ -114,7 +114,10 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
   whose `oslist` is `windows,linux` but which has a `macos` depot and launch entry, pass the platform check (appinfo
   read from api.steamcmd.net on 2026-12-19). Steam runs their Mac build and logs `Tool 0 "" is unknown` instead of
   `Command prefix for tool 0`; games without a Mac build (PAYDAY 2, 218620; Deep Rock Galactic, 548430) run through
-  Gluon.
+  Gluon. With `native_build_check` disabled on build 1797451042, Left 4 Dead 2 left on the default ran its Mac build.
+- A `CompatToolMapping` entry in `config.vdf` whose `"name"` is empty (`"name" ""`) is a game whose Compatibility tab
+  was left unforced: Steam treats it as no tool of the game's own, so the game follows the global default. Forcing a
+  tool writes that tool's name.
 - Steam creates a game's Wine prefix (`compatdata/<appid>/pfx`) only when it runs the game through a compatibility
   tool, so with `native_build_check` the games above get one the way Windows-only games do, and a game whose Mac build
   runs gets none.
@@ -346,7 +349,6 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Launch wrapping | `/usr/bin/env` launch options work without it | Excluded |
 | Spawn filter | The enabler leaked into `gluon waitforexitandrun` (`ps eww`) | Required (`spawn_filter`) |
 | `steamui` patching | The Steam Play pages stayed hidden | Required (`webpatch`) |
-| Platform check (build 1797451042) | Left 4 Dead 2, whose Mac build is 32-bit only, left on the default ran its Mac build (`Tool 0 "" is unknown`) | Required (`native_build_check`) |
 
 ## Validating through Steam
 

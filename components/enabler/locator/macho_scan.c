@@ -144,6 +144,12 @@ uint32_t macho_insn_written_gprs(uint32_t insn) {
     if (load_store) return load_store_writes(insn);
     if (is_call(insn) || (insn & 0xff000000u) == 0xd4000000u) return GPR_CALL_CLOBBERED; /* calls, SVC and the like */
     if (macho_insn_leaves_straight_line(insn) || is_conditional_branch(insn)) return 0;
+    if ((insn & 0xfffff01fu) == 0xd503201fu) { /* HINT: the pointer authentication ones sign or check a register */
+        uint32_t op = (insn >> 5) & 0x7fu;
+        if (op == 7 || (op >= 24 && op <= 31)) return gpr_bit(30); /* XPACLRI; PACIASP, AUTIASP and the like */
+        if (op >= 8 && op <= 15) return gpr_bit(17);               /* PACIA1716 and the like */
+        return 0;
+    }
     return gpr_bit(insn & 0x1fu); /* system instructions: MRS writes Rt; the others name no GPR there, or XZR */
 }
 
@@ -220,8 +226,8 @@ void macho_image_find_xrefs(const MachoImage *img, MachoRefQuery *queries, size_
     find_xrefs_in(img->text, img->text_size, img->text_vmaddr, queries, query_count);
 }
 
-size_t macho_find_adrp_add_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
-                                 uint64_t *out_pcs, size_t max_results) {
+size_t macho_find_address_xrefs(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t target_vmaddr,
+                                uint64_t *out_pcs, size_t max_results) {
     if (!out_pcs || max_results == 0 || target_vmaddr == 0) return 0;
     MachoRefQuery query = {.target = target_vmaddr, .pcs = out_pcs, .cap = max_results};
     find_xrefs_in(text, text_size, text_vmaddr, &query, 1);
@@ -249,6 +255,21 @@ static bool has_stack_stp_soon(const uint8_t *text, size_t text_size, size_t off
     return false;
 }
 
+/* Whether a function starts at off: its prologue, with a `sub sp` taken only when a stack `stp` follows soon, since
+ * code also moves sp in the middle of a function; *start is the function's first instruction, a PACIBSP, BTI C or
+ * other prologue instruction just before included. */
+static bool function_starts_at(const uint8_t *text, size_t text_size, size_t off, size_t *start) {
+    uint32_t insn = macho_read_u32_le(text + off);
+    if (!macho_is_prologue_start(insn)) return false;
+    if ((insn & 0xffc003ffu) == 0xd10003ffu && !has_stack_stp_soon(text, text_size, off)) return false;
+    *start = off;
+    if (off >= 4) {
+        uint32_t prev = macho_read_u32_le(text + off - 4);
+        if (prev == 0xd503237fu || prev == 0xd503245fu || macho_is_prologue_start(prev)) *start = off - 4;
+    }
+    return true;
+}
+
 uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_t text_vmaddr, uint64_t pc,
                                   size_t max_back_bytes) {
     if (!text || pc < text_vmaddr || pc >= text_vmaddr + text_size) return 0;
@@ -256,28 +277,25 @@ uint64_t macho_find_prologue_back(const uint8_t *text, size_t text_size, uint64_
     size_t min_off = start_off > max_back_bytes ? start_off - max_back_bytes : 0;
 
     for (size_t off = start_off; off >= min_off; off -= 4) {
-        uint32_t insn = macho_read_u32_le(text + off);
-        if (macho_is_prologue_start(insn)) {
-            /* A `sub sp, sp, #imm` must be followed within 24 bytes by a stack `stp` to avoid mid-function `sub sp`. */
-            if ((insn & 0xffc003ffu) == 0xd10003ffu && !has_stack_stp_soon(text, text_size, off)) {
-                if (off == 0) break;
-                continue;
-            }
-            /* Check if preceded by PACIBSP (0xd503237f) or BTI C (0xd503245f). */
-            if (off >= 4) {
-                uint32_t prev = macho_read_u32_le(text + off - 4);
-                if (prev == 0xd503237fu || prev == 0xd503245fu) {
-                    return text_vmaddr + off - 4;
-                }
-            }
-            if (off >= 4 && macho_is_prologue_start(macho_read_u32_le(text + off - 4))) {
-                return text_vmaddr + off - 4;
-            }
-            return text_vmaddr + off;
-        }
+        size_t start = 0;
+        if (function_starts_at(text, text_size, off, &start)) return text_vmaddr + start;
         if (off == 0) break;
     }
     return 0;
+}
+
+uint64_t macho_image_next_function(const MachoImage *img, uint64_t func_vm, uint64_t limit) {
+    uint64_t text_end = img->text_vmaddr + (img->text_size & ~(size_t)3);
+    if (limit > text_end) limit = text_end;
+    /* The function's own prologue spans its first two instructions at most. */
+    for (uint64_t pc = func_vm + 2 * ARM64_INSN_BYTES; pc < limit; pc += ARM64_INSN_BYTES) {
+        size_t start = 0;
+        if (function_starts_at(img->text, img->text_size, (size_t)(pc - img->text_vmaddr), &start)) {
+            uint64_t start_vm = img->text_vmaddr + start;
+            return start_vm > func_vm ? start_vm : limit;
+        }
+    }
+    return limit;
 }
 
 bool macho_decode_adrp(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_page) {
@@ -497,7 +515,7 @@ uint64_t macho_image_find_func_by_string(const MachoImage *img, const char *need
     uint64_t str_vm = macho_image_find_string(img, needle);
     if (!str_vm) return 0;
     uint64_t xref_pc = 0; /* the first reference is the one the anchor files describe */
-    if (macho_find_adrp_add_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, &xref_pc, 1) == 0) return 0;
+    if (macho_find_address_xrefs(img->text, img->text_size, img->text_vmaddr, str_vm, &xref_pc, 1) == 0) return 0;
     if (out_xref_pc) *out_xref_pc = xref_pc;
     return macho_find_prologue_back(img->text, img->text_size, img->text_vmaddr, xref_pc, max_back_bytes);
 }
@@ -508,8 +526,8 @@ bool macho_image_refers_to(const MachoImage *img, uint64_t from, uint64_t to, ui
     if (to > text_end) to = text_end;
     if (from >= to) return false;
     uint64_t xref_pc = 0;
-    return macho_find_adrp_add_xrefs(img->text + (size_t)(from - img->text_vmaddr), (size_t)(to - from), from,
-                                     target_vmaddr, &xref_pc, 1) == 1;
+    return macho_find_address_xrefs(img->text + (size_t)(from - img->text_vmaddr), (size_t)(to - from), from,
+                                    target_vmaddr, &xref_pc, 1) == 1;
 }
 
 bool macho_decode_adr(uint32_t insn, uint64_t pc, uint8_t *out_rd, uint64_t *out_target) {
@@ -587,9 +605,11 @@ void macho_image_find_calls(const MachoImage *img, MachoCallQuery *queries, size
     for (size_t off = 0; off < aligned_size; off += ARM64_INSN_BYTES) {
         uint64_t pc = img->text_vmaddr + off, target = 0;
         uint32_t insn = macho_read_u32_le(img->text + off);
-        bool jumps = macho_decode_bl(insn, pc, &target) || macho_decode_b(insn, pc, &target);
+        bool jumps = (insn & 0x7c000000u) == 0x14000000u; /* B or BL */
+        if (jumps) target = pc + (uint64_t)((int64_t)((int32_t)(insn << 6) >> 6) * ARM64_INSN_BYTES);
         uint64_t formed = query_count <= CALL_QUERY_MAX ? page_step(&pages, insn, pc, target_pages, page_count)
                                                         : page_step(&pages, insn, pc, NULL, 0);
+        if (!jumps && !formed) continue;
         for (size_t q = 0; q < query_count; q++) {
             MachoCallQuery *query = &queries[q];
             if (formed && formed == query->target) query->address_taken = true;

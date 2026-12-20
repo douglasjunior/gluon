@@ -4,10 +4,10 @@
 
 #include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
-#include "tools/macho_stubs.h"
 #include "locator/macho_scan.h"
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
+#include "tools/macho_stubs.h"
 
 #include <fcntl.h>
 #include <stdbool.h>
@@ -119,6 +119,7 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, cons
     printf("libc++ std::string, in any code reading a message target name:\n");
     printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
     const NativeBuildCheckLoc *n = &ctx->native_build_check;
+    if (n->failure) return;
     printf("The build check's guard, in its caller (the hook calls these):\n");
     printf("  os_type=0x%llx imports %s, os_compat=0x%llx imports %s\n", (u64)n->os_type_vm,
            stub_name(slice, slice_size, n->os_type_vm), (u64)n->os_compat_vm,

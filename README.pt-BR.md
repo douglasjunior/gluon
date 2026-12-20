@@ -45,7 +45,8 @@ O foco do Gluon são jogos single-player.
   e o app de configuração ajuda você a adicioná-lo.
 - ☁️ **Saves na Nuvem do Steam** e **overlay do Steam** (Shift+Tab, contador de FPS) funcionam.
 - 🪄 **Um app de configuração com um clique**, em inglês e português (Brasil). Sem Terminal, Homebrew ou Xcode.
-- 🍎 **Jogos nativos de Mac continuam nativos.** Se o jogo tem uma versão para Mac que roda no seu Mac, o Steam ainda abre essa.
+- 🍎 **Jogos nativos de Mac continuam nativos.** Se o jogo tem uma versão para Mac que roda no seu Mac, o Steam ainda
+  abre essa.
 - ↩️ **Tudo é reversível.** Um botão deixa o Steam como era antes.
 
 ## 🧭 Por que o Gluon?
