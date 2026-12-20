@@ -211,6 +211,18 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
 - Steam need not be running. The game may be running. Opening a program is refused while a `wineserver` runs in the
   prefix on a variant other than the one the program would use.
 
+## Reset a game's Windows
+
+**Reset this game's Windows** on a game's card in Home starts the game's Wine prefix over
+([ADR 0070](adr/0070-reset-a-games-windows-to-the-trash.md)). It asks first, and only shows for a game that has a prefix.
+
+- It moves `compatdata/<appid>/pfx`, the other runtime's parked `pfx.<variant>` and a half-made `pfx.new` to the Trash;
+  nothing is deleted. The next start from Steam builds the prefix again, as on the first run, and Steam Cloud brings the
+  saves back for games that use it.
+- It is refused while a Wine server runs in the prefix: close the game and its programs first.
+- It keeps the rest of Steam's data folder, the game's install folder, `games/<appid>.json` (runtime choice, DirectX
+  choice) and Gluon's caches.
+
 ## Valve's legacycompat files
 
 Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll`, which macOS Steam does not have

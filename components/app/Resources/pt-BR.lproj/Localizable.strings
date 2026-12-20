@@ -325,3 +325,13 @@
 "Gluon could not open it in this game's Windows. The log has the details." = "O Gluon não conseguiu abri-lo no Windows deste jogo. O log tem os detalhes.";
 "Show log" = "Mostrar o log";
 "Gluon's tool is not installed at %@." = "A ferramenta do Gluon não está instalada em %@.";
+"Close %@ first. Its Windows is in use, so it cannot be reset now." = "Feche antes %@. O Windows dele está em uso e não pode ser redefinido agora.";
+"Gluon could not move %@'s Windows to the Trash. Nothing else was changed." = "O Gluon não conseguiu mover o Windows de %@ para o Lixo. Nada mais foi alterado.";
+"Reset this game's Windows" = "Redefinir o Windows deste jogo";
+"Starts over as if the game never ran here: the next start builds it again and Steam Cloud brings the saves back. It goes to the Trash." = "Recomeça como se o jogo nunca tivesse rodado aqui: o próximo início o monta de novo e a Nuvem da Steam traz os saves de volta. Vai para o Lixo.";
+"Reset..." = "Redefinir...";
+"Reset %@'s Windows?" = "Redefinir o Windows de %@?";
+"The game's local saves and settings, and the programs installed in its Windows (such as its launcher), are removed. The next time the game starts, it builds its Windows again, as on the first run." = "Os saves e as configurações locais do jogo, e os programas instalados no Windows dele (como o launcher), são removidos. Na próxima vez que o jogo iniciar, ele monta o Windows de novo, como na primeira vez.";
+"It goes to the Trash, so you can get it back. Games that use Steam Cloud get their saves back from the cloud on the next start." = "Vai para o Lixo, então você pode recuperar. Jogos que usam a Nuvem da Steam recebem os saves de volta da nuvem no próximo início.";
+"Progress the game keeps only on this Mac is lost, unless you restore it from the Trash." = "O progresso que o jogo guarda só neste Mac se perde, a menos que você o restaure do Lixo.";
+"Reset" = "Redefinir";

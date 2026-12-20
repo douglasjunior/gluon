@@ -19,6 +19,7 @@ struct GameCard: View {
                     if let tag { Badge(text: tag, icon: "checkmark.circle") }
                     variantRow
                     programsRow
+                    resetRow
                     if let state = model.gameStates[game.id], let lower = state.lower {
                         lowerDirectXRow(state: state, lower: lower)
                     }
@@ -63,6 +64,20 @@ struct GameCard: View {
                     if !programs.isEmpty { Divider() }
                     Button("Other program...") { chooseProgram() }
                 }.fixedSize().disabled(model.modalOpen)
+            }.padding(.top, 6)
+        }
+    }
+
+    /// Starts the game's Windows over, for a game that has one.
+    @ViewBuilder private var resetRow: some View {
+        if model.hasPrefix(game.id) {
+            let caption = Text("""
+            Starts over as if the game never ran here: the next start builds it again and Steam Cloud brings the saves \
+            back. It goes to the Trash.
+            """)
+            OptionRow(title: Text("Reset this game's Windows"), caption: caption) {
+                Button("Reset...") { model.requestReset(appId: game.id, gameName: game.name) }
+                    .buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
             }.padding(.top, 6)
         }
     }

@@ -232,3 +232,36 @@ struct ProgramFailedDialog: View {
         }
     }
 }
+
+/// Confirms a reset of a game's Windows, which goes to the Trash.
+struct GameResetDialog: View {
+    @EnvironmentObject var model: AppModel
+    let reset: GameReset
+
+    var body: some View {
+        Modal(width: 500) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("Reset %@'s Windows?", reset.gameName))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("""
+                The game's local saves and settings, and the programs installed in its Windows (such as its launcher), \
+                are removed. The next time the game starts, it builds its Windows again, as on the first run.
+                """).font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                Text("""
+                It goes to the Trash, so you can get it back. Games that use Steam Cloud get their saves back from \
+                the cloud on the next start.
+                """).font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                WarningLabel(text: Text("""
+                Progress the game keeps only on this Mac is lost, unless you restore it from the Trash.
+                """)).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Reset") { model.confirmReset(reset) }.buttonStyle(FilledButton(color: Theme.danger))
+                }
+            }
+        }
+    }
+}

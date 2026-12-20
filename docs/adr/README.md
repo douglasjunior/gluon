@@ -83,3 +83,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0067](0067-dxmt-swapchains-on-windows-of-another-process.md) | DXMT swapchains on windows of another process, through winemac escapes | Proposed | 2026-12-20 |
 | [0068](0068-derive-tray-icon-double-clicks-from-timing.md) | Tray icon double clicks are derived from click timing | Proposed | 2026-12-20 |
 | [0069](0069-open-another-program-in-a-games-windows.md) | Gluon.app opens another program in a game's Windows | Proposed | 2026-12-20 |
+| [0070](0070-reset-a-games-windows-to-the-trash.md) | Resetting a game's Windows moves its prefixes to the Trash | Proposed | 2026-12-20 |

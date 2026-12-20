@@ -37,6 +37,14 @@ enum Presented: Equatable {
     case programNeedsRuntime(ProgramRuntimeOffer)
     /// A program did not open: the launcher stopped soon after it started.
     case programFailed(ProgramFailure)
+    /// "Reset this game's Windows?", before its prefix goes to the Trash.
+    case resetGame(GameReset)
+}
+
+/// A request to reset a game's Windows, waiting for the user's confirmation.
+struct GameReset: Equatable {
+    var appId: String
+    var gameName: String
 }
 
 /// The download that opening a program of a game's Windows waits for.
