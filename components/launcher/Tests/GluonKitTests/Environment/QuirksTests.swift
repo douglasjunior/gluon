@@ -59,19 +59,14 @@ final class QuirksTests: XCTestCase {
         XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
     }
 
-    func testFexOptionsBecomeOneJsonConfigPerProgram() {
-        XCTAssertEqual(Quirks.fexAppConfig(["SMCChecks": "none", "Multiblock": "0"]),
-                       "{\n  \"Config\": {\n    \"Multiblock\": \"0\",\n    \"SMCChecks\": \"none\"\n  }\n}\n")
-    }
-
-    func testFexConfigIsWrittenForTheGameAndFexIsPointedAtIt() {
+    func testFexConfigIsWrittenForTheGameAndFexIsPointedAtIt() throws {
         let ctx = makeContext(tmp, variant: .arm64)
         var env = ["SteamAppId": "271590"]
         Quirks.applyFexConfig(ctx: ctx, env: &env, ops: testOps(stderr: { _ in }))
         let dir = FileSystem.join(ctx.cacheDir, "fex", "271590")
         XCTAssertEqual(env["FEX_APP_CONFIG_LOCATION"], FileSystem.windowsPath(of: dir) + "\\")
         XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(dir, "AppConfig/GTA5.exe.json")) ?? [], as: UTF8.self),
-                       Quirks.fexAppConfig(["SMCChecks": "none"]))
+                       try FexAppConfig(options: ["SMCChecks": "none"]).json())
     }
 
     func testFexConfigNeedsFexAQuirkAndNoChoiceOfTheUser() {

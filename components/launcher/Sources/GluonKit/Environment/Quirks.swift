@@ -71,18 +71,6 @@ enum Quirks {
         return (table[appId]?.arguments ?? []).filter { !given.contains($0.lowercased()) }
     }
 
-    /// A FEX app config holding `options`: the JSON FEX reads from `AppConfig/<program>.json`.
-    static func fexAppConfig(_ options: [String: String]) -> String {
-        let lines = options.keys.sorted().map { "    \(jsonString($0)): \(jsonString(options[$0]!))" }
-        return "{\n  \"Config\": {\n" + lines.joined(separator: ",\n") + "\n  }\n}\n"
-    }
-
-    private static func jsonString(_ text: String) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]),
-              let json = String(bytes: data, encoding: .utf8) else { return "\"\"" }
-        return json
-    }
-
     /// Candidate programs (full paths, best first) that replace `program`, per the app's exe_replace rules.
     static func replacementCandidates(rules: [String: [String]], program: String) -> [String] {
         let name = FileSystem.basename(program.replacingOccurrences(of: "\\", with: "/")).lowercased()
@@ -120,7 +108,8 @@ enum Quirks {
         do {
             try ops.createDirectories(FileSystem.join(dir, "AppConfig"))
             for (program, options) in programs {
-                try ops.writeFile(FileSystem.join(dir, "AppConfig", program + ".json"), fexAppConfig(options))
+                try ops.writeFile(FileSystem.join(dir, "AppConfig", program + ".json"),
+                                  FexAppConfig(options: options).json())
             }
             env[EnvKey.fexAppConfigLocation] = FileSystem.windowsPath(of: dir) + "\\"
         } catch {
