@@ -342,8 +342,8 @@ fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 macOS Steam ships no `iscriptevaluator.exe`, so the launcher runs Valve's copy, which setup fetches, in the game's
 prefix ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md); what Steam runs:
 [spec](STEAM-INTEGRATION-SPEC.md#install-script-evaluator)). On a Mac set up before that fetch existed,
-`./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and writes
-`InstallFolderSteam`. Not validated: other games' scripts, and a Steam that ships its own evaluator.
+`./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and
+writes `InstallFolderSteam`. Not validated: other games' scripts, and a Steam that ships its own evaluator.
 
 ### GTA V on the `arm64` variant
 
