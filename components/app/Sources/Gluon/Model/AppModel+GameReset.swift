@@ -1,3 +1,4 @@
+import Foundation
 import GluonCore
 import GluonKit
 
@@ -10,31 +11,30 @@ extension AppModel {
         return (installation, prefix)
     }
 
-    private func resetDecision(_ appId: String) -> PrefixResetDecision {
+    /// The Steam data folder of a game whose Windows can be reset now; else nil, after saying why on Home.
+    private func resettableData(appId: String, gameName: String) -> URL? {
         let found = prefix(of: appId)
-        return PrefixResetDecision.decide(prefixExists: found != nil,
-                                          serverRunning: found?.prefix.hasLiveServer() ?? false)
+        switch PrefixResetDecision.decide(prefixExists: found != nil,
+                                          serverRunning: found?.prefix.hasLiveServer() ?? false) {
+        case .nothingToReset: noteMissingWindows(gameName)
+        case .refuseWhileRunning:
+            homeNote = L("Close %@ first. Its Windows is in use, so it cannot be reset now.", gameName)
+        case .confirm: return found?.installation.compatData
+        }
+        return nil
     }
 
     /// The button on a game's card: asks first, or says why it cannot.
     func requestReset(appId: String, gameName: String) {
         homeNote = nil
-        switch resetDecision(appId) {
-        case .nothingToReset: refreshPrograms()
-        case .refuseWhileRunning:
-            homeNote = L("Close %@ first. Its Windows is in use, so it cannot be reset now.", gameName)
-        case .confirm: presented = .resetGame(GameReset(appId: appId, gameName: gameName))
-        }
+        guard resettableData(appId: appId, gameName: gameName) != nil else { return }
+        presented = .resetGame(GameReset(appId: appId, gameName: gameName))
     }
 
     /// The confirmation's Reset. The prefix is checked again: the game may have started while the dialog was open.
     func confirmReset(_ reset: GameReset) {
         presented = nil
-        guard resetDecision(reset.appId) == .confirm, let found = prefix(of: reset.appId) else {
-            requestReset(appId: reset.appId, gameName: reset.gameName)
-            return
-        }
-        let compatData = found.installation.compatData
+        guard let compatData = resettableData(appId: reset.appId, gameName: reset.gameName) else { return }
         if dryRun {
             add("[dry-run] would move the Windows of \(reset.gameName) (\(reset.appId)) to the Trash")
             return
