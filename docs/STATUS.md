@@ -387,7 +387,14 @@ about cloud saves; neither the start-time sheet nor the card's "Show tips" dialo
 
 Cloud saves: the Rockstar launcher asks whether to enable them only while `Documents/Rockstar Games/GTA V/Profiles` is
 empty. After the install-script fix (`InstallFolderSteam`), answering Enable made it download the user's saves
-(measured through the launcher's prompt). Not validated: "Reset this game's Windows" as the way to get the prompt back.
+(measured through the launcher's prompt). Uploading is not settled: after a play session the launcher's upload of the
+changed autosave `SGTA50015` (567128 bytes, server copy 562312) failed three times in the same launcher process with
+`HTTP Code: 400, Reason: 18` (`socialclub_launcher.log`, "Cloud Sync Error"), while every other request succeeded. The
+same upload, started by a fresh launcher process with `WINEDEBUG=err+all,+winsock`, succeeded (server version 31 to 32,
+"1 files uploaded"), so the file and its size are not what the server rejects. Not found: whether the cause is the
+traced run's timing (a race in Wine's socket path), the age of the launcher session, or Rockstar's service; the winsock
+trace does not log send sizes, so the bytes sent were not measured. Next test: play, exit and read the upload result
+without the trace. Not validated: "Reset this game's Windows" as the way to get the prompt back.
 
 The launcher's tray icon did nothing when clicked: macOS 27 reports a click count of 1 for every press on a status
 item, and the launcher opens its window only on `WM_LBUTTONDBLCLK`. `winemac-tray-double-click.patch` (both variants)
