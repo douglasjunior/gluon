@@ -223,9 +223,9 @@ struct ProgramFailedDialog: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Close") { model.presented = nil }
+                    Button("Close") { model.closeProgramFailure(failure) }
                         .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
-                    Button("Show log") { model.showProgramLog() }
+                    Button("Show log") { model.showProgramLog(failure) }
                         .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                 }
             }

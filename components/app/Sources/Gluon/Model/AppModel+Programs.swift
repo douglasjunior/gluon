@@ -61,8 +61,8 @@ extension AppModel {
             let outcome = await launcher.start(file, environment: environment)
             gamesWithProgramRunning.remove(installation.appId)
             add("\(title) ended: \(outcome)")
-            if let failure = ProgramFailure.of(outcome, title: title), presented == nil {
-                presented = .programFailed(failure)
+            if let failure = ProgramFailure.of(outcome, appId: installation.appId, title: title) {
+                queueOffer(.programFailed(failure))
             }
         }
     }
@@ -81,8 +81,8 @@ extension AppModel {
     }
 
     /// The file of the last program's log, which "Show log" reveals.
-    func showProgramLog() {
-        presented = nil
+    func showProgramLog(_ failure: ProgramFailure) {
+        closeProgramFailure(failure)
         let log = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport).logFile
         if FileManager.default.fileExists(atPath: log.path) {
             NSWorkspace.shared.activateFileViewerSelecting([log])

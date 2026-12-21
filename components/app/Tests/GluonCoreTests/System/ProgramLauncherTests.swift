@@ -52,7 +52,7 @@ final class ProgramLauncherTests: XCTestCase {
         guard case .exited(let status, let tail) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(status, ProgramRun.failureStatus)
         XCTAssertEqual(tail.last, "gluon: busy")
-        XCTAssertNotNil(ProgramFailure.of(outcome, title: "A"))
+        XCTAssertNotNil(ProgramFailure.of(outcome, appId: "7", title: "A"))
     }
 
     func testAMissingToolIsACouldNotStart() async {

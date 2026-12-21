@@ -3,10 +3,10 @@ import GluonKit
 @testable import GluonCore
 
 final class ProgramOutcomeTests: XCTestCase {
-    private func failure(_ outcome: ProgramOutcome) -> ProgramFailure? { ProgramFailure.of(outcome, title: "Launcher") }
+    private func failure(_ outcome: ProgramOutcome) -> ProgramFailure? { ProgramFailure.of(outcome, appId: "7", title: "Launcher") }
 
     func testALauncherThatCannotRunIsAFailureWithItsReason() {
-        XCTAssertEqual(failure(.couldNotStart("no tool")), ProgramFailure(programTitle: "Launcher", detail: "no tool"))
+        XCTAssertEqual(failure(.couldNotStart("no tool")), ProgramFailure(appId: "7", programTitle: "Launcher", detail: "no tool"))
     }
 
     func testTheLaunchersFailureStatusIsAFailureWithTheLastLines() {
@@ -19,5 +19,12 @@ final class ProgramOutcomeTests: XCTestCase {
         for status: Int32 in [0, 1, 2, 9, 127] {
             XCTAssertNil(failure(.exited(status: status, tail: ["x"])), "\(status)")
         }
+    }
+
+    func testAFailureWaitsInTheOfferQueueAsItsOwnDialog() {
+        let first = GameOffer.programFailed(ProgramFailure(appId: "7", programTitle: "A", detail: ""))
+        let other = GameOffer.programFailed(ProgramFailure(appId: "7", programTitle: "B", detail: ""))
+        XCTAssertEqual(first.appId, "7")
+        XCTAssertNotEqual(first.key, other.key)
     }
 }

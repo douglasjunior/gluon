@@ -120,13 +120,16 @@ extension AppModel {
 
     private func closeOffer(_ offer: RunSuggestionOffer) { closeOffer(.suggestion(offer)) }
 
+    /// Close or "Show log" on the program failure dialog.
+    func closeProgramFailure(_ failure: ProgramFailure) { closeOffer(.programFailed(failure)) }
+
     private func closeOffer(_ offer: GameOffer) {
         offerQueue.removeAll { $0.key == offer.key }
         if presented == offer.presented { presented = nil }
         showNextOffer()
     }
 
-    private func queueOffer(_ offer: GameOffer) {
+    func queueOffer(_ offer: GameOffer) {
         if !offerQueue.contains(where: { $0.key == offer.key }) { offerQueue.append(offer) }
         showNextOffer()
     }
@@ -145,6 +148,7 @@ extension GameOffer {
         case .suggestion(let offer): return .runSuggestion(offer)
         case .runtime(let offer): return .runtimeOffer(offer)
         case .tips(let offer): return .gameTips(offer)
+        case .programFailed(let failure): return .programFailed(failure)
         }
     }
 }
