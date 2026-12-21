@@ -1,4 +1,4 @@
-# 0071 — Per-game tips for what only the user can do
+# 0071 — Per-game tips for what the user must do
 
 - Status: Proposed
 - Date: 2026-12-20

@@ -17,7 +17,7 @@ Measured through Steam on GTA V (app 271590), the launcher receives exactly that
 evaluator does not exist: the macOS client's `legacycompat` folder is empty, so Wine failed and Steam logged
 `Standalone evaluator returned error code` on every launch. Steam repeats the step at each launch while it fails. For
 GTA V the consequence was that `HKLM\SOFTWARE\Rockstar Games\Grand Theft Auto V\InstallFolderSteam` never existed in
-the prefix, so a Rockstar Games Launcher opened by itself listed no installed title and offered no cloud-save setting.
+the prefix.
 
 Linux Steam fills `legacycompat` from `bins_misc_ubuntu12` ([0039](0039-valve-legacycompat-files-fetched-from-valve.md)),
 which holds `iscriptevaluator.exe`; Proton's `proton` script has no evaluator code, it runs the path Steam names like any

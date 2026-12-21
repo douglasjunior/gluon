@@ -7,7 +7,7 @@
 
 A game's Wine prefix often holds a third-party launcher (Rockstar Games Launcher, Ubisoft Connect, the EA app). Started
 from Steam, such a launcher runs the game at once, blocks its own window while the game runs and exits with it, so its
-settings (GTA V's cloud saves) cannot be reached. On Windows the user opens the launcher from the Start menu instead.
+settings cannot be reached. On Windows the user opens the launcher from the Start menu instead.
 Nothing in Gluon opens a program in a prefix without a game start: `gluon run` takes no runtime lock, keeps no log, and
 the app would have to spell Steam's variables and repeat the launcher's choice of runtime, variant and settings.
 

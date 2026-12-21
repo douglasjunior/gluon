@@ -339,68 +339,70 @@ fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
 ### Install scripts (GTA V and every game with one)
 
-Steam's install script evaluator failed on every launch because macOS Steam ships no `iscriptevaluator.exe`; setup now
-fetches Valve's copy and the launcher runs it in the game's prefix
-([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)). Validated through Steam on GTA V: no
-failure in `console_log.txt`, and `InstallFolderSteam`, the Rockstar `Steam\SDK` and `Steam\Launcher` keys and the
-redistributable keys are in the prefix. Not validated: that the Rockstar Games Launcher then offers cloud saves, other
-games' scripts, a Steam that ships its own evaluator. Needs `./scripts/fetch-legacycompat.sh` (or Gluon.app's setup)
-to have run once after updating.
+macOS Steam ships no `iscriptevaluator.exe`, so the launcher runs Valve's copy, which setup fetches, in the game's
+prefix ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md); what Steam runs:
+[spec](STEAM-INTEGRATION-SPEC.md#install-script-evaluator)). On a Mac set up before that fetch existed,
+`./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and writes
+`InstallFolderSteam`. Not validated: other games' scripts, and a Steam that ships its own evaluator.
 
 ### GTA V on the `arm64` variant
 
-Four causes, each measured through Steam on an Apple M5 with GTA V Legacy (271590). The Rockstar Games Launcher
-installer looped at 100% CPU: it writes past the end of a heap block, which `FLG_HEAP_ENABLE_TAIL_CHECK` for
-`Rockstar-Games-Launcher.exe` absorbs (`patches/wine-arm64/rockstar-launcher-heap-tail.patch`; CodeWeavers' Wine adds
-the tail to every block). The launcher then stayed gray: its Social Club pages run in a Chromium child process that
-presents into a child window of the launcher, which neither DXMT nor winemac served
-([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)). The game window turned black on every focus while
-the game kept presenting about 64 fps: a dump of the window's views showed DXMT's client view hidden, because
-`macdrv_surface_flush` hides a window's client view whenever the window paints through GDI, and only
-`client_surface_present`, which DXMT never calls, shows it again; `winemac-dxmt-metal-view.patch` leaves a view shown
-while a DXMT swapchain presents into it. Last, gameplay ran at 1 fps with the GPU mostly idle: the main thread spent
-about 0.8 s of CPU per frame, and with FEX's self-modifying-code checks off for `GTA5.exe` the same prologue scene ran
-at 36–57 fps; the same option for the whole launch broke the launcher's Chromium (code 133), so it is set per program
-([0066](adr/0066-per-program-fex-options-from-quirks.md)). Ruled out by measurement: the Steam overlay, Proton's
-`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. BattlEye's `GTA5_BE.exe` exits with code 1 (no kernel
-driver under Wine); the Story Mode runs with Rockstar's `-nobattleye` switch, which the game's quirk (`arguments`)
-appends to the command line, so the user needs no launch option (the quirk was added after the runs above and is not
-validated through Steam; the launch option was). On `cx` the installer stopped
-at 0% CPU, a hang not diagnosed, and the launcher was not reached. Not validated: free roam, exclusive fullscreen, the `SMCChecks` option
-over long play, GTA IV (12210) through the same launcher.
+GTA V Legacy (271590) needs four fixes, each for a cause measured through Steam on an Apple M5:
 
-The Rockstar Games Launcher started from Steam runs the game at once, blocks its window meanwhile and exits with the
-game, so its settings (cloud saves) were out of reach. Home now lists the programs of the game's Windows on its card
-(**Other programs**: the Start menu shortcuts, such as "Rockstar Games Launcher", and "Other program..."), opened with
-`gluon runprogram` through Wine's own shell on the runtime the game uses ([0069](adr/0069-open-another-program-in-a-games-windows.md)),
-and **Reset this game's Windows** moves the prefixes to the Trash so Steam Cloud can bring the saves back
-([0070](adr/0070-reset-a-games-windows-to-the-trash.md)). Not validated through Steam: any of it (the unit and dry-run
-tests only). In particular: that the shortcut opens the launcher's window and settings, that the launcher's wait for the
-prefix's `wineserver` ends when the program does, that a program starts with Steam closed and with the game running, and
-that the Trash receives the prefixes, and the probe for a running `wineserver` (the socket folder name is Wine's
-`server-<st_dev>-<st_ino>`, checked against the source and one measured folder, never against a live server). The log
-of a program is described in [CONFIGURATION.md](CONFIGURATION.md#open-another-program-in-a-games-windows).
+- The Rockstar Games Launcher installer writes past the end of a heap block: a heap tail flag for
+  `Rockstar-Games-Launcher.exe` (`patches/wine-arm64/rockstar-launcher-heap-tail.patch`).
+- The launcher's pages come from a Chromium child process that presents into a window of the launcher
+  ([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)).
+- winemac hides DXMT's view when the game window paints through GDI, which left it black on focus
+  (`patches/wine-arm64/winemac-dxmt-metal-view.patch`).
+- FEX's self-modifying-code checks held gameplay at 1 fps, and are off for `GTA5.exe` alone
+  ([0066](adr/0066-per-program-fex-options-from-quirks.md)).
 
-Known issue: in fullscreen the game's picture goes black (reported while testing, not diagnosed). The game's quirk
-carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)), and a second one
-about cloud saves; neither the start-time sheet nor the card's "Show tips" dialog has been seen in the running app.
+BattlEye cannot run (no kernel driver under Wine), so the game's quirk adds Rockstar's `-nobattleye` switch for Story
+Mode. Ruled out by measurement for the black window and the low frame rate: the Steam overlay, Proton's
+`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. On `cx` the installer stops at 0% CPU, not diagnosed.
 
-Cloud saves: the Rockstar launcher asks whether to enable them only while `Documents/Rockstar Games/GTA V/Profiles` is
-empty. After the install-script fix (`InstallFolderSteam`), answering Enable made it download the user's saves
-(measured through the launcher's prompt). Uploading is not settled: after a play session the launcher's upload of the
-changed autosave `SGTA50015` (567128 bytes, server copy 562312) failed three times in the same launcher process with
-`HTTP Code: 400, Reason: 18` (`socialclub_launcher.log`, "Cloud Sync Error"), while every other request succeeded. The
-same upload, started by a fresh launcher process with `WINEDEBUG=err+all,+winsock`, succeeded (server version 31 to 32,
-"1 files uploaded"), so the file and its size are not what the server rejects. Not found: whether the cause is the
-traced run's timing (a race in Wine's socket path), the age of the launcher session, or Rockstar's service; the winsock
-trace does not log send sizes, so the bytes sent were not measured. Next test: play, exit and read the upload result
-without the trace. Not validated: "Reset this game's Windows" as the way to get the prompt back.
+The Rockstar launcher started from Steam runs the game at once, blocks its window meanwhile and exits with it. Home
+opens it alone from the game's card ([open another program](CONFIGURATION.md#open-another-program-in-a-games-windows)),
+resets a game's Windows ([reset](CONFIGURATION.md#reset-a-games-windows)) and shows the game's
+[tips](CONFIGURATION.md#per-game-tips).
 
-The launcher's tray icon did nothing when clicked: macOS 27 reports a click count of 1 for every press on a status
-item, and the launcher opens its window only on `WM_LBUTTONDBLCLK`. `winemac-tray-double-click.patch` (both variants)
-derives the double click from the timing and distance of two presses, as win32u does
-([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)); measured with the launcher's icon on `arm64`, where the
-window then opened. Not validated: `cx`, beyond that the patch applies.
+Known issue: in fullscreen the game's picture goes black (not diagnosed); a tip says to keep it windowed.
+
+Cloud saves: the Rockstar launcher asks to enable them at the game's start, only while
+`Documents/Rockstar Games/GTA V/Profiles` is empty, and answering Enable downloads them. Its settings list no installed
+titles, so they are no place to enable them. Uploading after play is not settled: it failed three times in one launcher
+process with `HTTP Code: 400, Reason: 18` (`socialclub_launcher.log`, "Cloud Sync Error") while other requests
+succeeded, and the same upload succeeded once from a fresh launcher process run with `WINEDEBUG=err+all,+winsock`. The
+cause is not found (a race in Wine's socket path, the age of the launcher session or Rockstar's service); the trace logs
+no send sizes. Next test: play, exit and read the upload result without the trace.
+
+The launcher's tray icon opens its window only on a double click, which macOS 27 does not report for status items, so
+`winemac-tray-double-click.patch` (both variants) derives it
+([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)).
+
+Validated through the real app and Steam (seen on screen):
+
+- **Other programs** lists the Rockstar launcher's shortcut and opens it alone with its full UI, and Steam does not take
+  it for the game.
+- The `gluon runprogram` process ends when the prefix empties.
+- The tips sheet at the game's start (Gluon.app opened with a pending tip) and the **Show tips** dialog.
+- The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
+- The install script runs and writes `InstallFolderSteam`.
+- Cloud saves download after answering the launcher's prompt.
+
+Not validated:
+
+- **Reset this game's Windows**, also as the way to get the cloud saves prompt back.
+- Opening a program with Steam closed.
+- The tips sheet while Gluon.app is already running.
+- The pt-BR texts in the running app.
+- The tray double-click patch as it is now.
+- `cx`, for all of the above.
+- The program failure dialog, and the Home and dialog code as it is now: the runs above used an earlier build of the app
+  and launcher, and unit tests cover only part of the difference.
+- The save upload after play.
+- Free roam, long play with the `SMCChecks` option, and GTA IV (12210) through the same launcher.
 
 ## User actions
 

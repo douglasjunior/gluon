@@ -84,5 +84,5 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0068](0068-derive-tray-icon-double-clicks-from-timing.md) | Tray icon double clicks are derived from click timing | Proposed | 2026-12-20 |
 | [0069](0069-open-another-program-in-a-games-windows.md) | Gluon.app opens another program in a game's Windows | Proposed | 2026-12-20 |
 | [0070](0070-reset-a-games-windows-to-the-trash.md) | Resetting a game's Windows moves its prefixes to the Trash | Proposed | 2026-12-20 |
-| [0071](0071-per-game-tips-for-what-the-user-must-do.md) | Per-game tips for what only the user can do | Proposed | 2026-12-20 |
+| [0071](0071-per-game-tips-for-what-the-user-must-do.md) | Per-game tips for what the user must do | Proposed | 2026-12-20 |
 | [0072](0072-run-steams-install-script-evaluator-from-gluons-copy.md) | Steam's install script evaluator runs from Gluon's copy of Valve's file | Proposed | 2026-12-20 |

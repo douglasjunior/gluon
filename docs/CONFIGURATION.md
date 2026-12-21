@@ -200,7 +200,7 @@ that stops before that leaves the mark, and the next launch moves the saves. Any
 On each game's card, Home lists the programs installed in that game's Wine prefix (**Other programs**), plus "Other
 program..." for any executable. Choosing one runs `gluon runprogram <host path> [args...]` on the runtime, variant and
 settings the game uses ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)). Use it for a launcher whose
-settings are out of reach when Steam starts it with the game (the Rockstar Games Launcher's cloud saves).
+settings are out of reach when Steam starts it with the game (the Rockstar Games Launcher).
 
 - The list is the `.lnk` shortcuts of the Start menu (all users and each real profile), then of the Desktop, except
   uninstallers (names starting with `Uninstall`). A game that never ran has no prefix and no entry.
