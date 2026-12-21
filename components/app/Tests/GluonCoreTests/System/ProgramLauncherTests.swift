@@ -25,23 +25,25 @@ final class ProgramLauncherTests: XCTestCase {
         let out = root.appendingPathComponent("seen")
         try installFakeLauncher("""
         echo "$@" > '\(out.path)'
-        env | grep -E '^(SteamAppId|STEAM_COMPAT_[A-Z_]*|GLUON_VARIANT|GLUON_RUNTIME_ROOT|DYLD_[A-Z_]*)=' \
+        env | grep -E '^(SteamAppId|STEAM_COMPAT_[A-Z_]*|GLUON_VARIANT|GLUON_RUNTIME_ROOT|WINEDEBUG|DYLD_[A-Z_]*)=' \
           >> '\(out.path)'
         """)
         setenv("GLUON_VARIANT", "cx", 1)
         setenv("GLUON_RUNTIME_ROOT", "/nowhere", 1)
         setenv("DYLD_PRINT_LIBRARIES", "1", 1)
-        defer { unsetenv("GLUON_VARIANT"); unsetenv("GLUON_RUNTIME_ROOT"); unsetenv("DYLD_PRINT_LIBRARIES") }
+        setenv("WINEDEBUG", "+all", 1)
+        defer {
+            for key in ["GLUON_VARIANT", "GLUON_RUNTIME_ROOT", "DYLD_PRINT_LIBRARIES", "WINEDEBUG"] { unsetenv(key) }
+        }
         let installation = GameInstallation(appId: "7", library: URL(fileURLWithPath: "/L"), installDir: "Game")
-        let environment = ProgramLauncher.environment(for: installation, steamClientDir: URL(fileURLWithPath: "/S"))
+        let environment = ProgramLauncher.environment(for: installation)
         let outcome = await launcher.start(URL(fileURLWithPath: "/p/a.lnk"), environment: environment)
         guard case .exited(let status, _, _) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(status, 0)
         let lines = try String(contentsOf: out, encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(lines.first, "runprogram /p/a.lnk")
         XCTAssertEqual(Set(lines.dropFirst()), ["SteamAppId=7", "STEAM_COMPAT_DATA_PATH=/L/steamapps/compatdata/7",
-                                                "STEAM_COMPAT_INSTALL_PATH=/L/steamapps/common/Game",
-                                                "STEAM_COMPAT_CLIENT_INSTALL_PATH=/S"])
+                                                "STEAM_COMPAT_INSTALL_PATH=/L/steamapps/common/Game"])
     }
 
     func testAnEarlyErrorKeepsTheLastLinesForTheFailureSheet() async throws {

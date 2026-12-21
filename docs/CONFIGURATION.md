@@ -206,8 +206,9 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
   without `.url` files and `Uninstall...` shortcuts. A game that never ran has no prefix and no entry.
 - Wine's own shell opens it (`start.exe /unix`), so a shortcut's target, arguments and working directory apply as on
   Windows. The launcher stays, holding the runtime against updates, until the prefix's `wineserver` has ended.
-- The output is in `~/Library/Application Support/gluon/last-program.log` (one file, replaced by each program); the
-  game's `last-run.log` is untouched. A program records nothing about the game and has no Steam overlay or bridge.
+- The output is in `~/Library/Application Support/gluon/last-program.log` (one file for all games, replaced by each
+  program); the game's `last-run.log` is untouched. A program records nothing about the game and has no Steam overlay
+  or bridge. One program is open per game at a time.
 - Steam need not be running. The game may be running. Opening a program is refused while a `wineserver` runs in the
   prefix on a variant other than the one the program would use.
 

@@ -100,8 +100,9 @@ final class AppModel: ObservableObject {
     /// The programs each game's Windows lists, by Steam app id; a game without a prefix has no entry
     /// (`AppModel+Programs`).
     @Published var programs: [String: [PrefixProgram]] = [:]
-    /// The files of the programs Gluon opened that have not ended yet.
-    @Published var programsRunning: Set<String> = []
+    /// The games with a program Gluon opened that has not ended yet: one at a time per game, because two launchers
+    /// starting together would set the same prefix up twice and truncate the same `last-program.log`.
+    @Published var gamesWithProgramRunning: Set<String> = []
     /// Offers that wait for the open dialog to close, oldest first.
     @Published var offerQueue: [GameOffer] = []
 

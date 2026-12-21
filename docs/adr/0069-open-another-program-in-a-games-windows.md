@@ -49,20 +49,28 @@ Steam's `gluon_proton` links to.
   defaults, FEX options by program name, prefix setup. The routing (`D3D12Routing`) is decided from the program the
   game last ran (`GameState.exe`), never from the argument, so the program cannot change the runtime, the backends or
   the DLLs placed in the game's prefix. The verb never records anything about the game (`GameState`), never applies
-  `exe_replace`, has no bridge and no overlay (the overlay is the game's, through Steam), and writes `last-program.log`,
-  one for all games, replaced by each run, so `last-run.log` stays the game's.
+  `exe_replace`, has no bridge and no overlay (the overlay is the game's, through Steam), and writes its own log
+  ([CONFIGURATION.md](../CONFIGURATION.md#open-another-program-in-a-games-windows)), so `last-run.log` stays the game's.
 - **The variables.** `ProgramRun.environment` in GluonKit is the single owner of the Steam variable names the app
-  passes (`SteamAppId`, `SteamGameId`, `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_INSTALL_PATH`, and the Steam client
-  folder only when it is not the default). The app passes neither `GLUON_RUNTIME_ROOT` and `GLUON_VARIANT` (development
-  knobs that would move the program off the game's runtime) nor `DYLD_*` from its own environment.
+  passes (`SteamAppId`, `SteamGameId`, `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_INSTALL_PATH`); the launcher finds the
+  Steam client itself. From its own environment the app passes on only the user's session (home, login, language,
+  temporary folder, search path) and where Gluon's files are (`ProgramRun.passesOn`, an allow-list), so a variable of
+  the shell that started the app (`GLUON_VARIANT`, `GLUON_RUNTIME_ROOT`, `WINEDEBUG`, `DYLD_*`) cannot move the
+  program off the game's runtime or settings.
 - **What Home lists.** The programs in the game's prefix as Windows lists them: the Start menu shortcuts of all users
-  and of each real profile, then the Desktop, without `.url` files and without shortcuts named `Uninstall...`, one
+  and of each real profile, then the Desktop, without shortcuts named `Uninstall...`, one
   entry per title. "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without
   a prefix has no entry: the feature never creates one.
 - **Rules.** A runtime that is not installed offers the existing download; a game's variant that differs from the one a
   running `wineserver` of the prefix belongs to is refused (`PrefixSlots` would otherwise swap the prefix under the
   running server; the server's socket is found from the prefix folder's device and inode and counts when it accepts a
-  connection, `GamePrefix.hasLiveServer`); the game may be running, and Steam need not be.
+  connection, `GamePrefix.hasLiveServer`); the game may be running, and Steam need not be. One program is open per
+  game at a time: two launchers starting together would set the same prefix up twice and truncate the same log.
+- **What protects a program started while Steam starts the game.** The probe and the start are not atomic: Steam can
+  start the game on another variant between them. Both launchers take the shared `RuntimeLock`, which only keeps
+  Gluon.app from replacing the runtime, and `PrefixSlots` renames the prefix only when the variant differs, in steps
+  that leave each prefix whole under one name and that the next launch finishes. Nothing orders two launchers that
+  set the same prefix up at once, so this race remains; the probe narrows it to the milliseconds of that window.
 
 ### Consequences
 

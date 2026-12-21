@@ -4,21 +4,22 @@ import XCTest
 final class ProgramRunTests: XCTestCase {
     func testTheEnvironmentIsWhatSteamGivesAGame() {
         XCTAssertEqual(ProgramRun.environment(appId: "271590", compatData: "/L/compatdata/271590",
-                                              installPath: "/L/common/GTA V",
-                                              steamClientDir: "/S/MacOS"),
+                                              installPath: "/L/common/GTA V"),
                        ["SteamAppId": "271590", "SteamGameId": "271590",
                         "STEAM_COMPAT_DATA_PATH": "/L/compatdata/271590",
-                        "STEAM_COMPAT_INSTALL_PATH": "/L/common/GTA V",
-                        "STEAM_COMPAT_CLIENT_INSTALL_PATH": "/S/MacOS"])
+                        "STEAM_COMPAT_INSTALL_PATH": "/L/common/GTA V"])
     }
 
-    func testTheAppPassesOnNeitherTheRuntimeKnobsNorTheLoadersVariables() {
-        XCTAssertFalse(ProgramRun.isInherited("GLUON_RUNTIME_ROOT"))
-        XCTAssertFalse(ProgramRun.isInherited("GLUON_VARIANT"))
-        XCTAssertFalse(ProgramRun.isInherited("DYLD_INSERT_LIBRARIES"))
-        XCTAssertFalse(ProgramRun.isInherited("DYLD_FALLBACK_LIBRARY_PATH"))
-        XCTAssertTrue(ProgramRun.isInherited("GLUON_APP_SUPPORT"))
-        XCTAssertTrue(ProgramRun.isInherited("HOME"))
+    func testTheAppPassesOnItsSessionAndWhereGluonsFilesAreAndNothingElse() {
+        for key in ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "GLUON_APP_SUPPORT",
+                    "GLUON_GPTK_DIR", "GLUON_STEAM_PATH", "GLUON_STEAM_STATUS_FILE"] {
+            XCTAssertTrue(ProgramRun.passesOn(key), key)
+        }
+        for key in ["GLUON_RUNTIME_ROOT", "GLUON_VARIANT", "GLUON_D3D11", "GLUON_NO_QUIRKS", "WINEDEBUG", "WINEPREFIX",
+                    "DYLD_INSERT_LIBRARIES", "DYLD_FALLBACK_LIBRARY_PATH", "SteamAppId", "STEAM_COMPAT_DATA_PATH",
+                    "FEX_APP_CONFIG_LOCATION"] {
+            XCTAssertFalse(ProgramRun.passesOn(key), key)
+        }
     }
 
     func testTheLogIsBesideTheGamesAndNamedForTheProgram() {

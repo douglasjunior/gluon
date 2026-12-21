@@ -84,10 +84,4 @@ final class PathsTests: XCTestCase {
         XCTAssertEqual(tool.lastPathComponent, "tool")
         XCTAssertEqual(Paths.bundledTool(bundle: bundle, env: ["GLUON_APP_TOOL": "/dev/tool"])?.path, "/dev/tool")
     }
-
-    func testTheSteamClientFolderIsInsideSteamSupport() throws {
-        let paths = Paths(home: try makeHome())
-        XCTAssertEqual(paths.steamClientDir.path,
-                       paths.steamSupport.path + "/Steam.AppBundle/Steam/Contents/MacOS")
-    }
 }

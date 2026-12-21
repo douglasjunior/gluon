@@ -89,10 +89,10 @@ public enum Launcher {
     }
 
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
-        if verb.keepsLog && !ops.dryRun { return launchLogged(verb, args: args, ctx: ctx, ops: ops) }
+        if verb.logsAndLocksRuntime && !ops.dryRun { return launchLogged(verb, args: args, ctx: ctx, ops: ops) }
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
-            guard verb.keepsLog else {
+            guard verb.logsAndLocksRuntime else {
                 return runDirect(prepared.wine + prepared.args, env: prepared.env, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
@@ -149,7 +149,7 @@ public enum Launcher {
         var args = replaced?.args ?? originalArgs
         // The game's own switches, from its quirk; a program of its Windows (`runprogram`) and the other verbs get none.
         if verb == .waitForExitAndRun {
-            GameTips.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
+            TipAnnouncement.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
             let extra = Quirks.extraArguments(for: Context.appId(ctx.env), args: args, env: ctx.env)
             if !extra.isEmpty { ops.notice("gluon: quirk arguments \(extra.joined(separator: " "))\n") }
             args += extra

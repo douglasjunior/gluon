@@ -67,15 +67,15 @@ struct GameCard: View {
         if let programs = model.programs[game.id] {
             let caption = Text("Open a program installed in this game's Windows, such as its launcher's settings.")
             OptionRow(title: Text("Other programs"), caption: caption) {
-                Menu("Open...") {
+                Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open...")) {
                     ForEach(programs) { program in
                         Button { open(program.url, title: program.title) } label: {
                             Text(verbatim: menuTitle(program))
-                        }.disabled(model.programsRunning.contains(program.url.path))
+                        }
                     }
                     if !programs.isEmpty { Divider() }
                     Button("Other program...") { chooseProgram() }
-                }.fixedSize().disabled(model.modalOpen)
+                }.fixedSize().disabled(model.modalOpen || model.gamesWithProgramRunning.contains(game.id))
             }.padding(.top, 6)
         }
     }
@@ -95,8 +95,7 @@ struct GameCard: View {
     }
 
     private func menuTitle(_ program: PrefixProgram) -> String {
-        let name = program.folder.map { "\(program.title) (\($0))" } ?? program.title
-        return model.programsRunning.contains(program.url.path) ? L("%@ (running)", name) : name
+        program.folder.map { "\(program.title) (\($0))" } ?? program.title
     }
 
     private func open(_ file: URL, title: String) {

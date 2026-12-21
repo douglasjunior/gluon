@@ -13,18 +13,24 @@ public enum ProgramRun {
     public static func logPath(appSupport: String) -> String { FileSystem.join(appSupport, logName) }
 
     /// What the launcher reads of a game's environment, for the game `appId` installed in `installPath` whose Steam
-    /// data folder is `compatData`. `steamClientDir` is the Steam client's folder holding `steamclient.dylib`; the
-    /// launcher falls back to Steam's default location when it holds none. Nothing here lets a program reach Steam's
-    /// overlay or services: that is the game's, through Steam.
-    public static func environment(appId: String, compatData: String, installPath: String,
-                                   steamClientDir: String) -> [String: String] {
+    /// data folder is `compatData`. The launcher finds the Steam client itself (`EnvBuilder`). Nothing here lets a
+    /// program reach Steam's overlay or services: that is the game's, through Steam.
+    public static func environment(appId: String, compatData: String, installPath: String) -> [String: String] {
         [EnvKey.steamAppId: appId, EnvKey.steamGameId: appId, EnvKey.steamCompatDataPath: compatData,
-         EnvKey.steamCompatInstallPath: installPath, EnvKey.steamCompatClientInstallPath: steamClientDir]
+         EnvKey.steamCompatInstallPath: installPath]
     }
 
-    /// What the app must not pass on from its own environment: development knobs that would move the program to
-    /// another runtime than the game's, and the loader's variables.
-    public static func isInherited(_ key: String) -> Bool {
-        key != EnvKey.runtimeRoot && key != EnvKey.variant && !key.hasPrefix("DYLD_")
+    /// What the app passes on from its own environment: the user's session (home, login, language, temporary folder,
+    /// search path) and the variables that say where Gluon's own files are, which the launcher and the app must
+    /// agree on. Nothing else, so a variable of the shell the app was started from (`GLUON_VARIANT`,
+    /// `GLUON_RUNTIME_ROOT`, a backend, `WINEDEBUG`, `DYLD_*`) cannot move a program off the game's runtime or
+    /// settings.
+    public static func passesOn(_ key: String) -> Bool {
+        sessionKeys.contains(key) || key.hasPrefix("LC_") || gluonLocationKeys.contains(key)
     }
+
+    private static let sessionKeys: Set<String> = [EnvKey.home, "PATH", "USER", "LOGNAME", "LANG", "TMPDIR",
+                                                   "__CF_USER_TEXT_ENCODING"]
+    private static let gluonLocationKeys: Set<String> = [EnvKey.appSupport, EnvKey.gptkDir, EnvKey.steamPath,
+                                                         EnvKey.steamStatusFile]
 }

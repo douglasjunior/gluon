@@ -1,5 +1,5 @@
 import XCTest
-import GluonKit
+@testable import GluonKit
 @testable import GluonCore
 
 final class TipsOfferTests: XCTestCase {

@@ -28,7 +28,7 @@ extension AppModel {
     /// game runs on has to be installed, and a running Wine server of the prefix must be on that runtime
     /// (`ProgramStartDecision`).
     func openProgram(_ file: URL, title: String, appId: String, gameName: String) {
-        guard !programsRunning.contains(file.path),
+        guard !gamesWithProgramRunning.contains(appId),
               let installation = SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId),
               let prefix = GamePrefix(compatData: installation.compatData.path) else { return }
         homeNote = nil
@@ -54,12 +54,12 @@ extension AppModel {
             return
         }
         add("Opening \(title) in \(gameName) (\(installation.appId), \(variant.rawValue))")
-        programsRunning.insert(file.path)
+        gamesWithProgramRunning.insert(installation.appId)
         let launcher = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport)
-        let environment = ProgramLauncher.environment(for: installation, steamClientDir: paths.steamClientDir)
+        let environment = ProgramLauncher.environment(for: installation)
         Task {
             let outcome = await launcher.start(file, environment: environment)
-            programsRunning.remove(file.path)
+            gamesWithProgramRunning.remove(installation.appId)
             add("\(title) ended: \(outcome)")
             if let failure = ProgramFailure.of(outcome, title: title), presented == nil {
                 presented = .programFailed(failure)

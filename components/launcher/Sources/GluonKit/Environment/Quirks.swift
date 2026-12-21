@@ -26,6 +26,7 @@ enum Quirks {
     // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
     // 271590 GTA V Legacy: its code protection keeps writing into pages of GTA5.exe that hold code, and FEX's page
     // tracking retranslated them every frame (1 fps). Only GTA5.exe: the Rockstar launcher's Chromium JIT needs it.
+    // -nobattleye is Rockstar's own switch for starting Story Mode without BattlEye.
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
         "1496790": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
@@ -35,12 +36,10 @@ enum Quirks {
         ]),
         "312660": AppQuirk(variant: .arm64),
         "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"], tips: [
-            // The picture goes black in fullscreen; the in-game Screen Type setting is the user's.
+            // The picture goes black in fullscreen (STATUS.md, known issue); only the user can change the window mode.
             GameTip(id: "windowed-mode", text: "Keep the game in windowed mode. In fullscreen the picture goes black."),
         ]),
     ]
-
-    // 271590 also starts without BattlEye with Rockstar's own -nobattleye switch; BattlEye does not run under Wine here.
 
     // MARK: Pure decisions
 

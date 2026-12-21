@@ -24,9 +24,15 @@ public struct GamePrefix: Equatable {
     /// and a running server accepts connections on the `socket` in it. A socket left by a crashed server refuses them.
     public func hasLiveServer() -> Bool {
         guard let info = FileSystem.statInfo(path) else { return false }
-        let name = "server-" + String(UInt64(bitPattern: Int64(info.st_dev)), radix: 16) + "-"
-            + String(info.st_ino, radix: 16)
+        let name = Self.serverFolderName(device: info.st_dev, inode: info.st_ino)
         return Self.accepts(FileSystem.join(serverDirectory, name, "socket"))
+    }
+
+    /// The folder of a prefix's Wine server, as `init_server_dir` in Wine's `dlls/ntdll/unix/server.c` names it:
+    /// `server-%llx-%llx` of `(unsigned long long)st_dev` and `st_ino` of the prefix folder. `dev_t` is signed on
+    /// macOS, so a negative device is sign-extended to 64 bits as the C cast does.
+    static func serverFolderName(device: Int32, inode: UInt64) -> String {
+        "server-" + String(UInt64(bitPattern: Int64(device)), radix: 16) + "-" + String(inode, radix: 16)
     }
 
     private static func accepts(_ socketPath: String) -> Bool {

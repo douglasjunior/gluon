@@ -21,12 +21,15 @@ final class PrefixResetTests: XCTestCase {
     private func names(_ urls: [URL]) -> [String] { urls.map(\.lastPathComponent) }
 
     func testTheActivePrefixAndEveryParkedOneGoAndTheParkedOnesFirst() throws {
-        try make("pfx", "pfx.cx", "pfx.arm64", "pfx.new", "version", "gstreamer-1.0", "pfxother")
+        try make("pfx", "pfx.cx", "pfx.arm64", "pfx.new", "version", "gstreamer-1.0", "pfxother", "pfx.backup",
+                "pfx.cx.old")
         var moved: [URL] = []
         let reset = PrefixReset { moved.append($0) }
         let result = try reset.reset(compatData: compat)
         XCTAssertEqual(names(result), ["pfx.arm64", "pfx.cx", "pfx.new", "pfx"])
         XCTAssertEqual(moved, result)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: compat.appendingPathComponent("pfx.backup").path),
+                      "a pfx.* that is no slot is the user's")
     }
 
     func testNothingElseInTheDataFolderIsTouched() throws {

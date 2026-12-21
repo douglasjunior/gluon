@@ -19,26 +19,10 @@ public enum GameTips {
     public static func tips(for appId: String) -> [GameTip] { Quirks.table[appId]?.tips ?? [] }
 
     /// Every game's tips, for the app's check that each has a translation.
-    public static var all: [GameTip] { Quirks.table.values.flatMap(\.tips) }
+    static var all: [GameTip] { Quirks.table.values.flatMap(\.tips) }
 
     /// The ids of the tips the user has not dismissed.
     static func undismissed(_ tips: [GameTip], dismissed: Set<String>) -> [String] {
         tips.map(\.id).filter { !dismissed.contains($0) }
-    }
-
-    /// At each start of the game, records the tips the user has not dismissed as pending in the game's state and has
-    /// Gluon.app show them, in the background so the game's window keeps the focus. Never delays or stops the launch:
-    /// it only writes a file and asks `open` to start the app, and a failure of either is a notice. Nothing when
-    /// quirks are off, which switches off everything Gluon decides per game.
-    static func announce(env: [String: String], appSupport: String, ops: Ops) {
-        let appId = Context.appId(env)
-        let tips = tips(for: appId)
-        guard !Quirks.isDisabled(env: env), !tips.isEmpty else { return }
-        var pending: [String] = []
-        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { state in
-            pending = undismissed(tips, dismissed: state.dismissedTips)
-            state.pendingTips = pending
-        }
-        if !pending.isEmpty { ops.openGluonApp(background: true) }
     }
 }

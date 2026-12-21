@@ -367,7 +367,9 @@ and **Reset this game's Windows** moves the prefixes to the Trash so Steam Cloud
 ([0070](adr/0070-reset-a-games-windows-to-the-trash.md)). Not validated through Steam: any of it (the unit and dry-run
 tests only). In particular: that the shortcut opens the launcher's window and settings, that the launcher's wait for the
 prefix's `wineserver` ends when the program does, that a program starts with Steam closed and with the game running, and
-that the Trash receives the prefixes. `last-program.log` is the log of the last program.
+that the Trash receives the prefixes, and the probe for a running `wineserver` (the socket folder name is Wine's
+`server-<st_dev>-<st_ino>`, checked against the source and one measured folder, never against a live server). The log
+of a program is described in [CONFIGURATION.md](CONFIGURATION.md#open-another-program-in-a-games-windows).
 
 Known issue: in fullscreen the game's picture goes black (reported while testing, not diagnosed). The game's quirk
 carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)); neither the tip's

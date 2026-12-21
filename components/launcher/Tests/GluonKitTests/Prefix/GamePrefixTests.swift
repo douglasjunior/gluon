@@ -34,11 +34,20 @@ final class GamePrefixTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(prefix(variant: "nonsense")).activeVariant())
     }
 
+    /// Fixed vectors of Wine's `server-%llx-%llx`, so the test of the probe does not repeat the code's own formula. The
+    /// first is the folder measured for a real prefix (`100000f`, `3139332`).
+    func testTheServerFolderNameIsWinesPrintfOfDeviceAndInode() {
+        XCTAssertEqual(GamePrefix.serverFolderName(device: 0x100000f, inode: 0x3139332), "server-100000f-3139332")
+        XCTAssertEqual(GamePrefix.serverFolderName(device: -1, inode: 0xfffffffffffffff0),
+                       "server-ffffffffffffffff-fffffffffffffff0")
+        XCTAssertEqual(GamePrefix.serverFolderName(device: Int32.min, inode: 1), "server-ffffffff80000000-1")
+        XCTAssertEqual(GamePrefix.serverFolderName(device: 0, inode: 0), "server-0-0")
+    }
+
     /// Listens on the socket Wine's server would have for `prefix`.
     private func listen(for prefix: GamePrefix) throws -> Int32 {
         let info = try XCTUnwrap(FileSystem.statInfo(prefix.path))
-        let folder = FileSystem.join(servers, "server-" + String(UInt64(bitPattern: Int64(info.st_dev)), radix: 16)
-                                     + "-" + String(info.st_ino, radix: 16))
+        let folder = FileSystem.join(servers, GamePrefix.serverFolderName(device: info.st_dev, inode: info.st_ino))
         mkdir(folder)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var address = sockaddr_un()

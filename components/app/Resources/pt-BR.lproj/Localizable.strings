@@ -316,7 +316,7 @@
 "Open a program installed in this game's Windows, such as its launcher's settings." = "Abra um programa instalado no Windows deste jogo, como as configurações do launcher dele.";
 "Open..." = "Abrir...";
 "Other program..." = "Outro programa...";
-"%@ (running)" = "%@ (aberto)";
+"Running" = "Aberto";
 "Choose a program in %@'s Windows" = "Escolha um programa no Windows de %@";
 "%@ uses %@, which is not downloaded yet." = "%@ usa %@, que ainda não foi baixado.";
 "Programs in a game's Windows open with the same runtime as the game. Download it, then open the program again." = "Os programas do Windows de um jogo abrem com o mesmo runtime do jogo. Baixe-o e abra o programa de novo.";

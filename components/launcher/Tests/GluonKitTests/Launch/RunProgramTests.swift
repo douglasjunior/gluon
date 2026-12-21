@@ -13,8 +13,7 @@ final class RunProgramTests: XCTestCase {
 
     private func environment(_ extra: [String: String] = [:]) -> [String: String] {
         var env = ["HOME": FileSystem.join(tmp, "home"), "GLUON_APP_SUPPORT": support]
-        env.merge(ProgramRun.environment(appId: "7", compatData: compat, installPath: install,
-                                                           steamClientDir: FileSystem.join(tmp, "steamclient"))) { _, new in new }
+        env.merge(ProgramRun.environment(appId: "7", compatData: compat, installPath: install)) { _, new in new }
         return env.merging(extra) { _, new in new }
     }
 
@@ -57,9 +56,9 @@ final class RunProgramTests: XCTestCase {
     func testTheVerbIsKnownAndKeepsALogLikeTheGame() {
         XCTAssertEqual(Verb(rawValue: "runprogram"), .runProgram)
         XCTAssertEqual(ProgramRun.verb, "runprogram")
-        XCTAssertTrue(Verb.runProgram.keepsLog)
-        XCTAssertTrue(Verb.waitForExitAndRun.keepsLog)
-        XCTAssertFalse(Verb.run.keepsLog)
+        XCTAssertTrue(Verb.runProgram.logsAndLocksRuntime)
+        XCTAssertTrue(Verb.waitForExitAndRun.logsAndLocksRuntime)
+        XCTAssertFalse(Verb.run.logsAndLocksRuntime)
         XCTAssertTrue(launcherUsage.contains("runprogram"))
     }
 

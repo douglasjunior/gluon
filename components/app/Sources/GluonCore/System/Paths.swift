@@ -90,8 +90,6 @@ public struct Paths: Sendable {
     public var steamSupport: URL {
         Self.override(AppEnvKey.steamSupport) ?? home.appendingPathComponent("Library/Application Support/Steam")
     }
-    /// The folder of the Steam client's `steamclient.dylib` that the launcher hands to a game (`Steam.AppBundle`).
-    public var steamClientDir: URL { steamSupport.appendingPathComponent("Steam.AppBundle/Steam/Contents/MacOS") }
     public var downloads: URL { home.appendingPathComponent("Downloads") }
 
     /// What "Uninstall Gluon" deletes from `appSupport`: state, settings, the imported toolkit, fetched Valve files,

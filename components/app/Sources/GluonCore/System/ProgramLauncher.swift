@@ -19,10 +19,10 @@ public struct ProgramLauncher {
     /// The log the launcher writes for the last program.
     public var logFile: URL { URL(fileURLWithPath: ProgramRun.logPath(appSupport: appSupport.path)) }
 
-    /// What the launcher runs with, for the game `installation`: Steam's variables, with the Steam client folder.
-    public static func environment(for installation: GameInstallation, steamClientDir: URL) -> [String: String] {
+    /// What the launcher runs with, for the game `installation`: the variables Steam gives the game.
+    public static func environment(for installation: GameInstallation) -> [String: String] {
         ProgramRun.environment(appId: installation.appId, compatData: installation.compatData.path,
-                               installPath: installation.installPath.path, steamClientDir: steamClientDir.path)
+                               installPath: installation.installPath.path)
     }
 
     /// Opens `file` (a shortcut or an executable on this Mac) with `arguments`.
@@ -35,7 +35,7 @@ public struct ProgramLauncher {
         do {
             let result = try await ProcessRunner.run(launcher.path, [ProgramRun.verb, file.path] + arguments,
                                                      env: environment,
-                                                     inherit: ProgramRun.isInherited, onLine: { tail.add($0) })
+                                                     inherit: ProgramRun.passesOn, onLine: { tail.add($0) })
             return .exited(status: result.status, seconds: Date().timeIntervalSince(began), tail: tail.lines)
         } catch {
             return .couldNotStart("\(error)")
