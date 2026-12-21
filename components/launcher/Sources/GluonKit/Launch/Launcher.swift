@@ -43,7 +43,7 @@ public enum Launcher {
         let appId = Context.appId(env)
         let routed = routingArguments(verb: verb, args: args, appSupport: appSupport, appId: appId)
         let routing = D3D12Routing.decide(env: env, args: routed, cacheDir: Context.cacheDir(env: env), ops: ops)
-        if verb == .waitForExitAndRun {
+        if verb.isGameStart {
             GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.requirement = routing.requirement }
         }
         let resolution: VariantResolver.Resolution
@@ -78,8 +78,8 @@ public enum Launcher {
     private struct Prepared {
         var wine: [String]
         var args: [String]
-        /// Set when a quirk or the evaluator replacement decided the folder the program runs from.
-        var replacedExeFolder: String?
+        /// The folder the program runs from when Gluon chose it, for a program it replaced; nil leaves the launcher's.
+        var workingDirectory: String?
         var env: [String: String]
         /// The game as this run starts it; nil unless this is the game itself and Gluon can describe it.
         var game: GameState?
@@ -92,15 +92,16 @@ public enum Launcher {
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
         if verb.logsAndLocksRuntime && !ops.dryRun { return launchLogged(verb, args: args, ctx: ctx, ops: ops) }
         do {
+            announceTips(verb, ctx: ctx, ops: ops)
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
             guard verb.logsAndLocksRuntime else {
                 return runDirect(prepared.wine + prepared.args, env: prepared.env,
-                                 cwd: prepared.replacedExeFolder, ctx: ctx, ops: ops)
+                                 cwd: prepared.workingDirectory, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
             var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: command(verb, prepared, ctx: ctx),
                                       actions: ops.actions)
-            dryRun.cwd = prepared.replacedExeFolder
+            dryRun.cwd = prepared.workingDirectory
             dryRun.log = logPath(verb, ctx: ctx)
             return report(dryRun)
         } catch {
@@ -136,6 +137,7 @@ public enum Launcher {
         }
         defer { withExtendedLifetime(lock) {} }
         do {
+            announceTips(verb, ctx: ctx, ops: logged)
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: logged)
             if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx, ops: logged) }
             return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
@@ -145,25 +147,47 @@ public enum Launcher {
         }
     }
 
-    private static func prepare(_ verb: Verb, args originalArgs: [String], ctx: Context, ops: Ops) throws -> Prepared {
+    /// The game's tips, when this is the game starting; before the prefix is set up, which takes a while the first
+    /// time.
+    private static func announceTips(_ verb: Verb, ctx: Context, ops: Ops) {
+        guard verb.isGameStart else { return }
+        TipAnnouncement.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
+    }
+
+    /// What Wine is to run for `args`, Steam's program and its arguments: the program or what replaces it, then the
+    /// game's own switches.
+    private static func program(_ verb: Verb, args: [String], ctx: Context,
+                                ops: Ops) -> (args: [String], workingDirectory: String?) {
+        var program = replacement(verb, args: args, ctx: ctx, ops: ops) ?? (args, nil)
+        program.args += quirkArguments(verb, args: program.args, ctx: ctx, ops: ops)
+        return program
+    }
+
+    private static func replacement(_ verb: Verb, args: [String], ctx: Context,
+                                    ops: Ops) -> (args: [String], workingDirectory: String?)? {
         // A program of the game's Windows is no game: the quirk that replaces the game's launcher must not replace it.
-        let replaced = verb == .runProgram ? nil : Quirks.replaceExe(env: ctx.env, args: originalArgs, ops: ops)
-        var args = replaced?.args ?? originalArgs
-        var cwd = replaced?.cwd
+        if verb == .runProgram { return nil }
+        let quirk = Quirks.replaceExe(env: ctx.env, args: args, ops: ops)
         // Steam's install script evaluator, which macOS Steam does not ship (ADR 0072).
-        if verb == .run, let evaluator = InstallScriptEvaluator.replacement(args: args, appSupport: ctx.appSupportDir,
-                                                                           ops: ops) {
-            (args, cwd) = (evaluator.args, evaluator.cwd)
+        if verb == .run, let evaluator = InstallScriptEvaluator.replacement(args: quirk?.args ?? args,
+                                                                           appSupport: ctx.appSupportDir, ops: ops) {
+            return (evaluator.args, evaluator.cwd)
         }
-        // The game's own switches, from its quirk; a program of its Windows (`runprogram`) and the other verbs get none.
-        if verb == .waitForExitAndRun {
-            TipAnnouncement.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
-            let extra = Quirks.extraArguments(for: Context.appId(ctx.env), args: args, env: ctx.env)
-            if !extra.isEmpty { ops.notice("gluon: quirk arguments \(extra.joined(separator: " "))\n") }
-            args += extra
-        }
-        // Only the game itself (waitforexitandrun) is described; `run` also starts installers and tools.
-        let game = verb == .waitForExitAndRun ? describe(program: args.first, ctx: ctx, ops: ops) : nil
+        return quirk.map { ($0.args, $0.cwd) }
+    }
+
+    /// The game's own switches, from its quirk; a program of its Windows and the other verbs get none.
+    private static func quirkArguments(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> [String] {
+        guard verb.isGameStart else { return [] }
+        let extra = Quirks.extraArguments(for: Context.appId(ctx.env), args: args, env: ctx.env)
+        if !extra.isEmpty { ops.notice("gluon: quirk arguments \(extra.joined(separator: " "))\n") }
+        return extra
+    }
+
+    private static func prepare(_ verb: Verb, args: [String], ctx: Context, ops: Ops) throws -> Prepared {
+        let (args, workingDirectory) = program(verb, args: args, ctx: ctx, ops: ops)
+        // Only the game itself is described.
+        let game = verb.isGameStart ? describe(program: args.first, ctx: ctx, ops: ops) : nil
         let built = EnvBuilder.build(ctx: ctx, env: ctx.env, hiding: game?.hidden, ops: ops)
         var env = built.env
         let wine = WineCommand.wine(root: ctx.root, env: env, translation: ctx.variant.translation)
@@ -177,7 +201,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         if verb == .runProgram { env = ProgramRun.programEnvironment(env) }
-        return Prepared(wine: wine, args: args, replacedExeFolder: cwd, env: env, game: game,
+        return Prepared(wine: wine, args: args, workingDirectory: workingDirectory, env: env, game: game,
                         otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }
 
@@ -235,7 +259,7 @@ public enum Launcher {
                                   ops: Ops) -> Int32 {
         let started = ProcessInfo.processInfo.systemUptime
         let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
-                               cwd: prepared.replacedExeFolder)
+                               cwd: prepared.workingDirectory)
         if let game = prepared.game {
             let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses,
                                                    requirement: prepared.requirement, logPath: logPath)

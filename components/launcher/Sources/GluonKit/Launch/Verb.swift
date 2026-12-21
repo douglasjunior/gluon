@@ -15,5 +15,9 @@ enum Verb: String {
 
     /// Holds the shared runtime lock until the run ends and writes its own log: the game, and the program Gluon.app
     /// opens.
-    var logsAndLocksRuntime: Bool { self == .waitForExitAndRun || self == .runProgram }
+    var logsAndLocksRuntime: Bool { isGameStart || self == .runProgram }
+
+    /// Steam starting the game itself, the one run Gluon describes, gives the game's switches and announces its tips
+    /// for; `run` also starts installers and tools.
+    var isGameStart: Bool { self == .waitForExitAndRun }
 }
