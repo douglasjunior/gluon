@@ -29,10 +29,7 @@ final class TipsOfferTests: XCTestCase {
     /// A tip is English table data that the app translates by its text, so the translation must exist in the file the
     /// app ships.
     func testEveryTipInTheTableHasAPortugueseTranslation() throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources/pt-BR.lproj/Localizable.strings")
-        let strings = try XCTUnwrap(NSDictionary(contentsOf: file) as? [String: String])
+        let strings = try portugueseStrings()
         XCTAssertFalse(GameTips.all.isEmpty)
         for tip in GameTips.all {
             XCTAssertNotNil(strings[tip.text], "no pt-BR translation of the tip \(tip.id): \(tip.text)")

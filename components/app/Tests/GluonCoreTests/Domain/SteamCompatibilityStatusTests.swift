@@ -177,15 +177,7 @@ final class SteamCompatibilityStatusTests: XCTestCase {
     }
 
     func testCompatibilityNoticePtBRLocalizationsPresentAndAccurate() throws {
-        let stringsURL = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Resources/pt-BR.lproj/Localizable.strings")
-        let data = try Data(contentsOf: stringsURL)
-        let dict = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String]
-        XCTAssertNotNil(dict)
+        let dict = try portugueseStrings()
 
         let keys = [
             "Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed.",
@@ -195,13 +187,13 @@ final class SteamCompatibilityStatusTests: XCTestCase {
             "Installed Steam build could not be identified. Restart Steam or check the logs for details.",
         ]
         for key in keys {
-            let value = dict?[key]
+            let value = dict[key]
             XCTAssertNotNil(value, "Missing pt-BR translation for: \(key)")
             XCTAssertFalse(value?.isEmpty ?? true)
         }
-        let sameBuildPt = dict?[keys[2]] ?? ""
+        let sameBuildPt = dict[keys[2]] ?? ""
         XCTAssertFalse(sameBuildPt.contains("atualizar o Gluon"))
-        let unknownPt = dict?[keys[3]] ?? ""
+        let unknownPt = dict[keys[3]] ?? ""
         XCTAssertFalse(unknownPt.contains("atualizar o Gluon"))
     }
 }

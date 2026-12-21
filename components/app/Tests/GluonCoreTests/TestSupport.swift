@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import GluonKit
+import XCTest
 @testable import GluonCore
 
 /// The macOS every test runs on unless it names another: new enough for every runtime, so no test depends on the Mac
@@ -64,4 +65,11 @@ func testCLI(env: [String: String], paths: Paths, steamApp: String = SteamSetup.
              out: @escaping (String) -> Void = { _ in }, err: @escaping (String) -> Void = { _ in },
              readAnswer: @escaping (String) -> String? = { _ in nil }) -> SetupCLI {
     SetupCLI(env: env, paths: paths, steamApp: steamApp, out: out, err: err, readAnswer: readAnswer, macOS: testMacOS)
+}
+
+/// The pt-BR strings the app ships, by their English key.
+func portugueseStrings() throws -> [String: String] {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Resources/pt-BR.lproj/Localizable.strings")
+    return try XCTUnwrap(NSDictionary(contentsOf: file) as? [String: String])
 }
