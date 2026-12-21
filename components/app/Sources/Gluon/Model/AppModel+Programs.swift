@@ -71,7 +71,7 @@ extension AppModel {
         Task {
             let outcome = await launcher.start(file, environment: environment)
             gamesWithProgramRunning.remove(installation.appId)
-            add("\(title) ended: \(outcome)")
+            add("\(title) \(outcome.logDescription)")
             if let failure = ProgramFailure.of(outcome, appId: installation.appId, title: title) {
                 queueOffer(.programFailed(failure))
             }

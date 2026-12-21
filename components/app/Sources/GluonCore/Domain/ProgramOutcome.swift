@@ -7,6 +7,14 @@ public enum ProgramOutcome: Equatable, Sendable {
     case exited(status: Int32, tail: [String])
     /// The launcher could not be run at all.
     case couldNotStart(String)
+
+    /// The outcome in the app's log (English, like every log line).
+    public var logDescription: String {
+        switch self {
+        case .exited(let status, _): return "ended with status \(status)"
+        case .couldNotStart(let reason): return "could not be run: \(reason)"
+        }
+    }
 }
 
 /// A program that did not open, as the user is told.

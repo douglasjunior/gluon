@@ -21,6 +21,11 @@ final class ProgramOutcomeTests: XCTestCase {
         }
     }
 
+    func testTheLogSaysHowAProgramEndedInWords() {
+        XCTAssertEqual(ProgramOutcome.exited(status: 0, tail: ["x"]).logDescription, "ended with status 0")
+        XCTAssertEqual(ProgramOutcome.couldNotStart("no tool").logDescription, "could not be run: no tool")
+    }
+
     func testAFailureWaitsInTheOfferQueueAsItsOwnDialog() {
         let first = GameOffer.programFailed(ProgramFailure(appId: "7", programTitle: "A", detail: ""))
         let other = GameOffer.programFailed(ProgramFailure(appId: "7", programTitle: "B", detail: ""))
