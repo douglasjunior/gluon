@@ -4,10 +4,14 @@ Why: the Rockstar Games Launcher installer, which GTA V, GTA IV and Red Dead Red
 past the end of a heap block. With Wine's heap blocks packed end to end that write lands in the next block and the
 installer loops at 100% CPU forever while its MSI steps come and go. The tail-check flag gives every block of that one
 program the tail Windows' heap leaves, and Wine reads the flag from this key when the process starts
-(dlls/ntdll/unix/env.c). CodeWeavers' Wine adds a tail to every heap block instead (its heap.c, "always add a tail to
-heap allocs to fix Rockstar Launcher installer"), so the cx variant needs nothing. wineboot applies wine.inf when it
-creates a prefix and again when the Wine build changes.
+(dlls/ntdll/unix/env.c). The tail absorbs the overrun silently: Wine compares a tail with its fill pattern only when
+a heap is validated (HeapValidate, or the validation flags of GlobalFlag, which this value does not set), and then
+logs "invalid block tail" (validate_used_block in dlls/ntdll/heap.c); freeing a block does not check it.
+CodeWeavers' Wine adds a tail to every heap block instead (its heap.c, "always add a tail to heap allocs to fix
+Rockstar Launcher installer"), so the cx variant needs nothing. wineboot applies wine.inf when it creates a prefix and
+again when the Wine build changes.
 Removal: when the installer no longer overruns its blocks, or upstream Wine's heap tolerates it.
+Requires: emulate-modeset.patch.
 
 --- a/loader/wine.inf.in
 +++ b/loader/wine.inf.in

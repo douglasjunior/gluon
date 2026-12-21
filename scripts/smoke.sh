@@ -372,10 +372,12 @@ check_d3dmetal_routing_32bit() {
   grep -q 'Loaded L"[^"]*winemetal.dll"' "$log" || { echo "the 32-bit process did not load DXMT's winemetal.dll"; return 1; }
 }
 
-# A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045) and no crash dialog
-# (ADR 0049). A fresh prefix is used so that a registry left by an older run cannot hide a missing default.
+# A prefix that Wine creates holds the defaults of Gluon's wine.inf: EmulateModeset (ADR 0045), no crash dialog
+# (ADR 0049) and, on the arm64 variant, heap tails for the Rockstar Games Launcher
+# (patches/wine-arm64/rockstar-launcher-heap-tail.patch). A fresh prefix is used so that a registry left by an older run
+# cannot hide a missing default.
 check_wine_inf_defaults() {
-  local fresh="$ROOT/build/smoke-prefix-fresh" modeset dialog
+  local fresh="$ROOT/build/smoke-prefix-fresh" modeset dialog tail
   rm -rf "$fresh"
   mkdir -p "$fresh"
   modeset="$(gluon run "$fresh" wined3d wined3d wined3d reg query 'HKCU\Software\Wine\X11 Driver' /v EmulateModeset)" ||
@@ -384,6 +386,11 @@ check_wine_inf_defaults() {
     { echo "$dialog"; return 1; }
   [[ "$modeset" =~ EmulateModeset[[:space:]]+REG_SZ[[:space:]]+Y ]] || { echo "EmulateModeset is not Y: $modeset"; return 1; }
   [[ "$dialog" =~ ShowCrashDialog[[:space:]]+REG_DWORD[[:space:]]+0x0 ]] || { echo "ShowCrashDialog is not 0: $dialog"; return 1; }
+  [[ "$RUNTIME_VARIANT" == arm64 ]] || return 0
+  tail="$(gluon run "$fresh" wined3d wined3d wined3d reg query \
+    'HKLM\Software\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Rockstar-Games-Launcher.exe' \
+    /v GlobalFlag)" || { echo "$tail"; return 1; }
+  [[ "$tail" =~ GlobalFlag[[:space:]]+REG_DWORD[[:space:]]+0x10 ]] || { echo "GlobalFlag is not 0x10: $tail"; return 1; }
 }
 
 # A fullscreen GUI program that crashes, run the way Steam runs a game (output in a log file): the run ends instead of
