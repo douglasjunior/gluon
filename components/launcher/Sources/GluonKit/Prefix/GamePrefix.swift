@@ -1,6 +1,6 @@
 import Foundation
 
-/// A game's active Wine prefix (`compatdata/<appid>/pfx`, ADR 0057) as Gluon.app asks about it before it opens a
+/// A game's active Wine prefix (`PrefixSlots`, ADR 0057) as Gluon.app asks about it before it opens a
 /// program there: which variant it belongs to, and whether a Wine server is running in it. Reads only.
 public struct GamePrefix: Equatable {
     /// The active prefix folder.
@@ -9,10 +9,10 @@ public struct GamePrefix: Equatable {
     private let serverDirectory: String
 
     /// The prefix of the game whose Steam data folder is `compatData`, or nil when the game never ran (there is no
-    /// `pfx/drive_c`). Opening a program never creates a prefix.
+    /// `drive_c` in it). Opening a program never creates a prefix.
     public init?(compatData: String, serverDirectory: String? = nil) {
-        let path = FileSystem.join(compatData, "pfx")
-        guard FileSystem.isDir(FileSystem.join(path, "drive_c")) else { return nil }
+        let path = PrefixSlots.activePrefix(in: compatData)
+        guard FileSystem.isDir(PrefixSlots.driveC(of: path)) else { return nil }
         self.path = path
         self.serverDirectory = serverDirectory ?? "/tmp/.wine-\(getuid())"
     }

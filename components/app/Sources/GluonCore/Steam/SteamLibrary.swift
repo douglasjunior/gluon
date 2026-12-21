@@ -80,8 +80,8 @@ public struct SteamLibrary {
             guard let entries = try? fileManager.contentsOfDirectory(atPath: compatdata.path) else { continue }
             for id in entries where isGluonCandidate(id, excluding: otherTools) {
                 var isDirectory: ObjCBool = false
-                let prefix = compatdata.appendingPathComponent(id).appendingPathComponent("pfx")
-                if fileManager.fileExists(atPath: prefix.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                let prefix = PrefixSlots.activePrefix(in: compatdata.appendingPathComponent(id).path)
+                if fileManager.fileExists(atPath: prefix, isDirectory: &isDirectory), isDirectory.boolValue {
                     ids.insert(id)
                 }
             }

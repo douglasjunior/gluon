@@ -35,7 +35,7 @@ enum EnvBuilder {
             env[EnvKey.steamStatusFile] = FileSystem.join(ctx.appSupportDir, Context.steamStatusFileName)
         }
         if let compat = env.nonEmpty(EnvKey.steamCompatDataPath) {
-            env[EnvKey.winePrefix] = FileSystem.join(compat, "pfx")
+            env[EnvKey.winePrefix] = PrefixSlots.activePrefix(in: compat)
         }
         return Result(env: env, backends: backends)
     }

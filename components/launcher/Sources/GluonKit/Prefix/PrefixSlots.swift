@@ -1,11 +1,13 @@
 import Foundation
 
-/// The prefixes of one game, one per variant (ADR 0057). The active prefix (`compatdata/<appid>/pfx`, the folder Steam
+/// The prefixes of one game, one per variant (ADR 0057), and the single owner of their names. The active prefix (`compatdata/<appid>/pfx`, the folder Steam
 /// Cloud maps) always belongs to the variant that runs: a prefix made by one variant does not run under the other.
 /// `.gluon-variant` in a prefix names its variant; `cx` is the base variant, so a prefix without the marker is `cx`'s.
 /// The prefixes of other variants wait beside the active one as `pfx.<variant>`. Every change goes through `Ops`, and
 /// every step leaves each prefix whole under one name, so an interrupted launch is finished by the next one.
-struct PrefixSlots {
+public struct PrefixSlots {
+    private static let activeName = "pfx"
+    static let driveCName = "drive_c"
     static let markerName = ".gluon-variant"
     /// Written into the prefix that becomes active in place of another variant's, naming that variant: the user's data
     /// in its parked prefix still has to be carried over (`carryPending`). Removed once it has been.
@@ -14,6 +16,28 @@ struct PrefixSlots {
     /// The active prefix.
     let prefix: String
     let ops: Ops
+
+    // MARK: Layout
+
+    /// The active prefix of the game whose Steam data folder is `compatData`.
+    public static func activePrefix(in compatData: String) -> String { FileSystem.join(compatData, activeName) }
+
+    /// The `C:` drive of the prefix at `prefix`.
+    public static func driveC(of prefix: String) -> String { FileSystem.join(prefix, driveCName) }
+
+    /// Every path a prefix of the game can be at in `compatData`, existing or not: the parked and staged ones, sorted,
+    /// then the active one.
+    public static func paths(in compatData: String) -> [String] {
+        let active = activePrefix(in: compatData)
+        let waiting = WineVariant.allCases.map { parked(active, $0) } + [staging(active)]
+        return waiting.sorted() + [active]
+    }
+
+    private static func parked(_ active: String, _ variant: WineVariant) -> String { active + "." + variant.rawValue }
+
+    private static func staging(_ active: String) -> String { active + ".new" }
+
+    // MARK: Switching
 
     init(prefix: String, ops: Ops) {
         self.prefix = prefix.removingTrailing("/")
@@ -37,10 +61,10 @@ struct PrefixSlots {
     }
 
     /// Where `variant`'s prefix waits while another variant's is active.
-    func parked(_ variant: WineVariant) -> String { prefix + "." + variant.rawValue }
+    func parked(_ variant: WineVariant) -> String { Self.parked(prefix, variant) }
 
     /// Where a new prefix is put together, marked, before it becomes the active one.
-    var staging: String { prefix + ".new" }
+    var staging: String { Self.staging(prefix) }
 
     /// The variant the prefix at `path` belongs to.
     static func variant(of path: String) throws -> WineVariant {

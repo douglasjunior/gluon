@@ -26,7 +26,7 @@ struct ProfileLayout {
     }
 
     /// The folder of a prefix that holds the Windows profiles.
-    static func usersDir(_ prefix: String) -> String { FileSystem.join(prefix, "drive_c", "users") }
+    static func usersDir(_ prefix: String) -> String { FileSystem.join(PrefixSlots.driveC(of: prefix), "users") }
 
     /// The profile Steam Cloud follows: steamuser, a link to the real profile once `ensureSteamuser` ran.
     static func steamuserDir(_ prefix: String) -> String { FileSystem.join(usersDir(prefix), steamuserName) }

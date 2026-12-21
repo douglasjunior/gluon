@@ -1,4 +1,5 @@
 import Foundation
+import GluonKit
 
 /// Lists the programs a game's Windows shows in its Start menu and on its Desktop, from the prefix's folders. Reads
 /// only; a prefix is never created or changed (ADR 0069).
@@ -10,7 +11,7 @@ public struct PrefixProgramFinder {
     /// The prefix's `drive_c`.
     public let driveC: URL
 
-    public init(prefix: URL) { driveC = prefix.appendingPathComponent("drive_c") }
+    public init(prefix: URL) { driveC = URL(fileURLWithPath: PrefixSlots.driveC(of: prefix.path)) }
 
     /// The all-users Start menu, then each real profile's (symlinked profiles are the login name's alias, and Public
     /// and Default hold none of the user's), then those profiles' Desktops.

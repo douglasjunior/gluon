@@ -33,6 +33,7 @@ from effects", "One place per fact", "Localization"), ADRs 0022 and 0024. Lint l
 | Backend names | `Backend` in `GluonKit/Environment/GraphicsBackends.swift` |
 | App file locations | `GluonCore/System/Paths.swift` (tests pass `Paths(home:)`); launcher: `Context` |
 | Where GPTK is and where it is imported | `GluonKit/Launch/GptkLocation.swift` |
+| A game's prefix folders (active, parked, staged) and their `drive_c` | `GluonKit/Prefix/PrefixSlots.swift` |
 | Valve's legacycompat files: folder, file list, placement in a Steam library, the record | `GluonKit/Steam/LegacyCompat.swift` |
 | The Steam library that holds the game being launched (game drive, `Steam.dll`) | `GluonKit/Steam/GameLibrary.swift` |
 | The prefix's Steam folder, Valve's steamclient DLLs in it, and which DLLs `ActiveProcess` names | `GluonKit/Prefix/PrefixSetup.swift` (`steamFolder`, `placeSteamClients`), `ActiveProcessDlls.swift` |

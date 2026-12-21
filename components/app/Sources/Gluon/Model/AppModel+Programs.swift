@@ -69,8 +69,9 @@ extension AppModel {
 
     /// Where the file picker for "Other program..." opens: the game's `C:` drive.
     func programPickerFolder(appId: String) -> URL? {
-        SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId)?
-            .compatData.appendingPathComponent("pfx/drive_c")
+        SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId).map {
+            URL(fileURLWithPath: PrefixSlots.driveC(of: PrefixSlots.activePrefix(in: $0.compatData.path)))
+        }
     }
 
     /// The runtime offer's Download.
