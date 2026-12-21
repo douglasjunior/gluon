@@ -2,7 +2,8 @@ What: exports from winemac.drv the macdrv_functions table DXMT's winemetal.so lo
 init_display_devices slot. Its get_win_data gives DXMT the view of a new client surface for the window, marked as used
 with use_window_client_surface(). The table's create and release slots for the Metal view bind that surface to the
 view, so the surface ends with DXMT's swapchain; macdrv_DestroyWindow drops the surfaces of its window.
-macdrv_surface_flush leaves the view of such a surface shown while its Metal view lives.
+The view of such a surface is marked, for its whole life, as one DXMT presents into, and macdrv_surface_flush
+leaves a marked view shown.
 Why: winemetal.so finds the window's Metal view through that table and a legacy struct macdrv_win_data layout. Wine 12
 keeps the view in a client surface instead, so without this DXMT cannot present on the ARM64 variant. win32u resizes a
 client surface with every position change of its window only while it is marked as used, which is how the OpenGL and
@@ -19,16 +20,52 @@ Removal: when upstream Wine ships a driver interface DXMT uses for its Metal vie
 looks up macdrv_functions).
 Requires: win32u-export-use-client-surface.patch.
 
---- a/dlls/winemac.drv/macdrv.h
-+++ b/dlls/winemac.drv/macdrv.h
-@@ -259,6 +259,7 @@
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -266,6 +266,8 @@
+ }
  
- extern struct macdrv_client_surface *impl_from_client_surface(struct client_surface *client);
- extern bool macdrv_client_surface_acquire_metal_swapchain(struct macdrv_client_surface *surface);
-+extern bool gluon_dxmt_presents_in_view(WineContentView *view);
+ @property (readonly, nonatomic) BOOL everHadGLContext;
++/* Set once, when the view's client surface is created; GDI flushes read it on any thread. */
++@property (atomic) BOOL dxmtPresents;
  
- extern struct macdrv_win_data *get_win_data(HWND hwnd);
- extern void release_win_data(struct macdrv_win_data *data);
+     - (void) addGLContext:(WineOpenGLContext*)context;
+     - (void) removeGLContext:(WineOpenGLContext*)context;
+@@ -3592,6 +3594,23 @@
+ }
+ 
+ /***********************************************************************
++ *              gluon_view_set_dxmt_presents
++ *
++ * Marks the view of a DXMT swapchain's client surface, for the view's whole life: DXMT draws into its Metal layer
++ * and never calls client_surface_present(), the only call that shows a hidden client view again, so a GDI flush must
++ * leave the view shown. Safe from any thread.
++ */
++void gluon_view_set_dxmt_presents(WineContentView *view)
++{
++    view.dxmtPresents = YES;
++}
++
++bool gluon_view_dxmt_presents(WineContentView *view)
++{
++    return view.dxmtPresents;
++}
++
++/***********************************************************************
+  *              macdrv_set_view_hidden
+  */
+ void macdrv_set_view_hidden(WineContentView *view, bool hidden)
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -463,6 +463,8 @@
+ extern void macdrv_set_view_frame(WineContentView *view, CGRect rect);
+ extern void macdrv_set_view_superview(WineContentView *view, WineContentView *parent, WineWindow *window, WineContentView *prev, WineContentView *next);
+ extern void macdrv_set_view_hidden(WineContentView *view, bool hidden);
++extern void gluon_view_set_dxmt_presents(WineContentView *view);
++extern bool gluon_view_dxmt_presents(WineContentView *view);
+ extern void macdrv_add_view_opengl_context(WineContentView *view, WineOpenGLContext *context);
+ extern void macdrv_remove_view_opengl_context(WineContentView *view, WineOpenGLContext *context);
+ extern MTLDevice_id macdrv_create_metal_device(void);
 --- a/dlls/winemac.drv/surface.c
 +++ b/dlls/winemac.drv/surface.c
 @@ -175,10 +175,11 @@
@@ -36,23 +73,21 @@ Requires: win32u-export-use-client-surface.patch.
      /* The window may have been previously drawn with client_surface, for example, when the window
       * had been a target for a D3D swapchain. Hide the client_view so that it doesn't occlude the
 -     * content in the window_surface */
-+     * content in the window_surface. A view a DXMT swapchain still presents into stays shown: the
-+     * game draws there, not in the window_surface. */
++     * content in the window_surface. A view a DXMT swapchain presents into stays shown: the game
++     * draws there, not in the window_surface. */
      if ((data = get_win_data(window_surface->hwnd)))
      {
 -        if (data->client_view)
-+        if (data->client_view && !gluon_dxmt_presents_in_view(data->client_view))
++        if (data->client_view && !gluon_view_dxmt_presents(data->client_view))
          {
              macdrv_set_view_hidden(data->client_view, TRUE);
              data->client_view = NULL;
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1195,8 +1195,214 @@
-     }
- 
+@@ -1197,6 +1197,198 @@
      return surface->metal_swapchain != NULL;
-+}
-+
+ }
+ 
 +/* Gluon: DXMT (winemetal.so) resolves a `macdrv_functions` table through dlsym(RTLD_DEFAULT) and expects
 + * a legacy struct macdrv_win_data layout {hwnd, cocoa_window, cocoa_view, client_cocoa_view}. Wine 12 keeps
 + * the Metal-capable view in a client surface instead, so provide a compatible, exported shim. */
@@ -72,8 +107,8 @@ Requires: win32u-export-use-client-surface.patch.
 + * win32u updates it with every window position change and its view frame follows the raw monitor rect.
 + *
 + * The list is the driver's rather than a field of struct macdrv_win_data because child windows have none. It owns
-+ * one reference to each surface. The lock guards the list only and nothing is called with it held, so it never
-+ * nests with win32u's surfaces lock or win_data_mutex. */
++ * one reference to each surface. The lock guards the list and its entries, and nothing that locks or calls out runs
++ * with it held, so it never nests with win32u's surfaces lock or win_data_mutex. */
 +struct gluon_dxmt_surface
 +{
 +    struct list entry;
@@ -116,6 +151,7 @@ Requires: win32u-export-use-client-surface.patch.
 +{
 +    struct gluon_dxmt_surface *entry;
 +    struct client_surface *client;
++    struct macdrv_client_surface *surface;
 +
 +    /* Window handles are recycled, so a surface for a dead one would be taken for a later window's. */
 +    if (!NtUserIsWindow(hwnd)) return NULL;
@@ -123,6 +159,11 @@ Requires: win32u-export-use-client-surface.patch.
 +
 +    /* Upstream macdrv_CreateClientSurface dereferences the surface before testing it, so it never returns NULL. */
 +    client = macdrv_CreateClientSurface(hwnd, 0, TRUE);
++    surface = impl_from_client_surface(client);
++    /* Creating the surface showed its view, and a GDI flush may have hidden it again before it was marked: mark it,
++     * then show it. */
++    gluon_view_set_dxmt_presents(surface->cocoa_view);
++    macdrv_client_surface_present(client, 0);
 +    use_window_client_surface(client, TRUE);
 +    entry->hwnd = hwnd;
 +    entry->client = client;
@@ -138,7 +179,7 @@ Requires: win32u-export-use-client-surface.patch.
 +        gluon_release_hwnd_surfaces(hwnd);
 +        return NULL;
 +    }
-+    return impl_from_client_surface(client);
++    return surface;
 +}
 +
 +/* Binds the Metal view DXMT builds in a surface to its entry, so that releasing the view ends the surface. */
@@ -157,8 +198,8 @@ Requires: win32u-export-use-client-surface.patch.
 +    pthread_mutex_unlock(&gluon_dxmt_surfaces_lock);
 +
 +    return metal_view;
- }
- 
++}
++
 +static void gluon_release_metal_view(WineMetalView *metal_view)
 +{
 +    struct gluon_dxmt_surface *entry, *found = NULL;
@@ -178,26 +219,6 @@ Requires: win32u-export-use-client-surface.patch.
 +
 +    macdrv_view_release_metal_view(metal_view);
 +    if (found) gluon_free_dxmt_surface(found);
-+}
-+
-+/* Whether a DXMT swapchain presents into view. DXMT draws straight into the view's Metal layer and never calls
-+ * client_surface_present(), the only call that shows a hidden client view again, so macdrv_surface_flush must leave
-+ * such a view shown. Called with win_data_mutex held; the list lock is taken alone, as everywhere else. */
-+bool gluon_dxmt_presents_in_view(WineContentView *view)
-+{
-+    struct gluon_dxmt_surface *entry;
-+    bool ret = false;
-+
-+    if (!view) return false;
-+    pthread_mutex_lock(&gluon_dxmt_surfaces_lock);
-+    LIST_FOR_EACH_ENTRY(entry, &gluon_dxmt_surfaces, struct gluon_dxmt_surface, entry)
-+    {
-+        if (!entry->metal_view || impl_from_client_surface(entry->client)->cocoa_view != view) continue;
-+        ret = true;
-+        break;
-+    }
-+    pthread_mutex_unlock(&gluon_dxmt_surfaces_lock);
-+    return ret;
 +}
 +
 +static struct gluon_dxmt_win_data *gluon_get_win_data(HWND hwnd)
@@ -262,7 +283,7 @@ Requires: win32u-export-use-client-surface.patch.
  /**********************************************************************
   *              SetDesktopWindow   (MACDRV.@)
   */
-@@ -1273,6 +1479,8 @@
+@@ -1273,6 +1465,8 @@
  
      TRACE("%p\n", hwnd);
  
