@@ -68,7 +68,7 @@ struct GameCard: View {
             let programs = model.programs[game.id] ?? []
             let caption = Text("Open a program installed in this game's Windows, such as its launcher's settings.")
             OptionRow(title: Text("Other programs"), caption: caption) {
-                Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open...")) {
+                Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open")) {
                     ForEach(programs) { program in
                         Button { open(program.url) } label: {
                             Text(verbatim: menuTitle(program))
@@ -85,12 +85,12 @@ struct GameCard: View {
     @ViewBuilder private var resetRow: some View {
         if model.hasPrefix(game.id) {
             let caption = Text("""
-            Starts over as if the game never ran here: the next start builds it again and Steam Cloud brings the saves \
-            back. It goes to the Trash.
+            Starts over as if the game never ran here: the next start builds it again. It goes to the Trash.
             """)
             OptionRow(title: Text("Reset this game's Windows"), caption: caption) {
-                Button("Reset...") { model.requestReset(appId: game.id, gameName: game.name) }
-                    .buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
+                Button { model.requestReset(appId: game.id, gameName: game.name) } label: {
+                    Label("Reset", systemImage: "arrow.counterclockwise")
+                }.buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
             }.padding(.top, 6)
         }
     }

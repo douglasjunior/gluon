@@ -2,12 +2,13 @@ import Foundation
 import GluonKit
 
 /// Resets a game's Windows by moving its Wine prefixes to the Trash, so the next start from Steam builds a new one
-/// as on the first run, and Steam Cloud brings the saves back (ADR 0070). Nothing is deleted.
+/// as on the first run (ADR 0070). Nothing is deleted.
 ///
-/// Only the prefixes go: the active one, the other variants' parked ones and a half-made one (`PrefixSlots`). The rest of Steam's `compatdata/<appid>` folder is Steam's own, and everything Gluon
-/// keeps about the game stays: `games/<appid>.json` holds the user's choices and what was learned from the game's
-/// install, none of it from the prefix, and the caches under `~/Library/Caches/gluon` (the D3D12 scan of the install,
-/// DXMT's shader cache, the generated FEX options) are rebuilt from the install or valid for any prefix.
+/// Only the prefixes go: the active one, the other variants' parked ones and a half-made one (`PrefixSlots`). The
+/// rest of Steam's `compatdata/<appid>` folder is Steam's own, and everything Gluon keeps about the game stays:
+/// `games/<appid>.json` holds the user's choices and what was learned from the game's install, none of it from the
+/// prefix, and the caches under `~/Library/Caches/gluon` (the D3D12 scan of the install, DXMT's shader cache, the
+/// generated FEX options) are rebuilt from the install or valid for any prefix.
 public struct PrefixReset {
     /// Moves one item to the Trash; replaced in tests.
     public typealias Trash = (URL) throws -> Void

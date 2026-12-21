@@ -314,7 +314,6 @@
 "Getting the list of runtimes…" = "Buscando a lista de runtimes…";
 "Other programs" = "Outros programas";
 "Open a program installed in this game's Windows, such as its launcher's settings." = "Abra um programa instalado no Windows deste jogo, como as configurações do launcher dele.";
-"Open..." = "Abrir...";
 "Other program..." = "Outro programa...";
 "Running" = "Aberto";
 "Choose a program in %@'s Windows" = "Escolha um programa no Windows de %@";
@@ -329,8 +328,7 @@
 "%@ has no Windows yet. Start the game from Steam once." = "%@ ainda não tem um Windows. Inicie o jogo pela Steam uma vez.";
 "Gluon could not move %@'s Windows to the Trash. Nothing else was changed." = "O Gluon não conseguiu mover o Windows de %@ para o Lixo. Nada mais foi alterado.";
 "Reset this game's Windows" = "Redefinir o Windows deste jogo";
-"Starts over as if the game never ran here: the next start builds it again and Steam Cloud brings the saves back. It goes to the Trash." = "Recomeça como se o jogo nunca tivesse rodado aqui: o próximo início o monta de novo e a Nuvem da Steam traz os saves de volta. Vai para o Lixo.";
-"Reset..." = "Redefinir...";
+"Starts over as if the game never ran here: the next start builds it again. It goes to the Trash." = "Recomeça como se o jogo nunca tivesse rodado aqui: o próximo início o monta de novo. Vai para o Lixo.";
 "Reset %@'s Windows?" = "Redefinir o Windows de %@?";
 "The game's local saves and settings, and the programs installed in its Windows (such as its launcher), are removed. The next time the game starts, it builds its Windows again, as on the first run." = "Os saves e as configurações locais do jogo, e os programas instalados no Windows dele (como o launcher), são removidos. Na próxima vez que o jogo iniciar, ele monta o Windows de novo, como na primeira vez.";
 "It goes to the Trash, so you can get it back. Games that use Steam Cloud get their saves back from the cloud on the next start." = "Vai para o Lixo, então você pode recuperar. Jogos que usam a Nuvem da Steam recebem os saves de volta da nuvem no próximo início.";
