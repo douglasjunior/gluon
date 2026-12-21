@@ -12,8 +12,8 @@ problem and the change. The alternatives to `0001` and why it was chosen are in 
 | `0003-feat-d3d11-...` | The feature: a swapchain on a window of another process gets its Metal layer from winemac's escapes (`patches/wine-arm64/winemac-metal-surface-escape.patch`) |
 
 `0001` and `0002` are written to be sent upstream and are not submitted yet. `0002` fixes a check that is missing in
-DXMT v0.81 and main. `0003` narrows DXMT pull request 166, closed unmerged, to windows of another process; a winemac without
-the escapes, such as the `cx` variant's, keeps refusing those windows.
+DXMT v0.81 and main. `0003` narrows DXMT pull request 166, closed unmerged, to windows of another process; a winemac
+without the escapes, such as the `cx` variant's, keeps refusing those windows.
 
 ## Rebasing onto a new DXMT release
 

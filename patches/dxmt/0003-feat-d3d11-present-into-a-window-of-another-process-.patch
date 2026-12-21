@@ -14,8 +14,10 @@ For a window of another process, ask winemac for the CAMetalLayer of a
 new client surface with ExtEscape MACDRV_ESCAPE_GET_SURFACE and end it
 with MACDRV_ESCAPE_RELEASE_SURFACE when the swapchain goes; winemac
 exports that layer to the window's process, which shows it. A window of
-this process keeps its Metal view from the HWND, as before, and a driver
-without the escapes still refuses a window of another process.
+this process keeps its Metal view from the HWND, as before. A driver that
+cannot give the layer, such as one without the escapes, makes
+CreateSwapChain fail with E_FAIL. The release goes through the screen's
+DC, because the window may be gone when the swapchain ends.
 
 Upstream: the escapes and their use come from DXMT pull request 166 by
 Marc-Aurel Zent, closed unmerged while upstream waits for Wine's
@@ -25,15 +27,24 @@ process. The winemac side is
 patches/wine-arm64/winemac-metal-surface-escape.patch.
 
 diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
-index e32145f..a37634d 100644
+index e32145f..c6cd071 100644
 --- a/src/d3d11/d3d11_swapchain.cpp
 +++ b/src/d3d11/d3d11_swapchain.cpp
-@@ -27,6 +27,31 @@
- #include <cfloat>
- #include <format>
+@@ -15,6 +15,7 @@
+ #include "d3d11_device.hpp"
+ #include "util_cpu_fence.hpp"
+ #include "util_env.hpp"
++#include "util_error.hpp"
+ #include "util_string.hpp"
+ #include "util_win32_compat.h"
+ #include "util_hotpatch.h"
+@@ -35,6 +36,42 @@ constexpr size_t kSwapchainLatency = 1;
+ 
+ namespace dxmt {
  
 +/* winemac's escapes for the Metal layer of a window of another process: GET_SURFACE creates a client surface of the
-+ * DC's window and returns it with its CAMetalLayer, RELEASE_SURFACE ends it. */
++ * DC's window and returns it with its CAMetalLayer, RELEASE_SURFACE ends it. The values and the layout are those of
++ * patches/wine-arm64/winemac-metal-surface-escape.patch. */
 +#define MACDRV_ESCAPE_GET_SURFACE     6790
 +#define MACDRV_ESCAPE_RELEASE_SURFACE 6791
 +
@@ -43,49 +54,54 @@ index e32145f..a37634d 100644
 +    UINT64 layer;   /* Opaque pointer to CAMetalLayer */
 +};
 +
-+static bool IsWindowOfAnotherProcess(HWND hWnd) {
-+  DWORD window_process_id;
-+  GetWindowThreadProcessId(hWnd, &window_process_id);
-+  return GetProcessId(GetCurrentProcess()) != window_process_id;
-+}
-+
-+static bool DriverExportsSurfaces(HWND hWnd) {
++/* Fails, leaving nothing to release, when the window has no DC or its driver lacks the escape or cannot create the
++ * surface. */
++static bool GetDriverSurface(HWND hWnd, macdrv_escape_surface &surface) {
 +  HDC hdc = GetDC(hWnd);
-+  int escape = MACDRV_ESCAPE_GET_SURFACE;
-+  int supported = ExtEscape(hdc, QUERYESCSUPPORT, sizeof(escape), (LPCSTR)&escape, 0, NULL);
++  if (!hdc)
++    return false;
++  int ret = ExtEscape(hdc, MACDRV_ESCAPE_GET_SURFACE, 0, NULL, sizeof(surface), (LPSTR)&surface);
 +  ReleaseDC(hWnd, hdc);
-+  return supported > 0;
++  return ret > 0 && surface.layer;
 +}
 +
- /**
- Ref: https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-setmaximumframelatency
- This value is 1 by default.
-@@ -132,11 +157,28 @@ public:
++/* The escape goes to the driver, not to the DC's window, so it takes the screen's DC: the surface's window may be
++ * gone by now. */
++static void ReleaseDriverSurface(UINT64 handle) {
++  HDC hdc = GetDC(NULL);
++  if (!hdc) {
++    ERR("No screen DC: the driver's surface of a window of another process is not released.");
++    return;
++  }
++  macdrv_escape_surface surface = {handle, 0};
++  ExtEscape(hdc, MACDRV_ESCAPE_RELEASE_SURFACE, sizeof(surface), (LPCSTR)&surface, 0, NULL);
++  ReleaseDC(NULL, hdc);
++}
++
+ WMTPixelFormat ConvertSwapChainFormat(DXGI_FORMAT format) {
+   switch (format) {
+   case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+@@ -132,11 +169,23 @@ public:
        monitor_(wsi::getWindowMonitor(hWnd)),
        hud(WMT::DeveloperHUDProperties::instance()) {
  
 -    native_view_ = WMT::CreateMetalViewFromHWND((intptr_t)hWnd, pDevice->GetMTLDevice(), layer_weak_);
++    DWORD window_process_id = 0;
++    GetWindowThreadProcessId(hWnd, &window_process_id);
 +    /* A window of another process has no view here: its driver exports a layer that the window's process shows. */
-+    if (IsWindowOfAnotherProcess(hWnd)) {
-+      HDC hdc = GetDC(hWnd);
-+      struct macdrv_escape_surface surfaceInfo = {0};
-+      if (ExtEscape(hdc, MACDRV_ESCAPE_GET_SURFACE, 0, NULL, sizeof(surfaceInfo), (LPSTR)&surfaceInfo) > 0 &&
-+          surfaceInfo.layer) {
-+        client_surface_.handle = surfaceInfo.surface;
-+        layer_weak_.handle = surfaceInfo.layer;
-+      }
-+      ReleaseDC(hWnd, hdc);
++    if (window_process_id != GetCurrentProcessId()) {
++      macdrv_escape_surface surface = {};
++      if (!GetDriverSurface(hWnd, surface))
++        throw MTLD3DError("CreateSwapChain: cross-process swapchain needs MACDRV_ESCAPE_GET_SURFACE, which the "
++                          "window's driver lacks or could not satisfy");
++      client_surface_.handle = surface.surface;
++      layer_weak_.handle = surface.layer;
++    } else {
++      native_view_ = WMT::CreateMetalViewFromHWND((intptr_t)hWnd, pDevice->GetMTLDevice(), layer_weak_);
  
 -    if (!native_view_) {
 -      ERR("Failed to create metal view, it seems like your Wine has no exported symbols needed by DXMT.");
 -      abort();
-+      if (!layer_weak_) {
-+        ERR("Failed to get the Metal layer of a window of another process through MACDRV_ESCAPE_GET_SURFACE.");
-+        abort();
-+      }
-+    } else {
-+      native_view_ = WMT::CreateMetalViewFromHWND((intptr_t)hWnd, pDevice->GetMTLDevice(), layer_weak_);
-+
 +      if (!native_view_) {
 +        ERR("Failed to create metal view, it seems like your Wine has no exported symbols needed by DXMT.");
 +        abort();
@@ -93,17 +109,13 @@ index e32145f..a37634d 100644
      }
  
      if constexpr (EnableMetalFX) {
-@@ -207,7 +249,16 @@ public:
+@@ -207,7 +256,12 @@ public:
  
    ~MTLD3D11SwapChain() {
      device_context_->WaitUntilGPUIdle();
 -    WMT::ReleaseMetalView(native_view_);
 +    if (client_surface_ != nullptr) {
-+      HDC hdc = GetDC(hWnd);
-+      struct macdrv_escape_surface surfaceInfo = {0};
-+      surfaceInfo.surface = client_surface_.handle;
-+      ExtEscape(hdc, MACDRV_ESCAPE_RELEASE_SURFACE, sizeof(surfaceInfo), (LPCSTR)&surfaceInfo, 0, NULL);
-+      ReleaseDC(hWnd, hdc);
++      ReleaseDriverSurface(client_surface_.handle);
 +    } else {
 +      WMT::ReleaseMetalView(native_view_);
 +    }
@@ -111,7 +123,7 @@ index e32145f..a37634d 100644
      native_view_ = {};
      CloseHandle(present_semaphore_);
    };
-@@ -1073,6 +1124,7 @@ private:
+@@ -1073,6 +1127,7 @@ private:
    Com<IDXGIFactory1> factory_;
    Com<IMTLDXGIDevice> dxgi_device_;
    WMT::Object native_view_;
@@ -119,7 +131,7 @@ index e32145f..a37634d 100644
    WMT::MetalLayer layer_weak_;
    ULONG presentation_count_;
    DXGI_SWAP_CHAIN_DESC1 desc_;
-@@ -1113,10 +1165,8 @@ CreateSwapChain(
+@@ -1113,13 +1168,6 @@ CreateSwapChain(
      return DXGI_ERROR_INVALID_CALL;
    InitReturnPtr(ppSwapChain);
  
@@ -127,21 +139,59 @@ index e32145f..a37634d 100644
 -  GetWindowThreadProcessId(hWnd, &window_process_id);
 -  if (GetProcessId(GetCurrentProcess()) != window_process_id) {
 -    ERR("CreateSwapChain: cross-process swapchain not supported yet");
-+  if (IsWindowOfAnotherProcess(hWnd) && !DriverExportsSurfaces(hWnd)) {
-+    ERR("CreateSwapChain: cross-process swapchain needs MACDRV_ESCAPE_GET_SURFACE, which the window's driver lacks");
-     return E_FAIL;
+-    return E_FAIL;
+-  }
+-
+   Com<IMTLDXGIDevice> layer_factory;
+   if (FAILED(pDevice->QueryInterface(IID_PPV_ARGS(&layer_factory)))) {
+     ERR("CreateSwapChain: failed to get IMTLDXGIDevice");
+@@ -1133,20 +1181,25 @@ CreateSwapChain(
+   if (ConvertSwapChainFormat(pDesc->Format) == WMTPixelFormatInvalid) {
+     return E_INVALIDARG;
    }
+-  if (env::getEnvVar("DXMT_METALFX_SPATIAL_SWAPCHAIN") == "1") {
+-    if (pDevice->GetMTLDevice().supportsFXSpatialScaler()) {
+-      *ppSwapChain = new MTLD3D11SwapChain<true>(
+-          pFactory, pDevice, layer_factory.ptr(), hWnd, pDesc, pFullscreenDesc
+-      );
+-      return S_OK;
+-    } else {
+-      WARN("MetalFX spatial scaler is not supported on this device");
++  try {
++    if (env::getEnvVar("DXMT_METALFX_SPATIAL_SWAPCHAIN") == "1") {
++      if (pDevice->GetMTLDevice().supportsFXSpatialScaler()) {
++        *ppSwapChain = new MTLD3D11SwapChain<true>(
++            pFactory, pDevice, layer_factory.ptr(), hWnd, pDesc, pFullscreenDesc
++        );
++        return S_OK;
++      } else {
++        WARN("MetalFX spatial scaler is not supported on this device");
++      }
+     }
++    *ppSwapChain = new MTLD3D11SwapChain<false>(
++        pFactory, pDevice, layer_factory.ptr(), hWnd, pDesc, pFullscreenDesc
++    );
++    return S_OK;
++  } catch (const MTLD3DError &err) {
++    ERR(err.message());
++    return E_FAIL;
+   }
+-  *ppSwapChain = new MTLD3D11SwapChain<false>(
+-      pFactory, pDevice, layer_factory.ptr(), hWnd, pDesc, pFullscreenDesc
+-  );
+-  return S_OK;
+ };
  
+ } // namespace dxmt
+\ No newline at end of file
 diff --git a/src/util/util_win32_compat.h b/src/util/util_win32_compat.h
-index 87c8505..1e346f3 100644
+index 87c8505..ec1f8b2 100644
 --- a/src/util/util_win32_compat.h
 +++ b/src/util/util_win32_compat.h
-@@ -104,6 +104,23 @@ inline BOOL DuplicateHandle(HANDLE   hSourceProcessHandle,
+@@ -104,6 +104,21 @@ inline BOOL DuplicateHandle(HANDLE   hSourceProcessHandle,
    return FALSE;
  }
  
-+#define QUERYESCSUPPORT 8
-+
 +inline HDC GetDC(HWND hWnd) {
 +  dxmt::Logger::warn("GetDC not implemented.");
 +  return nullptr;
