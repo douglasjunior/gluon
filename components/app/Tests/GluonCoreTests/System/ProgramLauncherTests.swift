@@ -38,7 +38,7 @@ final class ProgramLauncherTests: XCTestCase {
         let installation = GameInstallation(appId: "7", library: URL(fileURLWithPath: "/L"), installDir: "Game")
         let environment = ProgramLauncher.environment(for: installation)
         let outcome = await launcher.start(URL(fileURLWithPath: "/p/a.lnk"), environment: environment)
-        guard case .exited(let status, _, _) = outcome else { return XCTFail("\(outcome)") }
+        guard case .exited(let status, _) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(status, 0)
         let lines = try String(contentsOf: out, encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(lines.first, "runprogram /p/a.lnk")
@@ -46,12 +46,11 @@ final class ProgramLauncherTests: XCTestCase {
                                                 "STEAM_COMPAT_INSTALL_PATH=/L/steamapps/common/Game"])
     }
 
-    func testAnEarlyErrorKeepsTheLastLinesForTheFailureSheet() async throws {
-        try installFakeLauncher("echo 'gluon: first'; echo 'gluon: busy' >&2; exit 1")
+    func testAFailedStartKeepsTheLastLinesForTheFailureSheet() async throws {
+        try installFakeLauncher("echo 'gluon: first'; echo 'gluon: busy' >&2; exit \(ProgramRun.failureStatus)")
         let outcome = await launcher.start(URL(fileURLWithPath: "/p/a.lnk"), environment: [:])
-        guard case .exited(let status, let seconds, let tail) = outcome else { return XCTFail("\(outcome)") }
-        XCTAssertEqual(status, 1)
-        XCTAssertLessThan(seconds, ProgramFailure.startWindow)
+        guard case .exited(let status, let tail) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(status, ProgramRun.failureStatus)
         XCTAssertEqual(tail.last, "gluon: busy")
         XCTAssertNotNil(ProgramFailure.of(outcome, title: "A"))
     }

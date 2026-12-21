@@ -31,12 +31,11 @@ public struct ProgramLauncher {
             return .couldNotStart(L("Gluon's tool is not installed at %@.", launcher.path))
         }
         let tail = LastLines(limit: ProgramFailure.tailLines)
-        let began = Date()
         do {
             let result = try await ProcessRunner.run(launcher.path, [ProgramRun.verb, file.path] + arguments,
                                                      env: environment,
                                                      inherit: ProgramRun.passesOn, onLine: { tail.add($0) })
-            return .exited(status: result.status, seconds: Date().timeIntervalSince(began), tail: tail.lines)
+            return .exited(status: result.status, tail: tail.lines)
         } catch {
             return .couldNotStart("\(error)")
         }

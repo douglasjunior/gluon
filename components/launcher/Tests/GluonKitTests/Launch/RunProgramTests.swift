@@ -103,15 +103,24 @@ final class RunProgramTests: XCTestCase {
         let wine = FileSystem.join(support, "runtimes/cx/bin/wine")
         write(wine, "#!/bin/sh\nexit 3\n")
         chmod(wine, 0o755)
-        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 3)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), ProgramRun.failureStatus)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "server-args")))
+    }
+
+    func testOnlyAStartThatFailedGivesTheFailureStatusNotTheServerWait() {
+        installRuntime(.cx)
+        let server = FileSystem.join(support, "runtimes/cx/bin/wineserver")
+        write(server, "#!/bin/sh\nexit 1\n")
+        chmod(server, 0o755)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0, "the program opened")
+        XCTAssertTrue(programLog.contains("gluon: waiting for the program's end failed"), programLog)
     }
 
     func testAProgramDoesNotStartWhileGluonAppReplacesTheRuntimeAndHoldsItWhileItRuns() throws {
         installRuntime(.cx)
         var console: [String] = []
         var update: RuntimeLock? = try RuntimeLock(runtime: FileSystem.join(support, "runtimes/cx"), mode: .exclusive)
-        XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), 1)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), ProgramRun.failureStatus)
         XCTAssertEqual(console, ["gluon: Gluon.app is installing or removing the cx runtime; start the program again "
                                  + "when it has finished\n"])
         withExtendedLifetime(update) {}
@@ -145,7 +154,7 @@ final class RunProgramTests: XCTestCase {
 
     func testAProgramMissingItsRuntimeStartsNothing() {
         var console: [String] = []
-        XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), 1)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), ProgramRun.failureStatus)
         XCTAssertEqual(console.count, 1)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "wine-args")))
         XCTAssertFalse(FileSystem.exists(ProgramRun.logPath(appSupport: support)))

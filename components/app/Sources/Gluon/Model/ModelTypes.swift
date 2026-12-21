@@ -39,7 +39,7 @@ enum Presented: Equatable {
     case variantChange(VariantChange)
     /// A program of a game's Windows cannot open until the runtime the game runs on is downloaded.
     case programNeedsRuntime(ProgramRuntimeOffer)
-    /// A program did not open: the launcher stopped soon after it started.
+    /// A program did not open (`ProgramFailure`).
     case programFailed(ProgramFailure)
     /// "Reset this game's Windows?", before its prefix goes to the Trash.
     case resetGame(GameReset)

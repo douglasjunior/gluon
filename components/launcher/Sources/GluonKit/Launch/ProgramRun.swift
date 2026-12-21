@@ -12,6 +12,12 @@ public enum ProgramRun {
 
     public static func logPath(appSupport: String) -> String { FileSystem.join(appSupport, logName) }
 
+    /// The launcher's exit status for `runprogram` when the program did not open: the runtime is missing or being
+    /// replaced, the prefix cannot be set up, or Wine's shell could not start the file. 0 otherwise. No status of a
+    /// Windows program reaches the launcher (`start.exe` returns once the program has started), and the value
+    /// (`EX_UNAVAILABLE`) is no signal number, which is what Gluon.app sees of a launcher that was killed.
+    public static let failureStatus: Int32 = 69
+
     /// What the launcher reads of a game's environment, for the game `appId` installed in `installPath` whose Steam
     /// data folder is `compatData`. The launcher finds the Steam client itself (`EnvBuilder`). Nothing here lets a
     /// program reach Steam's overlay or services: that is the game's, through Steam.

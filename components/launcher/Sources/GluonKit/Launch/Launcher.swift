@@ -30,8 +30,9 @@ public enum Launcher {
             writeStdout((args.first ?? "") + "\n")
             return 0
         }
-        guard let ctx = context(verb, args) else { return 1 }
-        return launch(verb, args: args, ctx: ctx, ops: ops)
+        let status = context(verb, args).map { launch(verb, args: args, ctx: $0, ops: ops) } ?? 1
+        // Whatever stopped `runprogram`, Gluon.app is told the program did not open.
+        return verb == .runProgram && status != 0 ? ProgramRun.failureStatus : status
     }
 
     /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
@@ -136,7 +137,7 @@ public enum Launcher {
         defer { withExtendedLifetime(lock) {} }
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: logged)
-            if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx) }
+            if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx, ops: logged) }
             return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
         } catch {
             logged.fatal("gluon: \(error)\n")
@@ -248,13 +249,16 @@ public enum Launcher {
     /// prefix's wineserver ends. `start.exe /wait` would not do: it waits for a process it created itself, and Wine's
     /// shell hands a shortcut to the shortcut handler, which starts the target without returning its process. The
     /// server outlives its last program by a few seconds and also waits for what the program started, such as a game
-    /// its launcher opened. The program's status is not the launcher's: only a start that failed is.
-    private static func runProgramLogged(_ prepared: Prepared, log: FileHandle, ctx: Context) -> Int32 {
+    /// its launcher opened. Only a start that failed ends with an error (`ProgramRun.failureStatus`): once the program
+    /// has started, a wait that fails is a notice.
+    private static func runProgramLogged(_ prepared: Prepared, log: FileHandle, ctx: Context, ops: Ops) -> Int32 {
         let started = Spawn.run(WineCommand.start(wine: prepared.wine, args: prepared.args), env: prepared.env,
                                 stdout: log)
         guard started == 0 else { return started }
         let wait = WineCommand.waitForServer(root: ctx.root, env: prepared.env, translation: ctx.variant.translation)
-        return Spawn.run(wait, env: prepared.env, stdout: log)
+        let waited = Spawn.run(wait, env: prepared.env, stdout: log)
+        if waited != 0 { ops.notice("gluon: waiting for the program's end failed with status \(waited)\n") }
+        return 0
     }
 
     private static func report(_ dryRun: DryRunReport) -> Int32 {

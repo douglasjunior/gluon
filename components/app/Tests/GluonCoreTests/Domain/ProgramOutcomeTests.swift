@@ -1,4 +1,5 @@
 import XCTest
+import GluonKit
 @testable import GluonCore
 
 final class ProgramOutcomeTests: XCTestCase {
@@ -8,18 +9,15 @@ final class ProgramOutcomeTests: XCTestCase {
         XCTAssertEqual(failure(.couldNotStart("no tool")), ProgramFailure(programTitle: "Launcher", detail: "no tool"))
     }
 
-    func testAnErrorRightAfterTheStartIsAFailureWithTheLastLines() {
+    func testTheLaunchersFailureStatusIsAFailureWithTheLastLines() {
         let tail = (1...7).map { "line \($0)" }
-        XCTAssertEqual(failure(.exited(status: 1, seconds: 2, tail: tail))?.detail,
+        XCTAssertEqual(failure(.exited(status: ProgramRun.failureStatus, tail: tail))?.detail,
                        "line 3\nline 4\nline 5\nline 6\nline 7")
     }
 
-    func testAnErrorStatusAfterTheStartWindowIsTheProgramsOwn() {
-        XCTAssertNil(failure(.exited(status: 1, seconds: ProgramFailure.startWindow, tail: ["x"])))
-        XCTAssertNil(failure(.exited(status: 1, seconds: 3600, tail: [])))
-    }
-
-    func testASuccessfulEndIsNeverAFailure() {
-        XCTAssertNil(failure(.exited(status: 0, seconds: 0.1, tail: [])))
+    func testAnyOtherStatusIsNoFailureOfTheStart() {
+        for status: Int32 in [0, 1, 2, 9, 127] {
+            XCTAssertNil(failure(.exited(status: status, tail: ["x"])), "\(status)")
+        }
     }
 }

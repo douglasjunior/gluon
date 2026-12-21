@@ -45,6 +45,12 @@ Steam's `gluon_proton` links to.
   returning its process, so `/wait` ends at once. The launcher therefore waits for the prefix's `wineserver` instead
   (`wineserver -w`, Proton's way to wait for a prefix): it holds the shared `RuntimeLock` and the log until the
   program, and anything the program started, has ended and the server has exited, a few seconds later.
+- **The exit status.** `gluon runprogram` ends with 69 (`ProgramRun.failureStatus`, `EX_UNAVAILABLE`) when the
+  program did not open, whatever stopped it: no runtime, a runtime being replaced, a prefix that cannot be set up, or a
+  `start.exe` that failed. Otherwise it ends with 0. Gluon.app reports exactly that status. No status of a Windows
+  program reaches the launcher, because `start.exe` returns once the program has started, and 69 is no signal number,
+  which is what the app sees of a launcher that was killed. Telling the two apart by how soon the launcher ended was
+  rejected: a slow prefix setup ends late, and a program's own start can end early.
 - **What the program shares with the game.** Everything the game's launch computes: runtime, variant, settings, quirk
   defaults, FEX options by program name, prefix setup. The routing (`D3D12Routing`) is decided from the program the
   game last ran (`GameState.exe`), never from the argument, so the program cannot change the runtime, the backends or
@@ -67,8 +73,7 @@ Steam's `gluon_proton` links to.
   `STEAM_COMPAT_INSTALL_PATH` stay: Wine ignores them, and lsteamclient reads only `STEAM_COMPAT_CLIENT_INSTALL_PATH`
   (Proton source, which the launcher sets for the game and for the program alike).
 - **What Home lists.** The programs in the game's prefix as Windows lists them: the Start menu shortcuts of all users
-  and of each real profile, then the Desktop, without shortcuts named `Uninstall...`, one
-  entry per title. "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without
+  and of each real profile, then the Desktop, without shortcuts named `Uninstall...`, one entry per title. "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without
   a prefix has no entry: the feature never creates one.
 - **Rules.** A runtime that is not installed offers the existing download; a game's variant that differs from the one a
   running `wineserver` of the prefix belongs to is refused (`PrefixSlots` would otherwise swap the prefix under the
