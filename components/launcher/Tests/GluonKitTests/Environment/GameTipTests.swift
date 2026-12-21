@@ -9,8 +9,8 @@ final class GameTipTests: XCTestCase {
 
     func testOnlyTheTipsNotDismissedArePending() {
         let tips = [GameTip(id: "a", text: "A"), GameTip(id: "b", text: "B")]
-        XCTAssertEqual(GameTips.undismissed(tips, dismissed: []), ["a", "b"])
-        XCTAssertEqual(GameTips.undismissed(tips, dismissed: ["a"]), ["b"])
-        XCTAssertEqual(GameTips.undismissed(tips, dismissed: ["a", "b", "gone"]), [])
+        XCTAssertEqual(GameTips.undismissedIds(tips, dismissed: []), ["a", "b"])
+        XCTAssertEqual(GameTips.undismissedIds(tips, dismissed: ["a"]), ["b"])
+        XCTAssertEqual(GameTips.undismissedIds(tips, dismissed: ["a", "b", "gone"]), [])
     }
 }

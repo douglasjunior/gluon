@@ -61,7 +61,7 @@ public struct GameState: Codable, Equatable {
         dismissedTips = Set(dismissedIds)
     }
 
-    /// Writes `dismissedSuggestions` sorted, so a file does not change when nothing did.
+    /// Writes the dismissed sets sorted, so a file does not change when nothing did.
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(directX, forKey: .directX)

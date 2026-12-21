@@ -21,8 +21,8 @@ public enum GameTips {
     /// Every game's tips, for the app's check that each has a translation.
     static var all: [GameTip] { Quirks.table.values.flatMap(\.tips) }
 
-    /// The ids of the tips the user has not dismissed.
-    static func undismissed(_ tips: [GameTip], dismissed: Set<String>) -> [String] {
+    /// The ids of those of `tips` the user has not dismissed.
+    static func undismissedIds(_ tips: [GameTip], dismissed: Set<String>) -> [String] {
         tips.map(\.id).filter { !dismissed.contains($0) }
     }
 }

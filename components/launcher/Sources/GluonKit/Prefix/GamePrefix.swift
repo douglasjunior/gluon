@@ -5,7 +5,7 @@ import Foundation
 public struct GamePrefix: Equatable {
     /// The active prefix folder.
     public let path: String
-    /// Where Wine keeps the sockets of its servers: `/tmp/.wine-<uid>`.
+    /// Where the folders of Wine's servers are (`defaultServerDirectory`).
     private let serverDirectory: String
 
     /// The prefix of the game whose Steam data folder is `compatData`, or nil when the game never ran (there is no
@@ -14,7 +14,7 @@ public struct GamePrefix: Equatable {
         let path = PrefixSlots.activePrefix(in: compatData)
         guard FileSystem.isDir(PrefixSlots.driveC(of: path)) else { return nil }
         self.path = path
-        self.serverDirectory = serverDirectory ?? "/tmp/.wine-\(getuid())"
+        self.serverDirectory = serverDirectory ?? Self.defaultServerDirectory
     }
 
     /// The variant the prefix belongs to (`PrefixSlots`), or nil when its marker names none Gluon knows.
@@ -27,6 +27,10 @@ public struct GamePrefix: Equatable {
         let name = Self.serverFolderName(device: info.st_dev, inode: info.st_ino)
         return Self.accepts(FileSystem.join(serverDirectory, name, "socket"))
     }
+
+    /// `/tmp/.wine-<uid>`, where `init_server_dir` in Wine's `dlls/ntdll/unix/server.c` puts the server folders on
+    /// macOS.
+    private static var defaultServerDirectory: String { "/tmp/.wine-\(getuid())" }
 
     /// The folder of a prefix's Wine server, as `init_server_dir` in Wine's `dlls/ntdll/unix/server.c` names it:
     /// `server-%llx-%llx` of `(unsigned long long)st_dev` and `st_ino` of the prefix folder. `dev_t` is signed on

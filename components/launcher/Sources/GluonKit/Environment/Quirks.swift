@@ -25,7 +25,7 @@ enum Quirks {
     // packed engine config, so automatic detection cannot see it.
     // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
     // 271590 GTA V Legacy: its code protection keeps writing into pages of GTA5.exe that hold code, and FEX's page
-    // tracking retranslated them every frame (1 fps). Only GTA5.exe: the Rockstar launcher's Chromium JIT needs it.
+    // tracking retranslated them every frame (ADR 0066). Only GTA5.exe: the Rockstar launcher's Chromium JIT needs it.
     // -nobattleye is Rockstar's own switch for starting Story Mode without BattlEye.
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),

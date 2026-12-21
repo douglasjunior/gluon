@@ -10,11 +10,9 @@ enum TipAnnouncement {
         let appId = Context.appId(env)
         let tips = GameTips.tips(for: appId)
         guard !Quirks.isDisabled(env: env), !tips.isEmpty else { return }
-        var pending: [String] = []
-        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { state in
-            pending = GameTips.undismissed(tips, dismissed: state.dismissedTips)
-            state.pendingTips = pending
-        }
+        let dismissed = GameState.load(appSupport: appSupport, appId: appId).dismissedTips
+        let pending = GameTips.undismissedIds(tips, dismissed: dismissed)
+        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.pendingTips = pending }
         if !pending.isEmpty { ops.openGluonApp(background: true) }
     }
 }
