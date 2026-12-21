@@ -31,7 +31,7 @@ extension AppModel {
     /// Opens a listed program or a file the user picked in the game's Windows. Checks come first: the runtime the
     /// game runs on has to be installed, and a running Wine server of the prefix must be on that runtime
     /// (`ProgramStartDecision`).
-    func openProgram(_ file: URL, title: String, appId: String, gameName: String) {
+    func openProgram(_ file: URL, appId: String, gameName: String) {
         // The card's menu is disabled while a program of the game runs.
         guard !gamesWithProgramRunning.contains(appId) else { return }
         homeNote = nil
@@ -50,19 +50,23 @@ extension AppModel {
             homeNote = L("Close %@ first. It runs on %@, and this program would use %@.", gameName, running.title,
                          wanted.title)
         case .start:
-            start(file, title: title, installation: installation, gameName: gameName, variant: variant)
+            start(file, installation: installation, gameName: gameName, variant: variant)
         }
     }
 
-    private func start(_ file: URL, title: String, installation: GameInstallation, gameName: String,
-                       variant: WineVariant) {
+    private var programLauncher: ProgramLauncher {
+        ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport)
+    }
+
+    private func start(_ file: URL, installation: GameInstallation, gameName: String, variant: WineVariant) {
+        let title = PrefixProgram.title(ofFile: file)
         if dryRun {
             add("[dry-run] would open \(file.path) in \(gameName) (\(installation.appId), \(variant.rawValue))")
             return
         }
         add("Opening \(title) in \(gameName) (\(installation.appId), \(variant.rawValue))")
         gamesWithProgramRunning.insert(installation.appId)
-        let launcher = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport)
+        let launcher = programLauncher
         let environment = ProgramLauncher.environment(for: installation)
         Task {
             let outcome = await launcher.start(file, environment: environment)
@@ -90,7 +94,7 @@ extension AppModel {
     /// The file of the last program's log, which "Show log" reveals.
     func showProgramLog(_ failure: ProgramFailure) {
         closeProgramFailure(failure)
-        let log = ProgramLauncher(toolDir: paths.toolDir, appSupport: paths.appSupport).logFile
+        let log = programLauncher.logFile
         if FileManager.default.fileExists(atPath: log.path) {
             NSWorkspace.shared.activateFileViewerSelecting([log])
         } else {

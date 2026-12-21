@@ -10,6 +10,10 @@ final class PrefixProgramTests: XCTestCase {
         XCTAssertNil(PrefixProgram.title(ofShortcut: ".lnk"))
     }
 
+    func testAFilesTitleIsItsNameWithoutTheExtension() {
+        XCTAssertEqual(PrefixProgram.title(ofFile: URL(fileURLWithPath: "/p/Social Club.v2.exe")), "Social Club.v2")
+    }
+
     func testUninstallShortcutsAreNotListedInAnyCase() {
         XCTAssertNil(PrefixProgram.title(ofShortcut: "Uninstall Game.lnk"))
         XCTAssertNil(PrefixProgram.title(ofShortcut: "UNINSTALL.lnk"))

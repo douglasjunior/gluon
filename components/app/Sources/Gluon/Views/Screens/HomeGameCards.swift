@@ -32,7 +32,7 @@ struct GameCard: View {
 
     /// What the user has to do themselves for this game, in a dialog.
     @ViewBuilder private var tipsRow: some View {
-        if !GameTips.tips(for: game.id).isEmpty {
+        if !model.tips(for: game.id).isEmpty {
             OptionRow(title: Text("Tips"), caption: Text("What only you can do for this game to work.")) {
                 Button { model.showTips(appId: game.id, gameName: game.name) } label: {
                     Label("Show tips", systemImage: "lightbulb")
@@ -70,7 +70,7 @@ struct GameCard: View {
             OptionRow(title: Text("Other programs"), caption: caption) {
                 Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open...")) {
                     ForEach(programs) { program in
-                        Button { open(program.url, title: program.title) } label: {
+                        Button { open(program.url) } label: {
                             Text(verbatim: menuTitle(program))
                         }
                     }
@@ -99,9 +99,7 @@ struct GameCard: View {
         program.folder.map { "\(program.title) (\($0))" } ?? program.title
     }
 
-    private func open(_ file: URL, title: String) {
-        model.openProgram(file, title: title, appId: game.id, gameName: game.name)
-    }
+    private func open(_ file: URL) { model.openProgram(file, appId: game.id, gameName: game.name) }
 
     /// A file picker in the game's Windows, for a program that made no shortcut.
     private func chooseProgram() {
@@ -112,7 +110,7 @@ struct GameCard: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let file = panel.url else { return }
-        open(file, title: file.deletingPathExtension().lastPathComponent)
+        open(file)
     }
 
     /// Only for games whose executable names more than one Direct3D generation.

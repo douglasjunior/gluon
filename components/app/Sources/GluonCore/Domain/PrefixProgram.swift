@@ -18,6 +18,9 @@ public struct PrefixProgram: Identifiable, Equatable {
         self.folder = folder
     }
 
+    /// What a program's file is called: its name without the extension.
+    public static func title(ofFile file: URL) -> String { file.deletingPathExtension().lastPathComponent }
+
     /// The program the shortcut file `fileName` stands for, or nil when it is not one to list: only `.lnk` files, and
     /// not the shortcut of an uninstaller.
     public static func title(ofShortcut fileName: String) -> String? {

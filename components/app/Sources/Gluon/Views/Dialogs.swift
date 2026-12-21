@@ -266,28 +266,47 @@ struct GameResetDialog: View {
     }
 }
 
-/// What the user has to do themselves for a game to work, shown when the game starts (ADR 0071).
+/// What the user has to do themselves for a game to work (ADR 0071): at the game's start, or to read again.
 struct GameTipsDialog: View {
     @EnvironmentObject var model: AppModel
     let offer: TipsOffer
+    let mode: TipsDialogMode
 
     var body: some View {
         Modal(width: 480) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: L("Before you play %@", offer.gameName))
-                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                Text(verbatim: heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
                     .fixedSize(horizontal: false, vertical: true)
                 GameTipList(tips: offer.tips)
-                Text("The game keeps starting meanwhile. You can read this again on the game's card in Home.")
-                    .font(.system(size: 12)).foregroundColor(Theme.text3).fixedSize(horizontal: false, vertical: true)
+                if mode == .beforePlaying {
+                    Text("The game keeps starting meanwhile. You can read this again on the game's card in Home.")
+                        .font(.system(size: 12)).foregroundColor(Theme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Spacer()
-                    Button("Close") { model.closeTips(offer) }
-                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
-                    Button("Got it, don't show again") { model.dismissTips(offer) }
-                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                    buttons
                 }
             }
+        }
+    }
+
+    private var heading: String {
+        switch mode {
+        case .beforePlaying: return L("Before you play %@", offer.gameName)
+        case .reference: return L("Tips for %@", offer.gameName)
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        switch mode {
+        case .beforePlaying:
+            Button("Close") { model.closeTips(offer) }
+                .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+            Button("Got it, don't show again") { model.dismissTips(offer) }
+                .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+        case .reference:
+            Button("Close") { model.presented = nil }.buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
         }
     }
 }
@@ -303,28 +322,6 @@ struct GameTipList: View {
                     Image(systemName: "lightbulb.fill").font(.system(size: 12)).foregroundColor(Theme.warn)
                     Text(verbatim: L(tip.text)).font(.system(size: 13)).foregroundColor(Theme.text1)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-}
-
-/// A game's tips, opened from its card: only to read.
-struct GameTipsListDialog: View {
-    @EnvironmentObject var model: AppModel
-    let offer: TipsOffer
-
-    var body: some View {
-        Modal(width: 480) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: L("Tips for %@", offer.gameName))
-                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
-                    .fixedSize(horizontal: false, vertical: true)
-                GameTipList(tips: offer.tips)
-                HStack {
-                    Spacer()
-                    Button("Close") { model.presented = nil }
-                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
                 }
             }
         }
