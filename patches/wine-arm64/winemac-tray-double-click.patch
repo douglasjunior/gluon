@@ -1,7 +1,8 @@
 What: turns a button press on a tray icon into its double-click message (WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK,
 WM_MBUTTONDBLCLK) in winemac's systray.c when it repeats the previous press of the same button on the same icon within
 NtUserGetDoubleClickTime() and within SM_CXDOUBLECLK/SM_CYDOUBLECLK of it. A double click clears the icon's state, so a
-third press is a plain press, as on Windows. The state is per icon, in struct tray_icon.
+third press is a plain press, as on Windows. The state is per icon, in struct tray_icon. The event's
+click count is not read.
 Why: winemac took the double click from [NSEvent clickCount], and on current macOS a status item's view receives every
 press with a click count of 1, even for fast double clicks. The Rockstar Games Launcher opens its window only on
 WM_LBUTTONDBLCLK from its tray icon, so clicking the icon did nothing. win32u derives double clicks of windows the same
@@ -21,13 +22,10 @@ upstream Wine derives the double click itself.
  };
  
  static struct list icon_list = LIST_INIT(icon_list);
-@@ -288,8 +291,35 @@
-         return FALSE;
-     }
-     return TRUE;
-+}
-+
-+/***********************************************************************
+@@ -291,6 +294,34 @@
+ }
+ 
+ /***********************************************************************
 + *              press_to_dblclk
 + *
 + * Turns a button press into its double-click message when it repeats the previous press of the same
@@ -47,17 +45,19 @@ upstream Wine derives the double click itself.
 +        return msg + WM_LBUTTONDBLCLK - WM_LBUTTONDOWN;
 +    }
 +
++    /* One press is remembered per icon, so a press of another button restarts the pair. */
 +    icon->last_press_msg = msg;
 +    icon->last_press_time = now;
 +    icon->last_press_x = x;
 +    icon->last_press_y = y;
 +    return msg;
- }
- 
- /***********************************************************************
++}
++
++/***********************************************************************
   *              macdrv_status_item_mouse_button
   *
-@@ -322,8 +352,9 @@
+  * Handle STATUS_ITEM_MOUSE_BUTTON events.
+@@ -322,8 +353,9 @@
  
              if (!event->status_item_mouse_button.down)
                  msg += WM_LBUTTONUP - WM_LBUTTONDOWN;
