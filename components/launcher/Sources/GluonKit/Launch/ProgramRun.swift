@@ -32,7 +32,8 @@ public enum ProgramRun {
     /// launcher reads the app id for its own decisions (runtime, quirks, prefix), so a program loses them only
     /// after the environment is built. `STEAM_COMPAT_DATA_PATH` and `STEAM_COMPAT_INSTALL_PATH` stay: Wine ignores
     /// them and lsteamclient reads only `STEAM_COMPAT_CLIENT_INSTALL_PATH` and the ids above.
-    static let gameIdentityKeys = [EnvKey.steamAppId, EnvKey.steamGameId, "SteamOverlayGameId", "STEAM_COMPAT_APP_ID"]
+    static let gameIdentityKeys = [EnvKey.steamAppId, EnvKey.steamGameId, EnvKey.steamOverlayGameId,
+                                   EnvKey.steamCompatAppId]
 
     /// `env` as the Wine process of a program gets it.
     static func programEnvironment(_ env: [String: String]) -> [String: String] {
@@ -48,8 +49,8 @@ public enum ProgramRun {
         sessionKeys.contains(key) || key.hasPrefix("LC_") || gluonLocationKeys.contains(key)
     }
 
-    private static let sessionKeys: Set<String> = [EnvKey.home, "PATH", "USER", "LOGNAME", "LANG", "TMPDIR",
-                                                   "__CF_USER_TEXT_ENCODING"]
+    private static let sessionKeys: Set<String> = [EnvKey.home, EnvKey.path, EnvKey.user, EnvKey.logname,
+                                                   EnvKey.lang, EnvKey.tmpdir, EnvKey.cfUserTextEncoding]
     private static let gluonLocationKeys: Set<String> = [EnvKey.appSupport, EnvKey.gptkDir, EnvKey.steamPath,
                                                          EnvKey.steamStatusFile]
 }
