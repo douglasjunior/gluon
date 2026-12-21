@@ -20,6 +20,19 @@ public enum ProgramRun {
          EnvKey.steamCompatInstallPath: installPath]
     }
 
+    /// The variables that tell Windows code and lsteamclient "this process is game X". Steam gives them to the game,
+    /// and a launcher of the game's Windows that reads them takes itself for the game (the Rockstar launcher started
+    /// GTA V on `SteamAppId`; lsteamclient registers the process as the game from `SteamAppId`/`SteamGameId`). The
+    /// launcher reads the app id for its own decisions (runtime, quirks, prefix), so a program loses them only
+    /// after the environment is built. `STEAM_COMPAT_DATA_PATH` and `STEAM_COMPAT_INSTALL_PATH` stay: Wine ignores
+    /// them and lsteamclient reads only `STEAM_COMPAT_CLIENT_INSTALL_PATH` and the ids above.
+    static let gameIdentityKeys = [EnvKey.steamAppId, EnvKey.steamGameId, "SteamOverlayGameId", "STEAM_COMPAT_APP_ID"]
+
+    /// `env` as the Wine process of a program gets it.
+    static func programEnvironment(_ env: [String: String]) -> [String: String] {
+        env.filter { !gameIdentityKeys.contains($0.key) }
+    }
+
     /// What the app passes on from its own environment: the user's session (home, login, language, temporary folder,
     /// search path) and the variables that say where Gluon's own files are, which the launcher and the app must
     /// agree on. Nothing else, so a variable of the shell the app was started from (`GLUON_VARIANT`,

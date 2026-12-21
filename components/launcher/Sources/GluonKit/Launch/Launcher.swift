@@ -168,6 +168,7 @@ public enum Launcher {
             if outcome.legacyCompatFailed { otherCauses.append(.legacyCompatNotPlaced) }
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
+        if verb == .runProgram { env = ProgramRun.programEnvironment(env) }
         return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
                         otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }

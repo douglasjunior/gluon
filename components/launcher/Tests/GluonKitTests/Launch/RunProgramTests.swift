@@ -71,9 +71,31 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(read(FileSystem.join(tmp, "server-args")), "-w\n", "the lock and the log outlive the program")
         XCTAssertTrue(programLog.contains("program-output"), programLog)
         XCTAssertEqual(wineEnvironment["WINEPREFIX"], FileSystem.join(compat, "pfx"))
-        XCTAssertEqual(wineEnvironment["SteamAppId"], "7")
+        XCTAssertEqual(wineEnvironment["STEAM_COMPAT_DATA_PATH"], compat, "host-side, Wine ignores it")
         XCTAssertNil(wineEnvironment["GLUON_GAME_DYLD_INSERT_LIBRARIES"], "no overlay for a program")
         XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "last-run.log")), "the game's log is untouched")
+    }
+
+    /// What tells Windows code and lsteamclient "this process is game 7": the Rockstar launcher read SteamAppId and
+    /// started GTA V itself, and lsteamclient registered the launcher's process as the game.
+    func testTheProgramRunsWithNoVariableThatNamesTheGameButTheGameDoes() {
+        installRuntime(.cx)
+        let identity = ["SteamOverlayGameId": "7", "STEAM_COMPAT_APP_ID": "7"]
+        XCTAssertEqual(run(["runprogram", "/p/Launcher.lnk"], env: environment(identity)), 0)
+        for key in ["SteamAppId", "SteamGameId", "SteamOverlayGameId", "STEAM_COMPAT_APP_ID"] {
+            XCTAssertNil(wineEnvironment[key], key)
+        }
+        XCTAssertEqual(run(["waitforexitandrun", "/g/Game.exe"], env: environment(identity)), 0)
+        XCTAssertEqual(wineEnvironment["SteamAppId"], "7", "the game itself still gets its id")
+        XCTAssertEqual(wineEnvironment["SteamGameId"], "7")
+    }
+
+    func testTheLauncherStillUsesTheAppIdForItsOwnDecisions() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        saveGame(exe: "", variant: .cx)
+        installRuntime(.cx)
+        XCTAssertEqual(run(["runprogram", "/p/Launcher.lnk"]), 0, "the game's choice of cx, found by its app id")
+        XCTAssertEqual(wineEnvironment["WINEPREFIX"], FileSystem.join(compat, "pfx"))
     }
 
     func testAProgramThatCannotBeStartedEndsTheLaunchWithoutWaitingForTheServer() {

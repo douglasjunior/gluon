@@ -57,6 +57,15 @@ Steam's `gluon_proton` links to.
   temporary folder, search path) and where Gluon's files are (`ProgramRun.passesOn`, an allow-list), so a variable of
   the shell that started the app (`GLUON_VARIANT`, `GLUON_RUNTIME_ROOT`, `WINEDEBUG`, `DYLD_*`) cannot move the
   program off the game's runtime or settings.
+- **A program is not the game.** The launcher reads the app id for its own decisions (variant, quirks, prefix), but
+  the Wine process of a program gets no variable that says "this is game X": `SteamAppId`, `SteamGameId`,
+  `SteamOverlayGameId` and `STEAM_COMPAT_APP_ID` are removed from its environment after it is built
+  (`ProgramRun.gameIdentityKeys`, the single owner). Measured with the Rockstar Games Launcher opened from Home before
+  this: it logged "Creating Steam min mode launch / Steam App Id: 271590", tried to start GTA V (error 7002.1) and
+  exited, and Steam's console log showed "Game process added: AppID 271590" for the launcher's pid, because
+  lsteamclient (`SteamAppId`, `SteamGameId`) registered it as the game. `STEAM_COMPAT_DATA_PATH` and
+  `STEAM_COMPAT_INSTALL_PATH` stay: Wine ignores them, and lsteamclient reads only `STEAM_COMPAT_CLIENT_INSTALL_PATH`
+  (Proton source, which the launcher sets for the game and for the program alike).
 - **What Home lists.** The programs in the game's prefix as Windows lists them: the Start menu shortcuts of all users
   and of each real profile, then the Desktop, without shortcuts named `Uninstall...`, one
   entry per title. "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without
