@@ -242,10 +242,11 @@ Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll
 ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
 [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's
 `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and
-SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll` and `SteamService.exe`
+SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll`, `SteamService.exe` and `iscriptevaluator.exe`
 in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came from). The enabler runs
 `SteamService.exe` from there for Steam's CEG steps ([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md));
-nothing copies it.
+nothing copies it. The launcher runs `iscriptevaluator.exe` from there when Steam asks for its own, which macOS Steam
+does not ship ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
 `./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
 
 The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains

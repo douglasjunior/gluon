@@ -77,7 +77,7 @@ public enum Launcher {
     private struct Prepared {
         var wine: [String]
         var args: [String]
-        /// Set when a quirk replaced the program; the replacement runs from its own folder.
+        /// Set when a quirk or the evaluator replacement decided the folder the program runs from.
         var replacedExeFolder: String?
         var env: [String: String]
         /// The game as this run starts it; nil unless this is the game itself and Gluon can describe it.
@@ -93,7 +93,8 @@ public enum Launcher {
         do {
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
             guard verb.logsAndLocksRuntime else {
-                return runDirect(prepared.wine + prepared.args, env: prepared.env, ctx: ctx, ops: ops)
+                return runDirect(prepared.wine + prepared.args, env: prepared.env,
+                                 cwd: prepared.replacedExeFolder, ctx: ctx, ops: ops)
             }
             try ops.createDirectories(ctx.appSupportDir)
             var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: command(verb, prepared, ctx: ctx),
@@ -147,6 +148,12 @@ public enum Launcher {
         // A program of the game's Windows is no game: the quirk that replaces the game's launcher must not replace it.
         let replaced = verb == .runProgram ? nil : Quirks.replaceExe(env: ctx.env, args: originalArgs, ops: ops)
         var args = replaced?.args ?? originalArgs
+        var cwd = replaced?.cwd
+        // Steam's install script evaluator, which macOS Steam does not ship (ADR 0072).
+        if verb == .run, let evaluator = InstallScriptEvaluator.replacement(args: args, appSupport: ctx.appSupportDir,
+                                                                           ops: ops) {
+            (args, cwd) = (evaluator.args, evaluator.cwd)
+        }
         // The game's own switches, from its quirk; a program of its Windows (`runprogram`) and the other verbs get none.
         if verb == .waitForExitAndRun {
             TipAnnouncement.announce(env: ctx.env, appSupport: ctx.appSupportDir, ops: ops)
@@ -169,7 +176,7 @@ public enum Launcher {
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
         }
         if verb == .runProgram { env = ProgramRun.programEnvironment(env) }
-        return Prepared(wine: wine, args: args, replacedExeFolder: replaced?.cwd, env: env, game: game,
+        return Prepared(wine: wine, args: args, replacedExeFolder: cwd, env: env, game: game,
                         otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }
 
@@ -182,9 +189,14 @@ public enum Launcher {
     }
 
     /// `run` / `runinprefix`: Wine inherits the launcher's output.
-    private static func runDirect(_ cmd: [String], env: [String: String], ctx: Context, ops: Ops) -> Int32 {
-        if ops.dryRun { return report(DryRunReport(ctx: ctx, env: env, cmd: cmd, actions: ops.actions)) }
-        return Spawn.run(cmd, env: env)
+    private static func runDirect(_ cmd: [String], env: [String: String], cwd: String?, ctx: Context,
+                                  ops: Ops) -> Int32 {
+        if ops.dryRun {
+            var dryRun = DryRunReport(ctx: ctx, env: env, cmd: cmd, actions: ops.actions)
+            dryRun.cwd = cwd
+            return report(dryRun)
+        }
+        return Spawn.run(cmd, env: env, cwd: cwd)
     }
 
     /// The game's log (GLUON_LOG_FILE moves it), or the program's: a program never writes into the game's log.

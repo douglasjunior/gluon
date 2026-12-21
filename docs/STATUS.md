@@ -337,6 +337,16 @@ varargs exit thunks break `secur32`'s TLS handshake (Wine for `arm64` is built w
 as closed while its 32-bit launcher handed over to the 64-bit game, which the bridge's wait for every game process
 fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
+### Install scripts (GTA V and every game with one)
+
+Steam's install script evaluator failed on every launch because macOS Steam ships no `iscriptevaluator.exe`; setup now
+fetches Valve's copy and the launcher runs it in the game's prefix
+([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)). Validated through Steam on GTA V: no
+failure in `console_log.txt`, and `InstallFolderSteam`, the Rockstar `Steam\SDK` and `Steam\Launcher` keys and the
+redistributable keys are in the prefix. Not validated: that the Rockstar Games Launcher then offers cloud saves, other
+games' scripts, a Steam that ships its own evaluator. Needs `./scripts/fetch-legacycompat.sh` (or Gluon.app's setup)
+to have run once after updating.
+
 ### GTA V on the `arm64` variant
 
 Four causes, each measured through Steam on an Apple M5 with GTA V Legacy (271590). The Rockstar Games Launcher
