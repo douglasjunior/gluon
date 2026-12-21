@@ -64,7 +64,8 @@ struct GameCard: View {
     /// The programs installed in the game's Windows, such as its launcher, and any other program in it. Hidden for a
     /// game that never ran, which has no Windows yet.
     @ViewBuilder private var programsRow: some View {
-        if let programs = model.programs[game.id] {
+        if model.hasPrefix(game.id) {
+            let programs = model.programs[game.id] ?? []
             let caption = Text("Open a program installed in this game's Windows, such as its launcher's settings.")
             OptionRow(title: Text("Other programs"), caption: caption) {
                 Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open...")) {

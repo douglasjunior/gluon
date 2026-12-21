@@ -97,9 +97,12 @@ final class AppModel: ObservableObject {
     @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
     /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
     @Published var gameStates: [String: GameState] = [:]
-    /// The programs each game's Windows lists, by Steam app id; a game without a prefix has no entry
-    /// (`AppModel+Programs`).
+    /// The games that have a Windows (a prefix), by Steam app id (`AppModel+Programs`).
+    @Published var gamesWithPrefix: Set<String> = []
+    /// The programs each of those Windows lists, by Steam app id; empty until its first scan ends.
     @Published var programs: [String: [PrefixProgram]] = [:]
+    /// The scan of `programs` under way; a newer one cancels it, so an older result never replaces a newer one.
+    var programScan: Task<Void, Never>?
     /// The games with a program Gluon opened that has not ended yet: one at a time per game, because two launchers
     /// starting together would set the same prefix up twice and truncate the same `last-program.log`.
     @Published var gamesWithProgramRunning: Set<String> = []

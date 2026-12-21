@@ -5,22 +5,20 @@ import GluonKit
 /// Opening another program in a game's Windows from Home (ADR 0069): what the game's prefix lists, and the start.
 extension AppModel {
     /// A game that ran has a prefix; one that never did has none, and Home offers nothing for it.
-    func hasPrefix(_ appId: String) -> Bool { programs[appId] != nil }
+    func hasPrefix(_ appId: String) -> Bool { gamesWithPrefix.contains(appId) }
 
-    /// Re-reads the programs of every game's prefix, off the main thread: a prefix holds many folders.
+    /// Looks for every game's prefix, then reads their programs off the main thread: a prefix holds many folders.
     func refreshPrograms() {
-        let library = SteamLibrary(steamSupport: paths.steamSupport)
-        let ids = games.map(\.id)
-        Task {
-            programs = await Task.detached(priority: .utility) {
-                var found: [String: [PrefixProgram]] = [:]
-                for id in ids {
-                    guard let installation = library.installation(ofAppID: id),
-                          let prefix = GamePrefix(compatData: installation.compatData.path) else { continue }
-                    found[id] = PrefixProgramFinder(prefix: URL(fileURLWithPath: prefix.path)).programs()
-                }
-                return found
+        var prefixes: [String: String] = [:]
+        for game in games { prefixes[game.id] = prefix(of: game.id)?.prefix.path }
+        gamesWithPrefix = Set(prefixes.keys)
+        programScan?.cancel()
+        programScan = Task {
+            let found = await Task.detached(priority: .utility) {
+                prefixes.mapValues { PrefixProgramFinder(prefix: URL(fileURLWithPath: $0)).programs() }
             }.value
+            guard !Task.isCancelled else { return }
+            programs = found
         }
     }
 
