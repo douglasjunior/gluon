@@ -2,8 +2,8 @@ import XCTest
 @testable import GluonKit
 
 final class GameTipTests: XCTestCase {
-    func testGtaHasTheWindowedModeTip() {
-        XCTAssertEqual(GameTips.tips(for: "271590").map(\.id), ["windowed-mode"])
+    func testGtaHasItsTwoTipsInOrder() {
+        XCTAssertEqual(GameTips.tips(for: "271590").map(\.id), ["windowed-mode", "rockstar-cloud-saves"])
         XCTAssertEqual(GameTips.tips(for: "1"), [])
     }
 

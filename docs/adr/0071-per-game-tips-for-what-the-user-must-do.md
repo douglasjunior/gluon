@@ -37,7 +37,14 @@ Chosen option: "tips in the quirk table".
   name and the tips. "Got it, don't show again" records them as dismissed (`dismissedTips`, the app's field) and clears
   them from the pending ones. Closing the sheet any other way keeps them pending, so they come back the next time the
   app runs or the game starts with the app closed.
-- **On Home** the game's card always lists the game's tips, dismissed or not.
+- **On Home** a game that has tips shows a "Show tips" button on its card, which opens a dialog listing all of the
+  game's tips, dismissed or not, to read, with a Close button. They are not listed inline: a card already carries the
+  runtime, programs and reset options.
+
+The first tips are GTA V's (271590): keep the game windowed, and choose "Enable Cloud Saves" when the Rockstar
+launcher asks (it asks only while `Documents/Rockstar Games/GTA V/Profiles` is empty; otherwise "Reset this game's
+Windows" on Home brings the question back). A tip added later is shown once at the next start even to a user who
+dismissed the earlier ones, because the dismissal is per id.
 
 ### Consequences
 

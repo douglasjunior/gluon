@@ -38,6 +38,11 @@ enum Quirks {
         "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"], tips: [
             // The picture goes black in fullscreen (STATUS.md, known issue); only the user can change the window mode.
             GameTip(id: "windowed-mode", text: "Keep the game in windowed mode. In fullscreen the picture goes black."),
+            // The launcher asks about cloud saves only while Documents/Rockstar Games/GTA V/Profiles is empty.
+            GameTip(id: "rockstar-cloud-saves", text: """
+                To get your Rockstar cloud saves back, choose "Enable Cloud Saves" when the Rockstar launcher asks at \
+                the start. If it no longer asks, use "Reset this game's Windows" on the Home screen.
+                """),
         ]),
     ]
 

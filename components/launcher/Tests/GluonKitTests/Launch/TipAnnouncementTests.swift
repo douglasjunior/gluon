@@ -20,22 +20,27 @@ final class TipAnnouncementTests: XCTestCase {
 
     func testTheStartRecordsTheTipsAndOpensGluonAppInTheBackground() {
         XCTAssertEqual(announce(gta), [["/usr/bin/open", "-g", "-b", GluonApp.bundleIdentifier]])
-        XCTAssertEqual(state().pendingTips, ["windowed-mode"])
+        XCTAssertEqual(state().pendingTips, ["windowed-mode", "rockstar-cloud-saves"])
     }
 
     func testADismissedTipIsNeitherPendingNorShownAgainButANewOneIs() {
         var dismissed = GameState()
         dismissed.dismissTips(["windowed-mode"])
         try! dismissed.save(appSupport: support, appId: "271590", ops: testOps(stderr: { _ in }))
-        XCTAssertEqual(announce(gta), [], "nothing to show, Gluon.app stays closed")
-        XCTAssertEqual(state().pendingTips, [])
+        XCTAssertEqual(announce(gta), [["/usr/bin/open", "-g", "-b", GluonApp.bundleIdentifier]],
+                       "the tip added later is shown to a user who dismissed the first")
+        XCTAssertEqual(state().pendingTips, ["rockstar-cloud-saves"])
         XCTAssertEqual(state().dismissedTips, ["windowed-mode"])
+        dismissed.dismissTips(["rockstar-cloud-saves"])
+        try! dismissed.save(appSupport: support, appId: "271590", ops: testOps(stderr: { _ in }))
+        XCTAssertEqual(announce(gta), [], "nothing left to show, Gluon.app stays closed")
+        XCTAssertEqual(state().pendingTips, [])
     }
 
     func testAPendingTipTheUserHasSinceDismissedIsClearedAtTheNextStart() {
         var stale = GameState()
         stale.pendingTips = ["windowed-mode"]
-        stale.dismissedTips = ["windowed-mode"]
+        stale.dismissedTips = ["windowed-mode", "rockstar-cloud-saves"]
         try! stale.save(appSupport: support, appId: "271590", ops: testOps(stderr: { _ in }))
         XCTAssertEqual(announce(gta), [])
         XCTAssertEqual(state().pendingTips, [])

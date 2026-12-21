@@ -382,8 +382,12 @@ that the Trash receives the prefixes, and the probe for a running `wineserver` (
 of a program is described in [CONFIGURATION.md](CONFIGURATION.md#open-another-program-in-a-games-windows).
 
 Known issue: in fullscreen the game's picture goes black (reported while testing, not diagnosed). The game's quirk
-carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)); neither the tip's
-sheet nor its row on Home has been seen in the running app.
+carries a tip to keep it windowed ([0071](adr/0071-per-game-tips-for-what-the-user-must-do.md)), and a second one
+about cloud saves; neither the start-time sheet nor the card's "Show tips" dialog has been seen in the running app.
+
+Cloud saves: the Rockstar launcher asks whether to enable them only while `Documents/Rockstar Games/GTA V/Profiles` is
+empty. After the install-script fix (`InstallFolderSteam`), answering Enable made it download the user's saves
+(measured through the launcher's prompt). Not validated: "Reset this game's Windows" as the way to get the prompt back.
 
 The launcher's tray icon did nothing when clicked: macOS 27 reports a click count of 1 for every press on a status
 item, and the launcher opens its window only on `WM_LBUTTONDBLCLK`. `winemac-tray-double-click.patch` (both variants)

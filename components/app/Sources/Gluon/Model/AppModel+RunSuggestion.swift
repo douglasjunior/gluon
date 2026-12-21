@@ -108,6 +108,13 @@ extension AppModel {
         refreshGameStates()
     }
 
+    /// The card's "Show tips": every tip of the game, dismissed or not, to read.
+    func showTips(appId: String, gameName: String) {
+        let tips = GameTips.tips(for: appId)
+        guard !tips.isEmpty else { return }
+        presented = .tipsList(TipsOffer(id: appId, gameName: gameName, tips: tips))
+    }
+
     /// Closing the sheet any other way keeps the tips pending: they come back the next time the app runs.
     func closeTips(_ offer: TipsOffer) { closeOffer(.tips(offer)) }
 

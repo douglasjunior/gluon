@@ -233,7 +233,8 @@ keep the game in windowed mode, because in fullscreen the picture goes black). T
 - When the game starts through Steam, the launcher records the tips the user has not dismissed in `games/<appid>.json`
   (`pendingTips`) and opens Gluon.app in the background; the game starts at once, whatever Gluon.app does.
 - Gluon.app shows them in a sheet. "Got it, don't show again" dismisses them (`dismissedTips`, by id, so a tip added
-  later is shown); closing the sheet keeps them pending. The game's card in Home always lists its tips.
+  later is shown); closing the sheet keeps them pending. A game with tips has a "Show tips" button on its card in Home,
+  which opens a dialog with all of them, dismissed or not.
 - `GLUON_NO_QUIRKS=1` records no tips. Translations are the tip's English text in `pt-BR.lproj/Localizable.strings`.
 
 ## Valve's legacycompat files

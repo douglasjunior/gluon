@@ -33,6 +33,8 @@ enum Presented: Equatable {
     case runtimeOffer(RuntimeOffer)
     /// What the user has to do themselves before the game works, shown at the game's first start.
     case gameTips(TipsOffer)
+    /// All of a game's tips, opened from its card to read.
+    case tipsList(TipsOffer)
     /// "Switch how this game runs?", before a game's runtime changes.
     case variantChange(VariantChange)
     /// A program of a game's Windows cannot open until the runtime the game runs on is downloaded.

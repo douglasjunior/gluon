@@ -308,3 +308,25 @@ struct GameTipList: View {
         }
     }
 }
+
+/// A game's tips, opened from its card: only to read.
+struct GameTipsListDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: TipsOffer
+
+    var body: some View {
+        Modal(width: 480) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("Tips for %@", offer.gameName))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                GameTipList(tips: offer.tips)
+                HStack {
+                    Spacer()
+                    Button("Close") { model.presented = nil }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}

@@ -30,13 +30,13 @@ struct GameCard: View {
         }
     }
 
-    /// What the user has to do themselves for this game, dismissed or not.
+    /// What the user has to do themselves for this game, in a dialog.
     @ViewBuilder private var tipsRow: some View {
-        let tips = GameTips.tips(for: game.id)
-        if !tips.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Tips").font(.system(size: 13)).foregroundColor(Theme.text1)
-                GameTipList(tips: tips)
+        if !GameTips.tips(for: game.id).isEmpty {
+            OptionRow(title: Text("Tips"), caption: Text("What only you can do for this game to work.")) {
+                Button { model.showTips(appId: game.id, gameName: game.name) } label: {
+                    Label("Show tips", systemImage: "lightbulb")
+                }.buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
             }.padding(.top, 6)
         }
     }

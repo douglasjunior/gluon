@@ -340,3 +340,7 @@
 "The game keeps starting meanwhile. You can read this again on the game's card in Home." = "O jogo continua abrindo enquanto isso. Você pode ler isto de novo no card do jogo, na Home.";
 "Got it, don't show again" = "Entendi, não mostrar de novo";
 "Tips" = "Dicas";
+"What only you can do for this game to work." = "O que só você pode fazer para este jogo funcionar.";
+"Show tips" = "Ver dicas";
+"Tips for %@" = "Dicas para %@";
+"To get your Rockstar cloud saves back, choose \"Enable Cloud Saves\" when the Rockstar launcher asks at the start. If it no longer asks, use \"Reset this game's Windows\" on the Home screen." = "Para recuperar seus saves da nuvem da Rockstar, escolha \"Enable Cloud Saves\" quando o launcher da Rockstar perguntar no início. Se ele não perguntar mais, use \"Redefinir o Windows deste jogo\" na tela Home.";
