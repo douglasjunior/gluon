@@ -394,7 +394,8 @@ Validated through the real app and Steam (seen on screen):
 - The tips sheet at the game's start (Gluon.app opened with a pending tip), the **Show tips** dialog and the pt-BR texts.
 - The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
 - The install script runs and writes `InstallFolderSteam`.
-- The Rockstar launcher installs on a new prefix (three of three, with an earlier build of the timer fix).
+- The Rockstar launcher installs on a new prefix (four of four: three with an earlier build of the timer fix, one with
+  the committed patch).
 - Cloud saves download after answering the launcher's prompt.
 - A click that activates the game's window leaves its picture shown.
 - Story Mode loads a save and runs at 41 to 47 fps indoors with the `SMCChecks` option from the quirk, windowed, while
