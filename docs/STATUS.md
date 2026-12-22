@@ -375,13 +375,13 @@ Cloud saves: the Rockstar launcher asks to enable them at the game's start, only
 `Documents/Rockstar Games/GTA V/Profiles` is empty, and answering Enable downloads them. Its settings list no installed
 titles, so they are no place to enable them.
 
-An upload after play can fail with `HTTP Code: 400, Reason: 18` (`socialclub_launcher.log`, "Cloud Sync Error"). That is
-not the server's answer: by its disassembly, `socialclub.dll` reports every local failure as 400, and reason 18 is a
-failed send of the request body, on a connection it opens for that request alone. On `arm64`, Wine completes the rest of
-a short non-blocking send in the background and wrote its status to an address that depends on the size of the rest; the
-write faults for 3 of 16 alignments, and the `select()` the thread waits in fails. `ntdll-short-write-status-alignment.patch`
-aligns it, checked by `socket_short_write_test.c` in `smoke.sh`. That this was the cause of the launcher's failures is
-inferred: an upload in the game that would have hit the fault has not been observed with the fix.
+Uploading a save after play needs `ntdll-short-write-status-alignment.patch` on `arm64`. Wine completes the rest of a
+short non-blocking send in the background and wrote its status to an address that depends on the size of the rest; the
+write faults for 3 of 16 alignments, and the `select()` the launcher's network thread waits in fails. The launcher then
+shows "Cloud Sync Error" (`HTTP Code: 400, Reason: 18` in `socialclub_launcher.log`), which is its own code for a failed
+send, not the server's answer. Without the patch the same save failed to upload two of two times; with it, two of two
+uploads passed, each with short writes whose old address would have faulted. `socket_short_write_test.c` in `smoke.sh`
+checks it.
 
 Known issue, both variants: when the peer ends its side of a connection, `select()` also reports the socket in
 `exceptfds`, which Windows keeps for failed connects and out-of-band data. macOS's `poll()` returns `POLLPRI` at the end
@@ -404,7 +404,8 @@ Validated through the real app and Steam (seen on screen):
 - The install script runs and writes `InstallFolderSteam`.
 - The Rockstar launcher installs on a new prefix (four of four: three with an earlier build of the timer fix, one with
   the committed patch).
-- Cloud saves download after answering the launcher's prompt.
+- Cloud saves download after answering the launcher's prompt, and a save made in the game uploads after quitting from its
+  menu.
 - A click that activates the game's window leaves its picture shown.
 - Story Mode loads a save and runs at 41 to 47 fps indoors with the `SMCChecks` option from the quirk, windowed, while
   the Mac was also compiling; the keyboard moves the character.
@@ -416,7 +417,6 @@ Not validated:
 - The tips sheet while Gluon.app is already running.
 - `cx`, for all of the above.
 - The program failure dialog.
-- The save upload after play.
 - Free roam and long play.
 
 Grand Theft Auto IV (12210) uses the same launcher: its install script, the launcher and the sign-in work on `arm64`,
