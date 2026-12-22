@@ -343,7 +343,8 @@ macOS Steam ships no `iscriptevaluator.exe`, so the launcher runs Valve's copy, 
 prefix ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md); what Steam runs:
 [spec](STEAM-INTEGRATION-SPEC.md#install-script-evaluator)). On a Mac set up before that fetch existed,
 `./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and
-writes `InstallFolderSteam`. Not validated: other games' scripts, and a Steam that ships its own evaluator.
+writes `InstallFolderSteam`, on a new prefix too; Grand Theft Auto IV's (12210) runs without an error. Not validated:
+other games' scripts, and a Steam that ships its own evaluator.
 
 ### GTA V on the `arm64` variant
 
@@ -385,26 +386,33 @@ The launcher's tray icon opens its window only on a double click, which macOS 27
 Validated through the real app and Steam (seen on screen):
 
 - **Other programs** lists the Rockstar launcher's shortcut and opens it alone with its full UI, and Steam does not take
-  it for the game.
+  it for the game. The same command opens it with Steam closed.
 - The `gluon runprogram` process ends when the prefix empties.
-- The tips sheet at the game's start (Gluon.app opened with a pending tip) and the **Show tips** dialog.
+- **Reset this game's Windows** refuses while a program runs in the prefix, then moves both prefixes to the Trash, keeps
+  the runtime choice, and the next start builds a new prefix. The prefix put back from the Trash works, with its Rockstar
+  sign-in and saves.
+- The tips sheet at the game's start (Gluon.app opened with a pending tip), the **Show tips** dialog and the pt-BR texts.
 - The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
 - The install script runs and writes `InstallFolderSteam`.
 - The Rockstar launcher installs on a new prefix (three of three, with an earlier build of the timer fix).
 - Cloud saves download after answering the launcher's prompt.
+- A click that activates the game's window leaves its picture shown.
+- Story Mode loads a save and runs at 41 to 47 fps indoors with the `SMCChecks` option from the quirk, windowed, while
+  the Mac was also compiling; the keyboard moves the character.
+- A double click on the tray icon shows the launcher's window, behind the game's.
 
 Not validated:
 
-- **Reset this game's Windows**, also as the way to get the cloud saves prompt back.
-- Opening a program with Steam closed.
+- The cloud saves prompt on the start after a reset (it needs a sign-in on the new prefix).
 - The tips sheet while Gluon.app is already running.
-- The pt-BR texts in the running app.
-- The tray double-click patch as it is now.
 - `cx`, for all of the above.
-- The program failure dialog, and the Home and dialog code as it is now: the runs above used an earlier build of the app
-  and launcher, and unit tests cover only part of the difference.
+- The program failure dialog.
 - The save upload after play.
-- Free roam, long play with the `SMCChecks` option, and GTA IV (12210) through the same launcher.
+- Free roam and long play.
+
+Grand Theft Auto IV (12210) uses the same launcher: its install script, the launcher and the sign-in work on `arm64`,
+then the fullscreen window of `GTAIV.exe` stayed black for over two minutes at about 100% CPU in the game's own code. Not
+diagnosed.
 
 ## User actions
 
