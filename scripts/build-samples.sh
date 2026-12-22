@@ -24,7 +24,7 @@ readonly SAMPLES=(
   "text_metrics:64:gdi32,user32:" "fullscreen_crash:64:gdi32,user32:windows" "media:64:mfplat,mfreadwrite,mfuuid,ole32:"
   "debug_overflow:64::" "debugger_env:64::" "debug_registers:64::" "mshtml:64:ole32,oleaut32,user32:"
   "mshtml:32:ole32,oleaut32,user32:" "steam_launcher_chain:64:advapi32:" "x87_callee_saved:64::"
-  "x87_callee_saved:32::" "module_path:64::" "paint_timer:64:user32:"
+  "x87_callee_saved:32::" "module_path:64::" "paint_timer:64:user32:" "socket_short_write:64:ws2_32:"
   # The placed memory samples (see d3d11_placed_memory_test.c): the second one loads a DLL without NX_COMPAT late.
   "d3d11_placed_memory:32:d3d11,dxgi:nonx"
   "d3d11_placed_memory:32:d3d11,dxgi:nx+-DLATE_LOAD:d3d11_placed_memory_late" "nx_incompatible_module:32::dll+nonx"
