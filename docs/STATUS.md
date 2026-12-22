@@ -36,7 +36,7 @@ tested.
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
   ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
   ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler picks its anchor file by the `LC_UUID` of Steam's
-  `steamclient.dylib` and is validated on build 1797451042
+  `steamclient.dylib` and is validated on builds 1797451042 and 1797911173
   ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)); the values that instructions show are read from the
   code. A Steam build without an anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) shows a notice in the
   app.
