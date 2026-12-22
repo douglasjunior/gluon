@@ -349,8 +349,8 @@ writes `InstallFolderSteam`. Not validated: other games' scripts, and a Steam th
 
 GTA V Legacy (271590) needs four fixes, each for a cause measured through Steam on an Apple M5:
 
-- The Rockstar Games Launcher installer writes past the end of a heap block: a heap tail flag for
-  `Rockstar-Games-Launcher.exe` (`patches/wine-arm64/rockstar-launcher-heap-tail.patch`).
+- The Rockstar Games Launcher installer repaints without end, and Wine never let its timer through, so it hung after
+  finishing its work ([0074](adr/0074-expired-timers-wait-for-one-paint.md), both variants).
 - The launcher's pages come from a Chromium child process that presents into a window of the launcher
   ([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)).
 - winemac hides DXMT's view when the game window paints through GDI, which left it black on focus
@@ -360,7 +360,8 @@ GTA V Legacy (271590) needs four fixes, each for a cause measured through Steam 
 
 BattlEye cannot run (no kernel driver under Wine), so the game's quirk adds Rockstar's `-nobattleye` switch for Story
 Mode. Ruled out by measurement for the black window and the low frame rate: the Steam overlay, Proton's
-`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. On `cx` the installer stops at 0% CPU, not diagnosed.
+`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. On `cx` the installer stopped at 0% CPU, not
+diagnosed and not tried since the timer fix.
 
 The Rockstar launcher started from Steam runs the game at once, blocks its window meanwhile and exits with it. Home
 opens it alone from the game's card ([open another program](CONFIGURATION.md#open-another-program-in-a-games-windows)),
@@ -389,6 +390,7 @@ Validated through the real app and Steam (seen on screen):
 - The tips sheet at the game's start (Gluon.app opened with a pending tip) and the **Show tips** dialog.
 - The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
 - The install script runs and writes `InstallFolderSteam`.
+- The Rockstar launcher installs on a new prefix (three of three, with an earlier build of the timer fix).
 - Cloud saves download after answering the launcher's prompt.
 
 Not validated:

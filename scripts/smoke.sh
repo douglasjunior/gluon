@@ -564,6 +564,8 @@ main() {
     gluon_wined3d cmd /c ver
   run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
     gluon_wined3d "$SAMPLES/text_metrics_test.exe"
+  run_check "a window that repaints without end still gets its timers" 1 "" \
+    gluon_wined3d "$SAMPLES/paint_timer_test.exe"
   run_check "GStreamer decodes MPEG-1 video and MP2 audio (Media Foundation)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \

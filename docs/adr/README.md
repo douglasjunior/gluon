@@ -86,3 +86,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0070](0070-reset-a-games-windows-to-the-trash.md) | Resetting a game's Windows moves its prefixes to the Trash | Proposed | 2026-12-20 |
 | [0071](0071-per-game-tips-for-what-the-user-must-do.md) | Per-game tips for what the user must do | Proposed | 2026-12-20 |
 | [0072](0072-run-steams-install-script-evaluator-from-gluons-copy.md) | Steam's install script evaluator runs from Gluon's copy of Valve's file | Proposed | 2026-12-20 |
+| [0074](0074-expired-timers-wait-for-one-paint.md) | An expired timer waits for one WM_PAINT at most | Proposed | 2026-12-21 |
