@@ -18,7 +18,8 @@ The commands and file formats below are in [references/steam-automation.md](refe
    - macOS Accessibility for the Claude app (System Settings, Privacy & Security, Accessibility), so synthetic clicks and
      keys reach Steam and Wine windows. Check it yourself; never assume it is on.
    - Permission to accept the EULAs of the games on the list, and how many games may be installed at once.
-3. Start Steam with the enabler (try-out mode) after syncing the anchors from the runtime; a Steam started without it
+3. Start Steam with the enabler (try-out mode, with the steam-validation skill's `clean_env` command, which keeps your
+   shell's environment out of Steam and its minidumps) after syncing the anchors from the runtime; a Steam started without it
    answers "Invalid platform" to installs and has no Compatibility tab. Confirm every feature is `ok` in
    `steam-status.jsonl`.
 

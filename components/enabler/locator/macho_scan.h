@@ -105,6 +105,17 @@ bool macho_decode_ldr_x_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uin
 bool macho_decode_ldr_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
 /* STR Wt, [Xn, #imm] (unsigned offset); out_offset is the byte offset. */
 bool macho_decode_str_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* STR Xt, [Xn, #imm] (unsigned offset); out_offset is the byte offset. */
+bool macho_decode_str_x_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* LDRSW Xt, [Xn, #imm] and LDRSB Wt, [Xn, #imm] (unsigned offset); out_offset is the byte offset. */
+bool macho_decode_ldrsw_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+bool macho_decode_ldrsb_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* LDUR Xt, [Xn, #imm] with a positive offset. */
+bool macho_decode_ldur_x(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset);
+/* SUB Xd, Xn, #imm (unshifted). */
+bool macho_decode_sub_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm);
+/* AND Xd, Xn, #~1: the pointer without the tag in its bit 0. */
+bool macho_decode_clear_bit0(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn);
 /* CMP Wn, #imm (SUBS WZR, Wn, #imm12, unshifted). */
 bool macho_decode_cmp_w_imm(uint32_t insn, uint8_t *out_rn, uint32_t *out_imm);
 /* TBNZ Rt, #bit, label: the register and the bit tested. */

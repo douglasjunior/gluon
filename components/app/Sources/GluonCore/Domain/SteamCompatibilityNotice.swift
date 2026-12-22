@@ -15,27 +15,19 @@ public struct SteamCompatibilityNotice: Equatable {
         }
     }
 
-    public enum Cause: Equatable {
-        case unvalidatedSteamBuild(installed: String, validated: String?)
-        case failureOnValidatedBuild(build: String)
-        case unknownSteamBuild(validated: String?)
-    }
-
     public var failedFeatures: [EnablerFeature]
     public var missingInterfaces: [MissingInterfaceItem]
-    public var cause: Cause
+    /// `nil` when the enabler could not say which build is running.
+    public var steamBuild: SteamBuild?
 
-    public init(failedFeatures: [EnablerFeature], missingInterfaces: [MissingInterfaceItem], cause: Cause) {
+    public init(failedFeatures: [EnablerFeature], missingInterfaces: [MissingInterfaceItem], steamBuild: SteamBuild?) {
         self.failedFeatures = failedFeatures
         self.missingInterfaces = missingInterfaces
-        self.cause = cause
+        self.steamBuild = steamBuild
     }
 
-    public static func make(
-        status: SteamCompatibilityStatus,
-        games: [GameEntry],
-        validatedBuild: String? = nil
-    ) -> SteamCompatibilityNotice? {
+    /// A notice only when something failed, on a tested build or not.
+    public static func make(status: SteamCompatibilityStatus, games: [GameEntry]) -> SteamCompatibilityNotice? {
         let failed = status.failedFeatures.map(\.feature)
         guard !failed.isEmpty || !status.missingInterfaces.isEmpty else { return nil }
 
@@ -50,19 +42,10 @@ public struct SteamCompatibilityNotice: Equatable {
             return MissingInterfaceItem(game: ref, interfaceName: item.interfaceName)
         }
 
-        let cause: Cause
-        switch (status.steamBuild, validatedBuild) {
-        case let (installed?, validated) where installed == validated:
-            cause = .failureOnValidatedBuild(build: installed)
-        case let (installed?, validated):
-            cause = .unvalidatedSteamBuild(installed: installed, validated: validated)
-        case let (nil, validated):
-            cause = .unknownSteamBuild(validated: validated)
-        }
         return SteamCompatibilityNotice(
             failedFeatures: failed,
             missingInterfaces: missing,
-            cause: cause
+            steamBuild: status.steamBuild
         )
     }
 }

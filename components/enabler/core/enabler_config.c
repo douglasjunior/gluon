@@ -73,7 +73,6 @@ void enabler_config_load(EnablerConfig *cfg, const char *exec_path) {
     load_env_paths(cfg);
     copy_str(cfg->disable_list, sizeof(cfg->disable_list), getenv("GLUON_ENABLER_DISABLE"));
     copy_str(cfg->log_setting, sizeof(cfg->log_setting), getenv("GLUON_ENABLER_LOG"));
-    copy_str(cfg->steam_build, sizeof(cfg->steam_build), "unknown");
     resolve_steamclient_path(cfg, exec_path);
 }
 

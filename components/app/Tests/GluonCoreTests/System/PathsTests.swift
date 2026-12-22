@@ -63,12 +63,9 @@ final class PathsTests: XCTestCase {
         XCTAssertEqual(paths.runtimeDir(.arm64).path, layout.runtimeDir(.arm64))
     }
 
-    func testAnchorsDirIsTheInstalledToolsUnlessOverridden() throws {
+    func testInstalledAnchorsDirCanBeOverridden() throws {
         let home = try makeHome()
-        let paths = Paths(home: home)
-        XCTAssertEqual(paths.shippedAnchorsDir(env: [:]), paths.toolDir.appendingPathComponent("share/gluon/anchors"))
         let custom = home.appendingPathComponent("custom-anchors").path
-        XCTAssertEqual(paths.shippedAnchorsDir(env: ["GLUON_ENABLER_ANCHORS_DIR": custom]).path, custom)
         setenv("GLUON_ENABLER_ANCHORS_DIR", custom, 1)
         defer { unsetenv("GLUON_ENABLER_ANCHORS_DIR") }
         XCTAssertEqual(Paths(home: home).installedAnchorsDir.path, custom)

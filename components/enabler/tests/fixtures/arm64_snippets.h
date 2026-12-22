@@ -198,7 +198,79 @@ static const uint32_t k_tool_loop_insns[] = {
     0x54fffeebu, /* b.lt (the loop) */
     0xd65f03c0u, /* ret */
 };
-enum { TOOL_LOOP_VALIDATOR_BL = 6, TOOL_LOOP_INDEX_ADD = 7, TOOL_LOOP_STRIDE_ADD = 9 };
+enum {
+    TOOL_LOOP_INDEX_ZERO = 1,
+    TOOL_LOOP_ELEMS_LOAD = 2,
+    TOOL_LOOP_VALIDATOR_BL = 6,
+    TOOL_LOOP_INDEX_ADD = 7,
+    TOOL_LOOP_COUNT_LOAD = 8,
+    TOOL_LOOP_STRIDE_ADD = 9,
+};
+
+/* The reads of one request in the dispatcher of WebUI messages, whose request object is at sp + 0x20: the test of its
+ * invalid flag, the header pointer, the target name the handler is looked up by (a std::string tagged in bit 0, short
+ * or on the heap), and a second string of the header. The call is re-encoded by the tests. */
+static const uint32_t k_dispatch_read_insns[] = {
+    0x3940efe8u, /* ldrb w8, [sp, #0x3b]: the invalid flag */
+    0x370015e8u, /* tbnz w8, #0 */
+    0xf9402bf4u, /* ldr x20, [sp, #0x50]: the header */
+    0xf9402288u, /* ldr x8, [x20, #0x40]: the target name */
+    0x927ff908u, /* and x8, x8, #~1 */
+    0x39c05d09u, /* ldrsb w9, [x8, #0x17] */
+    0x36f80049u, /* tbz w9, #0x1f, +8 */
+    0xf9400108u, /* ldr x8, [x8] */
+    0xf9000be8u, /* str x8, [sp, #0x10] */
+    0x91018260u, /* add x0, x19, #0x60 */
+    0x910043e1u, /* add x1, sp, #0x10 */
+    0x940002fbu, /* bl (the handler lookup), re-encoded */
+    0xf9403288u, /* ldr x8, [x20, #0x60]: another string */
+    0x927ff901u, /* and x1, x8, #~1 */
+    0x39c05c28u, /* ldrsb w8, [x1, #0x17] */
+    0x36f80068u, /* tbz w8, #0x1f, +12 */
+    0xf9400021u, /* ldr x1, [x1] */
+};
+enum {
+    DISPATCH_INVALID_TBNZ = 1,
+    DISPATCH_HEADER_LOAD = 2,
+    DISPATCH_LOOKUP_ARG = 10,
+    DISPATCH_LOOKUP_BL = 11,
+    DISPATCH_OTHER_SSO = 14,
+};
+
+/* The validator of the mapping map: it takes the map in x0, and calls the validator of each node's value for every
+ * node in use. The call to it is re-encoded by the tests. */
+static const uint32_t k_map_validator_insns[] = {
+    0xaa0003f4u, /* mov x20, x0 */
+    0xb9404a88u, /* ldr w8, [x20, #0x48]: the node count */
+    0x7100051fu, /* cmp w8, #0x1 */
+    0x5400028bu, /* b.lt (the end) */
+    0xd2800016u, /* mov x22, #0 */
+    0x52800217u, /* mov w23, #0x10: the first node's link */
+    0x90008515u, /* adrp x21 */
+    0x9133deb5u, /* add x21, x21 */
+    0xf8430289u, /* ldur x9, [x20, #0x30]: the nodes */
+    0xb877692au, /* ldr w10, [x9, x23] */
+    0x3100095fu, /* cmn w10, #0x2 */
+    0x5400010du, /* b.le (the next node) */
+    0x8b170128u, /* add x8, x9, x23 */
+    0xd1002100u, /* sub x0, x8, #0x8: the node's value */
+    0xaa1303e1u, /* mov x1, x19 */
+    0xaa1503e2u, /* mov x2, x21 */
+    0x52800003u, /* mov w3, #0 */
+    0x9400005cu, /* bl (the value's validator), re-encoded */
+    0xb9404a88u, /* ldr w8, [x20, #0x48] */
+    0x910006d6u, /* add x22, x22, #0x1 */
+    0x910062f7u, /* add x23, x23, #0x18: the node size */
+    0xeb28c2dfu, /* cmp x22, w8, sxtw */
+    0x54fffe4bu, /* b.lt (the loop) */
+    0xd65f03c0u, /* ret */
+};
+enum {
+    MAP_VALIDATOR_NODES_LOAD = 8,
+    MAP_VALIDATOR_ELEMENT_BL = 17,
+    MAP_VALIDATOR_COUNT_RELOAD = 18,
+    MAP_VALIDATOR_STRIDE_ADD = 20,
+};
 
 /* native_build_check in steamclient.dylib of Steam build 1797451042: the head of the invalid-platform tracking, the
  * head of the platform check it calls, and the build check. Every adrp/add of a string and every bl is re-encoded. */

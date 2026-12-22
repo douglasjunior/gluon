@@ -40,22 +40,21 @@ const char *compat_webui_layout_tagged_string(uint64_t tagged_ptr, uint32_t sso_
     return (const char *)s;
 }
 
-void compat_webui_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_map_offset,
-                                     const CompatWebuiUnverifiedLayout *layout, uint32_t appid, char *out,
-                                     size_t out_size) {
+void compat_webui_layout_mapped_tool(const void *compat_mgr, const CompatMappingsLayout *mappings, uint32_t appid,
+                                     char *out, size_t out_size) {
     out[0] = '\0';
     if (!is_object_address((uintptr_t)compat_mgr)) return;
-    const uint8_t *map = (const uint8_t *)compat_mgr + mappings_map_offset;
-    const uint8_t *nodes = *(const uint8_t *const *)(map + layout->map_nodes_offset);
-    int32_t count = *(const int32_t *)(map + layout->map_count_offset);
+    const uint8_t *map = (const uint8_t *)compat_mgr + mappings->map_offset;
+    const uint8_t *nodes = *(const uint8_t *const *)(map + mappings->nodes_offset);
+    int32_t count = *(const int32_t *)(map + mappings->count_offset);
     if (!is_object_address((uintptr_t)nodes) || count <= 0 || count > MAX_APP_MAPPINGS) return;
 
     for (int32_t i = 0; i < count; i++) {
-        const uint8_t *node = nodes + (size_t)i * layout->map_node_stride;
-        uint32_t key = *(const uint32_t *)(node + layout->map_node_key_offset);
-        const void *mapping = *(const void *const *)(node + layout->map_node_val_offset);
+        const uint8_t *node = nodes + (size_t)i * mappings->node_stride;
+        uint32_t key = *(const uint32_t *)(node + mappings->key_offset);
+        const void *mapping = *(const void *const *)(node + mappings->val_offset);
         if (key != appid || !is_object_address((uintptr_t)mapping)) continue;
-        const char *name = string_field(mapping, layout->mapping_name_offset);
+        const char *name = string_field(mapping, mappings->name_offset);
         if (name[0] != '\0') {
             snprintf(out, out_size, "%s", name);
             return;
@@ -63,13 +62,12 @@ void compat_webui_layout_mapped_tool(const void *compat_mgr, uint32_t mappings_m
     }
 }
 
-size_t compat_webui_layout_tools(const void *compat_mgr, const CompatToolsLayout *tools,
-                                 const CompatWebuiUnverifiedLayout *layout, const char *default_tool,
+size_t compat_webui_layout_tools(const void *compat_mgr, const CompatToolsLayout *tools, const char *default_tool,
                                  const char *selected_tool, CompatToolEntry *entries, size_t max_entries) {
     if (!is_object_address((uintptr_t)compat_mgr)) return 0;
     const uint8_t *vec = (const uint8_t *)compat_mgr + tools->vec_offset;
-    const uint8_t *elems = *(const uint8_t *const *)(vec + layout->tools_vec_elems_offset);
-    int32_t count = *(const int32_t *)(vec + layout->tools_vec_count_offset);
+    const uint8_t *elems = *(const uint8_t *const *)(vec + tools->elems_offset);
+    int32_t count = *(const int32_t *)(vec + tools->count_offset);
     if (!is_object_address((uintptr_t)elems) || count <= 0 || (size_t)count > max_entries) return 0;
 
     const char *active = selected_tool[0] != '\0' ? selected_tool : default_tool;

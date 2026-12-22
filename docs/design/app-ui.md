@@ -350,8 +350,8 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
   - **Steam connection** card: "Installed. Steam opens with Gluon every time.", "Try-out: open Steam from here.", "Not
     connected. Choose to connect.", or, when a try-out Steam.app became stock again because Steam updated itself, amber
     "Steam updated itself. Install Gluon again to keep using it." Opens §3.4.
-  - **Steam compatibility** notice card, when the installed Steam build is not validated with Gluon, with **Check for
-    updates**.
+  - **Steam compatibility** notice card, when a feature of the Steam integration failed or a game missed a Steamworks
+    interface, with **Check for updates**. On a Steam build Gluon was not tested with it says Gluon needs to be updated.
   - **Use Gluon for all Windows games** (when connected): edits the global Steam Play default; hint "When on, games set
     to "Default" in their Properties → Compatibility use Gluon." The choice is saved at once, with no dialog. With Steam
     closed it is written to `config.vdf` right away. With Steam open `config.vdf` cannot be edited, so a note says

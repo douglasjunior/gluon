@@ -22,6 +22,13 @@ enum {
     TOOL_XREF_CAP = 16,
     TOOL_FIELD_ADD_LOOKAHEAD = 4,
     TOOL_FIELD_ADD_RD = 2,
+    /* The string read of a tagged std::string is five instructions; the lookup by it follows within a few more. */
+    STRING_READ_BYTES = 20,
+    LOOKUP_ARG_LOOKAHEAD = 4,
+    STRING_HEAP_SIGN_BIT = 31, /* of the flag byte after its sign extension */
+    MAP_CALL_LOOKAHEAD = 4,
+    MAP_VALUE_ARG_LOOKBACK = 4,
+    MAP_VALIDATOR_MAX_BYTES = 512,
 };
 
 /* The values a scan reads for one field: the field is known only when every read gives the same value. */
@@ -343,6 +350,274 @@ static const char *read_tool_stride(const MachoImage *sc, uint64_t call_pc, uint
     return reading_result(&stride, out, "tool stride not found", "tool stride is ambiguous");
 }
 
+/* The pc of the last instruction in [from, pc) that writes reg; false when none does. */
+static bool last_writer(const MachoImage *sc, uint64_t from, uint64_t pc, uint8_t reg, uint64_t *out) {
+    for (uint64_t at = pc; at >= from + ARM64_INSN_BYTES; at -= ARM64_INSN_BYTES) {
+        if (macho_insn_written_gprs(macho_read_u32_vm(sc, at - ARM64_INSN_BYTES)) & macho_gpr_bit(reg)) {
+            *out = at - ARM64_INSN_BYTES;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A 64-bit load of dest from a callee-saved register, the object a validator checks. */
+static bool decode_field_load(uint32_t insn, uint8_t dest, uint8_t *out_object, uint32_t *out_offset) {
+    uint8_t rt = 0;
+    if (!macho_decode_ldr_x_imm(insn, &rt, out_object, out_offset) &&
+        !macho_decode_ldur_x(insn, &rt, out_object, out_offset)) {
+        return false;
+    }
+    return rt == dest && is_callee_saved(*out_object);
+}
+
+/* The 32-bit fields of object that [from, to) loads: a container's count, which its validator reads. */
+static Reading count_loads(const MachoImage *sc, uint64_t from, uint64_t to, uint8_t object) {
+    Reading count = {0};
+    for (uint64_t pc = from; pc < to; pc += ARM64_INSN_BYTES) {
+        uint32_t insn = macho_read_u32_vm(sc, pc);
+        uint8_t rn = 0;
+        uint32_t imm = 0;
+        if ((macho_decode_ldr_w_imm(insn, NULL, &rn, &imm) || macho_decode_ldrsw_imm(insn, NULL, &rn, &imm)) &&
+            rn == object) {
+            reading_add(&count, imm);
+        }
+    }
+    return count;
+}
+
+/* The loop that validates the elements of the tool vector adds the byte offset of an element to the pointer it loads
+ * from the vector, and compares its index with the count it reads from the vector. */
+static const char *read_tool_vector(const MachoImage *sc, uint64_t call_pc, uint32_t window, CompatWebuiLoc *out) {
+    const char *none = "tool vector layout not found";
+    uint64_t lo = call_pc > sc->text_vmaddr + window ? call_pc - window : sc->text_vmaddr;
+    uint64_t hi = call_pc + window < text_end(sc) ? call_pc + window : text_end(sc);
+
+    uint64_t add_pc = 0;
+    uint8_t operands[2] = {0};
+    for (uint64_t pc = lo; pc < call_pc; pc += ARM64_INSN_BYTES) {
+        uint8_t rd = 0, rn = 0, rm = 0;
+        if (macho_decode_add_reg(macho_read_u32_vm(sc, pc), &rd, &rn, &rm) && rd == 0) {
+            add_pc = pc;
+            operands[0] = rn;
+            operands[1] = rm;
+        }
+    }
+    if (!add_pc) return none;
+
+    for (size_t i = 0; i < 2; i++) {
+        uint64_t load_pc = 0;
+        uint8_t object = 0;
+        if (!last_writer(sc, lo, add_pc, operands[i], &load_pc) ||
+            !decode_field_load(macho_read_u32_vm(sc, load_pc), operands[i], &object, &out->tools_vec_elems_offset)) {
+            continue;
+        }
+        Reading count = count_loads(sc, lo, hi, object);
+        return reading_result(&count, &out->tools_vec_count_offset, none, "tool vector layout is ambiguous");
+    }
+    return none;
+}
+
+/* The function the code calls right after it names field_str: the validator of that field. */
+static uint64_t field_validator(const MachoImage *sc, const char *field_str) {
+    uint64_t pcs[SMALL_XREF_CAP];
+    if (string_xrefs(sc, field_str, pcs, SMALL_XREF_CAP) == 0) return 0;
+    for (unsigned k = 1; k <= MAP_CALL_LOOKAHEAD; k++) {
+        uint64_t pc = pcs[0] + k * ARM64_INSN_BYTES, target = 0;
+        if (pc + ARM64_INSN_BYTES > text_end(sc)) break;
+        if (macho_decode_bl(macho_read_u32_vm(sc, pc), pc, &target)) {
+            return target >= sc->text_vmaddr && target < text_end(sc) ? target : 0;
+        }
+    }
+    return 0;
+}
+
+/* The map validator's loop: for each node in use it passes the value's validator the value's address, formed as
+ * `add sum, nodes, offset` and `sub x0, sum, #back`. */
+typedef struct {
+    uint64_t add_pc;
+    uint8_t operands[2];
+    uint32_t back;
+    unsigned calls;
+} MapValueCall;
+
+static MapValueCall find_map_value_call(const MachoImage *sc, uint64_t from, uint64_t to) {
+    MapValueCall found = {0};
+    for (uint64_t pc = from; pc < to; pc += ARM64_INSN_BYTES) {
+        uint64_t target = 0;
+        if (!macho_decode_bl(macho_read_u32_vm(sc, pc), pc, &target)) continue;
+        for (unsigned k = 1; k <= MAP_VALUE_ARG_LOOKBACK && pc >= from + (k + 1) * ARM64_INSN_BYTES; k++) {
+            uint64_t sub_pc = pc - k * ARM64_INSN_BYTES;
+            uint8_t rd = 0, sum = 0, add_rd = 0, rn = 0, rm = 0;
+            uint32_t back = 0;
+            if (macho_decode_sub_imm(macho_read_u32_vm(sc, sub_pc), &rd, &sum, &back) && rd == 0 &&
+                macho_decode_add_reg(macho_read_u32_vm(sc, sub_pc - ARM64_INSN_BYTES), &add_rd, &rn, &rm) &&
+                add_rd == sum) {
+                found.add_pc = sub_pc - ARM64_INSN_BYTES;
+                found.operands[0] = rn;
+                found.operands[1] = rm;
+                found.back = back;
+                found.calls++;
+                break;
+            }
+        }
+    }
+    return found;
+}
+
+/* The layout of m_mapAppMappings, from its validator: the node array and the count it loads from the map, the step of
+ * the byte offset from node to node, and where in a node the value is (the offset starts at the first node's link). */
+static const char *locate_mapping_layout(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
+    const char *none = "mapping layout not found";
+    const char *ambiguous = "mapping layout is ambiguous";
+    uint64_t fn = field_validator(sc, w->mappings_map_string);
+    if (!fn) return "mapping validator not found";
+    uint64_t end = fn;
+    while (end + ARM64_INSN_BYTES <= text_end(sc) && end - fn < MAP_VALIDATOR_MAX_BYTES &&
+           !macho_is_ret(macho_read_u32_vm(sc, end))) {
+        end += ARM64_INSN_BYTES;
+    }
+
+    MapValueCall call = find_map_value_call(sc, fn, end);
+    if (call.calls != 1) return call.calls ? ambiguous : none;
+
+    uint8_t map = 0, offset_reg = 0;
+    bool have_nodes = false;
+    for (size_t i = 0; i < 2 && !have_nodes; i++) {
+        uint64_t load_pc = 0;
+        if (last_writer(sc, fn, call.add_pc, call.operands[i], &load_pc) &&
+            decode_field_load(macho_read_u32_vm(sc, load_pc), call.operands[i], &map, &out->map_nodes_offset)) {
+            offset_reg = call.operands[1 - i];
+            have_nodes = true;
+        }
+    }
+    uint64_t start_pc = 0, start = 0;
+    uint8_t rd = 0;
+    if (!have_nodes || !last_writer(sc, fn, call.add_pc, offset_reg, &start_pc) ||
+        !macho_decode_mov_wide(macho_read_u32_vm(sc, start_pc), &rd, &start) || start < call.back) {
+        return none;
+    }
+
+    Reading stride = {0};
+    for (uint64_t pc = fn; pc < end; pc += ARM64_INSN_BYTES) {
+        uint8_t add_rd = 0, rn = 0;
+        uint32_t imm = 0;
+        if (macho_decode_add_imm(macho_read_u32_vm(sc, pc), &add_rd, &rn, &imm) && add_rd == offset_reg &&
+            rn == offset_reg) {
+            reading_add(&stride, imm);
+        }
+    }
+    Reading count = count_loads(sc, fn, end, map);
+    const char *failure = reading_result(&stride, &out->map_node_stride, none, ambiguous);
+    if (!failure) failure = reading_result(&count, &out->map_count_offset, none, ambiguous);
+    if (failure) return failure;
+
+    uint64_t value = start - call.back;
+    uint32_t key_offset = w->unverified_layout.map_node_key_offset;
+    if (out->map_node_stride > ANCHOR_MAX_STRIDE || value + sizeof(void *) > out->map_node_stride ||
+        (uint64_t)key_offset + sizeof(uint32_t) > out->map_node_stride) {
+        return "mapping layout is inconsistent";
+    }
+    out->map_node_val_offset = (uint32_t)value;
+    return NULL;
+}
+
+/* A read of a std::string whose address is tagged in bit 0: `ldr tagged, [object, #field]`, the tag cleared, the sign
+ * of its flag byte tested, and the heap pointer loaded when it is set. */
+typedef struct {
+    uint8_t object, string;
+    uint32_t field, flag;
+} TaggedStringRead;
+
+static bool decode_tagged_string_read(const MachoImage *sc, uint64_t pc, TaggedStringRead *out) {
+    uint8_t tagged = 0, cleared = 0, flag = 0, tested = 0, loaded = 0, base = 0;
+    uint32_t bit = 0, heap = 0;
+    uint64_t target = 0;
+    return macho_decode_ldr_x_imm(macho_read_u32_vm(sc, pc), &tagged, &out->object, &out->field) &&
+           out->object != ARM64_REG_SP &&
+           macho_decode_clear_bit0(macho_read_u32_vm(sc, pc + 4), &out->string, &cleared) && cleared == tagged &&
+           macho_decode_ldrsb_w_imm(macho_read_u32_vm(sc, pc + 8), &flag, &base, &out->flag) && base == out->string &&
+           macho_decode_tbz(macho_read_u32_vm(sc, pc + 12), pc + 12, &tested, &bit, &target) && tested == flag &&
+           bit == STRING_HEAP_SIGN_BIT &&
+           macho_decode_ldr_x_imm(macho_read_u32_vm(sc, pc + 16), &loaded, &base, &heap) && loaded == out->string &&
+           base == out->string && heap == 0;
+}
+
+/* Whether the string read into reg before pc is what a lookup takes: stored in a stack slot whose address is the
+ * second argument of a call. */
+static bool is_lookup_key(const MachoImage *sc, uint64_t pc, uint64_t end, uint8_t reg) {
+    uint8_t rt = 0, rn = 0;
+    uint32_t slot = 0;
+    if (pc + ARM64_INSN_BYTES > end || !macho_decode_str_x_imm(macho_read_u32_vm(sc, pc), &rt, &rn, &slot) ||
+        rt != reg || rn != ARM64_REG_SP) {
+        return false;
+    }
+    bool argument = false;
+    for (unsigned k = 1; k <= LOOKUP_ARG_LOOKAHEAD && pc + (k + 1) * ARM64_INSN_BYTES <= end; k++) {
+        uint64_t at = pc + k * ARM64_INSN_BYTES, target = 0;
+        uint32_t insn = macho_read_u32_vm(sc, at);
+        uint8_t rd = 0;
+        uint32_t imm = 0;
+        if (argument && macho_decode_bl(insn, at, &target)) return true;
+        if (macho_decode_add_imm(insn, &rd, &rn, &imm) && rd == 1 && rn == ARM64_REG_SP && imm == slot) {
+            argument = true;
+        }
+    }
+    return false;
+}
+
+/* What the dispatcher of WebUI messages reads of a request, a stack object at sp + dispatch_stack_offset: the flag
+ * whose bit 0 it tests after the constructor, and the header, from which it reads the target name it looks the handler
+ * up by. */
+static const char *locate_request_layout(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
+    const char *none = "request layout not found";
+    const char *ambiguous = "request layout is ambiguous";
+    const uint32_t object = w->dispatch_stack_offset;
+    /* resolve_dispatch_helpers checked that the window lies in the code. */
+    uint64_t end = out->dispatch_vm + w->dispatch_helper_window;
+
+    Reading invalid = {0}, header = {0}, name = {0}, flag = {0};
+    for (uint64_t pc = out->dispatch_vm; pc + STRING_READ_BYTES <= end; pc += ARM64_INSN_BYTES) {
+        uint8_t rt = 0, rn = 0, tested = 0;
+        uint32_t imm = 0, bit = 0;
+        if (macho_decode_ldrb_imm(macho_read_u32_vm(sc, pc), &rt, &rn, &imm) && rn == ARM64_REG_SP && imm >= object &&
+            macho_decode_tbnz(macho_read_u32_vm(sc, pc + ARM64_INSN_BYTES), &tested, &bit) && tested == rt &&
+            bit == 0) {
+            reading_add(&invalid, imm - object);
+        }
+        TaggedStringRead read;
+        if (!decode_tagged_string_read(sc, pc, &read)) continue;
+        reading_add(&flag, read.flag);
+        uint64_t load_pc = 0;
+        uint8_t loaded = 0, base = 0;
+        uint32_t slot = 0;
+        if (!is_lookup_key(sc, pc + STRING_READ_BYTES, end, read.string) ||
+            !last_writer(sc, out->dispatch_vm, pc, read.object, &load_pc) ||
+            !macho_decode_ldr_x_imm(macho_read_u32_vm(sc, load_pc), &loaded, &base, &slot) || loaded != read.object ||
+            base != ARM64_REG_SP || slot < object) {
+            continue;
+        }
+        reading_add(&header, slot - object);
+        reading_add(&name, read.field);
+    }
+
+    const char *failure = reading_result(&invalid, &out->req_invalid_offset, none, ambiguous);
+    if (!failure) failure = reading_result(&header, &out->msg_header_offset, none, ambiguous);
+    if (!failure) failure = reading_result(&name, &out->hdr_target_name_offset, none, ambiguous);
+    if (!failure) failure = reading_result(&flag, &out->cpp_string_sso_flag_offset, none, ambiguous);
+    if (failure) return failure;
+
+    /* The hooks read these in a request on their stack, and the header pointer in a reply they allocate. */
+    uint64_t header_end = (uint64_t)out->msg_header_offset + sizeof(void *);
+    if (out->req_invalid_offset >= w->unverified_layout.req_msg_stack_size ||
+        header_end > w->unverified_layout.req_msg_stack_size || header_end > w->reply_alloc_size ||
+        out->hdr_target_name_offset > ANCHOR_MAX_STRUCT_OFFSET ||
+        out->cpp_string_sso_flag_offset >= ANCHOR_MAX_CPP_STRING_BYTES) {
+        return "request layout is inconsistent";
+    }
+    return NULL;
+}
+
 /* The layout of one tool entry, from the validator of the elements and the loop that calls it. */
 static const char *locate_tool_layout(const MachoImage *sc, const CompatWebuiAnchor *w, CompatWebuiLoc *out) {
     uint64_t validator = 0, name_xref = 0, display_xref = 0, call_pc = 0;
@@ -354,6 +629,7 @@ static const char *locate_tool_layout(const MachoImage *sc, const CompatWebuiAnc
     }
     failure = find_validator_call(sc, validator, &call_pc);
     if (!failure) failure = read_tool_stride(sc, call_pc, w->tool_stride_scan_window, &out->tool_entry_stride);
+    if (!failure) failure = read_tool_vector(sc, call_pc, w->tool_stride_scan_window, out);
     if (failure) return failure;
 
     /* Each field is a pointer inside the entry. */
@@ -383,7 +659,9 @@ const char *steamclient_locate_compat_webui(const MachoImage *sc, const CompatWe
         !read_field_offset(sc, w->mappings_map_string, &out->mappings_map_offset)) {
         return "field offset not found";
     }
-    return locate_tool_layout(sc, w, out);
+    const char *failure = locate_request_layout(sc, w, out);
+    if (!failure) failure = locate_tool_layout(sc, w, out);
+    return failure ? failure : locate_mapping_layout(sc, w, out);
 }
 
 static uint64_t find_terminate_branch_in_action(const MachoImage *sc, uint64_t action_fn, const TerminateAnchor *anchor,

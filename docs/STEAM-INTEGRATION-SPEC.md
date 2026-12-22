@@ -200,24 +200,28 @@ fetched copy of both from Gluon's app-support folder
 Everything that depends on the Steam build lives in `components/enabler/anchors/<build>.json`, never in C code: the
 strings and scan windows that locate functions, the instruction constants the locators verify, the values no
 instruction shows, message ids and sizes, and the `steamui` anchors. Values that
-instructions show (the compatibility manager's enabled flag, the tool vector, mapping and tool entry layout, the CEG
+instructions show (the compatibility manager's enabled flag, the request layout of the WebUI dispatcher, the tool
+vector, mapping and tool entry layout, the CEG
 job's offsets) are read from the code and are not in the file
 ([ADR 0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)).
 
-The file is chosen by the arm64 `LC_UUID` of `steamclient.dylib`, not by a Steam manifest: the file records it as
-`steamclient_uuid`, and the enabler reads the UUID from the headers of
-`Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start and loads the file whose UUID matches (two matching
-files are an error). Before hooking, it checks the image dyld mapped against the file's UUID again and refuses the
-hooks on a mismatch (`steamclient.dylib differs from its anchor file`). The build id in `steam_build` is only the
-file's label.
+The enabler uses one file, the reference: the one with the highest `steam_build` in its anchors folder, the newest
+Steam build Gluon was tested on. It uses it for whatever `steamclient.dylib` runs, and the locators search that binary
+([ADR 0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)). The file records the arm64 `LC_UUID` of the
+`steamclient.dylib` it was tested on as `steamclient_uuid`; a binary with another UUID is an untested build, and
+nothing more. The enabler reads the UUID from `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start, and
+from the mapped image once Steam loads it.
 
 - A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer are
   checked against that buffer when the file loads.
 - Values the locators can confirm in the binary are confirmed at startup; a mismatch fails that feature.
 - Values that cannot be confirmed from code (C++ layouts of Steam's types) are kept in a separate `unverified_layout`
   section so their status is visible.
-- Without a valid file for the running `steamclient.dylib`, every hook into `steamclient.dylib`, `ceg_servicecall` and
-  `webpatch` refuse to install and report `unvalidated steam build`; `spawn_filter` still runs.
+- A locator that finds nothing, or ambiguous evidence, fails its feature and the features that depend on it
+  (`compat_webui` on `compat_enable`, `native_build_check` on `oslist_override`); no other feature depends on the
+  Compatibility page's `compat_webui` or `webpatch`.
+- Without any usable file, every hook into `steamclient.dylib`, `ceg_servicecall` and `webpatch` report `no usable
+  anchor file`; `spawn_filter` still runs.
 
 Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
 
@@ -228,22 +232,23 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 `~/Library/Application Support/gluon/steam-status.jsonl`.
 
 ```json
-{"source":"enabler","event":"start","process":"steam_osx","steam_build":"<id>","time":"<ISO-8601 UTC>"}
-{"source":"enabler","event":"feature","feature":"<name>","state":"ok","steam_build":"<id>","detail":"<short>","time":"..."}
+{"source":"enabler","event":"start","process":"steam_osx","reference_build":"<id>","tested":true,"steamclient_uuid":"<uuid>","time":"<ISO-8601 UTC>"}
+{"source":"enabler","event":"feature","feature":"<name>","state":"ok","reference_build":"<id>","tested":true,"detail":"<short>","time":"..."}
 {"source":"lsteamclient","event":"missing_interface","interface":"<name>","appid":"<id>","time":"..."}
 ```
 
 - `process` is `steam_osx` or `steam_helper`; `feature` is one of the feature names above; `state` is `ok`, `pending`,
   `failed` or `skipped` (disabled with `GLUON_ENABLER_DISABLE`).
-- `steam_build` is the label of the anchor file matched by the `steamclient.dylib` UUID, and `unknown` when no file
-  matches.
+- `reference_build` is the reference's `steam_build` (empty without a usable anchor file) and `tested` says whether
+  the running `steamclient.dylib` is the binary it was tested on; `steamclient_uuid` names the running one (empty when
+  it cannot be read, and `tested` is then `null`). The lines written once Steam loads the library describe the mapped image.
 - `pending` means "not decided yet" and is never shown as a failure; `failed` is written only when the failure is
   established.
 - Lines are appended; the file is truncated only when it grows past a size limit. A reader takes the state of each
   feature after the latest `steam_osx` start, so missing-interface lines from a game still running across a Steam
   restart are kept.
-- `Gluon.app` shows a notice for `failed` features and missing interfaces, stating whether the Steam build is the one
-  Gluon was validated on.
+- `Gluon.app` shows a notice only for `failed` features and missing interfaces: on an untested build it says that Steam
+  is newer than the versions this Gluon knows and that Gluon needs to be updated.
 
 ## `lsteamclient`
 
@@ -373,6 +378,10 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 
 Games are tested only through Steam (`steam_osx steam://rungameid/<appid>`), never by running the launcher directly,
 because the overlay and Steamworks need the client.
+
+- **A clean environment:** every command that opens Steam from a shell runs through
+  `env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`, because Steam inherits the
+  shell's environment and its minidumps carry it, secrets included.
 
 - **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
   under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game

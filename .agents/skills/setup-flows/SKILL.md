@@ -52,7 +52,7 @@ CONTRIBUTING.md ("Keep logic apart from effects"). The flows are short; read `St
 ## Home notice
 
 `SteamStatusReader` reads the status file, `SteamCompatibilityStatus.parse` (Domain) folds it and
-`SteamCompatibilityNotice` decides the cause; wording lives in
+`SteamCompatibilityNotice` decides whether there is a notice; wording lives in
 `Gluon/Model/SteamCompatibilityNotice+Presentation.swift`. A new feature name or status field changes the spec, the
 enabler and `Domain/EnablerFeature.swift` together.
 

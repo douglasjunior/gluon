@@ -391,6 +391,42 @@ bool macho_decode_str_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uin
     return decode_load_store_unsigned(insn, 0xb9000000u, 4, out_rt, out_rn, out_offset);
 }
 
+bool macho_decode_str_x_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0xf9000000u, 8, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_ldrsw_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0xb9800000u, 4, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_ldrsb_w_imm(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    return decode_load_store_unsigned(insn, 0x39c00000u, 1, out_rt, out_rn, out_offset);
+}
+
+bool macho_decode_ldur_x(uint32_t insn, uint8_t *out_rt, uint8_t *out_rn, uint32_t *out_offset) {
+    /* The mask keeps the sign bit of imm9, so a negative offset does not match. */
+    if ((insn & 0xfff00c00u) != 0xf8400000u) return false;
+    if (out_rt) *out_rt = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_offset) *out_offset = (insn >> 12) & 0xffu;
+    return true;
+}
+
+bool macho_decode_sub_imm(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn, uint32_t *out_imm) {
+    if ((insn & 0xffc00000u) != 0xd1000000u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    if (out_imm) *out_imm = (insn >> 10) & 0xfffu;
+    return true;
+}
+
+bool macho_decode_clear_bit0(uint32_t insn, uint8_t *out_rd, uint8_t *out_rn) {
+    if ((insn & 0xfffffc00u) != 0x927ff800u) return false;
+    if (out_rd) *out_rd = (uint8_t)(insn & 0x1fu);
+    if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);
+    return true;
+}
+
 bool macho_decode_cmp_w_imm(uint32_t insn, uint8_t *out_rn, uint32_t *out_imm) {
     if ((insn & 0xffc0001fu) != 0x7100001fu) return false;
     if (out_rn) *out_rn = (uint8_t)((insn >> 5) & 0x1fu);

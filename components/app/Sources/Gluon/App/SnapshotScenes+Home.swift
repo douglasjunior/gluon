@@ -56,7 +56,7 @@ extension SnapshotScenes {
         ("09f-home-steam-compat-warning", {
             withGames($0)
             let status = SteamCompatibilityStatus(
-                steamBuild: "1800000000",
+                steamBuild: .untested(reference: "1000000000"),
                 features: [.terminateFallback: EnablerFeatureStatus(
                     feature: .terminateFallback, state: .failed,
                     detail: "anchor not found")],
@@ -73,7 +73,7 @@ extension SnapshotScenes {
             $0.configDefault = false
             $0.steamRunning = true
             let status = SteamCompatibilityStatus(
-                steamBuild: "1800000000",
+                steamBuild: .untested(reference: "1000000000"),
                 features: [.cegExtract: EnablerFeatureStatus(feature: .cegExtract, state: .failed,
                                                              detail: "anchor not found")],
                 missingInterfaces: []

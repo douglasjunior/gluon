@@ -69,7 +69,7 @@ $(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(D
 	codesign -f -s - $@ >/dev/null 2>&1
 
 # Mach-O reading only anchor_probe needs, on a file from disk: the unit tests run it, the dylib leaves it out.
-TOOL_SRCS := tools/macho_stubs.c
+TOOL_SRCS := tools/macho_stubs.c tools/steamui_check.c
 
 probe: $(BUILD_DIR)/anchor_probe
 
@@ -77,8 +77,13 @@ $(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(TOOL_SRCS) $(wildcard tools/*.
 	mkdir -p $(BUILD_DIR)
 	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(TOOL_SRCS) $(PURE_SRCS)
 
-test: $(BUILD_DIR)/enabler_test
+test: $(BUILD_DIR)/enabler_test $(BUILD_DIR)/steamui_check_test
 	$(BUILD_DIR)/enabler_test
+	$(BUILD_DIR)/steamui_check_test
+
+$(BUILD_DIR)/steamui_check_test: tools/steamui_check_test.c $(TOOL_SRCS) $(wildcard tools/*.h) $(PURE_INPUTS)
+	mkdir -p $(BUILD_DIR)
+	clang $(TEST_FLAGS) -o $@ tools/steamui_check_test.c $(TOOL_SRCS) $(PURE_SRCS)
 
 $(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(TOOL_SRCS) $(wildcard tools/*.h) \
 		$(PURE_INPUTS) $(EFFECT_SRCS)

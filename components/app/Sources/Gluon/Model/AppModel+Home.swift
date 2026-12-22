@@ -23,12 +23,10 @@ extension AppModel {
         gptkImported = GptkImporter(paths: paths).isImported()
         refreshConfigDefault()
         let statusURL = paths.steamStatusFile
-        let anchorsURL = paths.shippedAnchorsDir()
         Task {
             let notice = await Task.detached(priority: .utility) {
                 let status = SteamStatusReader.load(from: statusURL)
-                let validated = AnchorSync.latestValidatedBuild(in: anchorsURL)
-                return SteamCompatibilityNotice.make(status: status, games: currentGames, validatedBuild: validated)
+                return SteamCompatibilityNotice.make(status: status, games: currentGames)
             }.value
             steamCompatibilityNotice = notice
             steamRunning = await SteamControl.isRunning()

@@ -1,6 +1,6 @@
 # 0058 — The Steam build is identified by steamclient.dylib, and code-visible values are read from the code
 
-- Status: Proposed
+- Status: Proposed; amended by [0075](0075-try-the-newest-tested-steam-build-on-any-steam.md)
 - Date: 2026-12-17
 
 ## Context and Problem Statement
