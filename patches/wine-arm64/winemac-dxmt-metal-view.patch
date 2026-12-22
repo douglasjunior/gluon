@@ -16,6 +16,9 @@ keeps two swapchains of one window from sharing a Metal view. macdrv_surface_flu
 whenever the window draws through GDI, and only client_surface_present(), which DXMT never calls, shows it again: a
 game that paints its window once (GTA V does on every activation) kept presenting into a hidden view and showed a
 black window until it quit.
+Limit: the view is marked and shown when the swapchain is created, not at its first Present, so GDI content drawn
+before the first Present, or by a program that creates a swapchain and never presents, stays covered by the view's
+black layer.
 Removal: when upstream Wine ships a driver interface DXMT uses for its Metal view (DXMT's winemetal.so then no longer
 looks up macdrv_functions).
 Requires: win32u-export-use-client-surface.patch.
@@ -84,10 +87,12 @@ Requires: win32u-export-use-client-surface.patch.
              data->client_view = NULL;
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1197,6 +1197,198 @@
-     return surface->metal_swapchain != NULL;
- }
+@@ -1195,8 +1195,201 @@
+     }
  
+     return surface->metal_swapchain != NULL;
++}
++
 +/* Gluon: DXMT (winemetal.so) resolves a `macdrv_functions` table through dlsym(RTLD_DEFAULT) and expects
 + * a legacy struct macdrv_win_data layout {hwnd, cocoa_window, cocoa_view, client_cocoa_view}. Wine 12 keeps
 + * the Metal-capable view in a client surface instead, so provide a compatible, exported shim. */
@@ -106,9 +111,10 @@ Requires: win32u-export-use-client-surface.patch.
 + * window the same Metal view, which the first release tears down under the second. The surface is a used one, so
 + * win32u updates it with every window position change and its view frame follows the raw monitor rect.
 + *
-+ * The list is the driver's rather than a field of struct macdrv_win_data because child windows have none. It owns
-+ * one reference to each surface. The lock guards the list and its entries, and nothing that locks or calls out runs
-+ * with it held, so it never nests with win32u's surfaces lock or win_data_mutex. */
++ * The list is the driver's rather than a field of struct macdrv_win_data because winemetal.so releases a swapchain's
++ * view naming the view alone, and win data is found only by window. It owns one reference to each surface. The lock
++ * guards the list and its entries, and nothing that locks or calls out runs with it held, so it never nests with
++ * win32u's surfaces lock or win_data_mutex. */
 +struct gluon_dxmt_surface
 +{
 +    struct list entry;
@@ -124,8 +130,8 @@ Requires: win32u-export-use-client-surface.patch.
 +{
 +    client_surface_release(entry->client);
 +    free(entry);
-+}
-+
+ }
+ 
 +/* Drops the surfaces of a window that is going away. */
 +static void gluon_release_hwnd_surfaces(HWND hwnd)
 +{
@@ -283,7 +289,7 @@ Requires: win32u-export-use-client-surface.patch.
  /**********************************************************************
   *              SetDesktopWindow   (MACDRV.@)
   */
-@@ -1273,6 +1465,8 @@
+@@ -1273,6 +1466,8 @@
  
      TRACE("%p\n", hwnd);
  
