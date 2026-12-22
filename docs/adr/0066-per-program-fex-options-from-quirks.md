@@ -36,7 +36,8 @@ Z:\ form of that folder.
 ### Consequences
 
 - Good: an option reaches one program of one game, and the table is the one place game fixes live.
-- Good: the files are rewritten at every launch, so a cleared cache or a changed quirk needs no migration.
+- Good: the files are rewritten at every launch, and a file the table no longer names is removed, so the folder holds
+  what the table says and a cleared cache or a changed quirk needs no migration.
 - Bad: for those games FEX no longer reads the user's own FEX config folder (`~/.config/fex-emu`), since the variable
   replaces that folder; exporting `FEX_APP_CONFIG_LOCATION` restores the user's choice.
 - Bad: an option that only removes a check (`SMCChecks` `none`) trusts the game not to need it; such an entry needs the

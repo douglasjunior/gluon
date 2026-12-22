@@ -26,6 +26,7 @@ enum Quirks {
     // 312660 Sniper Elite 4: its DRM uses the x86 debug registers, which Rosetta 2 does not provide (ADR 0056).
     // 271590 GTA V Legacy: its code protection keeps writing into pages of GTA5.exe that hold code, and FEX's page
     // tracking retranslated them every frame (ADR 0066). Only GTA5.exe: the Rockstar launcher's Chromium JIT needs it.
+    // It is validated on the arm64 variant only, where the option applies.
     // -nobattleye is Rockstar's own switch for starting Story Mode without BattlEye.
     static let table: [String: AppQuirk] = [
         "990080": AppQuirk(env: [EnvKey.d3d11: Backend.d3dmetal.rawValue]),
@@ -35,7 +36,8 @@ enum Quirks {
             "redlauncher.exe": ["bin/x64_dx12/witcher3.exe", "bin/x64/witcher3.exe"],
         ]),
         "312660": AppQuirk(variant: .arm64),
-        "271590": AppQuirk(fexConfig: ["GTA5.exe": ["SMCChecks": "none"]], arguments: ["-nobattleye"], tips: [
+        "271590": AppQuirk(variant: .arm64, fexConfig: ["GTA5.exe": ["SMCChecks": "none"]],
+                           arguments: ["-nobattleye"], tips: [
             // The picture goes black in fullscreen (STATUS.md, known issue); only the user can change the window mode.
             GameTip(id: "windowed-mode", text: "Keep the game in windowed mode. In fullscreen the picture goes black."),
             // The launcher asks about cloud saves only while Documents/Rockstar Games/GTA V/Profiles is empty.
@@ -97,19 +99,28 @@ enum Quirks {
 
     /// Writes the app's FEX options as FEX app configs in a folder of the app's own and points FEX at it, on the arm64
     /// variant. FEX reads `<FEX_APP_CONFIG_LOCATION>/AppConfig/<program>.json` for each program it starts, so the
-    /// options reach only the programs the quirk names. An exported FEX_APP_CONFIG_LOCATION wins; GLUON_NO_QUIRKS=1
-    /// writes nothing. A folder that cannot be written leaves FEX on its defaults. FEX would put its portable folder in
-    /// front of a path that does not start with "/", which the Z:\ form does not; Gluon never runs FEX portable.
+    /// options reach only the programs the quirk names. The folder holds what the table says and nothing else. An
+    /// exported FEX_APP_CONFIG_LOCATION wins; GLUON_NO_QUIRKS=1 writes nothing. A folder that cannot be written leaves
+    /// FEX on its defaults. FEX would put its portable folder in front of a path that does not start with "/", which
+    /// the Z:\ form does not; Gluon never runs FEX portable.
     static func applyFexConfig(ctx: Context, env: inout [String: String], ops: Ops) {
         let appId = Context.appId(env)
         guard ctx.variant.translation == .fex, !isDisabled(env: env), env[EnvKey.fexAppConfigLocation] == nil,
-              let programs = table[appId]?.fexConfig, !programs.isEmpty else { return }
+              GameState.isValid(appId: appId) else { return }
+        let programs = table[appId]?.fexConfig ?? [:]
         let dir = FileSystem.join(ctx.cacheDir, "fex", appId)
+        let folder = FileSystem.join(dir, "AppConfig")
         do {
-            try ops.createDirectories(FileSystem.join(dir, "AppConfig"))
+            let wanted = Set(programs.keys.map { $0 + ".json" })
+            if FileSystem.isDir(folder) {
+                for name in try FileSystem.directoryEntries(folder).sorted() where !wanted.contains(name) {
+                    try ops.unlink(FileSystem.join(folder, name))
+                }
+            }
+            guard !programs.isEmpty else { return }
+            try ops.createDirectories(folder)
             for (program, options) in programs {
-                try ops.writeFile(FileSystem.join(dir, "AppConfig", program + ".json"),
-                                  FexAppConfig(options: options).json())
+                try ops.writeFile(FileSystem.join(folder, program + ".json"), FexAppConfig(options: options).json())
             }
             env[EnvKey.fexAppConfigLocation] = FileSystem.windowsPath(of: dir) + "\\"
         } catch {

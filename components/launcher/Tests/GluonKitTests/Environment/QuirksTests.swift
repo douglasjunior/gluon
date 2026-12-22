@@ -59,6 +59,11 @@ final class QuirksTests: XCTestCase {
         XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
     }
 
+    func testGTAVRunsOnArm64TheOnlyRuntimeItIsValidatedOn() {
+        XCTAssertEqual(Quirks.variant(for: "271590", env: [:]), .arm64)
+        XCTAssertNil(Quirks.variant(for: "271590", env: ["GLUON_NO_QUIRKS": "1"]))
+    }
+
     func testFexConfigIsWrittenForTheGameAndFexIsPointedAtIt() throws {
         let ctx = makeContext(tmp, variant: .arm64)
         var env = ["SteamAppId": "271590"]
@@ -67,6 +72,22 @@ final class QuirksTests: XCTestCase {
         XCTAssertEqual(env["FEX_APP_CONFIG_LOCATION"], FileSystem.windowsPath(of: dir) + "\\")
         XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(dir, "AppConfig/GTA5.exe.json")) ?? [], as: UTF8.self),
                        try FexAppConfig(options: ["SMCChecks": "none"]).json())
+    }
+
+    func testTheFexAppConfigFolderHoldsOnlyWhatTheTableSays() {
+        let ctx = makeContext(tmp, variant: .arm64)
+        for appId in ["271590", "424242"] {
+            let folder = FileSystem.join(ctx.cacheDir, "fex", appId, "AppConfig")
+            write(FileSystem.join(folder, "Removed.exe.json"), "{}")
+            var env = ["SteamAppId": appId]
+            let dry = testOps(dryRun: true, stderr: { _ in })
+            Quirks.applyFexConfig(ctx: ctx, env: &env, ops: dry)
+            XCTAssertTrue(dry.actions.contains("unlink \(folder)/Removed.exe.json"), "\(dry.actions)")
+            env["FEX_APP_CONFIG_LOCATION"] = nil
+            Quirks.applyFexConfig(ctx: ctx, env: &env, ops: testOps(stderr: { _ in }))
+            XCTAssertEqual(try FileSystem.directoryEntries(folder).sorted(),
+                           appId == "271590" ? ["GTA5.exe.json"] : [], appId)
+        }
     }
 
     func testFexConfigNeedsFexAQuirkAndNoChoiceOfTheUser() {

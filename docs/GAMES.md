@@ -14,7 +14,7 @@ the Steam overlay and Steam Cloud were not exercised for them. A row names the W
 | Hogwarts Legacy | 990080 | D3D12 (UE4, Denuvo) | D3DMetal (needs GPTK imported) | Played through Steam: Steam Cloud save loaded, Steam overlay works; about 30–45 fps (Low preset, FSR 3 Quality) | See below |
 | Brothers - A Tale of Two Sons | 225080 | D3D9 (32-bit, UE3; mixed-mode .NET executable) | wined3d | Plays through Steam: title, menu, new game, both brothers' keyboard controls, the Steam overlay in gameplay, clean audio | Needs Wine Mono ([ADR 0037](adr/0037-ship-wine-mono.md)) and SSE-built Wine PE code for crackle-free audio ([ADR 0044](adr/0044-build-wine-pe-code-with-sse-math.md)); about 54 fps on the title screen (wined3d `+fps`) and about 49 fps in the first level (Metal HUD on screen), Apple M5 |
 | Sniper Elite 4 | 312660 | D3D11 and D3D12 (32-bit launcher, 64-bit game, Denuvo) | DXMT on `arm64` (quirk) | Played through Steam on `arm64`: launcher, PLAY, gameplay, Steam overlay | On `cx` the launcher opens (DXMT for the 32-bit process, [ADR 0042](adr/0042-gptk-routing-falls-back-to-dxmt-for-32-bit-processes.md)) and PLAY starts the game, which reaches Steam's API and exits under Rosetta 2: its DRM uses the x86 debug registers ([STATUS.md](STATUS.md#sniper-elite-4-exits-under-rosetta-2-x86-debug-registers)). Its news page needs Wine Gecko ([ADR 0043](adr/0043-ship-wine-gecko.md)) and its launcher-to-game handoff the bridge's wait ([ADR 0054](adr/0054-bridge-stays-until-every-game-process-exits.md)); fps not yet measured with the [PERFORMANCE.md](PERFORMANCE.md) method |
-| Grand Theft Auto V Legacy | 271590 | D3D11, through the Rockstar Games Launcher (BattlEye) | DXMT on `arm64` | Story Mode through Steam on `arm64`: launcher install and sign-in, menu about 64 fps, prologue 36–57 fps (about 49) at 1080p windowed, a loaded save indoors 41–47 fps (Apple M5) | Keep it windowed (fullscreen goes black); GTA Online is out (BattlEye cannot run); free roam not yet checked; see [STATUS.md](STATUS.md#gta-v-on-the-arm64-variant) |
+| Grand Theft Auto V Legacy | 271590 | D3D11, through the Rockstar Games Launcher (BattlEye) | DXMT on `arm64` (quirk) | Story Mode through Steam on `arm64`: launcher install and sign-in, menu about 64 fps, prologue 36–57 fps (about 49) at 1080p windowed, a loaded save indoors 41–47 fps (Apple M5) | Keep it windowed (fullscreen goes black); GTA Online is out (BattlEye cannot run); free roam not yet checked; see [STATUS.md](STATUS.md#gta-v-on-the-arm64-variant) |
 | DmC Devil May Cry | 220440 | D3D9 (32-bit, UE3) | wined3d | Reaches the title screen through Steam | About 210 fps on the title screen in 1080p fullscreen (wined3d `+fps`, Apple M5); gameplay not yet checked |
 | Ori and the Blind Forest: Definitive Edition | 387290 | D3D11 (32-bit, Unity) | DXMT | Reaches the title screen through Steam | 120 fps on the title screen (vsync cap, Metal HUD); gameplay not yet checked |
 | RiME | 493200 | D3D11 (UE4) | DXMT | Reaches the main menu through Steam | About 22 fps in the menu scene at 1080p with default settings, GPU-bound (about 48 ms GPU per frame, Metal HUD); gameplay not yet checked |
@@ -42,6 +42,12 @@ the Steam overlay and Steam Cloud were not exercised for them. A row names the W
 
 - Benchmark numbers for the D3D9/D3D11 titles come from menu scenes and mostly single runs, so treat them as indicative,
   not as gameplay performance.
+- **Grand Theft Auto V Legacy (D3D11):** a per-game quirk selects `arm64`, the only variant the game is validated on,
+  and turns FEX's self-modifying-code checks off (`SMCChecks` `none`) for `GTA5.exe` alone
+  ([ADR 0066](adr/0066-per-program-fex-options-from-quirks.md)). With the checks on, gameplay ran at 1 fps: the main
+  thread spent about 0.8 s of CPU per frame with the GPU mostly idle and no long wait; with them off the same scene ran
+  at 36 to 57 fps (Apple M5). Set for the whole launch, the option broke the Rockstar Games Launcher's pages (error
+  code 133).
 - **The Witcher 3 (next-gen, D3D12):**
   - Use **borderless**, not exclusive fullscreen. Exclusive fullscreen (`FullScreenMode=2` in `dx12user.settings`) loses
     keyboard focus under winemac; borderless (`FullScreenMode=1`) works.
