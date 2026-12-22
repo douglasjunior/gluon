@@ -403,10 +403,13 @@ Validated through the real app and Steam (seen on screen):
 - The tips sheet at the game's start (Gluon.app opened with a pending tip), the **Show tips** dialog and the pt-BR texts.
 - The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
 - The install script runs and writes `InstallFolderSteam`.
-- The Rockstar launcher installs on a new prefix (four of four: three with an earlier build of the timer fix, one with
+- The Rockstar launcher installs on a new prefix (five of five: three with an earlier build of the timer fix, two with
   the committed patch).
-- Cloud saves download after answering the launcher's prompt, and a save made in the game uploads after quitting from its
-  menu.
+- On a new prefix the launcher signs in through the linked Steam account without asking for a password, its cloud saves
+  prompt downloads the saves, and the game opens in an 800x600 window with its picture and loads one of them.
+- A save made in the game uploads after quitting, and the game, the launcher and Wine then close by themselves.
+- The launcher's pages show in place with the layers at their client surface's `monitor_rect`.
+- With `cx` as the default and no choice for the game, GTA V starts on `arm64` through its quirk.
 - A click that activates the game's window leaves its picture shown.
 - Story Mode loads a save and runs at 41 to 47 fps indoors with the `SMCChecks` option from the quirk, windowed, while
   the Mac was also compiling; the keyboard moves the character.
@@ -414,15 +417,17 @@ Validated through the real app and Steam (seen on screen):
 
 Not validated:
 
-- The cloud saves prompt on the start after a reset (it needs a sign-in on the new prefix).
+- Whether the last build is slower outdoors. The same save on a street, 1280 wide and windowed, ran at 22 to 23 fps with
+  an iPad connected through Sidecar and at 23 to 31 without it, while a container VM was running and swap was nearly
+  full. An earlier build of the branch ran at 32 to 36 fps on a street the same day, on another run. The two builds were
+  not compared under the same load.
+- `-windowed` as a launch argument, to keep a user's fullscreen setting from giving a black window.
 - The tips sheet while Gluon.app is already running.
 - `cx`, for all of the above.
 - The program failure dialog.
 - Free roam and long play.
-- Through Steam, the launcher's layers placed at their client surface's `monitor_rect` and the tray double click timed
-  by the click's `NSEvent`: the launcher's pages and the double click above were seen with the layers at the child's
-  client rect and the click timed when handled. `smoke.sh` checks the layer's place
-  ([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)); nothing automated checks the tray decision.
+- Through Steam, the tray double click timed by the click's `NSEvent`: the double click above was seen with the click
+  timed when handled, and nothing automated checks the tray decision.
 
 Grand Theft Auto IV (12210) uses the same launcher: its install script, the launcher and the sign-in work on `arm64`,
 then the fullscreen window of `GTAIV.exe` stayed black for over two minutes at about 100% CPU in the game's own code. Not
