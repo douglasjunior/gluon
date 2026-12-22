@@ -5,10 +5,14 @@ Why: DXMT's swapchain on a window of another process (patches/dxmt/0003) asks wi
 escapes; without them it refuses such a window. The Rockstar Games Launcher draws its Social Club pages in a child
 process that presents into a child window of the launcher's window, so the launcher stayed blank. Only a top-level
 window has a Cocoa window to host the exported layer, and upstream refuses a child ("Cross-process child window Metal
-swapchains are not implemented"), so the child's layer goes to its root's owner, placed at the child's client rect in
-the root's client area.
-Limit: the exported layer keeps the rectangle the child had when the layer was created: a child window that moves or
-resizes shows its image at the old rectangle until its swapchain is created again (docs/adr/0067).
+swapchains are not implemented"), so the child's layer goes to its root's owner. The layer is placed at the client
+surface's monitor_rect, which win32u keeps relative to the root's visible rect (the content view the layer is hosted
+in), for a child and for a top-level window alike. Vulkan surfaces of a window of another process take the same
+function, so child windows get them too (vulkan.c).
+Limit: the exported layer keeps the rectangle the window had when the layer was created. A window that moves or
+resizes shows its image at the old rectangle until its swapchain is created again; resizing the swapchain's buffers
+does not ask for the rectangle again, so the new size is scaled into the old one. A child window that is hidden or
+destroyed keeps its last image on screen until the swapchain is released (docs/adr/0067).
 The escape codes and struct macdrv_escape_surface must match the copy in patches/dxmt/0003.
 Source: the escapes are those of Wine merge request 11058 by Marc-Aurel Zent ("winemac: Implement ExtEscape queries
 for Metal layer creation and release"), on Wine 12's client surfaces; the child placement is Gluon's.
@@ -21,7 +25,7 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
      offscreen_layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
      offscreen_layer.contentsScale = retina_on ? 2.0 : 1.0;
 -    [offscreen_layer setBounds:cgrect_mac_from_win(bounds)];
-+    /* bounds is the layer's place in the host window's client area: a child window's layer is not at its origin. */
++    /* bounds is the layer's place in the host window's content view, which need not start at its origin. */
 +    CGRect frame = cgrect_mac_from_win(bounds);
 +    [offscreen_layer setBounds:CGRectMake(0, 0, frame.size.width, frame.size.height)];
      [offscreen_layer setAnchorPoint:CGPointMake(0, 0)];
@@ -31,10 +35,14 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
       * target HWND's owner host it using CALayerHost. */
 --- a/dlls/winemac.drv/gdi.c
 +++ b/dlls/winemac.drv/gdi.c
-@@ -210,11 +210,73 @@
- }
- 
- 
+@@ -206,7 +206,68 @@
+     default:
+         dev = GET_NEXT_PHYSDEV( dev, pGetDeviceCaps );
+         return dev->funcs->pGetDeviceCaps( dev, cap );
++    }
++}
++
++
 +/***********************************************************************
 + *              ExtEscape (MACDRV.@)
 + *
@@ -77,7 +85,7 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
 +        data->surface = (UINT_PTR)surface;
 +        data->layer = (UINT_PTR)macdrv_swapchain_get_layer(surface->metal_swapchain);
 +        return TRUE;
-+    }
+     }
 +
 +    case MACDRV_ESCAPE_RELEASE_SURFACE:
 +    {
@@ -93,11 +101,10 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
 +    }
 +
 +    return FALSE;
-+}
-+
-+
- static const struct user_driver_funcs macdrv_funcs =
- {
+ }
+ 
+ 
+@@ -215,6 +276,7 @@
      .dc_funcs.pCreateCompatibleDC = macdrv_CreateCompatibleDC,
      .dc_funcs.pCreateDC = macdrv_CreateDC,
      .dc_funcs.pDeleteDC = macdrv_DeleteDC,
@@ -135,9 +142,9 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
      }
      else
      {
-+        HWND root = NtUserGetAncestor(hwnd, GA_ROOT);
-+        UINT dpi = NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI);
-         RECT rect;
+-        RECT rect;
++        HWND toplevel = surface->client.toplevel;
++        RECT rect = surface->client.monitor_rect;
  
 -        if (NtUserGetAncestor(hwnd, GA_ROOT) != hwnd)
 -        {
@@ -147,11 +154,12 @@ Removal: when Wine ships the escapes and cross-process child swapchains.
 -
 -        if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return false;
 -        surface->metal_swapchain = macdrv_create_offscreen_swapchain(hwnd, cgrect_from_rect(rect));
-+        if (!NtUserGetClientRect(hwnd, &rect, dpi)) return false;
-+        /* Only a top-level window has a Cocoa window to host the layer. A child's layer goes to its root's owner, at
-+         * the child's place in the root's client area. */
-+        if (root != hwnd) NtUserMapWindowPoints(hwnd, root, (POINT *)&rect, 2, dpi);
-+        surface->metal_swapchain = macdrv_create_offscreen_swapchain(root, cgrect_from_rect(rect));
++        if (!NtUserIsWindow(hwnd)) return false;
++        /* Only a top-level window has a Cocoa window to host the layer, so a child's layer goes to its root's owner.
++         * The host covers that window's content view, which is its visible rect, and win32u keeps monitor_rect
++         * relative to it, so a menu or a frame of the root is accounted for. */
++        TRACE("layer of %p in %p at %s\n", hwnd, toplevel, wine_dbgstr_rect(&rect));
++        surface->metal_swapchain = macdrv_create_offscreen_swapchain(toplevel, cgrect_from_rect(rect));
      }
  
      return surface->metal_swapchain != NULL;

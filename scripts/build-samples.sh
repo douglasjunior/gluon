@@ -19,7 +19,8 @@ readonly OUT="$ROOT/tests/samples/bin"
 #   output name      defaults to the source name
 readonly SAMPLES=(
   "d3d9:64:d3d9:" "d3d10:64:d3d10,dxgi:" "d3d10:32:d3d10,dxgi:" "d3dcompiler:64:d3d10:" "d3dcompiler:32:d3d10:"
-  "d3d11:64:d3d11,dxgi:" "dxmt_surface:64:d3d11,dxgi,dxguid,user32:" "d3d12:64:d3d12,dxgi,dxguid:"
+  "d3d11:64:d3d11,dxgi:" "dxmt_surface:64:d3d11,dxgi,dxguid,user32:"
+  "dxmt_cross_process:64:d3d11,dxgi,dxguid,user32:" "d3d12:64:d3d12,dxgi,dxguid:"
   "steam_missing_iface:64::" "steam_missing_iface:32::"
   "text_metrics:64:gdi32,user32:" "fullscreen_crash:64:gdi32,user32:windows" "media:64:mfplat,mfreadwrite,mfuuid,ole32:"
   "debug_overflow:64::" "debugger_env:64::" "debug_registers:64::" "mshtml:64:ole32,oleaut32,user32:"

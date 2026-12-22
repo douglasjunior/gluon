@@ -285,6 +285,30 @@ check_dxmt_surface() {
     }'
 }
 
+# A process presents through DXMT into windows of another process (ADR 0067). The sample prints the place each of the two
+# layers must take in the top-level window, below whose menu its client area starts; winemac traces the place it gives
+# the layer in the presenting process, and the window's process traces that it hosts it.
+check_dxmt_cross_process() {
+  local log="$ROOT/build/smoke-dxmt-cross-process.log"
+  mkdir -p "$ROOT/build"
+  WINEDEBUG=+macdrv gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/dxmt_cross_process_test.exe" >"$log" 2>&1 || {
+    grep '^dxmt_cross_process:' "$log" || tail -n 3 "$log"
+    return 1
+  }
+  tr -d '\r' <"$log" | awk '
+    function fail(message) { print message; failed = 1 }
+    /^marker: layer expected at / { expected[++windows] = $NF }
+    /:macdrv_client_surface_acquire_metal_swapchain layer of .* at / { placed[++layers] = $NF }
+    /WM_MACDRV_CREATE_REMOTE_LAYER context_id/ { hosted++ }
+    END {
+      if (windows != 2 || layers != 2) fail(layers + 0 " layers placed for " windows + 0 " windows, expected 2")
+      for (i = 1; i <= windows; i++)
+        if (placed[i] != expected[i]) fail("layer " i " placed at " placed[i] ", expected " expected[i])
+      if (hosted != 2) fail("the window\047s process hosted " hosted + 0 " layers, expected 2")
+      exit failed
+    }'
+}
+
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
 # bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
 # holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
@@ -576,6 +600,8 @@ main() {
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "DXMT's surface follows its window and ends with its swapchain" 1 "$(dxmt_surface_skip)" \
     check_dxmt_surface
+  run_check "DXMT presents into a window of another process, at its place" 1 "$(dxmt_surface_skip)" \
+    check_dxmt_cross_process
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(d3dmetal_routing_skip)" \
