@@ -294,8 +294,9 @@ win32u's list of used surfaces, one per swapchain, so its view follows the windo
 - Sniper Elite 4 (DXMT on `arm64`) reaches its menu full screen with this runtime; its overlay covers the whole screen
   and gives input back when closed.
 
-`smoke.sh --variant=arm64` passes (33 passed, 5 skipped), including the DXMT surface item. The `cx` variant is not
-affected: its surfaces are all on that list (read from its code, not run). The Steam measurements above were taken with
+`smoke.sh` passes (`--variant=arm64`: 50 passed, 5 skipped, including the DXMT surface items; `--variant=cx`: 46
+passed, 9 skipped). The `cx` variant is not affected by these surfaces: they are all on that list (read from its code,
+not run). The Steam measurements above were taken with
 one surface per window. With the per-swapchain surfaces, Just Cause 2 still starts full screen at the saved 1280x832;
 the overlay and the in-game resolution change were not rerun. Not validated: DXMT games on `arm64` other than these two.
 
@@ -418,6 +419,10 @@ Not validated:
 - `cx`, for all of the above.
 - The program failure dialog.
 - Free roam and long play.
+- Through Steam, the launcher's layers placed at their client surface's `monitor_rect` and the tray double click timed
+  by the click's `NSEvent`: the launcher's pages and the double click above were seen with the layers at the child's
+  client rect and the click timed when handled. `smoke.sh` checks the layer's place
+  ([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)); nothing automated checks the tray decision.
 
 Grand Theft Auto IV (12210) uses the same launcher: its install script, the launcher and the sign-in work on `arm64`,
 then the fullscreen window of `GTAIV.exe` stayed black for over two minutes at about 100% CPU in the game's own code. Not

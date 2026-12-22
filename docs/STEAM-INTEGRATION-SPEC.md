@@ -185,14 +185,15 @@ would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsge
 
 ### Install script evaluator
 
-Before a game starts (task `ProcessingInstallScript`), Steam writes `legacycompat/evaluatorscript_<app>.vdf` in its program
-folder (`Steam.AppBundle/Steam/Contents/MacOS`, the launcher's working folder) with one numbered step per install
-script of the game and its redistributables, and logs `Running install script evaluator for AppID <app>, <n> step(s)`
-followed by `<tool> run <steam>/legacycompat/iscriptevaluator.exe 'legacycompat\evaluatorscript_<app>.vdf'`. The
-environment is the game's (`STEAM_COMPAT_*`). Steam deletes the script afterwards and logs `Standalone evaluator
+Before a game starts (task `ProcessingInstallScript`), Steam writes `legacycompat/evaluatorscript_<app>.vdf` in its
+program folder (`Steam.AppBundle/Steam/Contents/MacOS`, the launcher's working folder) with one numbered step per
+install script of the game and its redistributables, and logs `Running install script evaluator for AppID <app>, <n>
+step(s)` followed by `<tool> run <steam>/legacycompat/iscriptevaluator.exe 'legacycompat\evaluatorscript_<app>.vdf'`.
+The environment is the game's (`STEAM_COMPAT_*`). Steam deletes the script afterwards and logs `Standalone evaluator
 returned error code` when the run fails; the macOS client has no `iscriptevaluator.exe`. Valve's evaluator starts
-`legacycompat\SteamService.exe` (relative to its working folder) for each "Run Process" step. The launcher runs
-Gluon's fetched copy of both from Gluon's app-support folder ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
+`legacycompat\SteamService.exe` (relative to its working folder) for each "Run Process" step. The launcher runs Gluon's
+fetched copy of both from Gluon's app-support folder
+([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
 
 ### Anchors
 

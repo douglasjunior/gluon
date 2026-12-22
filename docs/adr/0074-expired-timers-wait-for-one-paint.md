@@ -11,9 +11,9 @@ Visual C++ redistributables, service and registry. The installer's window ends t
 calls `InvalidateRect` for its status text between `BeginPaint` and `EndPaint`, so it always has a `WM_PAINT` pending.
 
 Wine's `get_message` (`server/queue.c`) returned `WM_PAINT` before any timer, always, so that window never got its
-timer. A counter in the wineserver, through Steam, showed about 450 paints per interval, a timer waiting at each one, and
-no timer returned for over a minute. The code is the same in WineHQ's Wine, CodeWeavers' Wine and Proton's Wine, and a
-sample window reproduces it on both variants whatever a paint costs, so the speed of FEX plays no part.
+timer. A counter in the wineserver, through Steam, showed about 450 paints per interval, a timer waiting at each one,
+and no timer returned for over a minute. The code is the same in WineHQ's Wine, CodeWeavers' Wine and Proton's Wine, and
+a sample window reproduces it on both variants whatever a paint costs, so the speed of FEX plays no part.
 
 Microsoft documents `WM_PAINT` before `WM_TIMER` in the order of `GetMessage`. No source was found for what Windows does
 when a window repaints without end, and Wine's own message tests (`dlls/user32/tests`) assert no order between the two.
@@ -32,8 +32,8 @@ installer hung with the heap tail key present, and the hang ended within seconds
 running wineserver. With the rule and without the key, three first installs out of three finished within 35 seconds. The
 heap tail is neither sufficient nor necessary, so Gluon does not set it.
 
-Timers first would invert the documented order for every program and let a timer that is always due starve painting. With
-the chosen rule the first `WM_PAINT` still comes first, and both kinds of message always advance:
+Timers first would invert the documented order for every program and let a timer that is always due starve painting.
+With the chosen rule the first `WM_PAINT` still comes first, and both kinds of message always advance:
 
 - `get_message` marks the expired timer it would have returned when it returns a `WM_PAINT` instead. The mark is on the
   timer, so it cannot outlive a timer that was killed, set again or returned.
