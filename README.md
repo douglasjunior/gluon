@@ -121,7 +121,9 @@ Tips:
   shaders are compiled. Wait for it: later launches are much faster.
 - Lower the graphics preset if the game is slow; Apple Silicon performance varies a lot by title.
 
-If a game has problems, switch it to the other runtime from its card in the Gluon window (**Runs with**).
+If a game has problems, switch it to the other runtime from its card in the Gluon window (**Runs with**). The card also
+opens other programs installed with the game, such as its launcher's settings (**Other programs**), shows what only you
+can do for it (**Show tips**) and starts its Windows over (**Reset**; local saves go to the Trash with it).
 
 Advanced users can tweak behaviour with Steam launch options: see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 

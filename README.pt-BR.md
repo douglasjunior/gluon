@@ -126,7 +126,10 @@ Dicas:
   minutos** enquanto os shaders são compilados. Espere: as próximas aberturas são bem mais rápidas.
 - Reduza o preset gráfico se o jogo estiver lento; o desempenho em chips Apple varia muito de jogo para jogo.
 
-Se um jogo der problema, troque-o para o outro runtime no cartão dele na janela do Gluon (**Roda com**).
+Se um jogo der problema, troque-o para o outro runtime no cartão dele na janela do Gluon (**Roda com**). O cartão
+também abre outros programas instalados com o jogo, como as configurações do launcher dele (**Outros programas**),
+mostra o que só você pode fazer por ele (**Ver dicas**) e recomeça o Windows dele do zero (**Redefinir**; os saves
+locais vão junto para o Lixo).
 
 Usuários avançados podem ajustar o comportamento com opções de inicialização do Steam: veja
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) (em inglês).
