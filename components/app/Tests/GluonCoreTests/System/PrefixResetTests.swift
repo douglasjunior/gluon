@@ -40,12 +40,32 @@ final class PrefixResetTests: XCTestCase {
         XCTAssertEqual(left, ["config_info", "version"])
     }
 
-    func testAFailureLeavesTheActivePrefixWhole() throws {
-        try make("pfx", "pfx.cx")
-        struct Refused: Error {}
-        let reset = PrefixReset { _ in throw Refused() }
-        XCTAssertThrowsError(try reset.reset(compatData: compat))
+    private struct Refused: Error {}
+
+    /// A reset whose Trash refuses the folder `name`.
+    private func failure(refusing name: String) throws -> PrefixResetFailure {
+        let reset = PrefixReset {
+            if $0.lastPathComponent == name { throw Refused() }
+            try FileManager.default.removeItem(at: $0)
+        }
+        var thrown: PrefixResetFailure?
+        XCTAssertThrowsError(try reset.reset(compatData: compat)) { thrown = $0 as? PrefixResetFailure }
+        return try XCTUnwrap(thrown)
+    }
+
+    func testAFailurePartWaySaysWhatMovedAndLeavesTheActivePrefixWhole() throws {
+        try make("pfx", "pfx.arm64", "pfx.cx")
+        let failure = try failure(refusing: "pfx.cx")
+        XCTAssertEqual(names(failure.moved), ["pfx.arm64"])
+        XCTAssertEqual(failure.stuck.lastPathComponent, "pfx.cx")
+        XCTAssertTrue(failure.reason is Refused)
         XCTAssertTrue(FileManager.default.fileExists(atPath: compat.appendingPathComponent("pfx").path))
+        for expected in ["pfx.arm64", "pfx.cx"] { XCTAssertTrue("\(failure)".contains(expected), "\(failure)") }
+    }
+
+    func testAFailureAtTheFirstPrefixMovedNothing() throws {
+        try make("pfx", "pfx.cx")
+        XCTAssertEqual(try failure(refusing: "pfx.cx").moved, [])
     }
 
     func testAFolderWithNoPrefixResetsNothing() throws {

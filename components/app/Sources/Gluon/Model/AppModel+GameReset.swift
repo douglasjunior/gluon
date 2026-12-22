@@ -8,7 +8,8 @@ extension AppModel {
     private func resettableData(appId: String, gameName: String) -> URL? {
         let found = prefix(of: appId)
         switch PrefixResetDecision.decide(prefixExists: found != nil,
-                                          serverRunning: found?.prefix.hasLiveServer() ?? false) {
+                                          serverRunning: found?.prefix.hasLiveServer() ?? false,
+                                          programOpen: gamesWithProgramRunning.contains(appId)) {
         case .nothingToReset: noteMissingWindows(gameName)
         case .refuseWhileRunning:
             homeNote = L("Close %@ first. Its Windows is in use, so it cannot be reset now.", gameName)
@@ -38,7 +39,7 @@ extension AppModel {
             add("Reset the Windows of \(reset.gameName) (\(reset.appId)): moved \(names) to the Trash")
         } catch {
             add("Could not reset the Windows of \(reset.gameName) (\(reset.appId)): \(error)")
-            homeNote = L("Gluon could not move %@'s Windows to the Trash. Nothing else was changed.", reset.gameName)
+            homeNote = error.note(gameName: reset.gameName)
         }
         refreshPrograms()
     }

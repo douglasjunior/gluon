@@ -26,11 +26,19 @@ public struct PrefixReset {
             .map { compatData.appendingPathComponent(URL(fileURLWithPath: $0).lastPathComponent) }
     }
 
-    /// Moves every prefix to the Trash and returns them. Throws at the first one that cannot move.
+    /// Moves every prefix to the Trash and returns them. Stops at the first one that cannot move, with a
+    /// `PrefixResetFailure` that says what had already moved.
     @discardableResult
-    public func reset(compatData: URL) throws -> [URL] {
-        let found = prefixes(in: compatData)
-        for prefix in found { try trash(prefix) }
-        return found
+    public func reset(compatData: URL) throws(PrefixResetFailure) -> [URL] {
+        var moved: [URL] = []
+        for prefix in prefixes(in: compatData) {
+            do {
+                try trash(prefix)
+            } catch {
+                throw PrefixResetFailure(moved: moved, stuck: prefix, reason: error)
+            }
+            moved.append(prefix)
+        }
+        return moved
     }
 }

@@ -217,12 +217,14 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
 ## Reset a game's Windows
 
 **Reset this game's Windows** on a game's card in Home starts the game's Wine prefix over
-([ADR 0070](adr/0070-reset-a-games-windows-to-the-trash.md)). It asks first, and only shows for a game that has a prefix.
+([ADR 0070](adr/0070-reset-a-games-windows-to-the-trash.md)). It asks first, and only shows for a game that has a
+prefix.
 
 - It moves `compatdata/<appid>/pfx`, the other runtime's parked `pfx.<variant>` and a half-made `pfx.new` to the Trash;
   nothing is deleted. The next start from Steam builds the prefix again, as on the first run, and Steam Cloud brings the
   saves back for games that use it.
-- It is refused while a Wine server runs in the prefix: close the game and its programs first.
+- It is refused while a Wine server runs in the prefix or a program opened from Home has not ended: close the game and
+  its programs first.
 - It keeps the rest of Steam's data folder, the game's install folder, `games/<appid>.json` (runtime choice, DirectX
   choice) and Gluon's caches.
 

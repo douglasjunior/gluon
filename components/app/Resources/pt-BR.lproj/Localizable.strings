@@ -326,7 +326,8 @@
 "Gluon's tool is not installed at %@." = "A ferramenta do Gluon não está instalada em %@.";
 "Close %@ first. Its Windows is in use, so it cannot be reset now." = "Feche antes %@. O Windows dele está em uso e não pode ser redefinido agora.";
 "%@ has no Windows yet. Start the game from Steam once." = "%@ ainda não tem um Windows. Inicie o jogo pela Steam uma vez.";
-"Gluon could not move %@'s Windows to the Trash. Nothing else was changed." = "O Gluon não conseguiu mover o Windows de %@ para o Lixo. Nada mais foi alterado.";
+"Gluon could not move %@'s Windows to the Trash. Nothing was changed." = "O Gluon não conseguiu mover o Windows de %@ para o Lixo. Nada foi alterado.";
+"Gluon moved only part of %@'s Windows to the Trash. Put it back from the Trash, or reset again." = "O Gluon moveu só parte do Windows de %@ para o Lixo. Recupere essa parte no Lixo ou redefina de novo.";
 "Reset this game's Windows" = "Redefinir o Windows deste jogo";
 "Starts over as if the game never ran here: the next start builds it again. It goes to the Trash." = "Recomeça como se o jogo nunca tivesse rodado aqui: o próximo início o monta de novo. Vai para o Lixo.";
 "Reset %@'s Windows?" = "Redefinir o Windows de %@?";

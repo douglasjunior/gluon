@@ -23,15 +23,16 @@ new prefix from nothing exactly as on the first run (`PrefixSetup`), which is al
 
 - **What moves:** `compatdata/<appid>/pfx` and the other variants' parked `pfx.<variant>` and a half-made `pfx.new`
   (ADR 0057): a reset that left a parked prefix would bring the old Windows back when the game's variant changes. The
-  parked ones move first, so a failure part-way leaves the active prefix whole.
+  parked ones move first, so a failure part-way leaves the active prefix whole. The reset stops there and says what had
+  already moved (`PrefixResetFailure`).
 - **What stays:** the rest of Steam's `compatdata/<appid>` folder (Steam's own files); `games/<appid>.json` (the
   user's runtime and DirectX choices, declined suggestions, and what the launcher learned from the game's install, none
   of it from the prefix); the caches in `~/Library/Caches/gluon` (the D3D12 scan of the install, DXMT's shader cache,
   which is valid for any prefix and costly to rebuild, and the FEX options generated from the quirk table at each
   start); the game's install folder and Steam's files.
-- **When:** only for a game with a prefix, and refused while a Wine server runs in it (`GamePrefix.hasLiveServer`):
-  the game or one of its programs is open, and a prefix moved under a server breaks it. The check is made again when
-  the user confirms.
+- **When:** only for a game with a prefix, and refused while a Wine server runs in it (`GamePrefix.hasLiveServer`) or
+  Gluon.app has a program of the game open: the game or one of its programs is open, and a prefix moved under a server
+  breaks it. The check is made again when the user confirms.
 - **Confirmation** in plain words: local saves, settings and programs installed in the game's Windows are removed; it
   goes to the Trash; games with Steam Cloud get their saves from the cloud on the next start.
 
