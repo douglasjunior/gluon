@@ -24,15 +24,19 @@ item and it is how Windows produces double clicks: win32u (`message.c`) turns a 
 button was pressed again on the same window within `NtUserGetDoubleClickTime()` and within `SM_CXDOUBLECLK` and
 `SM_CYDOUBLECLK` of the previous press, and a double click resets that state so a third press is a plain one. The
 approach comes from WineHQ's own logic in win32u, applied per tray icon (`struct tray_icon` keeps the last press's
-message, tick time and point).
+message, time and point). The time of a press is its `NSEvent`'s own, carried in the status item mouse event in place
+of the click count: the driver thread sends messages to the icon's owner between presses, so the time it handles an
+event can be far from the time of the click.
 
-`patches/wine-arm64/winemac-tray-double-click.patch` and `patches/wine-cx/winemac-tray-double-click.patch` change only
-`systray.c`; the two variants share the code but not the surrounding lines.
+`patches/wine-arm64/winemac-tray-double-click.patch` and `patches/wine-cx/winemac-tray-double-click.patch` change
+`systray.c`, the status item event in `macdrv_cocoa.h` and `cocoa_status_item.m`; the two variants share the code but
+not the surrounding lines.
 
 ### Consequences
 
 - Good: the Rockstar Games Launcher opens from its tray icon (measured: `WM_LBUTTONDBLCLK` arrives and the window
-  appears), on both variants.
+  appears), on the `arm64` variant, with the double click timed when the driver handles the press. The `cx` variant and
+  the timing by the `NSEvent`'s time are not measured.
 - Good: the double-click time and distance follow the Windows settings of the prefix.
 - Bad: two patches to drop when macOS reports the click count again or upstream Wine derives the double click itself.
 - Bad: right and control clicks on tray icons still produce no event in the same trace; that is a separate, undiagnosed

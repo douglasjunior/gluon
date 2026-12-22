@@ -1,8 +1,9 @@
 What: turns a button press on a tray icon into its double-click message (WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK,
 WM_MBUTTONDBLCLK) in winemac's systray.c when it repeats the previous press of the same button on the same icon within
 NtUserGetDoubleClickTime() and within SM_CXDOUBLECLK/SM_CYDOUBLECLK of it. A double click clears the icon's state, so a
-third press is a plain press, as on Windows. The state is per icon, in struct tray_icon. The event's
-click count is not read.
+third press is a plain press, as on Windows. The state is per icon, in struct tray_icon. The presses are timed by
+their NSEvent's own time, which the status item mouse event carries in place of the click count, so a driver thread
+blocked on the icon's owner neither loses a double click nor turns two separate clicks into one.
 Why: winemac took the double click from [NSEvent clickCount], and on current macOS a status item's view receives every
 press with a click count of 1, even for fast double clicks. The Rockstar Games Launcher opens its window only on
 WM_LBUTTONDBLCLK from its tray icon, so clicking the icon did nothing. win32u derives double clicks of windows the same
@@ -17,12 +18,12 @@ upstream Wine derives the double click itself.
      WineStatusItem     *status_item;
      UINT                version;
 +    UINT                last_press_msg;     /* the *BUTTONDOWN message of the last press, 0 after a double click */
-+    DWORD               last_press_time;    /* NtGetTickCount() at that press */
++    DWORD               last_press_time;    /* that press's NSEvent time, in ticks */
 +    int                 last_press_x, last_press_y;
  };
  
  static struct list icon_list = LIST_INIT(icon_list);
-@@ -291,6 +294,34 @@
+@@ -291,6 +294,33 @@
  }
  
  /***********************************************************************
@@ -30,16 +31,15 @@ upstream Wine derives the double click itself.
 + *
 + * Turns a button press into its double-click message when it repeats the previous press of the same
 + * button on the same icon within the double-click time and distance, as win32u does for windows.
-+ * macOS does not report a usable click count for status items.
++ * macOS does not report a usable click count for status items. time is when the press happened, not
++ * when it is handled: this thread sends messages to the owner between presses, which can block it.
 + */
-+static UINT press_to_dblclk(struct tray_icon *icon, UINT msg, int x, int y)
++static UINT press_to_dblclk(struct tray_icon *icon, UINT msg, int x, int y, DWORD time)
 +{
-+    DWORD now = NtGetTickCount();
-+
 +    if (icon->last_press_msg == msg &&
-+        now - icon->last_press_time <= NtUserGetDoubleClickTime() &&
-+        abs(x - icon->last_press_x) <= NtUserGetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
-+        abs(y - icon->last_press_y) <= NtUserGetSystemMetrics(SM_CYDOUBLECLK) / 2)
++        time - icon->last_press_time < NtUserGetDoubleClickTime() &&
++        abs(x - icon->last_press_x) < NtUserGetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
++        abs(y - icon->last_press_y) < NtUserGetSystemMetrics(SM_CYDOUBLECLK) / 2)
 +    {
 +        icon->last_press_msg = 0;
 +        return msg + WM_LBUTTONDBLCLK - WM_LBUTTONDOWN;
@@ -47,7 +47,7 @@ upstream Wine derives the double click itself.
 +
 +    /* One press is remembered per icon, so a press of another button restarts the pair. */
 +    icon->last_press_msg = msg;
-+    icon->last_press_time = now;
++    icon->last_press_time = time;
 +    icon->last_press_x = x;
 +    icon->last_press_y = y;
 +    return msg;
@@ -57,7 +57,21 @@ upstream Wine derives the double click itself.
   *              macdrv_status_item_mouse_button
   *
   * Handle STATUS_ITEM_MOUSE_BUTTON events.
-@@ -322,8 +353,9 @@
+@@ -299,10 +329,10 @@
+ {
+     struct tray_icon *icon;
+ 
+-    TRACE("item %p button %d down %d count %d pos %d,%d\n", event->status_item_mouse_button.item,
++    TRACE("item %p button %d down %d pos %d,%d time %lu\n", event->status_item_mouse_button.item,
+           event->status_item_mouse_button.button, event->status_item_mouse_button.down,
+-          event->status_item_mouse_button.count, event->status_item_mouse_button.x,
+-          event->status_item_mouse_button.y);
++          event->status_item_mouse_button.x, event->status_item_mouse_button.y,
++          event->status_item_mouse_button.time_ms);
+ 
+     LIST_FOR_EACH_ENTRY(icon, &icon_list, struct tray_icon, entry)
+     {
+@@ -322,8 +352,9 @@
  
              if (!event->status_item_mouse_button.down)
                  msg += WM_LBUTTONUP - WM_LBUTTONDOWN;
@@ -65,7 +79,34 @@ upstream Wine derives the double click itself.
 -                msg += WM_LBUTTONDBLCLK - WM_LBUTTONDOWN;
 +            else
 +                msg = press_to_dblclk(icon, msg, event->status_item_mouse_button.x,
-+                                      event->status_item_mouse_button.y);
++                                      event->status_item_mouse_button.y, event->status_item_mouse_button.time_ms);
  
              send_message(icon->owner, WM_MACDRV_ACTIVATE_ON_FOLLOWING_FOCUS, 0, 0);
  
+--- a/dlls/winemac.drv/cocoa_status_item.m
++++ b/dlls/winemac.drv/cocoa_status_item.m
+@@ -124,9 +124,10 @@
+         event->status_item_mouse_button.down = (typeMask & (NSEventMaskLeftMouseDown |
+                                                             NSEventMaskRightMouseDown |
+                                                             NSEventMaskOtherMouseDown)) != 0;
+-        event->status_item_mouse_button.count = [nsevent clickCount];
+         event->status_item_mouse_button.x = floor(point.x);
+         event->status_item_mouse_button.y = floor(point.y);
++        event->status_item_mouse_button.time_ms =
++            [[WineApplicationController sharedController] ticksForEventTime:[nsevent timestamp]];
+         [queue postEvent:event];
+         macdrv_release_event(event);
+     }
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -322,9 +322,9 @@
+             WineStatusItem     *item;
+             int                 button;
+             bool                down;
+-            int                 count;
+             int                 x;
+             int                 y;
++            unsigned long       time_ms;
+         }                                           status_item_mouse_button;
+         struct {
+             WineStatusItem     *item;
