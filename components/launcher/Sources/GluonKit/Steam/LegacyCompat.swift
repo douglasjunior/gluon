@@ -11,8 +11,8 @@ import Foundation
 /// runs it for Steam's CEG step (ADR 0055), and so does `iscriptevaluator.exe`, which the launcher runs when Steam asks
 /// for its own (ADR 0072).
 public enum LegacyCompat {
-    /// The folder of the fetched files in Gluon's app-support folder.
-    public static let appSupportFolder = "legacycompat"
+    /// The name of Valve's folder, in Gluon's app-support folder (the fetched files), in Valve's package and in Steam.
+    public static let folderName = "legacycompat"
 
     /// Where a fetched file is used.
     public enum Home: Equatable {
@@ -40,7 +40,8 @@ public enum LegacyCompat {
     /// Linux runs for Proton games and the enabler runs for Gluon's (ADR 0055). The enabler names the same file.
     static let steamService = "SteamService.exe"
 
-    /// Valve's install script evaluator, which Steam runs through the compatibility tool before a game starts (ADR 0072).
+    /// Valve's install script evaluator, which Steam runs through the compatibility tool before a game starts
+    /// (ADR 0072).
     static let installScriptEvaluator = InstallScriptEvaluator.fileName
 
     /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
@@ -55,7 +56,7 @@ public enum LegacyCompat {
 
     private static let placementsFileName = "legacycompat-placements.txt"
 
-    public static func sourceDir(appSupport: String) -> String { FileSystem.join(appSupport, appSupportFolder) }
+    public static func sourceDir(appSupport: String) -> String { FileSystem.join(appSupport, folderName) }
 
     /// The record of the files placed in Steam libraries: one `<sha256>\t<absolute path>` line each.
     public static func placementsFile(appSupport: String) -> String { FileSystem.join(appSupport, placementsFileName) }

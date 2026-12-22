@@ -4,15 +4,6 @@ import GluonKit
 
 /// Opening another program in a game's Windows from Home (ADR 0069): what the game's prefix lists, and the start.
 extension AppModel {
-    /// A game that ran has a prefix; one that never did has none, and Home offers nothing for it.
-    func hasPrefix(_ appId: String) -> Bool { gamesWithPrefix.contains(appId) }
-
-    /// Home offered something for a game whose Windows is gone since it was read: says so and reads again.
-    func noteMissingWindows(_ gameName: String) {
-        homeNote = L("%@ has no Windows yet. Start the game from Steam once.", gameName)
-        refreshPrograms()
-    }
-
     /// Looks for every game's prefix, then reads their programs off the main thread: a prefix holds many folders.
     func refreshPrograms() {
         var prefixes: [String: String] = [:]
@@ -102,3 +93,6 @@ extension AppModel {
         }
     }
 }
+
+    /// Close or "Show log" on the program failure dialog.
+    func closeProgramFailure(_ failure: ProgramFailure) { closeOffer(.programFailed(failure)) }

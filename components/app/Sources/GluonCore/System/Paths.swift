@@ -79,7 +79,7 @@ public struct Paths: Sendable {
     public static func anchorsDir(inTool tool: URL) -> URL { tool.appendingPathComponent(anchorsInTool) }
     /// Valve's legacycompat files fetched by setup; the launcher copies them to the root of the Steam library that
     /// holds a game (`LegacyCompat`).
-    public var legacyCompatDir: URL { appSupport.appendingPathComponent(LegacyCompat.appSupportFolder) }
+    public var legacyCompatDir: URL { appSupport.appendingPathComponent(LegacyCompat.folderName) }
     /// The last verified runtime catalog with its signature, and the highest catalog sequence accepted
     /// (`RuntimeCatalogCache`).
     public var catalogDir: URL { appSupport.appendingPathComponent(Self.catalogFolderName) }

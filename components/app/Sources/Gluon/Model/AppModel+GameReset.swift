@@ -4,13 +4,6 @@ import GluonKit
 
 /// "Reset this game's Windows" on Home (ADR 0070): the game's prefixes go to the Trash.
 extension AppModel {
-    /// The installed game and its prefix, or nil when it has none.
-    func prefix(of appId: String) -> (installation: GameInstallation, prefix: GamePrefix)? {
-        guard let installation = SteamLibrary(steamSupport: paths.steamSupport).installation(ofAppID: appId),
-              let prefix = GamePrefix(compatData: installation.compatData.path) else { return nil }
-        return (installation, prefix)
-    }
-
     /// The Steam data folder of a game whose Windows can be reset now; else nil, after saying why on Home.
     private func resettableData(appId: String, gameName: String) -> URL? {
         let found = prefix(of: appId)
