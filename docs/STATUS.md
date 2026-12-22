@@ -35,11 +35,15 @@ tested.
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
   ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
-  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler picks its anchor file by the `LC_UUID` of Steam's
-  `steamclient.dylib` and is validated on builds 1797451042 and 1797911173
-  ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)); the values that instructions show are read from the
-  code. A Steam build without an anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) shows a notice in the
-  app.
+  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler tries the anchor file of the
+  newest tested Steam build (1797911173) on whatever `steamclient.dylib` runs
+  ([0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)); the values that instructions show are read from
+  the code ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)). When something fails on a build it was not
+  tested on, the app says Gluon needs to be updated. Checked in try-out mode on build 1797911173 with only a
+  reference for 1797451042: every feature was `ok`, Portal reached its menu with the overlay, and one broken locator
+  failed its own feature alone. A daily workflow checks the stable and beta clients Valve publishes and opens
+  a pull request or an issue for a new build ([0076](adr/0076-check-new-steam-builds-daily.md),
+  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md#automatic-check)); it has never run on GitHub.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
@@ -183,9 +187,14 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 - **In try-out mode a Steam self-update drops the enabler:** Steam restarts without it, so games do not show with Gluon
   until Steam is reopened from Gluon. Installed mode is not affected.
-- **A Steam build with no anchor file disables every binary feature,** even those whose values are all read from the
-  code, and anchor files ship only with a Gluon release. Planned: running the code-read features on an unknown build,
-  and delivering anchor files through the signed runtime catalog.
+- **Nothing stops a crash loop on an untested Steam build:** the values no code confirms (`unverified_layout`,
+  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md), step 5) are used on it, and a moved one could crash Steam on every
+  start with the enabler. Way out: open Steam without Gluon (Restore Steam in installed mode), or set
+  `GLUON_ENABLER_DISABLE`. Planned: a protection
+  based on the minidump Steam's crash handler writes in `/tmp/dumps`. Measured on build 1797911173: a bad pointer in
+  `steam_osx` left one with an exception stream and the process id, a failed assertion left one without that stream,
+  and macOS wrote no crash report.
+- **A new anchor file ships only with a Gluon release.** Planned: delivering it through the signed runtime catalog.
 - **Some enabler values are still checked against numbers in the anchor file** instead of being read from the code: the
   `compat_webui` message plumbing, `terminate_fallback` and `ceg_servicecall`.
 - **The D3D12 detector's scan cache** (`~/Library/Caches/gluon/d3d12/`) stores `""` for "nothing found" instead of an
@@ -435,7 +444,7 @@ diagnosed.
 
 ## User actions
 
-Pending actions that need the user, because they touch the host or `Steam.app`:
+Pending actions that need the user, because they touch the host, `Steam.app` or the repository's settings:
 
 - **Enable Steam Play in `Steam.app` from a source build:** build with `./scripts/build-tool.sh` and
   `./scripts/build.sh --variant=<variant>`, quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
@@ -457,3 +466,5 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   store the seed as the repository secret `GLUON_CATALOG_SIGNING_KEY` ([RELEASING.md](RELEASING.md#the-runtime-catalog-key)).
   Until then the embedded key is empty, Gluon.app trusts no catalog, and the catalog job of `runtime.yml` fails its
   check against the app's key.
+- **Daily Steam client check:** turn on **Settings > Actions > General > Allow GitHub Actions to create and approve pull
+  requests** in the GitHub repository, or `steam-client.yml` cannot open its pull requests.

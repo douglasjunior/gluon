@@ -1,0 +1,44 @@
+# Once a day, checks the macOS Steam client Valve publishes (stable and beta) against Gluon's anchor files and opens a
+# pull request or an issue for a build that has none. See scripts/check-steam-client.sh,
+# docs/ANCHOR-MAINTENANCE.md ("Automatic check") and docs/adr/0076-check-new-steam-builds-daily.md.
+#
+# The pull request needs the repository setting Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests".
+
+name: Steam client
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-client
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the published Steam client
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # No token: this step reads files downloaded from outside the repository.
+      - name: Check the builds Valve publishes
+        run: ./scripts/check-steam-client.sh --dry-run --out "$RUNNER_TEMP/steam-reports"
+
+      - name: Open pull requests and issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: ./scripts/check-steam-client.sh --publish "$RUNNER_TEMP/steam-reports"
