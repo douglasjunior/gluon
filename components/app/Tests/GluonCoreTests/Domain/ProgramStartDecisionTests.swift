@@ -21,8 +21,8 @@ final class ProgramStartDecisionTests: XCTestCase {
         XCTAssertEqual(decide(prefix: .cx, server: true), .refuseWhileRunning(running: .cx, wanted: .arm64))
     }
 
-    func testAPrefixOfAnotherVariantWithNothingRunningIsSwitchedByTheLauncher() {
-        XCTAssertEqual(decide(prefix: .cx, server: false), .start)
+    func testAPrefixOfAnotherVariantWaitsForAStartOfTheGameToSwitchIt() {
+        XCTAssertEqual(decide(prefix: .cx, server: false), .needsGameStart(wanted: .arm64))
     }
 
     func testARunningServerOnTheSameVariantIsFineAndAnUnreadableMarkerIsTheLaunchersToReport() {

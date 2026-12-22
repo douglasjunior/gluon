@@ -59,6 +59,8 @@ enum PrefixSetup {
         let wine: [String]
         let prefix: String
         let backends: Backends
+        /// Whether this run may change which prefix is active (`Verb.switchesPrefix`).
+        let switchesPrefix: Bool
     }
 
     struct Outcome: Equatable {
@@ -76,7 +78,11 @@ enum PrefixSetup {
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
-        try slots.activate(req.ctx.variant)
+        if req.switchesPrefix {
+            try slots.activate(req.ctx.variant)
+        } else {
+            try slots.requireActive(req.ctx.variant)
+        }
         if !FileSystem.isDir(PrefixSlots.driveC(of: req.prefix)) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         }

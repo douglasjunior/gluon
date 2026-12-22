@@ -70,8 +70,9 @@ final class TipAnnouncementTests: XCTestCase {
     func testTheGameStartsWhetherOrNotGluonAppOpens() {
         let env = ["HOME": FileSystem.join(tmp, "home"), "GLUON_APP_SUPPORT": support, "SteamAppId": "271590",
                    "SteamGameId": "271590", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")]
-        let runtime = FileSystem.join(support, "runtimes/cx")
-        write(FileSystem.join(runtime, "share/gluon/variant"), "cx\n")
+        // GTA V's quirk names arm64.
+        let runtime = FileSystem.join(support, "runtimes/arm64")
+        write(FileSystem.join(runtime, "share/gluon/variant"), "arm64\n")
         write(FileSystem.join(runtime, "bin/wine"), "#!/bin/sh\necho started > \"\(tmp)/started\"\n")
         chmod(FileSystem.join(runtime, "bin/wine"), 0o755)
         let recorder = CommandRecorder()

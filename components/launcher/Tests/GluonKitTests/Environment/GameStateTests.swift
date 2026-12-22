@@ -197,6 +197,7 @@ final class GameStateTests: XCTestCase {
         try! onDisk.save(appSupport: tmp, appId: "7670", ops: ops)
         XCTAssertTrue(GameState.update(appSupport: tmp, appId: "7670", ops: ops) {
             $0.requirement = .d3dMetal
+            $0.rendererSwitch = "-dx12"
             $0.pendingSuggestion = .lowerDirectX(.d3d9)
             $0.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
             $0.variant = .cx
@@ -205,6 +206,7 @@ final class GameStateTests: XCTestCase {
         })
         var expected = onDisk
         expected.requirement = .d3dMetal
+        expected.rendererSwitch = "-dx12"
         expected.pendingSuggestion = .lowerDirectX(.d3d9)
         expected.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
         XCTAssertEqual(saved, expected, "the app's fields are never the launcher's to write")

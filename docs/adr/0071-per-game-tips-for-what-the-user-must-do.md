@@ -33,10 +33,10 @@ Chosen option: "tips in the quirk table".
   dismissed into `games/<appid>.json` (`pendingTips`, a launcher field like `pendingRuntime`) and asks `open -g -b` to
   start or tell Gluon.app, as for a failed run. It writes a file and starts a process that returns at once; the game
   starts regardless and its window keeps the focus until Gluon.app brings itself forward, as for the other offers.
-- **In Gluon.app** a pending tips offer is one more `GameOffer`: shown once per run of the app in a sheet with the game's
-  name and the tips. "Got it, don't show again" records them as dismissed (`dismissedTips`, the app's field) and clears
-  them from the pending ones. Closing the sheet any other way keeps them pending, so they come back the next time the
-  app runs or the game starts with the app closed.
+- **In Gluon.app** a pending tips offer is one more `GameOffer`: shown once per run of the app in a sheet with the
+  game's name and the tips. "Got it, don't show again" records them as dismissed (`dismissedTips`, the app's field) and
+  clears them from the pending ones. Closing the sheet any other way keeps them pending, so they come back the next time
+  the app runs or the game starts with the app closed.
 - **On Home** a game that has tips shows a "Show tips" button on its card, which opens a dialog listing all of the
   game's tips, dismissed or not, to read, with a Close button. They are not listed inline: a card already carries the
   runtime, programs and reset options.
@@ -58,5 +58,6 @@ dismissed the earlier ones, because the dismissal is per id.
 
 ## More Information
 
-[CONFIGURATION.md](../CONFIGURATION.md#per-game-tips), [ADR 0012](0012-per-game-quirks-and-automatic-d3d12-detection.md),
+[CONFIGURATION.md](../CONFIGURATION.md#per-game-tips),
+[ADR 0012](0012-per-game-quirks-and-automatic-d3d12-detection.md),
 [ADR 0069](0069-open-another-program-in-a-games-windows.md).

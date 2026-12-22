@@ -344,7 +344,8 @@ check_launcher_chain() {
 }
 
 # `gluon runprogram` (Gluon.app's verb, ADR 0069) starts the program with Wine's shell, as a host path, with no Steam
-# bridge, and keeps its own log. The dry run says so without starting Wine.
+# bridge, and keeps a log per game. It opens in the Windows the game left, here the shared prefix the items above made.
+# The dry run says all this without starting Wine.
 check_run_program() {
   local report
   report="$(GLUON_DRY_RUN=1 SteamAppId=1 STEAM_COMPAT_DATA_PATH="$PFX" "$LAUNCHER" runprogram /usr/bin/true 2>&1)" ||
@@ -352,7 +353,7 @@ check_run_program() {
   grep -qx 'start.exe' <<<"$report" || { echo "the command does not run Wine's start.exe"; return 1; }
   grep -qx '/unix' <<<"$report" || { echo "the program is not given as a host path (/unix)"; return 1; }
   ! grep -q 'gluon_bridge' <<<"$report" || { echo "a program must not run behind the Steam bridge"; return 1; }
-  grep -q 'last-program.log$' <<<"$report" || { echo "the program does not have its own log"; return 1; }
+  grep -q 'last-program-1\.log$' <<<"$report" || { echo "the program does not have the game's program log"; return 1; }
 }
 
 # D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory

@@ -16,8 +16,10 @@ public struct ProgramLauncher {
 
     private var launcher: URL { toolDir.appendingPathComponent("gluon") }
 
-    /// The log the launcher writes for the last program.
-    public var logFile: URL { URL(fileURLWithPath: ProgramRun.logPath(appSupport: appSupport.path)) }
+    /// The log the launcher writes for the last program of the game `appId`.
+    public func logFile(appId: String) -> URL {
+        URL(fileURLWithPath: ProgramRun.logPath(appSupport: appSupport.path, appId: appId))
+    }
 
     /// What the launcher runs with, for the game `installation`: the variables Steam gives the game.
     public static func environment(for installation: GameInstallation) -> [String: String] {
@@ -25,15 +27,14 @@ public struct ProgramLauncher {
                                installPath: installation.installPath.path)
     }
 
-    /// Opens `file` (a shortcut or an executable on this Mac) with `arguments`.
-    public func start(_ file: URL, arguments: [String] = [], environment: [String: String]) async -> ProgramOutcome {
+    /// Opens `file` (a shortcut or an executable on this Mac).
+    public func start(_ file: URL, environment: [String: String]) async -> ProgramOutcome {
         guard launcher.isRegularFile else {
             return .couldNotStart(L("Gluon's tool is not installed at %@.", launcher.path))
         }
         let tail = LastLines(limit: ProgramFailure.tailLines)
         do {
-            let result = try await ProcessRunner.run(launcher.path, [ProgramRun.verb, file.path] + arguments,
-                                                     env: environment,
+            let result = try await ProcessRunner.run(launcher.path, [ProgramRun.verb, file.path], env: environment,
                                                      inherit: ProgramRun.passesOn, onLine: { tail.add($0) })
             return .exited(status: result.status, tail: tail.lines)
         } catch {

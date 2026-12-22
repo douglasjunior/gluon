@@ -24,6 +24,9 @@ public struct GameState: Codable, Equatable {
     /// What the game's last launch required of its runtime (`D3D12Routing`), which Gluon.app cannot tell without
     /// starting the game and needs to offer the runtimes the launcher would pick.
     public var requirement = RuntimeRequirement.none
+    /// The Direct3D switch of the game's command line at its last start (`D3D12Detector.rendererSwitch`), nil when it
+    /// had none. With `exe` it routes what runs beside the game the way the game was routed.
+    public var rendererSwitch: String?
     /// The ids of the game's tips (`GameTip`) the user has not dismissed, as the launcher found them at the game's last
     /// start: Gluon.app shows them and clears them when the user dismisses them.
     public var pendingTips: [String] = []
@@ -34,7 +37,7 @@ public struct GameState: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
-             requirement, pendingTips, dismissedTips
+             requirement, rendererSwitch, pendingTips, dismissedTips
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -56,6 +59,7 @@ public struct GameState: Codable, Equatable {
         variant = value(.variant, defaults.variant)
         pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
         requirement = value(.requirement, defaults.requirement)
+        rendererSwitch = value(.rendererSwitch, defaults.rendererSwitch)
         pendingTips = value(.pendingTips, defaults.pendingTips)
         let dismissedIds: [String] = value(.dismissedTips, [])
         dismissedTips = Set(dismissedIds)
@@ -73,6 +77,7 @@ public struct GameState: Codable, Equatable {
         try values.encodeIfPresent(variant, forKey: .variant)
         try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
         try values.encode(requirement, forKey: .requirement)
+        try values.encodeIfPresent(rendererSwitch, forKey: .rendererSwitch)
         try values.encode(pendingTips, forKey: .pendingTips)
         try values.encode(dismissedTips.sorted(), forKey: .dismissedTips)
     }
@@ -98,6 +103,7 @@ public struct GameState: Codable, Equatable {
         pendingSuggestion = other.pendingSuggestion
         pendingRuntime = other.pendingRuntime
         requirement = other.requirement
+        rendererSwitch = other.rendererSwitch
         pendingTips = other.pendingTips
     }
 

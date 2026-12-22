@@ -46,9 +46,11 @@ runs it) with Gluon's files instead of Steam's.
   is relative to Steam's folder) and the working folder set to Gluon's app-support folder, whose `legacycompat` holds
   `SteamService.exe`. A Steam that ships its own evaluator is left alone. A copy that was not fetched is a `gluon:`
   notice and the run fails as before.
-- It runs as every `run` does: the game's prefix, variant and settings (from `STEAM_COMPAT_DATA_PATH` and the app id),
-  so registry keys and installers land in the game's prefix. The scripts of redistributables (228980) run in the same
-  prefix.
+- It runs as every `run` does, in the game's prefix with its variant and settings (from `STEAM_COMPAT_DATA_PATH` and
+  the app id), except for the routing (`D3D12Routing`): the evaluator's own command line says nothing about the game, so
+  it is routed, unlike any other `run`, on what the game's last start recorded (its program and the Direct3D switch of
+  its command line, as for [0069](0069-open-another-program-in-a-games-windows.md)). Registry keys and installers then
+  land in the prefix the game uses. The scripts of redistributables (228980) run in the same prefix.
 
 ### Consequences
 
@@ -59,6 +61,10 @@ runs it) with Gluon's files instead of Steam's.
 - Bad: the first launch after setup waits for them (about 25 seconds for GTA V).
 - Bad: `SteamService.exe` writes `service_log.txt` into Gluon's `legacycompat` folder; the next fetch replaces the
   folder.
+- Bad: a game that was never started has recorded nothing, and Steam runs the script before that first start. The
+  script then goes to the prefix of a game that requires nothing (the user's choice, the quirk, the default), which is
+  not the game's when its command line or install turns out to require another runtime. The same holds for the first
+  run after the launch options change.
 - Bad: the evaluator has no bridge to Steam, as with any `run`; a step that needs the client is untested.
 
 ## More Information

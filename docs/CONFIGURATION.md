@@ -35,7 +35,7 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 | `GLUON_RUNTIME_ROOT` | path | unset | Runs on the runtime in this folder (a development build such as `dist/runtimes/arm64`) instead of an installed one; its `share/gluon/variant` names the variant and wins over `GLUON_VARIANT`. A folder without that file stops the launch. |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the `cx` variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` (not `runprogram`, which always writes `last-program.log`) writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` (not `runprogram`, which always writes `last-program-<appid>.log`) writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_GAME_DRIVE` | `0` | on | Diagnostic: `0` removes the game drive `S:`, so the game runs from its `Z:\Users\...` path and a path problem can be told from another one ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
@@ -116,6 +116,7 @@ writes that file. Detection reads the executable again only when its path or mod
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
 | `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen`, `needsD3D12` or `needsD3DMetal`); Gluon.app offers its download. A request with another variant or reason is dropped. |
 | `requirement` | What the game's last start required of its runtime, written by the launcher for Gluon.app: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
+| `rendererSwitch` | The Direct3D switch of the game's command line at its last start (such as `-dx12`), written by the launcher so that programs opened from Home and Steam's install scripts are routed as the game was. Absent when it had none. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -206,13 +207,14 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
   uninstallers (names starting with `Uninstall`). A game that never ran has no prefix and no entry.
 - Wine's own shell opens it (`start.exe /unix`), so a shortcut's target, arguments and working directory apply as on
   Windows. The launcher stays, holding the runtime against updates, until the prefix's `wineserver` has ended.
-- The output is in `~/Library/Application Support/gluon/last-program.log` (one file for all games, replaced by each
-  program); the game's `last-run.log` is untouched. A program records nothing about the game and has no Steam overlay
-  or bridge. One program is open per game at a time.
+- The output is in `~/Library/Application Support/gluon/last-program-<appid>.log` (one file per game, replaced by each
+  of its programs); the game's `last-run.log` is untouched. A program records nothing about the game and has no Steam
+  overlay or bridge. One program is open per game at a time.
 - `gluon runprogram` exits with 69 when the program did not open, and with 0 otherwise; Gluon.app then shows the last
   lines and the log. The program's own exit status is not reported.
-- Steam need not be running. The game may be running. Opening a program is refused while a `wineserver` runs in the
-  prefix on a variant other than the one the program would use.
+- Steam need not be running. The game may be running. A program opens only in the Windows the game left, on the same
+  runtime: after the game's runtime changes, start the game from Steam once first. `GLUON_VARIANT` and the other launch
+  options of the game do not reach a program.
 
 ## Reset a game's Windows
 
@@ -247,12 +249,13 @@ Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll
 ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
 [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's
 `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and
-SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll`, `SteamService.exe` and `iscriptevaluator.exe`
-in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came from). The enabler runs
-`SteamService.exe` from there for Steam's CEG steps ([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md));
-nothing copies it. The launcher runs `iscriptevaluator.exe` from there when Steam asks for its own, which macOS Steam
-does not ship ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
-`./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
+SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll`, `SteamService.exe` and
+`iscriptevaluator.exe` in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came
+from). The enabler runs `SteamService.exe` from there for Steam's CEG steps
+([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)); nothing copies it. The launcher runs
+`iscriptevaluator.exe` from there when Steam asks for its own, which macOS Steam does not ship
+([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)). `./scripts/fetch-legacycompat.sh` does
+this alone; Gluon.app does it as its first install step.
 
 The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains
 `steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when no file of that name is there, and writes one

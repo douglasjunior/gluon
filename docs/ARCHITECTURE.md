@@ -154,7 +154,10 @@ The table owns nothing else. After it, `D3D12Routing`
 sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11`
 already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12,
 one from the install's files nothing), which the runtime choice and the failed-run offer take. The game's own arguments
-decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)).
+decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). What
+runs beside the game for it, a program of its Windows ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md))
+and Steam's install script evaluator ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)), is
+routed on the program and Direct3D switch the game's last start recorded.
 `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:

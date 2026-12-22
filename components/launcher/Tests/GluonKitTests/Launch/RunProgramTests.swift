@@ -4,7 +4,10 @@ import XCTest
 /// `gluon runprogram`: Gluon.app opening a program of a game's Windows (ADR 0069).
 final class RunProgramTests: XCTestCase {
     var tmp = ""
-    override func setUp() { tmp = makeTemp() }
+    override func setUp() {
+        tmp = makeTemp()
+        makePrefix(.cx)
+    }
     override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
 
     private var support: String { FileSystem.join(tmp, "support") }
@@ -29,6 +32,15 @@ final class RunProgramTests: XCTestCase {
         chmod(server, 0o755)
     }
 
+    private var prefix: String { FileSystem.join(compat, "pfx") }
+
+    /// The game's Windows as a start on `variant` leaves it, in place of any other.
+    private func makePrefix(_ variant: WineVariant) {
+        try? FileManager.default.removeItem(atPath: compat)
+        mkdir(FileSystem.join(prefix, "drive_c"))
+        write(FileSystem.join(prefix, ".gluon-variant"), variant.rawValue + "\n")
+    }
+
     private func saveGame(exe: String = "", variant: WineVariant? = nil) {
         var state = GameState()
         state.exe = exe
@@ -43,7 +55,7 @@ final class RunProgramTests: XCTestCase {
 
     private func read(_ path: String) -> String { String(decoding: FileSystem.readBytes(path) ?? [], as: UTF8.self) }
 
-    private var programLog: String { read(ProgramRun.logPath(appSupport: support)) }
+    private var programLog: String { read(ProgramRun.logPath(appSupport: support, appId: "7")) }
     private var wineEnvironment: [String: String] {
         var env: [String: String] = [:]
         for line in read(FileSystem.join(tmp, "wine-env")).split(separator: "\n") {
@@ -56,9 +68,11 @@ final class RunProgramTests: XCTestCase {
     func testTheVerbIsKnownAndKeepsALogLikeTheGame() {
         XCTAssertEqual(Verb(rawValue: "runprogram"), .runProgram)
         XCTAssertEqual(ProgramRun.verb, "runprogram")
-        XCTAssertTrue(Verb.runProgram.logsAndLocksRuntime)
-        XCTAssertTrue(Verb.waitForExitAndRun.logsAndLocksRuntime)
-        XCTAssertFalse(Verb.run.logsAndLocksRuntime)
+        XCTAssertTrue(Verb.runProgram.keepsLog)
+        XCTAssertTrue(Verb.waitForExitAndRun.keepsLog)
+        XCTAssertFalse(Verb.run.keepsLog)
+        XCTAssertFalse(Verb.runProgram.switchesPrefix)
+        XCTAssertTrue(Verb.run.switchesPrefix)
         XCTAssertTrue(launcherUsage.contains("runprogram"))
     }
 
@@ -118,21 +132,79 @@ final class RunProgramTests: XCTestCase {
 
     func testAProgramDoesNotStartWhileGluonAppReplacesTheRuntimeAndHoldsItWhileItRuns() throws {
         installRuntime(.cx)
+        let runtime = FileSystem.join(support, "runtimes/cx")
         var console: [String] = []
-        var update: RuntimeLock? = try RuntimeLock(runtime: FileSystem.join(support, "runtimes/cx"), mode: .exclusive)
+        var update: RuntimeLock? = try RuntimeLock(runtime: runtime, mode: .exclusive)
         XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), ProgramRun.failureStatus)
         XCTAssertEqual(console, ["gluon: Gluon.app is installing or removing the cx runtime; start the program again "
                                  + "when it has finished\n"])
         withExtendedLifetime(update) {}
         update = nil
-        // The wineserver of the fake runtime checks the lock is held while the launcher waits.
         let probe = FileSystem.join(tmp, "locked")
-        let server = FileSystem.join(support, "runtimes/cx/bin/wineserver")
-        write(server, "#!/bin/sh\n[ -e \"\(probe)\" ] || echo held > \"\(probe)\"\n")
+        let server = FileSystem.join(runtime, "bin/wineserver")
+        write(server, "#!/bin/sh\n" + probeRuntimeLock(runtime, into: probe))
         chmod(server, 0o755)
-        let runtime = FileSystem.join(support, "runtimes/cx")
         XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
+        XCTAssertEqual(read(probe), "75\n", "held while the launcher waits for the program")
         XCTAssertNoThrow(try RuntimeLock(runtime: runtime, mode: .exclusive), "the run let go of the runtime")
+    }
+
+    func testRunAndRunInPrefixHoldTheRuntimeWhileWineRuns() throws {
+        installRuntime(.cx)
+        let runtime = FileSystem.join(support, "runtimes/cx")
+        let probe = FileSystem.join(tmp, "locked")
+        let wine = FileSystem.join(runtime, "bin/wine")
+        write(wine, "#!/bin/sh\n" + probeRuntimeLock(runtime, into: probe))
+        chmod(wine, 0o755)
+        for verb in ["run", "runinprefix"] {
+            var console: [String] = []
+            var update: RuntimeLock? = try RuntimeLock(runtime: runtime, mode: .exclusive)
+            XCTAssertEqual(run([verb, "/setup.exe"], console: { console.append($0) }), 1, verb)
+            XCTAssertFalse(FileSystem.exists(probe), "\(verb) started Wine on a runtime being replaced")
+            XCTAssertEqual(console.filter { $0.contains("installing or removing") }.count, 1, verb)
+            withExtendedLifetime(update) {}
+            update = nil
+            XCTAssertEqual(run([verb, "/setup.exe"]), 0, verb)
+            XCTAssertEqual(read(probe), "75\n", "\(verb) holds the lock while Wine runs")
+            XCTAssertNoThrow(try RuntimeLock(runtime: runtime, mode: .exclusive), "the run let go of the runtime")
+            try? FileManager.default.removeItem(atPath: probe)
+        }
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "last-run.log")), "the game's log is untouched")
+    }
+
+    // MARK: A program never changes which prefix is active
+
+    private func assertRefusedBeforeAnythingMoves(env: [String: String]? = nil, file: StaticString = #filePath,
+                                                  line: UInt = #line) {
+        let before = FileSystem.isDir(compat) ? snapshot(compat) : []
+        var console: [String] = []
+        XCTAssertEqual(run(["runprogram", "/x.lnk"], env: env, console: { console.append($0) }),
+                       ProgramRun.failureStatus, file: file, line: line)
+        XCTAssertEqual(FileSystem.isDir(compat) ? snapshot(compat) : [], before, file: file, line: line)
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "wine-args")), "Wine ran", file: file, line: line)
+        XCTAssertTrue(console.contains { $0.contains("start the game from Steam") }, "\(console)", file: file,
+                      line: line)
+    }
+
+    func testAProgramNeverParksAPrefixOfAnotherVariant() {
+        installRuntime(.arm64)
+        assertRefusedBeforeAnythingMoves(env: environment(["GLUON_VARIANT": "arm64"]))
+    }
+
+    func testAProgramNeverCreatesAPrefix() throws {
+        installRuntime(.cx)
+        try FileManager.default.removeItem(atPath: compat)
+        assertRefusedBeforeAnythingMoves()
+        XCTAssertFalse(FileSystem.exists(prefix))
+        mkdir(compat + "/pfx.cx/drive_c")
+        assertRefusedBeforeAnythingMoves()
+    }
+
+    func testAProgramWithNoGameDataFolderStartsNoWine() {
+        installRuntime(.cx)
+        var env = environment()
+        env["STEAM_COMPAT_DATA_PATH"] = nil
+        assertRefusedBeforeAnythingMoves(env: env)
     }
 
     func testAProgramIsNeverTheGamesRecordNorTheGamesExeReplacement() {
@@ -157,13 +229,49 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(run(["runprogram", "/x.lnk"], console: { console.append($0) }), ProgramRun.failureStatus)
         XCTAssertEqual(console.count, 1)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "wine-args")))
-        XCTAssertFalse(FileSystem.exists(ProgramRun.logPath(appSupport: support)))
+        XCTAssertFalse(FileSystem.exists(ProgramRun.logPath(appSupport: support, appId: "7")))
     }
 
     func testTheDryRunNeedsNoWineAndNamesTheProgramsLog() {
         installRuntime(.cx)
-        XCTAssertEqual(run(["runprogram", "/x.lnk"], dryRun: true), 0)
+        let report = capturingStdout { XCTAssertEqual(run(["runprogram", "/x.lnk"], dryRun: true), 0) }
+        XCTAssertTrue(report.contains("== log ==\n\(FileSystem.join(support, "last-program-7.log"))\n"), report)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "wine-args")))
+    }
+
+    func testEachGameKeepsItsOwnProgramLog() {
+        installRuntime(.cx)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
+        let other = FileSystem.join(tmp, "lib/steamapps/compatdata/8")
+        mkdir(FileSystem.join(other, "pfx/drive_c"))
+        let env = environment(["SteamAppId": "8", "SteamGameId": "8", "STEAM_COMPAT_DATA_PATH": other])
+        let first = programLog
+        XCTAssertEqual(run(["runprogram", "/y.lnk"], env: env), 0)
+        XCTAssertEqual(programLog, first, "the other game's program writes its own file")
+        XCTAssertTrue(FileSystem.exists(FileSystem.join(support, "last-program-8.log")))
+    }
+
+    func testAProgramWithNoAppIdIsRefused() {
+        installRuntime(.cx)
+        for id in ["", "../7"] {
+            var console: [String] = []
+            let env = environment(["SteamAppId": id, "SteamGameId": id])
+            XCTAssertEqual(run(["runprogram", "/x.lnk"], env: env, console: { console.append($0) }),
+                           ProgramRun.failureStatus)
+            XCTAssertTrue(console.contains { $0.contains("app id") }, "\(console)")
+        }
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(tmp, "wine-args")))
+    }
+
+    func testAGameStartRecordsItsDirect3DSwitch() {
+        let exe = installD3D12Game()
+        installRuntime(.cx)
+        XCTAssertEqual(run(["waitforexitandrun", exe, "-DX12", "-windowed"]), 0)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").rendererSwitch, "-DX12")
+        XCTAssertEqual(run(["run", exe, "-dx11"]), 0)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").rendererSwitch, "-DX12", "no game start")
+        XCTAssertEqual(run(["waitforexitandrun", exe]), 0)
+        XCTAssertNil(GameState.load(appSupport: support, appId: "7").rendererSwitch)
     }
 
     // MARK: The game decides the routing
@@ -179,6 +287,7 @@ final class RunProgramTests: XCTestCase {
     func testAD3D12ProgramPassedAsTheArgumentChangesNothingForAGameThatIsNot() {
         write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
         installRuntime(.arm64)
+        makePrefix(.arm64)
         let program = installD3D12Game()
         saveGame(exe: FileSystem.join(tmp, "plain/Plain.exe"))
         XCTAssertEqual(run(["runprogram", program, "-dx12"]), 0, "still on the game's arm64 runtime")
@@ -198,6 +307,49 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(wineEnvironment["GLUON_D3D11"], "d3dmetal", "what the game gets")
     }
 
+    /// A game Steam starts with `switches`, on a runtime of each variant, with arm64 the default.
+    private func startGame(_ switches: [String], exe: String, defaultVariant: WineVariant = .arm64) {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "\#(defaultVariant.rawValue)"}"#)
+        installRuntime(.cx)
+        installRuntime(.arm64)
+        XCTAssertEqual(run(["waitforexitandrun", exe] + switches), 0)
+    }
+
+    func testAGameThatIsD3D12ByItsLaunchArgumentRoutesItsProgramsTheSameWay() {
+        let exe = FileSystem.join(install, "g.exe")
+        write(exe)
+        startGame(["-dx12"], exe: exe)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0, "the game's prefix, which is cx's")
+        XCTAssertEqual(wineEnvironment["GLUON_D3D11"], "d3dmetal", "what the game gets")
+    }
+
+    func testAGameThatIsD3D11ByItsLaunchArgumentRoutesItsProgramsTheSameWay() {
+        startGame(["-dx11"], exe: installD3D12Game(), defaultVariant: .cx)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
+        XCTAssertNil(wineEnvironment["GLUON_D3D11"], "the install's Direct3D 12 files do not decide")
+    }
+
+    // MARK: Steam's install script evaluator is the game's
+
+    /// The variant of the runtime a `run` of `program` reached.
+    private func runtimeOfRun(_ program: String) -> String {
+        for variant in WineVariant.allCases {
+            let wine = FileSystem.join(support, "runtimes", variant.rawValue, "bin/wine")
+            write(wine, "#!/bin/sh\necho \(variant.rawValue) > \"\(tmp)/ran\"\n")
+            chmod(wine, 0o755)
+        }
+        XCTAssertEqual(run(["run", program, "legacycompat\\evaluatorscript_7.vdf"]), 0)
+        return read(FileSystem.join(tmp, "ran")).trimmingCharacters(in: .newlines)
+    }
+
+    func testTheEvaluatorRunsOnTheRuntimeTheGameRequiresButAnotherToolDecidesForItself() {
+        let exe = FileSystem.join(install, "g.exe")
+        write(exe)
+        startGame(["-dx12"], exe: exe)
+        XCTAssertEqual(runtimeOfRun(FileSystem.join(tmp, "Steam/legacycompat/iscriptevaluator.exe")), "cx")
+        XCTAssertEqual(runtimeOfRun(FileSystem.join(tmp, "tool.exe")), "arm64")
+    }
+
     // MARK: The game's quirk arguments
 
     private func runGame(_ args: [String], appId: String = "271590") -> Int32 {
@@ -205,7 +357,7 @@ final class RunProgramTests: XCTestCase {
     }
 
     func testTheGameStartsWithItsQuirkSwitchOnceWhetherOrNotTheUserPassedIt() {
-        installRuntime(.cx)
+        installRuntime(.arm64)
         XCTAssertEqual(runGame(["/g/PlayGTAV.exe", "-windowed"]), 0)
         XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "/g/PlayGTAV.exe -windowed -nobattleye\n")
         XCTAssertTrue(programLog.isEmpty)
@@ -214,7 +366,8 @@ final class RunProgramTests: XCTestCase {
     }
 
     func testAProgramOfTheGamesWindowsGetsNoQuirkSwitch() {
-        installRuntime(.cx)
+        installRuntime(.arm64)
+        makePrefix(.arm64)
         let env = environment(["SteamAppId": "271590", "SteamGameId": "271590"])
         XCTAssertEqual(run(["runprogram", "/p/Launcher.lnk"], env: env), 0)
         XCTAssertEqual(read(FileSystem.join(tmp, "wine-args")), "start.exe /unix /p/Launcher.lnk\n")
@@ -223,11 +376,16 @@ final class RunProgramTests: XCTestCase {
     }
 
     func testTheDryRunOfAGameShowsTheSwitchOnceAndNoneWithQuirksOff() {
-        installRuntime(.cx)
-        let ctx = makeContext(tmp, ["SteamAppId": "271590"])
-        var console: [String] = []
-        let ops = testOps(dryRun: true, stderr: { console.append($0) })
-        XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/g/PlayGTAV.exe"], ctx: ctx, ops: ops), 0)
-        XCTAssertEqual(console.filter { $0.contains("quirk arguments -nobattleye") }.count, 1)
+        installRuntime(.arm64)
+        for (quirksOff, expected) in [("0", 1), ("1", 0)] {
+            let ctx = makeContext(tmp, ["SteamAppId": "271590", "GLUON_NO_QUIRKS": quirksOff], variant: .arm64)
+            let report = capturingStdout {
+                XCTAssertEqual(Launcher.main(argv: ["gluon", "waitforexitandrun", "/g/PlayGTAV.exe"], ctx: ctx,
+                                             ops: testOps(dryRun: true, stderr: { _ in })), 0)
+            }
+            let command = report.components(separatedBy: "== cwd ==")[0].split(separator: "\n")
+            XCTAssertTrue(command.contains("/g/PlayGTAV.exe"), report)
+            XCTAssertEqual(command.filter { $0 == "-nobattleye" }.count, expected, "GLUON_NO_QUIRKS=\(quirksOff)")
+        }
     }
 }

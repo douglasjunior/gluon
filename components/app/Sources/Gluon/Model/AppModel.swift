@@ -104,7 +104,7 @@ final class AppModel: ObservableObject {
     /// The scan of `programs` under way; a newer one cancels it, so an older result never replaces a newer one.
     var programScan: Task<Void, Never>?
     /// The games with a program Gluon opened that has not ended yet: one at a time per game, because two launchers
-    /// starting together would set the same prefix up twice and truncate the same `last-program.log`.
+    /// starting together would set the same prefix up twice and truncate the same log (`ProgramRun.logPath`).
     @Published var gamesWithProgramRunning: Set<String> = []
     /// Offers that wait for the open dialog to close, oldest first.
     @Published var offerQueue: [GameOffer] = []

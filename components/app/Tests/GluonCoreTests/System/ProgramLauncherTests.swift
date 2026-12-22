@@ -61,7 +61,8 @@ final class ProgramLauncherTests: XCTestCase {
         XCTAssertTrue(reason.contains(tool.appendingPathComponent("gluon").path), reason)
     }
 
-    func testTheLogIsTheLaunchersProgramLog() {
-        XCTAssertEqual(launcher.logFile.lastPathComponent, "last-program.log")
+    func testEachGameHasItsOwnProgramLog() {
+        XCTAssertEqual(launcher.logFile(appId: "7").lastPathComponent, "last-program-7.log")
+        XCTAssertEqual(launcher.logFile(appId: "8").lastPathComponent, "last-program-8.log")
     }
 }

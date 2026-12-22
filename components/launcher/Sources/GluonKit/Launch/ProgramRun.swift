@@ -7,10 +7,12 @@ public enum ProgramRun {
     /// The verb, as the app passes it to the launcher.
     public static let verb = Verb.runProgram.rawValue
 
-    /// The program's log, beside the game's `last-run.log` and replacing the previous program's.
-    public static let logName = "last-program.log"
-
-    public static func logPath(appSupport: String) -> String { FileSystem.join(appSupport, logName) }
+    /// The log of the last program opened in the Windows of the game `appId`, beside the game's `last-run.log`. One
+    /// per game: Gluon.app opens one program per game at a time, so no two runs write the same file. The launcher
+    /// takes only a Steam app id here (`GameState.isValid`).
+    public static func logPath(appSupport: String, appId: String) -> String {
+        FileSystem.join(appSupport, "last-program-\(appId).log")
+    }
 
     /// The launcher's exit status for `runprogram` when the program did not open: the runtime is missing or being
     /// replaced, the prefix cannot be set up, or Wine's shell could not start the file. 0 otherwise. No status of a

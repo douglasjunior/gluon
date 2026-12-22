@@ -189,6 +189,9 @@ final class LauncherTests: XCTestCase {
         let result = try runTheEvaluator(in: c, fetched: false)
         XCTAssertTrue(result.console.contains { $0.contains("iscriptevaluator.exe") && $0.contains("setup") },
                       "\(result.console)")
+        let valve = FileSystem.join(tmp, "Steam/MacOS/legacycompat/iscriptevaluator.exe")
+        XCTAssertTrue(result.wineArguments.contains("\(valve) legacycompat\\evaluatorscript_5.vdf"),
+                      "Wine is asked for Steam's file, as named: \(result.wineArguments)")
     }
 
     func testAGameDoesNotStartWhileGluonAppReplacesItsRuntimeAndReleasesTheRuntimeWhenItEnds() throws {

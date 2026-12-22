@@ -30,10 +30,8 @@ public enum ProcessRunner {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        if let env {
-            let inherited = ProcessInfo.processInfo.environment.filter { inherit($0.key) }
-            process.environment = inherited.merging(env) { $1 }
-        }
+        let inherited = ProcessInfo.processInfo.environment.filter { inherit($0.key) }
+        process.environment = inherited.merging(env ?? [:]) { $1 }
         process.standardOutput = pipe
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
@@ -51,6 +49,7 @@ public enum ProcessRunner {
         }
     }
 
+    /// Runs `executable` with the variables of this process that `inherit` accepts, plus those of `env`, which win.
     @discardableResult
     public static func run(_ executable: String, _ arguments: [String] = [], env: [String: String]? = nil,
                            inherit: (String) -> Bool = { _ in true }, timeout: TimeInterval? = nil,

@@ -34,6 +34,29 @@ func write(_ path: String, _ text: String = "", mtime: Date? = nil) {
     try! text.write(toFile: path, atomically: false, encoding: .utf8)
     if let m = mtime { try! FileManager.default.setAttributes([.modificationDate: m], ofItemAtPath: path) }
 }
+/// What `body` writes to the process's standard output, where the launcher prints its dry run.
+func capturingStdout(_ body: () -> Void) -> String {
+    let file = NSTemporaryDirectory() + "gluonkit-stdout-\(UUID().uuidString)"
+    FileManager.default.createFile(atPath: file, contents: nil)
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    let handle = FileHandle(forWritingAtPath: file)!
+    fflush(stdout)
+    let saved = dup(STDOUT_FILENO)
+    dup2(handle.fileDescriptor, STDOUT_FILENO)
+    body()
+    fflush(stdout)
+    dup2(saved, STDOUT_FILENO)
+    close(saved)
+    return String(decoding: FileSystem.readBytes(file) ?? [], as: UTF8.self)
+}
+
+/// A shell line that writes to `result` whether `runtime` can be locked for an update: 0 when nothing holds it, 75
+/// (`lockf`'s "temporary failure") while a run does. `lockf` takes the same flock(2) lock as `RuntimeLock`.
+func probeRuntimeLock(_ runtime: String, into result: String) -> String {
+    let lock = FileSystem.join(runtime, RuntimeLock.fileName)
+    return "/usr/bin/lockf -s -t 0 -k \"\(lock)\" /usr/bin/true; echo $? > \"\(result)\"\n"
+}
+
 func mkdir(_ path: String) { try! FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) }
 func link(_ target: String, _ path: String) {
     mkdir(FileSystem.dirname(path))

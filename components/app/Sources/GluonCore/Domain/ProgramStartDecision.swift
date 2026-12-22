@@ -8,6 +8,9 @@ public enum ProgramStartDecision: Equatable, Sendable {
     /// A Wine server of this prefix runs on `running`, another runtime than the one the program would use; starting
     /// it would swap the prefix under that server (`PrefixSlots`).
     case refuseWhileRunning(running: WineVariant, wanted: WineVariant)
+    /// The prefix belongs to another runtime than `wanted`. Only a start of the game switches it: a program never
+    /// does.
+    case needsGameStart(wanted: WineVariant)
     case start
 
     /// - Parameters:
@@ -19,9 +22,8 @@ public enum ProgramStartDecision: Equatable, Sendable {
     public static func decide(variant: WineVariant, installed: Bool, prefixVariant: WineVariant?,
                               serverRunning: Bool) -> ProgramStartDecision {
         guard installed else { return .needsRuntime(variant) }
-        if serverRunning, let prefixVariant, prefixVariant != variant {
-            return .refuseWhileRunning(running: prefixVariant, wanted: variant)
-        }
-        return .start
+        guard let prefixVariant, prefixVariant != variant else { return .start }
+        return serverRunning ? .refuseWhileRunning(running: prefixVariant, wanted: variant)
+            : .needsGameStart(wanted: variant)
     }
 }

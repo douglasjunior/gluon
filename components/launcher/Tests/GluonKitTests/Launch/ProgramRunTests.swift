@@ -22,7 +22,8 @@ final class ProgramRunTests: XCTestCase {
         }
     }
 
-    func testTheLogIsBesideTheGamesAndNamedForTheProgram() {
-        XCTAssertEqual(ProgramRun.logPath(appSupport: "/S"), "/S/last-program.log")
+    func testTheLogIsBesideTheGamesAndOnePerGame() {
+        XCTAssertEqual(ProgramRun.logPath(appSupport: "/S", appId: "7"), "/S/last-program-7.log")
+        XCTAssertEqual(ProgramRun.logPath(appSupport: "/S", appId: "8"), "/S/last-program-8.log")
     }
 }

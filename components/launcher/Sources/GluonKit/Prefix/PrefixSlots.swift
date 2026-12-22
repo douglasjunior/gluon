@@ -1,7 +1,8 @@
 import Foundation
 
-/// The prefixes of one game, one per variant (ADR 0057), and the single owner of their names. The active prefix (`compatdata/<appid>/pfx`, the folder Steam
-/// Cloud maps) always belongs to the variant that runs: a prefix made by one variant does not run under the other.
+/// The prefixes of one game, one per variant (ADR 0057), and the single owner of their names. The active prefix
+/// (`compatdata/<appid>/pfx`, the folder Steam Cloud maps) always belongs to the variant that runs: a prefix made by
+/// one variant does not run under the other.
 /// `.gluon-variant` in a prefix names its variant; `cx` is the base variant, so a prefix without the marker is `cx`'s.
 /// The prefixes of other variants wait beside the active one as `pfx.<variant>`. Every change goes through `Ops`, and
 /// every step leaves each prefix whole under one name, so an interrupted launch is finished by the next one.
@@ -49,6 +50,8 @@ public struct PrefixSlots {
         case unknownMarker(path: String, text: String)
         /// The active prefix cannot be parked: something already has its parked name.
         case slotTaken(String)
+        /// A run that may not switch prefixes found no active prefix of this variant.
+        case notActive(WineVariant)
 
         var description: String {
             switch self {
@@ -56,6 +59,9 @@ public struct PrefixSlots {
                 return "\(path) names \"\(text)\", which is not a variant"
             case .slotTaken(let path):
                 return "cannot park the prefix: \(path) already exists"
+            case .notActive(let variant):
+                return "the game's Windows is not set up for the \(variant.rawValue) runtime; start the game from "
+                    + "Steam once, then open the program again"
             }
         }
     }
@@ -118,6 +124,13 @@ public struct PrefixSlots {
             try ops.writeFile(FileSystem.join(path, Self.carryMarkerName), carryFrom.rawValue + "\n")
         }
         return path
+    }
+
+    /// For a run that must leave the prefixes as they are: throws unless the active prefix exists and is `variant`'s.
+    func requireActive(_ variant: WineVariant) throws {
+        guard FileSystem.isDir(Self.driveC(of: prefix)), try Self.variant(of: prefix) == variant else {
+            throw Failure.notActive(variant)
+        }
     }
 
     // MARK: After the profile layout

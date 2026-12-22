@@ -20,8 +20,7 @@ extension AppModel {
     }
 
     /// Opens a listed program or a file the user picked in the game's Windows. Checks come first: the runtime the
-    /// game runs on has to be installed, and a running Wine server of the prefix must be on that runtime
-    /// (`ProgramStartDecision`).
+    /// game runs on has to be installed, and the game's prefix has to be that runtime's (`ProgramStartDecision`).
     func openProgram(_ file: URL, appId: String, gameName: String) {
         // The card's menu is disabled while a program of the game runs.
         guard !gamesWithProgramRunning.contains(appId) else { return }
@@ -40,6 +39,9 @@ extension AppModel {
         case let .refuseWhileRunning(running, wanted):
             homeNote = L("Close %@ first. It runs on %@, and this program would use %@.", gameName, running.title,
                          wanted.title)
+        case .needsGameStart(let wanted):
+            homeNote = L("Start %@ from Steam once so its Windows switches to %@, then open the program again.",
+                         gameName, wanted.title)
         case .start:
             start(file, installation: installation, gameName: gameName, variant: variant)
         }
@@ -85,14 +87,14 @@ extension AppModel {
     /// The file of the last program's log, which "Show log" reveals.
     func showProgramLog(_ failure: ProgramFailure) {
         closeProgramFailure(failure)
-        let log = programLauncher.logFile
+        let log = programLauncher.logFile(appId: failure.appId)
         if FileManager.default.fileExists(atPath: log.path) {
             NSWorkspace.shared.activateFileViewerSelecting([log])
         } else {
             NSWorkspace.shared.open(paths.appSupport)
         }
     }
-}
 
     /// Close or "Show log" on the program failure dialog.
     func closeProgramFailure(_ failure: ProgramFailure) { closeOffer(.programFailed(failure)) }
+}

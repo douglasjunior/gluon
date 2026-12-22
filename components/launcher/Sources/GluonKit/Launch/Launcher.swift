@@ -30,9 +30,7 @@ public enum Launcher {
             writeStdout((args.first ?? "") + "\n")
             return 0
         }
-        let status = context(verb, args).map { launch(verb, args: args, ctx: $0, ops: ops) } ?? 1
-        // Whatever stopped `runprogram`, Gluon.app is told the program did not open.
-        return verb == .runProgram && status != 0 ? ProgramRun.failureStatus : status
+        return verb.exitStatus(context(verb, args).map { launch(verb, args: args, ctx: $0, ops: ops) } ?? 1)
     }
 
     /// The context on the runtime `VariantResolver` chose, or nil, after saying why, when that runtime cannot run.
@@ -41,10 +39,18 @@ public enum Launcher {
     private static func context(verb: Verb, args: [String], env: [String: String], ops: Ops) -> Context? {
         let appSupport = Context.appSupportDir(env: env)
         let appId = Context.appId(env)
+        // The id names the program's log, and without one there is no game whose Windows to open.
+        if verb == .runProgram && !GameState.isValid(appId: appId) {
+            ops.fatal("gluon: runprogram needs the game's Steam app id in \(EnvKey.steamAppId)\n")
+            return nil
+        }
         let routed = routingArguments(verb: verb, args: args, appSupport: appSupport, appId: appId)
         let routing = D3D12Routing.decide(env: env, args: routed, cacheDir: Context.cacheDir(env: env), ops: ops)
         if verb.isGameStart {
-            GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.requirement = routing.requirement }
+            GameState.update(appSupport: appSupport, appId: appId, ops: ops) {
+                $0.requirement = routing.requirement
+                $0.rendererSwitch = D3D12Detector.rendererSwitch(in: args.dropFirst())
+            }
         }
         let resolution: VariantResolver.Resolution
         do {
@@ -62,22 +68,25 @@ public enum Launcher {
         return Context(resolution: resolution, env: env, routing: routing)
     }
 
-    /// What `D3D12Routing` reads: the program Steam starts. A program Gluon.app opens in the game's Windows says nothing
-    /// about the game (a launcher built on a web engine can look like a Direct3D 12 title), and the game's runtime,
-    /// backends and prefix files must stay the game's, so it is the program the game last ran that decides.
+    /// What `D3D12Routing` reads. The game is routed on its own command line. What runs beside it for the game, a
+    /// program Gluon.app opens in its Windows and Steam's install script evaluator, says nothing about it (a launcher
+    /// built on a web engine can look like a Direct3D 12 title) and has to reach the game's runtime, backends and
+    /// prefix, so it is routed on what the game's last start recorded: its program and its Direct3D switch.
     private static func routingArguments(verb: Verb, args: [String], appSupport: String, appId: String) -> [String] {
-        guard verb == .runProgram else { return args }
-        let exe = GameState.load(appSupport: appSupport, appId: appId).exe
-        return exe.isEmpty ? [] : [exe]
+        let isEvaluator = verb == .run && args.first.map(InstallScriptEvaluator.isEvaluator) == true
+        guard verb == .runProgram || isEvaluator else { return args }
+        let game = GameState.load(appSupport: appSupport, appId: appId)
+        guard !game.exe.isEmpty else { return [] }
+        return [game.exe] + [game.rendererSwitch].compactMap { $0 }
     }
 
     // MARK: Launch
 
-    /// Everything decided before Wine starts: the program Steam asked for (or its replacement), what Gluon knows
-    /// about the game, the environment, and a prefix that is ready.
+    /// Everything decided before Wine starts: the command for the program Steam asked for (or its replacement), what
+    /// Gluon knows about the game, the environment, and a prefix that is ready.
     private struct Prepared {
-        var wine: [String]
-        var args: [String]
+        /// What Wine is run with, the dry run's report and the real run alike.
+        var command: [String]
         /// The folder the program runs from when Gluon chose it, for a program it replaced; nil leaves the launcher's.
         var workingDirectory: String?
         var env: [String: String]
@@ -89,61 +98,57 @@ public enum Launcher {
         var requirement: RuntimeRequirement
     }
 
+    /// Gluon.app is installing or removing the runtime this launch needs.
+    private struct RuntimeBeingReplaced: Error, CustomStringConvertible {
+        let variant: WineVariant
+        let subject: String
+
+        var description: String {
+            "Gluon.app is installing or removing the \(variant.rawValue) runtime; start the \(subject) again when it "
+                + "has finished"
+        }
+    }
+
+    /// A dry run starts nothing, so it takes no lock and writes no log. A real run of a verb that keeps a log opens it
+    /// before anything else, so that every notice of this launch lands in it ahead of the program's output; every real
+    /// run keeps the runtime locked against Gluon.app's updates while Wine runs.
     private static func launch(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
-        if verb.logsAndLocksRuntime && !ops.dryRun { return launchLogged(verb, args: args, ctx: ctx, ops: ops) }
+        var ops = ops
         do {
+            var log: FileHandle?
+            var lock: RuntimeLock?
+            if !ops.dryRun {
+                if verb.keepsLog {
+                    let handle = try openLog(logPath(verb, ctx: ctx), ctx: ctx, ops: ops)
+                    ops = ops.logging(to: handle)
+                    log = handle
+                }
+                lock = try lockRuntime(verb, ctx: ctx, ops: ops)
+            }
+            defer { withExtendedLifetime(lock) {} }
             announceTips(verb, ctx: ctx, ops: ops)
             let prepared = try prepare(verb, args: args, ctx: ctx, ops: ops)
-            guard verb.logsAndLocksRuntime else {
-                return runDirect(prepared.wine + prepared.args, env: prepared.env,
-                                 cwd: prepared.workingDirectory, ctx: ctx, ops: ops)
-            }
-            try ops.createDirectories(ctx.appSupportDir)
-            var dryRun = DryRunReport(ctx: ctx, env: prepared.env, cmd: command(verb, prepared, ctx: ctx),
-                                      actions: ops.actions)
-            dryRun.cwd = prepared.workingDirectory
-            dryRun.log = logPath(verb, ctx: ctx)
-            return report(dryRun)
+            if ops.dryRun { return try dryRun(verb, prepared, ctx: ctx, ops: ops) }
+            // `run` / `runinprefix`: Wine inherits the launcher's output.
+            guard let log else { return Spawn.run(prepared.command, env: prepared.env, cwd: prepared.workingDirectory) }
+            if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx, ops: ops) }
+            return runLogged(prepared, log: log, logPath: logPath(verb, ctx: ctx), ctx: ctx, ops: ops)
         } catch {
             ops.fatal("gluon: \(error)\n")
             return 1
         }
     }
 
-    /// `waitforexitandrun` and `runprogram` for real: the log opens before anything else, so that every notice of this
-    /// launch lands in it ahead of the program's output. The runtime stays locked against Gluon.app's updates until
-    /// the program ends.
-    private static func launchLogged(_ verb: Verb, args: [String], ctx: Context, ops: Ops) -> Int32 {
-        let path = logPath(verb, ctx: ctx)
-        let log: FileHandle
+    /// The shared lock that keeps Gluon.app from replacing or removing the runtime, or nil, with a notice, for a runtime
+    /// Gluon cannot write to (a read-only development build), which cannot be updated either.
+    private static func lockRuntime(_ verb: Verb, ctx: Context, ops: Ops) throws -> RuntimeLock? {
         do {
-            log = try openLog(path, ctx: ctx, ops: ops)
-        } catch {
-            ops.fatal("gluon: \(error)\n")
-            return 1
-        }
-        let logged = ops.logging(to: log)
-        let lock: RuntimeLock?
-        do {
-            lock = try RuntimeLock(runtime: ctx.root, mode: .shared)
+            return try RuntimeLock(runtime: ctx.root, mode: .shared)
         } catch RuntimeLock.Failure.busy {
-            logged.fatal("gluon: Gluon.app is installing or removing the \(ctx.variant.rawValue) runtime; start the "
-                         + "\(verb == .runProgram ? "program" : "game") again when it has finished\n")
-            return 1
+            throw RuntimeBeingReplaced(variant: ctx.variant, subject: verb.subject)
         } catch {
-            // A runtime Gluon cannot write to (a read-only development build) cannot be updated either.
-            logged.notice("gluon: the runtime is not locked against updates: \(error)\n")
-            lock = nil
-        }
-        defer { withExtendedLifetime(lock) {} }
-        do {
-            announceTips(verb, ctx: ctx, ops: logged)
-            let prepared = try prepare(verb, args: args, ctx: ctx, ops: logged)
-            if verb == .runProgram { return runProgramLogged(prepared, log: log, ctx: ctx, ops: logged) }
-            return runLogged(prepared, log: log, logPath: path, ctx: ctx, ops: logged)
-        } catch {
-            logged.fatal("gluon: \(error)\n")
-            return 1
+            ops.notice("gluon: the runtime is not locked against updates: \(error)\n")
+            return nil
         }
     }
 
@@ -194,15 +199,19 @@ public enum Launcher {
         var otherCauses: [RunSuggestionPolicy.OtherCause] = []
         if let prefix = env.nonEmpty(EnvKey.winePrefix) {
             let outcome = try PrefixSetup.prepare(
-                PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends),
+                PrefixSetup.Request(ctx: ctx, env: env, wine: wine, prefix: prefix, backends: built.backends,
+                                    switchesPrefix: verb.switchesPrefix),
                 ops: ops
             )
             if outcome.legacyCompatFailed { otherCauses.append(.legacyCompatNotPlaced) }
             env.merge(outcome.activeProcessDlls.environment) { _, decided in decided }
+        } else if !verb.switchesPrefix {
+            // Without the game's prefix Wine would make one of its own.
+            throw PrefixSlots.Failure.notActive(ctx.variant)
         }
         if verb == .runProgram { env = ProgramRun.programEnvironment(env) }
-        return Prepared(wine: wine, args: args, workingDirectory: workingDirectory, env: env, game: game,
-                        otherCauses: otherCauses, requirement: ctx.routing.requirement)
+        return Prepared(command: command(verb, wine: wine, args: args, ctx: ctx), workingDirectory: workingDirectory,
+                        env: env, game: game, otherCauses: otherCauses, requirement: ctx.routing.requirement)
     }
 
     /// The game's saved state with its Direct3D generations up to date, or nil when quirks are off (they also switch
@@ -213,24 +222,24 @@ public enum Launcher {
                                    ops: ops)
     }
 
-    /// `run` / `runinprefix`: Wine inherits the launcher's output.
-    private static func runDirect(_ cmd: [String], env: [String: String], cwd: String?, ctx: Context,
-                                  ops: Ops) -> Int32 {
-        if ops.dryRun {
-            var dryRun = DryRunReport(ctx: ctx, env: env, cmd: cmd, actions: ops.actions)
-            dryRun.cwd = cwd
-            return report(dryRun)
-        }
-        return Spawn.run(cmd, env: env, cwd: cwd)
+    private static func dryRun(_ verb: Verb, _ prepared: Prepared, ctx: Context, ops: Ops) throws -> Int32 {
+        if verb.keepsLog { try ops.createDirectories(ctx.appSupportDir) }
+        var report = DryRunReport(ctx: ctx, env: prepared.env, cmd: prepared.command, actions: ops.actions)
+        report.cwd = prepared.workingDirectory
+        if verb.keepsLog { report.log = logPath(verb, ctx: ctx) }
+        writeStdout(report.text)
+        return 0
     }
 
     /// The game's log (GLUON_LOG_FILE moves it), or the program's: a program never writes into the game's log.
     private static func logPath(_ verb: Verb, ctx: Context) -> String {
-        if verb == .runProgram { return ProgramRun.logPath(appSupport: ctx.appSupportDir) }
+        if verb == .runProgram {
+            return ProgramRun.logPath(appSupport: ctx.appSupportDir, appId: Context.appId(ctx.env))
+        }
         return ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, lastRunLogName)
     }
 
-    /// Creates last-run.log (truncating the previous run's) and its folder.
+    /// Creates the run's log (truncating the previous run's) and its folder.
     private static func openLog(_ path: String, ctx: Context, ops: Ops) throws -> FileHandle {
         try ops.createDirectories(ctx.appSupportDir)
         let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
@@ -238,14 +247,13 @@ public enum Launcher {
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 
-    private static func command(_ verb: Verb, _ prepared: Prepared, ctx: Context) -> [String] {
-        verb == .runProgram ? WineCommand.start(wine: prepared.wine, args: prepared.args)
-                            : gameCommand(prepared, ctx: ctx)
-    }
-
-    /// The game goes through the bridge when the runtime ships it.
-    private static func gameCommand(_ prepared: Prepared, ctx: Context) -> [String] {
-        WineCommand.bridged(wine: prepared.wine, bridge: bridge(ctx: ctx), args: prepared.args)
+    /// The game goes through the bridge when the runtime ships it; a program is opened by Wine's shell.
+    private static func command(_ verb: Verb, wine: [String], args: [String], ctx: Context) -> [String] {
+        switch verb {
+        case .waitForExitAndRun: return WineCommand.bridged(wine: wine, bridge: bridge(ctx: ctx), args: args)
+        case .runProgram: return WineCommand.start(wine: wine, args: args)
+        case .run, .runInPrefix, .getCompatPath, .getNativePath: return wine + args
+        }
     }
 
     /// `gluon_bridge.exe` among the runtime's 64-bit PE files, or nil when the runtime has none.
@@ -258,7 +266,7 @@ public enum Launcher {
     private static func runLogged(_ prepared: Prepared, log: FileHandle, logPath: String, ctx: Context,
                                   ops: Ops) -> Int32 {
         let started = ProcessInfo.processInfo.systemUptime
-        let status = Spawn.run(gameCommand(prepared, ctx: ctx), env: prepared.env, stdout: log,
+        let status = Spawn.run(prepared.command, env: prepared.env, stdout: log,
                                cwd: prepared.workingDirectory)
         if let game = prepared.game {
             let start = RunSuggestionRecorder.Start(game: game, otherCauses: prepared.otherCauses,
@@ -276,17 +284,11 @@ public enum Launcher {
     /// its launcher opened. Only a start that failed ends with an error (`ProgramRun.failureStatus`): once the program
     /// has started, a wait that fails is a notice.
     private static func runProgramLogged(_ prepared: Prepared, log: FileHandle, ctx: Context, ops: Ops) -> Int32 {
-        let started = Spawn.run(WineCommand.start(wine: prepared.wine, args: prepared.args), env: prepared.env,
-                                stdout: log)
+        let started = Spawn.run(prepared.command, env: prepared.env, stdout: log)
         guard started == 0 else { return started }
         let wait = WineCommand.waitForServer(root: ctx.root, env: prepared.env, translation: ctx.variant.translation)
         let waited = Spawn.run(wait, env: prepared.env, stdout: log)
         if waited != 0 { ops.notice("gluon: waiting for the program's end failed with status \(waited)\n") }
-        return 0
-    }
-
-    private static func report(_ dryRun: DryRunReport) -> Int32 {
-        writeStdout(dryRun.text)
         return 0
     }
 }
