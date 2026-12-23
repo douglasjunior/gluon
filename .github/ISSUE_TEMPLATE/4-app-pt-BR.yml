@@ -1,0 +1,79 @@
+name: "🛠️ Problema no Gluon (Português)"
+description: "A configuração, a janela do Gluon, uma atualização ou a conexão com a Steam não funciona."
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar! Se o problema é com um jogo, use o formulário de jogo. Antes, procure nas issues abertas.
+        Os campos com * são obrigatórios.
+  - type: textarea
+    id: details
+    attributes:
+      label: "O que aconteceu?"
+      description: >-
+        O que você fez, o que esperava e o que viu no lugar.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Passos para reproduzir"
+      placeholder: "1. Abrir o Gluon\n2. Clicar em ...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "Mensagem de erro, capturas de tela ou vídeo"
+      description: >-
+        Cole o texto exato do erro ou arraste as imagens para cá.
+  - type: input
+    id: gluon
+    attributes:
+      label: "Versão do Gluon"
+      description: >-
+        Na janela do Gluon: **Ajustes** → **Sobre**.
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: input
+    id: steam
+    attributes:
+      label: "Versão da Steam"
+      description: >-
+        Na Steam, abra o menu **Steam** → **Sobre o Steam** (**About Steam**) e copie o número da versão. Avise se você usa a versão beta da Steam.
+      placeholder: "1797911173"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: "Seu Mac: modelo, chip e memória"
+      description: >-
+        Menu Apple → **Sobre Este Mac**.
+      placeholder: "MacBook Pro de 14 polegadas, M3 Pro, 18 GB"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: "Versão do macOS"
+      description: >-
+        Na mesma janela **Sobre Este Mac**.
+      placeholder: "macOS 15.4"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: "Registro (log)"
+      description: >-
+        Arraste para cá o arquivo `setup.log`: na janela do Gluon, **Relatar um problema** → **Mostrar no Finder**, ou **Ajustes** → **Mostrar registros no Finder**.
+        Os registros podem mostrar seu nome de usuário do Mac e nomes de pastas: apague o que não quiser deixar público.
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Mais alguma coisa?"
+      description: >-
+        Por exemplo: funcionava em uma versão anterior do Gluon, há um monitor externo ou controle conectado, ou o jogo está em um disco externo.

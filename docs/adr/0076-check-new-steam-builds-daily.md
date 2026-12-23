@@ -35,7 +35,7 @@ nothing of Valve's has to run.
    replaces the anchor file, so the folder keeps the single reference of
    [0075](0075-try-the-newest-tested-steam-build-on-any-steam.md). The values the probe cannot verify and the run in
    Steam stay with a maintainer
-   ([ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md#automatic-check)).
+   ([anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md#automatic-check)).
 5. It uses `GITHUB_TOKEN` and no other secret. CI on its pull requests waits for a maintainer's approval, which a
    personal access token or a GitHub App would avoid at the cost of a credential to keep.
 

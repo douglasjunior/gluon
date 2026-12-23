@@ -5,8 +5,8 @@ import GluonCore
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
 
-    /// The one size every screen and dialog is laid out for (docs/design/app-ui.md §1.1): the window's content under
-    /// the hidden title bar's strip, which macOS adds above it. Not resizable.
+    /// The one size every screen and dialog is laid out for (.agents/skills/app-ui/references/design-language.md
+    /// §1.1): the window's content under the hidden title bar's strip, which macOS adds above it. Not resizable.
     static let windowSize = CGSize(width: 960, height: 600)
 
     /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.
@@ -82,6 +82,7 @@ struct ContentView: View {
         if case .programNeedsRuntime(let offer) = model.presented { ProgramRuntimeDialog(offer: offer) }
         if case .resetGame(let reset) = model.presented { GameResetDialog(reset: reset) }
         if case .programFailed(let failure) = model.presented { ProgramFailedDialog(failure: failure) }
+        if model.presented == .reportProblem { ReportProblemDialog(games: model.games) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {

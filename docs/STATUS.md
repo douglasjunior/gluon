@@ -43,7 +43,7 @@ tested.
   reference for 1797451042: every feature was `ok`, Portal reached its menu with the overlay, and one broken locator
   failed its own feature alone. A daily workflow checks the stable and beta clients Valve publishes and opens
   a pull request or an issue for a new build ([0076](adr/0076-check-new-steam-builds-daily.md),
-  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md#automatic-check)); it has never run on GitHub.
+  [anchor-maintenance.md](../.agents/skills/steam-enabler/references/anchor-maintenance.md#automatic-check)); it has never run on GitHub.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
@@ -148,7 +148,7 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   Wine app becomes active when the user clicks in its window. Accepted: one click fixes it. A game that was never
   activated never gets the deactivation either, so it does not minimize on an app switch (Just Cause 2, below under
   "DXMT fullscreen scaling").
-- **Games whose Mac build is 32-bit only** ([measured](STEAM-INTEGRATION-SPEC.md#mac-builds-that-cannot-run)): Steam
+- **Games whose Mac build is 32-bit only** ([measured](../.agents/skills/steam-enabler/references/steam-client.md#mac-builds-that-cannot-run)): Steam
   marks them "unable to run 32-bit games" (a prohibited sign in the library, which stays). Left on the default they
   run through Gluon with their Windows build ([0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)),
   validated with Left 4 Dead 2. Not tried: a game whose Mac build is installed (Half-Life 2, Portal), which should
@@ -226,6 +226,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
   `Dr0`-`Dr3` to `Bvr[0..3]`, `Dr6` to `Bcr[0]` and `Dr7` to `Bcr[1]`, disabled as incorrect. Confirm the mapping Windows
   uses (Microsoft's ARM64EC ABI), carry it in Wine's `context_x64_to_arm`/`context_arm_to_x64` and the Unix side, enable
   it in FEX, retest Sniper Elite 4, then offer the FEX part to FEX-Emu and the Wine integration to FEX-darwin.
+- **Three links to a page that moved:** `patches/lsteamclient/README.md`, `components/overlay-loader/overlay_loader.h`
+  and `components/overlay-shim/pipeline_variants.m` name `docs/STEAM-INTEGRATION-SPEC.md`, whose content is in the
+  skills' `references/` ([0078](adr/0078-agent-references-live-in-skills.md)). They are inputs of the runtime hash, so
+  correct them with the next change that publishes runtimes anyway, not alone.
 - Retina and `DXMT_METALFX_SPATIAL_SWAPCHAIN` A/B, and FPS runs with the display awake
   ([PERFORMANCE.md](PERFORMANCE.md)).
 
@@ -285,7 +289,7 @@ cause.
 CEG games kept the holes in their executable because macOS Steam leaves out the steps Steam for Linux runs for a
 compatibility tool; the enabler runs them with Valve's `steamservice.exe` and a Wine patch keeps the service module
 under Steam's timeout ([0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md), measurements in
-[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation), results in
+[steam-client.md](../.agents/skills/steam-enabler/references/steam-client.md#ceg-custom-executable-generation), results in
 [GAMES.md](GAMES.md)).
 
 ### DXMT fullscreen scaling after an emulated mode change (`arm64`)
@@ -353,7 +357,7 @@ fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
 macOS Steam ships no `iscriptevaluator.exe`, so the launcher runs Valve's copy, which setup fetches, in the game's
 prefix ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md); what Steam runs:
-[spec](STEAM-INTEGRATION-SPEC.md#install-script-evaluator)). On a Mac set up before that fetch existed,
+[spec](../.agents/skills/steam-enabler/references/steam-client.md#install-script-evaluator)). On a Mac set up before that fetch existed,
 `./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and
 writes `InstallFolderSteam`, on a new prefix too; Grand Theft Auto IV's (12210) runs without an error. Not validated:
 other games' scripts, and a Steam that ships its own evaluator.

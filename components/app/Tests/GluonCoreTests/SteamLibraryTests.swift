@@ -68,6 +68,16 @@ final class SteamLibraryTests: XCTestCase {
         XCTAssertEqual(games.map(\.id), ["42"])
     }
 
+    func testSteamsRedistributablesAreNotAGame() throws {
+        try installGame("228980", "Steamworks Common Redistributables", lastPlayed: 0, prefix: true)
+        try installGame("50", "Game", lastPlayed: 1, prefix: true)
+        try writeMapping(#""0" { "name" "gluon_proton" "priority" "75" }"#)
+        XCTAssertEqual(games.map(\.id), ["50"])
+
+        try writeMapping(#""228980" { "name" "gluon_proton" }"#)
+        XCTAssertEqual(games, [])
+    }
+
     // MARK: Where a game is installed
 
     func testTheInstallationIsTheLibraryThatHoldsTheManifestWithItsFolders() throws {

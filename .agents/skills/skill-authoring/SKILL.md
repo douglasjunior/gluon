@@ -8,7 +8,9 @@ description: The standard for Gluon's agent skills in .agents/skills - when a sk
 Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills` links to that folder). Only the `name` and
 `description` of every skill are always in an agent's context; the body is loaded when the description matches the
 task. A skill exists to give an agent what the docs do not: when to act, the steps in order, the pitfalls that bit
-agents before, and where the facts are.
+agents before, and where the facts are. Its `references/` hold the
+facts themselves when only agents need them; `docs/` is for people
+([ADR 0078](../../../docs/adr/0078-agent-references-live-in-skills.md)).
 
 ## A skill is worth having when
 
@@ -26,16 +28,24 @@ itself instead.
 
 ## Body
 
-- Start with one line naming the owning docs (with section names) for the area.
+- Start with one line naming the owning docs or references (with section names) for the area.
 - Then the procedure steps in order, the rules or pitfalls a competent contributor would still get wrong, and pointers.
-- **Never restate a fact a doc or the code owns**: a list of files, flags, variables, limits, features, defaults,
+- **Never restate a fact a doc, a reference or the code owns**: a list of files, flags, variables, limits, features, defaults,
   commands with their options. Point to the doc section or the file that defines it. One place per fact
   (CONTRIBUTING.md) applies to skills.
 - Name code by path and symbol so an agent can open it; do not paraphrase what a header comment already says.
 - Every statement must be true of the current code. Do not write a fact you have not checked in the repository.
 - English, 120-column wrap, current state only, no history ("now", "no longer", "was").
-- Aim for under about 80 lines. A `references/` file only for agent-specific knowledge found in no doc.
-- Do not reference another skill by name; describe the concept so the other skill's description matches.
+- Aim for under about 80 lines in `SKILL.md`.
+- Do not reference another skill by name; describe the concept so the other skill's description matches. A fact another
+  skill's reference owns is linked by its path.
+
+## References
+
+- A `references/` file owns facts that work on the area needs and no doc states. It is loaded only when the body or
+  another file sends the agent to it, so say there what it holds.
+- Split by task, so an agent loads only the part it needs; do not split one procedure over two files.
+- A fact people need too stays in `docs/`; the skill links to it.
 
 ## Keeping skills true
 

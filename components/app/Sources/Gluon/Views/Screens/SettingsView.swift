@@ -80,6 +80,8 @@ struct SettingsView: View {
                          title: "Source code on GitHub")
                 dot
                 LinkText(url: AppLinks.repository, icon: "star", title: "Star Gluon on GitHub")
+                dot
+                Button("Report a problem") { model.presented = .reportProblem }.buttonStyle(TextAction(size: 12))
             }
         }.font(.system(size: 12)).foregroundColor(Theme.text2)
     }

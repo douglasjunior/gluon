@@ -155,8 +155,9 @@ Veja a [lista de compatibilidade](docs/GAMES.md) (em inglês) para detalhes, obs
   do Steam `/usr/bin/env GLUON_LOG=1 %command%`, abra o jogo de novo e leia o registro.
 - Problemas de configuração ficam registrados em `~/Library/Logs/Gluon/setup.log` (Gluon → Ajustes → **Mostrar registros
   no Finder**).
-- Para relatar o problema, abra uma issue com o jogo, o modelo do seu Mac, a versão do macOS e o registro. Veja
-  [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games) (em inglês).
+- Para relatar o problema, clique em **Relatar um problema** na janela do Gluon ou
+  abra o formulário no GitHub: [relatar um jogo](https://github.com/douglasjunior/gluon/issues/new?template=3-game-pt-BR.yml)
+  ou [problema no Gluon](https://github.com/douglasjunior/gluon/issues/new?template=4-app-pt-BR.yml).
 
 </details>
 

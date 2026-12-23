@@ -83,6 +83,9 @@ public struct Paths: Sendable {
     public var gamesDir: URL { URL(fileURLWithPath: GameState.directory(appSupport: appSupport.path)) }
     public var backupsDir: URL { appSupport.appendingPathComponent("backups") }
     public var logsDir: URL { home.appendingPathComponent("Library/Logs/Gluon") }
+    public var setupLog: URL { logsDir.appendingPathComponent("setup.log") }
+    /// The log of the last game that ran.
+    public var lastRunLog: URL { appSupport.appendingPathComponent(Context.lastRunLogName) }
     public var steamSupport: URL {
         Self.override(AppEnvKey.steamSupport) ?? home.appendingPathComponent("Library/Application Support/Steam")
     }

@@ -1,6 +1,6 @@
 # Once a day, checks the macOS Steam client Valve publishes (stable and beta) against Gluon's anchor files and opens a
 # pull request or an issue for a build that has none. See scripts/check-steam-client.sh,
-# docs/ANCHOR-MAINTENANCE.md ("Automatic check") and docs/adr/0076-check-new-steam-builds-daily.md.
+# .agents/skills/steam-enabler/references/anchor-maintenance.md ("Automatic check") and docs/adr/0076-check-new-steam-builds-daily.md.
 #
 # The pull request needs the repository setting Settings > Actions > General > "Allow GitHub Actions to create and
 # approve pull requests".

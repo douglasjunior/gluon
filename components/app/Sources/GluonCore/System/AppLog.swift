@@ -8,7 +8,7 @@ public final class AppLog: @unchecked Sendable {
 
     public init(paths: Paths = Paths()) {
         try? FileManager.default.createDirectory(at: paths.logsDir, withIntermediateDirectories: true)
-        file = paths.logsDir.appendingPathComponent("setup.log")
+        file = paths.setupLog
     }
 
     public func add(_ line: String) {

@@ -22,9 +22,11 @@ apply to agents exactly as to people.
 
 ## Skills
 
-`.agents/skills/` (also at `.claude/skills`) holds task guides; each names the docs that own its facts.
+`.agents/skills/` (also at `.claude/skills`) holds task guides. Each names the docs that own its facts, or
+keeps them in its `references/` when only agents need them; `docs/` is for people.
 
 - `agent-workflow`: planning, fixing, committing, reviewing or reporting a change.
+- `app-ui`: any screen, dialog, text, button or layout of Gluon.app.
 - `build-and-deps`: build scripts, Makefiles, dependencies, cached steps, runtime inputs, packaging.
 - `code-comments`: writing or reviewing comments, doc comments and script headers.
 - `docs-writing`: editing any doc, ADR or STATUS.md, and finding which doc owns a fact.
@@ -46,7 +48,7 @@ apply to agents exactly as to people.
   repository, including `Steam.app`.** Record pending requests in `docs/STATUS.md` under "User actions" and go on with
   the rest.
 - Test games only through Steam, never by running the launcher or Wine directly, and leave Steam as you found it
-  ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)). Do not attach debuggers to Steam or
+  ([validation procedure](.agents/skills/steam-validation/references/validation.md#validating-through-steam)). Do not attach debuggers to Steam or
   games.
 - When testing games, open one pull request per game, holding every fix that game needed. A fix found on one game
   that also fixes others still goes in the pull request of the game where it was found, and that PR lists the other

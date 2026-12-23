@@ -15,7 +15,7 @@ to Proton's `lsteamclient` tree.
 - Keep parsing the submodule's fetch script and copying its replacement files.
 - Pin Proton's `lsteamclient` source tarball in `sbom.cdx.json` and maintain Gluon's own patch series under
   `patches/lsteamclient/`, authored from the phase 0 behavior specification
-  ([STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md)).
+  ([steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md)).
 
 ## Decision Outcome
 
@@ -47,6 +47,6 @@ Patch `0004` loads `GLUON_OVERLAY_SHIM` and forwards `GameOverlayActivated_t` ca
 
 ## More Information
 
-[STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+[steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
 [ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md) remains Accepted until phases 2 and 3 also
 land.

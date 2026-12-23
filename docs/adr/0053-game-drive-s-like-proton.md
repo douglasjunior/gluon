@@ -38,7 +38,7 @@ drive wins, so the game's path becomes `S:\steamapps\common\<game>` while `Z:` s
 
 `GameLibrary` is the one owner of "the Steam library that holds the game": the drive points at it and `LegacyCompat`
 puts `Steam.dll` at its root ([0039](0039-valve-legacycompat-files-fetched-from-valve.md)). It reads only
-`STEAM_COMPAT_INSTALL_PATH` ([spec](../STEAM-INTEGRATION-SPEC.md#environment-steam-passes-to-gluon)): the library is the
+`STEAM_COMPAT_INSTALL_PATH` ([spec](../../.agents/skills/steam-enabler/references/steam-client.md#environment-steam-passes-to-gluon)): the library is the
 folder that holds the last `steamapps` component followed by `common` in that path, normalized, then checked as Proton
 checks it. Proton's `STEAM_COMPAT_LIBRARY_PATHS` adds nothing to this: every entry Proton can choose is that same
 ancestor of the install path, so a second source would only be a second way to get it wrong. It would also miss where it

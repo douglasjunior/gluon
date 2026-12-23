@@ -1,6 +1,6 @@
 /* anchor_probe: runs the enabler's locators against a steamclient.dylib on disk and prints what they found, then
  * the anchor values they cannot verify. Given the build's `steamui` directory, it also applies the webpatch rules to
- * its scripts. Used to write the anchor file of a new Steam build (docs/ANCHOR-MAINTENANCE.md), by hand and by
+ * its scripts. Used to write the anchor file of a new Steam build (anchor-maintenance.md), by hand and by
  * scripts/check-steam-client.sh, which reads the "name: FAIL (reason)" lines. */
 
 #include "locator/anchor_db.h"
@@ -100,11 +100,11 @@ static const char *stub_name(const uint8_t *slice, size_t slice_size, uint64_t s
     return name ? name : "(not a stub)";
 }
 
-/* Same groups and order as the table in step 5 of docs/ANCHOR-MAINTENANCE.md. */
+/* Same groups and order as the table in step 5 of anchor-maintenance.md. */
 static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, const uint8_t *slice, size_t slice_size) {
     const CompatWebuiUnverifiedLayout *l = &db->compat_webui.unverified_layout;
     const CompatWebuiLoc *w = &ctx->compat_webui;
-    printf("\n=== Not verifiable by the probe: check these (docs/ANCHOR-MAINTENANCE.md, step 5) ===\n");
+    printf("\n=== Not verifiable by the probe: check these (anchor-maintenance.md, step 5) ===\n");
     /* Each group names the functions to read it in, so it is printed only when they were located. */
     if (w->failure || ctx->oslist_override.failure) {
         printf("compat_webui or oslist_override is not located: fix it first (step 4)\n");

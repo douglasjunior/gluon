@@ -1,0 +1,139 @@
+name: "🎮 Relatar um jogo (Português)"
+description: "Um jogo não abre, tem algum problema, ou funciona e você quer contar."
+labels: [game-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar! Antes, procure o jogo na [lista de compatibilidade](https://github.com/douglasjunior/gluon/blob/main/docs/GAMES.md) e nas issues abertas.
+        Os campos com * são obrigatórios. "Não sei" é uma resposta válida.
+  - type: input
+    id: game
+    attributes:
+      label: "Nome do jogo"
+      description: >-
+        Se puder, inclua o link da Steam ou o app id (o número no endereço da página da loja).
+      placeholder: "The Witcher 3 (292030)"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: "Como o jogo roda?"
+      options:
+        - "Não abre"
+        - "Abre, mas fecha ou trava"
+        - "Roda, com problemas"
+        - "Funciona bem"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: "O que acontece?"
+      description: >-
+        O que você fez, o que esperava e o que viu. Diga até onde o jogo chega (launcher, menu, partida) e se o problema acontece sempre.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "Mensagem de erro, capturas de tela ou vídeo"
+      description: >-
+        Cole o texto exato do erro ou arraste as imagens para cá.
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: "Com o que o jogo roda?"
+      description: >-
+        Na janela do Gluon, selecione o jogo e veja **Roda com**.
+      options:
+        - "Rosetta (x86)"
+        - "ARM nativo (FEX)"
+        - "Não sei"
+    validations:
+      required: true
+  - type: dropdown
+    id: other_runtime
+    attributes:
+      label: "O problema também acontece com a outra opção de \"Roda com\"?"
+      options:
+        - "Não testei"
+        - "Sim, o mesmo problema"
+        - "Não, a outra opção funciona"
+        - "Falha de um jeito diferente"
+  - type: input
+    id: gluon
+    attributes:
+      label: "Versão do Gluon"
+      description: >-
+        Na janela do Gluon: **Ajustes** → **Sobre**.
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: input
+    id: steam
+    attributes:
+      label: "Versão da Steam"
+      description: >-
+        Na Steam, abra o menu **Steam** → **Sobre o Steam** (**About Steam**) e copie o número da versão. Avise se você usa a versão beta da Steam.
+      placeholder: "1797911173"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: "Seu Mac: modelo, chip e memória"
+      description: >-
+        Menu Apple → **Sobre Este Mac**.
+      placeholder: "MacBook Pro de 14 polegadas, M3 Pro, 18 GB"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: "Versão do macOS"
+      description: >-
+        Na mesma janela **Sobre Este Mac**.
+      placeholder: "macOS 15.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: api
+    attributes:
+      label: "Versão do DirectX do jogo"
+      options:
+        - "Não sei"
+        - "DirectX 9"
+        - "DirectX 10"
+        - "DirectX 11"
+        - "DirectX 12"
+  - type: dropdown
+    id: gptk
+    attributes:
+      label: "Você adicionou o Game Porting Toolkit da Apple ao Gluon?"
+      description: >-
+        É ele que roda jogos com DirectX 12. A janela do Gluon mostra em **DirectX 12**.
+      options:
+        - "Sim"
+        - "Não"
+        - "Não sei"
+  - type: input
+    id: launch_options
+    attributes:
+      label: "Opções de inicialização da Steam"
+      description: >-
+        Só se você usa alguma: clique com o botão direito no jogo na Steam → **Propriedades** → **Geral**.
+  - type: textarea
+    id: log
+    attributes:
+      label: "Registro (log)"
+      description: >-
+        Rode o jogo até o problema acontecer e arraste para cá o arquivo `last-run.log`: na janela do Gluon, **Relatar um problema** → **Mostrar no Finder**. Se não houver esse botão, no Finder escolha **Ir** → **Ir para a Pasta** e cole `~/Library/Application Support/gluon/last-run.log`. Ele guarda só o último jogo que você rodou. Para mais detalhes, ligue **Ajustes** → **Salvar registros detalhados para relatar problemas** no Gluon antes de rodar o jogo.
+        Os registros podem mostrar seu nome de usuário do Mac e nomes de pastas: apague o que não quiser deixar público.
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Mais alguma coisa?"
+      description: >-
+        Por exemplo: funcionava em uma versão anterior do Gluon, há um monitor externo ou controle conectado, ou o jogo está em um disco externo.

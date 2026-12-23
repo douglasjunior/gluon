@@ -147,8 +147,9 @@ See the [compatibility list](docs/GAMES.md) for details, notes and how to report
 - Look at the log: `~/Library/Application Support/gluon/last-run.log`. For more detail, set the Steam launch option
   `/usr/bin/env GLUON_LOG=1 %command%`, start the game again and read the log.
 - Setup problems are logged in `~/Library/Logs/Gluon/setup.log` (Gluon → Settings → **Show logs in Finder**).
-- To report it, open an issue with the game, your Mac model and macOS version, and the log. See
-  [CONTRIBUTING.md](CONTRIBUTING.md#reporting-bugs-and-games).
+- To report it, click **Report a problem** in the Gluon window, or
+  open the form on GitHub: [report a game](https://github.com/douglasjunior/gluon/issues/new?template=1-game-en.yml) or
+  [a problem with Gluon](https://github.com/douglasjunior/gluon/issues/new?template=2-app-en.yml).
 
 </details>
 

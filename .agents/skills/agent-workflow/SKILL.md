@@ -54,7 +54,7 @@ order in which an agent applies them.
 ## Done means
 
 - The checks in AGENTS.md ("Commands") pass; Steam evidence exists when the change touches Steam integration or
-  rendering ([validation procedure](../../../docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).
+  rendering ([validation procedure](../steam-validation/references/validation.md#validating-through-steam)).
 - `docs/STATUS.md` and every doc or skill the change touches match the code.
 - The report lists what was verified with its evidence (test output, log or status lines, screenshots, FPS series) and
   what was not validated, with the reason.

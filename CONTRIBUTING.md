@@ -4,19 +4,12 @@ Thanks for helping! Bug reports, compatibility reports and pull requests are all
 
 ## Reporting bugs and games
 
-Open a GitHub issue. For a **game report** (works, partly works, does not start) include:
+Click **Report a problem** in the Gluon window, which finds the log and fills in part of the form, or
+[open a GitHub issue](https://github.com/douglasjunior/gluon/issues/new/choose) with one of the forms, in English or
+Portuguese: a **game report** (works, has problems or does not start) or a **problem with Gluon** itself (setup, the
+Gluon window, updates). Each field says where to find what it asks for. Search existing issues first.
 
-1. The game, its Steam app id and the graphics API it uses (DirectX 9, 11 or 12, if you know).
-2. The runtime the game ran on (`cx` or `arm64`, shown in Gluon for the game), your Mac model, macOS version, and
-   whether the Game Porting Toolkit was imported.
-3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
-4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with the launch option
-   `/usr/bin/env GLUON_LOG=1 %command%` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)). For setup problems, attach
-   `~/Library/Logs/Gluon/setup.log`.
-5. If you wrote a per-game fix, the quirk entry (see below).
-
-The same fields are in the issue forms and in [docs/GAMES.md](docs/GAMES.md#how-to-report-a-game). Search existing
-issues first.
+If you wrote a per-game fix, open a pull request with the quirk entry (see below).
 
 ## Development setup
 
@@ -26,9 +19,9 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 
 ## Conventions
 
-- **English** in docs, code comments, commit messages and script output. The exceptions are `README.pt-BR.md` and the
-  app's pt-BR strings, which are translations: when `README.md` changes, update `README.pt-BR.md` in the same pull
-  request.
+- **English** in docs, code comments, commit messages and script output. The exceptions are `README.pt-BR.md`, the
+  pt-BR issue forms in `.github/ISSUE_TEMPLATE` and the app's pt-BR strings, which are translations: when the English
+  one changes, update the translation in the same pull request.
 - **Docs line wrap:** wrap Markdown prose at 120 columns (code blocks, tables and long links excepted).
 - **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`. Allowed
   types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject at most 72 characters, starting with
@@ -38,7 +31,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
   license); read pins only through `scripts/deps.sh`.
 - **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json`
   (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt
-  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
+  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#published-runtimes)).
 - **Never commit proprietary software or binaries** (no D3DMetal, CrossOver or Steam files; no built `.dylib`, `.dll`,
   `.exe`, `.dmg`, `.so` or `.a`).
 - **Naming:** names users see (the app, the compatibility tool display names, release assets) do not use "Proton",
@@ -115,8 +108,9 @@ CI (`.github/workflows/ci.yml`) runs the same checks:
 - [ ] Native tests: `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`.
 - [ ] Swift tests: `swift test` in `components/launcher` and in `components/app`.
 - [ ] If you touched a runtime: `./scripts/build.sh --variant=<variant>` and `./scripts/smoke.sh --variant=<variant>`;
-  if you touched Steam integration or rendering, a game run through Steam ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).
-- [ ] An ADR if this changes a decision; docs updated (README for users, `docs/` for the rest).
+  if you touched Steam integration or rendering, a game run through Steam ([validation procedure](.agents/skills/steam-validation/references/validation.md#validating-through-steam)).
+- [ ] An ADR if this changes a decision; docs updated (README and `docs/` for people, the area's `.agents/skills/` references for
+  what an agent works from).
 - [ ] New dependencies pinned, with their license in [docs/LICENSES.md](docs/LICENSES.md).
 
 ## License

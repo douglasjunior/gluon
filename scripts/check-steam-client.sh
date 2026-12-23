@@ -1,6 +1,6 @@
 #!/bin/bash
 # Finds out when Valve publishes a macOS Steam client that no anchor file is for, and whether Gluon's enabler still
-# finds what it needs in it (docs/ANCHOR-MAINTENANCE.md, "Automatic check"). .github/workflows/steam-client.yml runs
+# finds what it needs in it (anchor-maintenance.md, "Automatic check"). .github/workflows/steam-client.yml runs
 # it daily.
 #
 # Usage: ./scripts/check-steam-client.sh [--dry-run] [--out <dir>] [--anchors-dir <dir>]
@@ -19,7 +19,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 usage() {
   comment_block <<'USAGE'
 Finds out when Valve publishes a macOS Steam client that no anchor file is for, and whether Gluon's enabler still
-finds what it needs in it (docs/ANCHOR-MAINTENANCE.md, "Automatic check").
+finds what it needs in it (anchor-maintenance.md, "Automatic check").
 
 Usage: ./scripts/check-steam-client.sh [--dry-run] [--out <dir>] [--anchors-dir <dir>]
        ./scripts/check-steam-client.sh --publish <dir>
@@ -266,7 +266,7 @@ compose() {
       awk '/: FAIL \(/ { printf "- `%s`\n", $0 }' "$output"
     fi
     echo
-    echo "Follow [ANCHOR-MAINTENANCE.md](../blob/main/docs/ANCHOR-MAINTENANCE.md):"
+    echo "Follow [anchor-maintenance.md](../blob/main/.agents/skills/steam-enabler/references/anchor-maintenance.md):"
     echo
     if [[ "$kind" == pr ]]; then
       echo "- [ ] Merge only one open anchor pull request, the one of the newest build, and close the others: the anchors"
@@ -391,7 +391,7 @@ open_pull_request() {
   gh api graphql --input "$dir/commit.json" >/dev/null || die "could not commit to $branch"
   gh pr create --repo "$repo" --base "$base" --head "$branch" --label "$LABEL" --title "$title" \
     --body-file "$dir/body.md" ||
-    die "could not open the pull request (docs/ANCHOR-MAINTENANCE.md, \"Automatic check\")"
+    die "could not open the pull request (anchor-maintenance.md, \"Automatic check\")"
 }
 
 # publish <results dir>

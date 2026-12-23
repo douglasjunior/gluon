@@ -49,5 +49,5 @@ Chosen option: "Option 1: Layered `components/overlay-shim` + keep `components/o
 
 ## More Information
 
-- [STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+- [steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
 - [ADR 0015](0015-steam-overlay-shim-and-gl-fix.md) remains Accepted until phase 4 marks it superseded.

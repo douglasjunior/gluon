@@ -47,7 +47,7 @@ the enabler apply a file to a binary it was not validated on.
    `terminate_fallback`, `ceg_servicecall`) and the values no instruction shows (`unverified_layout`). A locator that
    reads a value also checks it against the other evidence it has, and fails when the evidence is missing, ambiguous
    or disagrees. `anchor_probe` prints these values as "read from the code";
-   [ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md) says what to do with each group.
+   [anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md) says what to do with each group.
 
 Not decided here: running the features whose values are all read from the code on a build that has no anchor file,
 and delivering anchor files without a Gluon release (both are listed in [STATUS.md](../STATUS.md)).
