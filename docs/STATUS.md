@@ -54,9 +54,9 @@ tested.
   ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
 - **Updating Gluon:** replacing `Gluon.app` leaves the tool, anchors and enabler of the previous version. Home says
   so and offers to set up again, which resets Gluon's settings and per-game choices; nothing is migrated
-  ([0077](adr/0077-an-update-sets-up-again.md)). Checked with `gluon-setup` over a 0.3.4 enabler on
-  a copy of `Steam.app`, and in the app up to macOS refusing the change without App Management, which leaves
-  `Steam.app` as it was. Not validated: the whole update from the app on the installed Steam, and try-out mode.
+  ([0077](adr/0077-an-update-sets-up-again.md)). Checked from the app over a 0.3.4 enabler in the
+  installed Steam (build 1797911173): every feature reports ok and Portal runs with Steam opened from its icon. When
+  macOS refuses the change without App Management, `Steam.app` stays as it was. Not validated in try-out mode.
 - **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
