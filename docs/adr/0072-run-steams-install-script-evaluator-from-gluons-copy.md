@@ -48,7 +48,7 @@ runs it) with Gluon's files instead of Steam's.
   notice and the run fails as before.
 - It runs as every `run` does, in the game's prefix with its variant and settings (from `STEAM_COMPAT_DATA_PATH` and
   the app id), except for the routing (`D3D12Routing`): the evaluator's own command line says nothing about the game, so
-  it follows, unlike any other `run`, what the game's previous start recorded (`GameStart`, as for
+  it follows, unlike any other `run`, what the game's previous start recorded (in `GameState`, as for
   [0069](0069-open-another-program-in-a-games-windows.md)): Steam runs the script before the start it belongs to, so
   nothing newer exists. Registry keys and installers then land in the prefix that previous start used. The scripts of
   redistributables (228980) run in the same prefix.

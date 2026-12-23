@@ -21,8 +21,16 @@ public struct GameState: Codable, Equatable {
     public var variant: WineVariant?
     /// The launcher stopped because this runtime is not installed: Gluon.app should offer its download.
     public var pendingRuntime: RuntimeRequest?
-    /// What the game's last start from Steam decided, nil before the first one.
-    public var lastStart: GameStart?
+    /// What the game's last start from Steam required of its runtime (`D3D12Routing`). That start is the only run that
+    /// sees the game's command line and launch options, so Gluon.app and what runs beside the game go by what it
+    /// recorded here and in the two fields below (`D3D12Routing.follow`, `VariantResolver.requirement`).
+    public var requirement = RuntimeRequirement.none
+    /// That start was routed to D3DMetal, on a runtime that has it, which a start can do while requiring nothing.
+    /// Nil when no start has recorded it.
+    public var usesD3DMetal: Bool?
+    /// The runtime that start ran on, when the game's launch options chose it over what Gluon alone picks
+    /// (`VariantResolver.launchOptionsVariant`), else nil.
+    public var launchOptionsVariant: WineVariant?
     /// The ids of the game's tips (`GameTip`) the user has not dismissed, as the launcher found them at the game's last
     /// start: Gluon.app shows them and clears them when the user dismisses them.
     public var pendingTips: [String] = []
@@ -33,7 +41,7 @@ public struct GameState: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case directX, exe, exeMtime, useLowerDirectX, pendingSuggestion, dismissedSuggestions, variant, pendingRuntime,
-             lastStart, pendingTips, dismissedTips
+             requirement, usesD3DMetal, launchOptionsVariant, pendingTips, dismissedTips
     }
 
     /// A missing key or a value of the wrong type keeps the default, so a damaged file changes nothing.
@@ -54,7 +62,9 @@ public struct GameState: Codable, Equatable {
         dismissedSuggestions = Set(dismissed.compactMap(RunSuggestion.init(token:)))
         variant = value(.variant, defaults.variant)
         pendingRuntime = value(.pendingRuntime, defaults.pendingRuntime)
-        lastStart = value(.lastStart, defaults.lastStart)
+        requirement = value(.requirement, defaults.requirement)
+        usesD3DMetal = value(.usesD3DMetal, defaults.usesD3DMetal)
+        launchOptionsVariant = value(.launchOptionsVariant, defaults.launchOptionsVariant)
         pendingTips = value(.pendingTips, defaults.pendingTips)
         let dismissedIds: [String] = value(.dismissedTips, [])
         dismissedTips = Set(dismissedIds)
@@ -71,7 +81,9 @@ public struct GameState: Codable, Equatable {
         try values.encode(dismissedSuggestions.map(\.token).sorted(), forKey: .dismissedSuggestions)
         try values.encodeIfPresent(variant, forKey: .variant)
         try values.encodeIfPresent(pendingRuntime, forKey: .pendingRuntime)
-        try values.encodeIfPresent(lastStart, forKey: .lastStart)
+        try values.encode(requirement, forKey: .requirement)
+        try values.encodeIfPresent(usesD3DMetal, forKey: .usesD3DMetal)
+        try values.encodeIfPresent(launchOptionsVariant, forKey: .launchOptionsVariant)
         try values.encode(pendingTips, forKey: .pendingTips)
         try values.encode(dismissedTips.sorted(), forKey: .dismissedTips)
     }
@@ -96,7 +108,9 @@ public struct GameState: Codable, Equatable {
         exeMtime = other.exeMtime
         pendingSuggestion = other.pendingSuggestion
         pendingRuntime = other.pendingRuntime
-        lastStart = other.lastStart
+        requirement = other.requirement
+        usesD3DMetal = other.usesD3DMetal
+        launchOptionsVariant = other.launchOptionsVariant
         pendingTips = other.pendingTips
     }
 

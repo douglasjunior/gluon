@@ -243,9 +243,9 @@ final class VariantResolverTests: XCTestCase {
         settings.defaultVariant = .arm64
         var game = GameState()
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64)
-        game.lastStart = GameStart(requirement: .direct3D12, usesD3DMetal: true)
+        game.requirement = .direct3D12
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
-        game.lastStart = GameStart(requirement: .d3dMetal, usesD3DMetal: true)
+        game.requirement = .d3dMetal
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
         XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .direct3D12, settings: settings, macOS: new), .cx)
         XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .none, settings: settings, macOS: new), .arm64)
@@ -257,7 +257,7 @@ final class VariantResolverTests: XCTestCase {
     func testAQuirkThatSetsD3DMetalCountsBeforeTheGamesFirstStartAndTheRecordAfterIt() {
         var game = GameState()
         XCTAssertEqual(VariantResolver.requirement(appId: "292030", game: game), .d3dMetal)
-        game.lastStart = GameStart(requirement: .none, usesD3DMetal: false)
+        game.usesD3DMetal = false
         XCTAssertEqual(VariantResolver.requirement(appId: "292030", game: game), RuntimeRequirement.none,
                        "the launch options of that start kept D3DMetal off")
     }

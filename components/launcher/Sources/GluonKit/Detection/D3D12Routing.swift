@@ -17,7 +17,7 @@ enum D3D12Routing {
         /// game needs it, and nothing is left to detect.
         case preset
         /// What the game's last start decided, for what runs beside the game.
-        case recorded(GameStart)
+        case recorded(RuntimeRequirement, usesD3DMetal: Bool)
 
         /// What the game requires of its runtime: a run that asks for Direct3D 12 needs a backend for it, and Direct3D
         /// 12 files in the install require nothing, since such a game may run another version (ADR 0057). A preset
@@ -27,7 +27,7 @@ enum D3D12Routing {
             case .notRouted: return .none
             case .routed(let finding): return finding.requiresDirect3D12 ? .direct3D12 : .none
             case .preset: return .d3dMetal
-            case .recorded(let start): return start.requirement
+            case .recorded(let requirement, _): return requirement
             }
         }
 
@@ -36,7 +36,7 @@ enum D3D12Routing {
             switch self {
             case .notRouted: return false
             case .routed, .preset: return true
-            case .recorded(let start): return start.usesD3DMetal
+            case .recorded(_, let usesD3DMetal): return usesD3DMetal
             }
         }
     }
@@ -63,12 +63,13 @@ enum D3D12Routing {
         return finding.map(Outcome.routed) ?? .notRouted
     }
 
-    /// The outcome for what runs beside the game whose last start was `start`. Before the first start nothing is
-    /// recorded, and only what needs no command line decides: GLUON_D3D11 as the per-game table or the environment
-    /// sets it.
-    static func follow(_ start: GameStart?, env: [String: String]) -> Outcome {
-        if let start { return .recorded(start) }
-        return isPreset(tableDefaults(env)) ? .preset : .notRouted
+    /// The outcome for what runs beside `game`: what its last start recorded. A requirement always came with a
+    /// routing to D3DMetal or to a runtime that has it, so it stands for that where none is recorded. With nothing
+    /// required and no start recorded, only what needs no command line decides: GLUON_D3D11 as the per-game table or
+    /// the environment sets it.
+    static func follow(_ game: GameState, env: [String: String]) -> Outcome {
+        if game.usesD3DMetal == nil, game.requirement == .none, isPreset(tableDefaults(env)) { return .preset }
+        return .recorded(game.requirement, usesD3DMetal: game.usesD3DMetal ?? (game.requirement != .none))
     }
 
     private static func tableDefaults(_ env: [String: String]) -> [String: String] {

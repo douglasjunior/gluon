@@ -95,10 +95,10 @@ The variant is a launcher input, not a build option of it: `VariantResolver` pic
 Direct3D 12 a requirement), and a pick the user did not make that does not satisfy it (`WineVariant.satisfies`, over
 `supportsD3D12` and `supportsD3DMetal`) is replaced by the first runtime that does and runs on this macOS, so the rule
 follows the properties when `arm64` gains Direct3D 12. The launcher records what each start of the game decided
-(`GameStart`) in the game's file, so that Gluon.app resolves the same runtime for its labels, menus and programs.
-`GLUON_RUNTIME_ROOT` forces a runtime directory (`smoke.sh`, `bench.sh`). A game has one prefix per variant:
-`compatdata/<appid>/pfx` is the active one, so Steam Cloud keeps working, and the others are parked as `pfx.<variant>`;
-`PrefixSlots` swaps them and carries the user's saves
+(`requirement` and the facts beside it) in the game's file, so that Gluon.app resolves the same runtime for its labels,
+menus and programs. `GLUON_RUNTIME_ROOT` forces a runtime directory (`smoke.sh`, `bench.sh`). A game has one prefix per
+variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud keeps working, and the others are parked as
+`pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
 along, finishing a swap a stopped launch left half done. While a game runs, the launcher holds `RuntimeLock` (shared) on
 its runtime and Gluon.app takes it exclusively to update or remove one, so neither replaces what the other uses. The
 GPTK imported by the user lives in `<app support>/gptk` for every runtime.

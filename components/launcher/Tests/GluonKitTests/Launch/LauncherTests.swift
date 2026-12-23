@@ -318,7 +318,7 @@ final class LauncherTests: XCTestCase {
                                      env: launchEnv(["SteamAppId": "7"]), ops: ops), 1)
         let state = GameState.load(appSupport: support, appId: "7")
         XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .cx, reason: .needsD3D12))
-        XCTAssertEqual(state.lastStart?.requirement, .direct3D12, "Gluon.app learns it from the game's launch argument")
+        XCTAssertEqual(state.requirement, .direct3D12, "Gluon.app learns it from the game's launch argument")
         XCTAssertEqual(console.count, 1)
         XCTAssertTrue(console[0].contains("the cx runtime (chosen by the game's need for Direct3D 12, in place of the "
                                           + "default variant in settings.json) is not installed"), console[0])
@@ -332,7 +332,7 @@ final class LauncherTests: XCTestCase {
                                      env: launchEnv(["SteamAppId": "7", "GLUON_VARIANT": "arm64"]), ops: ops), 1)
         let state = GameState.load(appSupport: support, appId: "7")
         XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .arm64, reason: .variantChosen))
-        XCTAssertEqual(state.lastStart?.requirement, .direct3D12)
+        XCTAssertEqual(state.requirement, .direct3D12)
     }
 
     func testDirect3D12FilesAloneKeepTheArmDefault() {
@@ -343,7 +343,7 @@ final class LauncherTests: XCTestCase {
                                      ops: ops), 1)
         let state = GameState.load(appSupport: support, appId: "7")
         XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .arm64, reason: .variantChosen))
-        XCTAssertEqual(state.lastStart?.requirement, RuntimeRequirement.none, "the install may also run another Direct3D version")
+        XCTAssertEqual(state.requirement, RuntimeRequirement.none, "the install may also run another Direct3D version")
     }
 
     func testAGameSetToD3DMetalOnTheArmDefaultWaitsForCxNamingD3DMetal() {
@@ -355,7 +355,7 @@ final class LauncherTests: XCTestCase {
                                      env: launchEnv(["SteamAppId": "7", "GLUON_D3D11": "d3dmetal"]), ops: ops), 1)
         let state = GameState.load(appSupport: support, appId: "7")
         XCTAssertEqual(state.pendingRuntime, RuntimeRequest(variant: .cx, reason: .needsD3DMetal))
-        XCTAssertEqual(state.lastStart?.requirement, .d3dMetal)
+        XCTAssertEqual(state.requirement, .d3dMetal)
         XCTAssertTrue(console[0].contains("the game's need for D3DMetal"), console[0])
     }
 
@@ -363,13 +363,13 @@ final class LauncherTests: XCTestCase {
         let exe = installD3D12Game()
         let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
         _ = Launcher.main(argv: ["gluon", "run", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]), ops: ops)
-        XCTAssertNil(GameState.load(appSupport: support, appId: "7").lastStart, "an installer or tool is no game")
+        XCTAssertNil(GameState.load(appSupport: support, appId: "7").usesD3DMetal, "an installer or tool is no game")
         _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]),
                           ops: ops)
-        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").lastStart?.requirement, .direct3D12)
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, .direct3D12)
         _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx11"], env: launchEnv(["SteamAppId": "7"]),
                           ops: ops)
-        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").lastStart?.requirement, RuntimeRequirement.none,
+        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, RuntimeRequirement.none,
                        "the launch option decides")
     }
 

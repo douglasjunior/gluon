@@ -33,7 +33,7 @@ extension AppModel {
         let decision = ProgramStartDecision.decide(variant: variant, installed: isInstalled(variant),
                                                    prefixVariant: prefix.activeVariant(),
                                                    serverRunning: prefix.hasLiveServer(),
-                                                   launchOptionsVariant: gameStates[appId]?.lastStart?
+                                                   launchOptionsVariant: gameStates[appId]?
                                                        .launchOptionsVariant)
         switch decision {
         case .needsRuntime(let needed):

@@ -115,7 +115,9 @@ writes that file. Detection reads the executable again only when its path or mod
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
 | `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen`, `needsD3D12` or `needsD3DMetal`); Gluon.app offers its download. A request with another variant or reason is dropped. |
-| `lastStart` | What the game's last start from Steam decided, absent before the first one. `requirement` is what it required of its runtime: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). `usesD3DMetal` says it was routed to D3DMetal. `launchOptionsVariant` is the runtime it ran on when the launch options chose it (`GLUON_VARIANT`, `GLUON_RUNTIME_ROOT`, or `GLUON_NO_QUIRKS` changing the pick). Gluon.app, programs opened from Home and Steam's install scripts go by it. |
+| `requirement` | What the game's last start required of its runtime, written by the launcher: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
+| `usesD3DMetal` | Whether that start was routed to D3DMetal, which Direct3D 12 files in the install do while requiring nothing. Absent until a start records it. |
+| `launchOptionsVariant` | The runtime that start ran on when its launch options chose it (`GLUON_VARIANT`, `GLUON_RUNTIME_ROOT`, or `GLUON_NO_QUIRKS` changing the pick), else absent. Gluon.app, programs opened from Home and Steam's install scripts go by these three. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -184,7 +186,7 @@ explicitly (rules 1 to 3) stops with a `gluon:` line naming the macOS it needs.
 |---|---|
 | `variant` | The user's choice of variant for the game; absent follows the quirk and `defaultVariant`. |
 | `pendingRuntime` | The variant whose runtime the last launch did not find; Gluon.app offers to download it. |
-| `lastStart` | What the game's last start decided, including what it required of its runtime (table above). |
+| `requirement` | What the game required of its runtime at its last start. |
 
 The game's prefix, `compatdata/<appid>/pfx`, always belongs to the variant that runs, so Steam Cloud keeps finding
 saves there. Its `.gluon-variant` file names its variant; `cx` is the base variant, so a prefix without the file is
@@ -214,9 +216,9 @@ settings are out of reach when Steam starts it with the game (the Rockstar Games
   lines and the log. The program's own exit status is not reported.
 - Steam need not be running. The game may be running. A program opens only in the Windows the game left, on the same
   runtime: after the game's runtime changes, start the game from Steam once first.
-- The game's launch options do not reach a program; it takes the routing of the game's last start (`lastStart`). When
-  those options put the game on another runtime than Gluon picks (`GLUON_VARIANT`, `GLUON_NO_QUIRKS`), Home says so:
-  remove them and start the game once, or choose that runtime under **Runs with**.
+- The game's launch options do not reach a program; it takes the routing of the game's last start (`requirement`,
+  `usesD3DMetal`). When those options put the game on another runtime than Gluon picks (`GLUON_VARIANT`,
+  `GLUON_NO_QUIRKS`), Home says so: remove them and start the game once, or choose that runtime under **Runs with**.
 
 ## Reset a game's Windows
 

@@ -104,7 +104,7 @@ public enum VariantResolver {
     /// What the game requires of its runtime, for a caller that has no command line of the game: what its last start
     /// recorded (`D3D12Routing.follow`).
     public static func requirement(appId: String, game: GameState) -> RuntimeRequirement {
-        D3D12Routing.follow(game.lastStart, env: [EnvKey.steamAppId: appId]).requirement
+        D3D12Routing.follow(game, env: [EnvKey.steamAppId: appId]).requirement
     }
 
     /// The runtime a game runs on when the launcher is started without GLUON_RUNTIME_ROOT or GLUON_VARIANT: the

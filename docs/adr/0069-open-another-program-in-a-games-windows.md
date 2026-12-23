@@ -54,14 +54,14 @@ Steam's `gluon_proton` links to.
 - **What the program shares with the game.** Everything the game's launch computes: runtime, variant, settings, quirk
   defaults, FEX options by program name, prefix setup. The routing (`D3D12Routing`) is never decided from the argument,
   so the program cannot change the runtime, the backends or the DLLs placed in the game's prefix. It follows what the
-  game's last start recorded in `GameState` (`GameStart`: the requirement and whether it was routed to D3DMetal), which
-  is also what Home resolves the game's runtime from, so the two cannot disagree, and a game that is Direct3D 11 or 12,
-  or on D3DMetal, only by a launch option is followed the same way. Before the first start, only GLUON_D3D11 as the
-  per-game table sets it counts. Routing the program again on the recorded command line was rejected: the launch
-  options that set variables are not on it. The verb never records anything about the game, never applies
-  `exe_replace`, has no bridge and no overlay (the overlay is the game's, through Steam), and writes its own log, one
-  per game ([CONFIGURATION.md](../CONFIGURATION.md#open-another-program-in-a-games-windows)), so `last-run.log` stays
-  the game's.
+  game's last start recorded in `GameState` (the requirement and whether it was routed to D3DMetal), which is also what
+  Home resolves the game's runtime from, so the two cannot disagree, and a game that is Direct3D 11 or 12, or on
+  D3DMetal, only by a launch option is followed the same way. A requirement recorded with no routing beside it counts as
+  routed to D3DMetal, since that is how it came to be; with nothing required and no start recorded, only GLUON_D3D11 as
+  the per-game table sets it counts. Routing the program again on the recorded command line was rejected: the launch
+  options that set variables are not on it. The verb never records anything about the game, never applies `exe_replace`,
+  has no bridge and no overlay (the overlay is the game's, through Steam), and writes its own log, one per game
+  ([CONFIGURATION.md](../CONFIGURATION.md#open-another-program-in-a-games-windows)), so `last-run.log` stays the game's.
 - **The prefix is the one the game left.** `runprogram` never switches, creates or parks a prefix
   (`Verb.switchesPrefix`): when the active prefix is missing or belongs to another variant than the resolved one, the
   launcher refuses before anything moves and ends with the failure status. Only a start of the game, or another of
@@ -88,11 +88,11 @@ Steam's `gluon_proton` links to.
 - **Rules.** A runtime that is not installed offers the existing download. A prefix of another variant than the one the
   program would use is refused by Home before the launcher is run: while a `wineserver` runs in it, with a request to
   close the game first, and otherwise with a request to start the game from Steam once, which switches the prefix. When
-  the prefix is on the runtime the last start's launch options chose (`GameStart.launchOptionsVariant`), a start would
-  not switch it, and Home asks instead to remove those options. The
-  server's socket is found from the prefix folder's device and inode and counts when it accepts a connection
-  (`GamePrefix.hasLiveServer`). The game may be running, and Steam need not be. One program is open per game at a time:
-  two launchers starting together would set the same prefix up twice and truncate the same log.
+  the prefix is on the runtime the last start's launch options chose (`GameState.launchOptionsVariant`), a start would
+  not switch it, and Home asks instead to remove those options. The server's socket is found from the prefix folder's
+  device and inode and counts when it accepts a connection (`GamePrefix.hasLiveServer`). The game may be running, and
+  Steam need not be. One program is open per game at a time: two launchers starting together would set the same prefix
+  up twice and truncate the same log.
 - **What protects a program started while Steam starts the game.** The check and the start are not atomic. The program
   moves no prefix, but Steam can start the game on another variant after the launcher checked the prefix, and that
   start renames the prefix under the program. Both launchers take the shared `RuntimeLock`, which only keeps Gluon.app

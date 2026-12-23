@@ -47,7 +47,9 @@ public enum Launcher {
         let routing = route(verb: verb, args: args, env: env, ops: ops)
         if verb.isGameStart {
             GameState.update(appSupport: appSupport, appId: appId, ops: ops) {
-                $0.lastStart = GameStart(requirement: routing.requirement, usesD3DMetal: routing.usesD3DMetal)
+                $0.requirement = routing.requirement
+                $0.usesD3DMetal = routing.usesD3DMetal
+                $0.launchOptionsVariant = nil
             }
         }
         let resolution: VariantResolver.Resolution
@@ -79,7 +81,7 @@ public enum Launcher {
             return D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
         }
         let game = GameState.load(appSupport: Context.appSupportDir(env: env), appId: Context.appId(env))
-        return D3D12Routing.follow(game.lastStart, env: env)
+        return D3D12Routing.follow(game, env: env)
     }
 
     /// Completes the record of the game's start with the runtime its launch options put it on, which Gluon.app cannot
@@ -89,7 +91,7 @@ public enum Launcher {
         let chosen = VariantResolver.launchOptionsVariant(
             resolution, appId: appId, game: GameState.load(appSupport: appSupport, appId: appId),
             settings: GluonSettings.load(appSupport: appSupport), macOS: ops.macOS)
-        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.lastStart?.launchOptionsVariant = chosen }
+        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.launchOptionsVariant = chosen }
     }
 
     // MARK: Launch

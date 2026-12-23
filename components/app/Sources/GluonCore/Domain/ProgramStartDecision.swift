@@ -23,7 +23,7 @@ public enum ProgramStartDecision: Equatable, Sendable {
     ///     launcher reports itself.
     ///   - serverRunning: a Wine server is running in the prefix.
     ///   - launchOptionsVariant: the runtime the game's launch options put its last start on
-    ///     (`GameStart.launchOptionsVariant`).
+    ///     (`GameState.launchOptionsVariant`).
     public static func decide(variant: WineVariant, installed: Bool, prefixVariant: WineVariant?,
                               serverRunning: Bool, launchOptionsVariant: WineVariant?) -> ProgramStartDecision {
         guard installed else { return .needsRuntime(variant) }

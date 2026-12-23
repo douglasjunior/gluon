@@ -210,7 +210,7 @@ final class RunProgramTests: XCTestCase {
         installRuntime(.cx)
         saveGame()
         var state = GameState.load(appSupport: support, appId: "7")
-        state.lastStart = GameStart(requirement: .direct3D12, usesD3DMetal: true)
+        state.requirement = .direct3D12
         try! state.save(appSupport: support, appId: "7", ops: testOps(stderr: { _ in }))
         let before = GameState.load(appSupport: support, appId: "7")
         // Quirks of The Witcher 3 replace its launcher by the game: not for a program.
@@ -265,13 +265,16 @@ final class RunProgramTests: XCTestCase {
     func testAGameStartRecordsWhatItDecidedAndOtherRunsDoNot() {
         let exe = installD3D12Game()
         installRuntime(.cx)
-        func record() -> GameStart? { GameState.load(appSupport: support, appId: "7").lastStart }
+        func record() -> [String] {
+            let game = GameState.load(appSupport: support, appId: "7")
+            return [game.requirement.rawValue, "\(game.usesD3DMetal as Any)"]
+        }
         XCTAssertEqual(run(["waitforexitandrun", exe, "-DX12", "-windowed"]), 0)
-        XCTAssertEqual(record(), GameStart(requirement: .direct3D12, usesD3DMetal: true))
+        XCTAssertEqual(record(), ["direct3D12", "Optional(true)"])
         XCTAssertEqual(run(["run", exe, "-dx11"]), 0)
-        XCTAssertEqual(record(), GameStart(requirement: .direct3D12, usesD3DMetal: true), "no game start")
+        XCTAssertEqual(record(), ["direct3D12", "Optional(true)"], "no game start")
         XCTAssertEqual(run(["waitforexitandrun", exe, "-dx11"]), 0)
-        XCTAssertEqual(record(), GameStart(requirement: .none, usesD3DMetal: false))
+        XCTAssertEqual(record(), ["none", "Optional(false)"])
     }
 
     func testAGameStartRecordsTheRuntimeItsLaunchOptionsChose() {
@@ -281,7 +284,7 @@ final class RunProgramTests: XCTestCase {
         func recorded(_ options: [String: String], appId: String = "7") -> WineVariant? {
             let env = environment(options.merging(["SteamAppId": appId, "SteamGameId": appId]) { _, new in new })
             XCTAssertEqual(run(["waitforexitandrun", exe], env: env), 0)
-            return GameState.load(appSupport: support, appId: appId).lastStart?.launchOptionsVariant
+            return GameState.load(appSupport: support, appId: appId).launchOptionsVariant
         }
         XCTAssertNil(recorded([:]))
         XCTAssertEqual(recorded(["GLUON_VARIANT": "arm64"]), .arm64)
@@ -308,7 +311,7 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(run(["runprogram", program, "-dx12"]), 0, "still on the game's arm64 runtime")
         XCTAssertNil(wineEnvironment["GLUON_D3D11"], "no D3DMetal for a program that looks like a D3D12 title")
         XCTAssertNil(GameState.load(appSupport: support, appId: "7").pendingRuntime)
-        XCTAssertNil(GameState.load(appSupport: support, appId: "7").lastStart)
+        XCTAssertNil(GameState.load(appSupport: support, appId: "7").usesD3DMetal)
         XCTAssertFalse(FileSystem.exists(FileSystem.join(support, "runtimes/cx")), "nothing waited for cx")
     }
 
@@ -378,6 +381,50 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(homeRuntime(appId: "292030"), .cx)
         let env = environment(["SteamAppId": "292030", "SteamGameId": "292030"])
         XCTAssertEqual(run(["runprogram", "/x.lnk"], env: env), 0)
+    }
+
+    // MARK: A game file as Gluon 0.3.5 wrote it
+
+    /// The file as v0.3.5's `GameState` encodes it.
+    private func writeReleasedGameFile(requirement: String) {
+        write(FileSystem.join(support, "games/7.json"), """
+            {
+              "directX" : [
+                12
+              ],
+              "dismissedSuggestions" : [
+
+              ],
+              "exe" : "/games/Game.exe",
+              "exeMtime" : 1700000000,
+              "requirement" : "\(requirement)",
+              "useLowerDirectX" : false
+            }
+            """)
+    }
+
+    func testAReleasedGameFilesRequirementStillDecidesBeforeTheNextStart() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        for requirement in ["direct3D12", "d3dMetal"] {
+            installRuntime(.cx)
+            installRuntime(.arm64)
+            writeReleasedGameFile(requirement: requirement)
+            XCTAssertEqual(homeRuntime(), .cx, requirement)
+            XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0, requirement)
+            XCTAssertEqual(wineEnvironment["GLUON_D3D11"], "d3dmetal", requirement)
+            XCTAssertEqual(runtimeOfRun(FileSystem.join(tmp, "Steam/legacycompat/iscriptevaluator.exe")), "cx",
+                           requirement)
+        }
+    }
+
+    func testAReleasedGameFileThatRequiresNothingKeepsTheDefault() {
+        write(FileSystem.join(support, "settings.json"), #"{"defaultVariant": "arm64"}"#)
+        installRuntime(.arm64)
+        makePrefix(.arm64)
+        writeReleasedGameFile(requirement: "none")
+        XCTAssertEqual(homeRuntime(), .arm64)
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
+        XCTAssertNil(wineEnvironment["GLUON_D3D11"])
     }
 
     // MARK: Steam's install script evaluator is the game's

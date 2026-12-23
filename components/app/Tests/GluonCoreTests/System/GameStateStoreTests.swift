@@ -116,7 +116,7 @@ final class GameStateStoreTests: XCTestCase {
     func testNotNowToARuntimeOfferClearsThatGameAndChangesNothingElse() throws {
         var waiting = game(pending: true)
         waiting.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3D12)
-        waiting.lastStart = GameStart(requirement: .direct3D12, usesD3DMetal: true)
+        waiting.requirement = .direct3D12
         waiting.variant = .arm64
         try save(waiting, appId: "1")
         try save(waiting, appId: "2")
