@@ -3,6 +3,10 @@ import GluonKit
 
 /// Reads the games mapped to Gluon from Steam's config.vdf and appmanifests.
 public struct SteamLibrary {
+    /// Steamworks Common Redistributables: the installers games share. Steam gives it an appmanifest and a prefix like
+    /// a game's, but nobody plays it.
+    private static let redistributablesAppID = "228980"
+
     public var steamSupport: URL
 
     public init(steamSupport: URL) { self.steamSupport = steamSupport }
@@ -24,6 +28,7 @@ public struct SteamLibrary {
             gluonIDs.formUnion(compatdataAppIDs(in: libraries, excluding: compat.otherToolApps))
         }
         return gluonIDs
+            .subtracting([Self.redistributablesAppID])
             .compactMap { id in entry(forAppID: id, in: libraries, isDefault: compat.isGlobalDefault) }
             .sorted(by: Self.mostRecentlyPlayedFirst)
     }
@@ -94,7 +99,7 @@ public struct SteamLibrary {
         !id.isEmpty && id != SteamCompatMap.globalDefaultAppID && id.allSatisfy(\.isNumber) && !otherTools.contains(id)
     }
 
-    /// The game's entry from its appmanifest, or nil when it is not installed (or is a tool/runtime app).
+    /// The game's entry from its appmanifest, or nil when it is not installed.
     private func entry(forAppID id: String, in libraries: [URL], isDefault: Bool) -> GameEntry? {
         for library in libraries {
             guard let state = appState(ofAppID: id, in: library) else { continue }
