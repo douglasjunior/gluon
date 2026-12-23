@@ -7,7 +7,7 @@
 
 Gluon previously built `libgluon_overlay_shim.dylib` from an external submodule's shim source
 ([ADR 0015](0015-steam-overlay-shim-and-gl-fix.md)). Per [ADR 0025](0025-own-steam-integration.md) and
-[STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 2 replaces that source with Gluon's own layered
+[STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md), phase 2 replaces that source with Gluon's own layered
 implementation in `components/overlay-shim`, flips the contract to `GLUON_OVERLAY_SHIM` / `gluon_overlay_shim_*`, and
 decides whether `components/overlay-glfix` merges into it or stays a separate library.
 
@@ -49,5 +49,5 @@ Chosen option: "Option 1: Layered `components/overlay-shim` + keep `components/o
 
 ## More Information
 
-- [steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+- [steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md).
 - [ADR 0015](0015-steam-overlay-shim-and-gl-fix.md) remains Accepted until phase 4 marks it superseded.

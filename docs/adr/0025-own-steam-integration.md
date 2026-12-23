@@ -23,7 +23,7 @@ on its own schedule and hold it to the project's standards ([0024](0024-layered-
 
 Proposed option: "Write Gluon's own implementation", because only it gives independence. A copy would still be another
 project's code and design, with its unused features and its build. The work follows
-[STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md):
+[STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md):
 
 0. measure on a real Steam which features Gluon needs, and write a behavior specification;
 1. Gluon's own patch series on Proton's `lsteamclient`, pinned in `sbom.cdx.json`;

@@ -47,6 +47,6 @@ Patch `0004` loads `GLUON_OVERLAY_SHIM` and forwards `GameOverlayActivated_t` ca
 
 ## More Information
 
-[steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+[steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md).
 [ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md) remains Accepted until phases 2 and 3 also
 land.
