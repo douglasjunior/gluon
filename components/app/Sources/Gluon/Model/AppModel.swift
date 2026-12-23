@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
     }
 
     func go(_ destination: Route) {
-        withAnimation(.easeInOut(duration: 0.15)) { route = destination }
+        route = destination
         switch destination {
         case .check: runChecks()
         case .directx: gptkImport.found = GptkImporter.findDownloaded(in: paths.downloads)
