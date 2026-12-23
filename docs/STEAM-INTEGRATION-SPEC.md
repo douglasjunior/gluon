@@ -124,6 +124,8 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
 - Opening a game's Compatibility tab and leaving it on the default writes a `CompatToolMapping` entry whose `"name"` is
   empty (`"name" ""`) in `config.vdf`; Steam treats it as no tool of the game's own, so the game follows the global
   default (`Command prefix for tool 0` in `compat_log.txt`). Forcing a tool writes that tool's name.
+- A `config.vdf` can have no `CompatToolMapping` block at all (seen on a user's Mac on 2026-12-22, where Gluon was being
+  set up); setup then creates it in `InstallConfigStore/Software/Valve/Steam` (`SteamCompatMap`).
 - Steam creates a game's Wine prefix (`compatdata/<appid>/pfx`) only when it runs the game through a compatibility
   tool, so with `native_build_check` the games above get one the way Windows-only games do, and a game whose Mac build
   runs gets none.

@@ -35,6 +35,8 @@ public enum SteamCompatMap {
     public static let globalDefaultAppID = "0"
     private static let globalDefaultPriority = "75"
     private static let blockName = "\"\(mappingBlock)\""
+    /// The section of config.vdf that holds the mapping block.
+    private static let steamSection = ["InstallConfigStore", "Software", "Valve", "Steam"]
 
     // MARK: Effects
 
@@ -56,18 +58,21 @@ public enum SteamCompatMap {
 
     // MARK: Pure edit
 
-    /// Applies the edit in memory: returns the new text and the change descriptions.
+    /// Applies the edit in memory: returns the new text and the change descriptions. Steam writes the mapping block only
+    /// once a tool was chosen, so without one there is nothing to rename or remove, and setting the default creates it.
     static func edit(text: String, renames: [String: String], setDefault: String?, unsetDefault: String? = nil,
                      config: String) throws -> (text: String, changes: [String]) {
         var lines = text.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { trimmed($0) == blockName }) else {
-            throw Failure(message: "no \(mappingBlock) block in \(config)")
+        let wantedDefault = setDefault.flatMap { $0.isEmpty ? nil : $0 }
+        let existing = lines.firstIndex { trimmed($0) == blockName }
+        if existing == nil, wantedDefault == nil { return (text, []) }
+        guard let start = existing ?? insertMappingBlock(&lines) else {
+            throw Failure(message: "no \(steamSection.joined(separator: "/")) section in \(config)")
         }
         guard let end = closingBrace(lines, from: start + 1, upTo: lines.count) else {
             throw Failure(message: "unterminated \(mappingBlock) block in \(config)")
         }
         let indent = leadingTabs(lines[start])
-        let wantedDefault = setDefault.flatMap { $0.isEmpty ? nil : $0 }
 
         var changes = renameTools(&lines, in: (start + 2)..<max(start + 2, end), indent: indent,
                                   options: RenameOptions(renames: renames, setDefault: wantedDefault))
@@ -118,6 +123,14 @@ public enum SteamCompatMap {
         return changes
     }
 
+    /// Adds an empty mapping block to Steam's section. Returns the line of its name, or nil without that section.
+    private static func insertMappingBlock(_ lines: inout [String]) -> Int? {
+        guard let brace = openingBrace(of: steamSection, in: lines) else { return nil }
+        let outer = String(repeating: "\t", count: leadingTabs(lines[brace]) + 1)
+        lines.insert(contentsOf: [outer + blockName, outer + "{", outer + "}"], at: brace + 1)
+        return brace + 1
+    }
+
     private static func insertGlobalDefault(_ lines: inout [String], at index: Int, indent: Int, tool: String) {
         let outer = String(repeating: "\t", count: indent) + "\t"
         let block = [outer + "\"\(globalDefaultAppID)\"", outer + "{", outer + "\t\"name\"\t\t\"\(tool)\"",
@@ -143,6 +156,25 @@ public enum SteamCompatMap {
     }
 
     // MARK: Line parsing
+
+    /// Index of the `{` that opens the section at `path`; as in Steam, the case of the names does not matter.
+    private static func openingBrace(of path: [String], in lines: [String]) -> Int? {
+        let wanted = path.map { "\"\($0.lowercased())\"" }
+        var open: [String] = []
+        var name = ""
+        for (index, line) in lines.enumerated() {
+            switch trimmed(line) {
+            case "{":
+                open.append(name)
+                if open == wanted { return index }
+            case "}":
+                _ = open.popLast()
+            case let other:
+                name = other.lowercased()
+            }
+        }
+        return nil
+    }
 
     /// Index of the `}` that closes the first `{` found at or after `from` (searching below `limit`).
     private static func closingBrace(_ lines: [String], from: Int, upTo limit: Int) -> Int? {

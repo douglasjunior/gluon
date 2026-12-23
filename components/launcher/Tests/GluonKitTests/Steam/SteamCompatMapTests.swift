@@ -138,9 +138,61 @@ final class SteamCompatMapTests: XCTestCase {
         XCTAssertTrue(r.changes.contains("app 292030: gluon -> gluon_proton"))
         XCTAssertTrue(r.changes.contains("app 990080: gluon-wine11 -> gluon_proton_wine11"))
         XCTAssertTrue(r.text.contains("\"proton_9\""), "unrelated tools are untouched")
-        // no CompatToolMapping block: it fails and leaves the file alone
-        write(FileSystem.join(tmp, "nb.vdf"), Self.noBlock)
-        XCTAssertThrowsError(try SteamCompatMap.run(.init(config: FileSystem.join(tmp, "nb.vdf"), backupDir: FileSystem.join(tmp, "bak-nb"), setDefault: "x")))
-        XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(tmp, "nb.vdf"))!, as: UTF8.self), Self.noBlock)
+    }
+
+    /// A Steam on which no compatibility tool was ever chosen has no mapping block.
+    static let neverMapped = """
+    "InstallConfigStore"
+    {
+    \t"Software"
+    \t{
+    \t\t"Valve"
+    \t\t{
+    \t\t\t"Steam"
+    \t\t\t{
+    \t\t\t\t"AutoUpdateWindowStart"\t\t"-1"
+    \t\t\t}
+    \t\t}
+    \t}
+    }
+
+    """
+
+    func testTheDefaultIsSetOnASteamThatNeverMappedATool() throws {
+        let mapping = """
+        \t\t\t\t"CompatToolMapping"
+        \t\t\t\t{
+        \t\t\t\t\t"0"
+        \t\t\t\t\t{
+        \t\t\t\t\t\t"name"\t\t"gluon_proton"
+        \t\t\t\t\t\t"config"\t\t""
+        \t\t\t\t\t\t"priority"\t\t"75"
+        \t\t\t\t\t}
+        \t\t\t\t}
+
+        """
+        let r = try SteamCompatMap.edit(text: Self.neverMapped, renames: [:], setDefault: "gluon_proton", config: "c")
+        XCTAssertEqual(r.text, Self.neverMapped.replacingOccurrences(of: "\t\t\t{\n\t\t\t\t\"Auto",
+                                                                      with: "\t\t\t{\n\(mapping)\t\t\t\t\"Auto"))
+        XCTAssertEqual(r.changes, ["app 0: (new) -> gluon_proton priority 75"])
+        let again = try SteamCompatMap.edit(text: r.text, renames: [:], setDefault: "gluon_proton", config: "c")
+        XCTAssertTrue(again.changes.isEmpty)
+    }
+
+    func testClearingAToolFromASteamThatNeverMappedOneChangesNothing() throws {
+        for (renames, unset) in [(["gluon_proton": ""], nil), ([:], "gluon_proton")] as [([String: String], String?)] {
+            let r = try SteamCompatMap.edit(text: Self.neverMapped, renames: renames, setDefault: nil,
+                                            unsetDefault: unset, config: "c")
+            XCTAssertEqual(r.text, Self.neverMapped)
+            XCTAssertTrue(r.changes.isEmpty)
+        }
+    }
+
+    func testAConfigWithoutSteamsSectionFailsAndIsLeftAlone() throws {
+        let cfg = FileSystem.join(tmp, "config.vdf")
+        write(cfg, Self.noBlock)
+        XCTAssertThrowsError(try SteamCompatMap.run(.init(config: cfg, backupDir: FileSystem.join(tmp, "bak"),
+                                                          setDefault: "gluon_proton")))
+        XCTAssertEqual(String(decoding: FileSystem.readBytes(cfg)!, as: UTF8.self), Self.noBlock)
     }
 }
