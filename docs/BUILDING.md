@@ -232,10 +232,6 @@ or shipped.
 ./scripts/install-steam.sh --set-default      # with Steam fully quit (Cmd+Q)
 ```
 
-Setup reopens Steam, which inherits the environment of the shell the script runs in, and Steam's minidumps carry that
-environment. When your shell holds secrets, run the script, and `scripts/gluon-setup.sh uninstall`, through
-`env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`.
-
 The script installs this checkout's build: it runs `gluon-setup install --tool dist/tool --runtime <variant>=dist/runtimes/<variant>`
 with one `--runtime` for each runtime that is built, followed by the options it was given. Setup copies the tool into
 Gluon's data folder, links each development runtime there as `runtimes/<variant>` and links the tool into

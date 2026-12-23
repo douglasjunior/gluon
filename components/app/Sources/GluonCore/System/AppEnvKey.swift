@@ -16,6 +16,9 @@ public enum AppEnvKey {
     /// (development; ignored without `runtimeCatalog`).
     public static let runtimeCatalogKey = "GLUON_RUNTIME_CATALOG_KEY"
     public static let root = "GLUON_ROOT"
+    public static let gluonPrefix = "GLUON_"
+    /// Not Gluon's: the user's login shell, which Steam gets like the rest of the session.
+    public static let shell = "SHELL"
 
     public static func isDryRun(env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         env[dryRun] == "1"

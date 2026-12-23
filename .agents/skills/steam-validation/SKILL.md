@@ -25,7 +25,7 @@ the shell that opens it and its minidumps carry it, secrets included:
    `Steam.app/Contents/Info.plist`, `~/Library/Application Support/gluon/`), plus
    `codesign -dv /Applications/Steam.app` and any launch options you will add.
 2. **Quit Steam:** `clean_env "$STEAM" -shutdown`, then wait until `pgrep -x steam_osx` prints nothing.
-3. **Start Steam with the enabler.** Installed mode: the user runs `clean_env ./scripts/install-steam.sh` (AGENTS.md, STATUS.md
+3. **Start Steam with the enabler.** Installed mode: the user runs `./scripts/install-steam.sh` (AGENTS.md, STATUS.md
    "User actions"). Try-out mode does what `SteamSetup.launchCompat` does: tool link and anchors in place, then
    `clean_env open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/tool/lib/libgluon_enabler.dylib`. It only
    works when `steam_osx` is not signed with the Hardened Runtime (`canTryOut`).

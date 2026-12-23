@@ -50,8 +50,7 @@ public struct SteamSetup {
         steamRunning = { SteamProcess.isRunning() }
         openApp = { app, env in
             let envArguments = env.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
-            let result = try? await ProcessRunner.run("/usr/bin/open", ["-n", app] + envArguments, timeout: 15)
-            return result?.ok ?? false
+            return await SteamControl.open(["-n", app] + envArguments)?.ok ?? false
         }
         fetchLegacyCompat = { onLine in try await LegacyCompatFetcher(paths: paths).run(onLine: onLine) }
         hardenedRuntime = { app in
