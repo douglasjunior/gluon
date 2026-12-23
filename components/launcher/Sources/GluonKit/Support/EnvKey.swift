@@ -20,6 +20,12 @@ public enum EnvKey {
     public static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
     public static let dryRun = "GLUON_DRY_RUN"
     static let gameDrive = "GLUON_GAME_DRIVE"
+    /// Every Gluon variable above: what the launcher reads of its own, and what it hands to the programs it starts.
+    public static let gluonVariables: Set<String> = [
+        d3d9, d3d11, d3d12, resolvedBackends, runtimeRoot, variant, log, logFile, msync, noOverlayShim, overlayShim,
+        overlayGlFix, noQuirks, gptkDir, appSupport, steamPath, steamStatusFile, dryRun, gameDrive,
+        gameDyldInsertLibraries, steamClientDll, steamClientDll64,
+    ]
 
     // Wine
     static let wineDebug = "WINEDEBUG"

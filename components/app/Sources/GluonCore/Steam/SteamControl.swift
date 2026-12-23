@@ -84,8 +84,8 @@ public enum SteamControl {
         try? await ProcessRunner.run(opener, arguments, inherit: passesOn, timeout: 15)
     }
 
-    /// The user's session, and Gluon's variables, which the enabler inside Steam and the launcher of its games read.
+    /// The user's session, and the Gluon variables read inside Steam.
     static func passesOn(_ key: String) -> Bool {
-        ProgramRun.passesOn(key) || key == AppEnvKey.shell || key.hasPrefix(AppEnvKey.gluonPrefix)
+        ProgramRun.passesOn(key) || key == AppEnvKey.shell || AppEnvKey.readInSteam.contains(key)
     }
 }

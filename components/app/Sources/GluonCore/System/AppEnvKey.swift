@@ -16,7 +16,13 @@ public enum AppEnvKey {
     /// (development; ignored without `runtimeCatalog`).
     public static let runtimeCatalogKey = "GLUON_RUNTIME_CATALOG_KEY"
     public static let root = "GLUON_ROOT"
-    public static let gluonPrefix = "GLUON_"
+    public static let enablerDisable = "GLUON_ENABLER_DISABLE"
+    public static let enablerLog = "GLUON_ENABLER_LOG"
+    /// The Gluon variables Steam gets: those the enabler inside it and the launcher of its games read. Never the whole
+    /// `GLUON_` namespace, which the build and release tooling also uses, for secrets too. `SteamControlTests` keeps
+    /// this in step with those readers.
+    public static let readInSteam = EnvKey.gluonVariables.union([enablerAnchorsDir, steamSupport, enablerDisable,
+                                                                 enablerLog])
     /// Not Gluon's: the user's login shell, which Steam gets like the rest of the session.
     public static let shell = "SHELL"
 

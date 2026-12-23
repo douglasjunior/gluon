@@ -412,7 +412,7 @@ because the overlay and Steamworks need the client.
 - **A clean environment:** a shell command that starts Steam itself (`steam_osx`, `open`) runs through
   `env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`, because Steam inherits the
   shell's environment and its minidumps carry it, secrets included. `Gluon.app` and `gluon-setup` pass Steam only the
-  user's session and the `GLUON_*` variables.
+  user's session and the `GLUON_*` variables the enabler and the launcher read (`AppEnvKey.readInSteam`).
 
 - **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
   under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game
