@@ -25,6 +25,8 @@ shows and does). String mechanics are in [CONTRIBUTING.md](../../../CONTRIBUTING
 - The window has one fixed size. A row added to Settings pushes its last block out of view without any error; only the
   snapshot shows it.
 - Portuguese runs longer than English, so a layout checked in English alone is not checked.
+- Change `AppModel` without `withAnimation`; the view animates with `.animation(_:value:)`. SwiftUI can redraw between
+  a `@Published` property's announcement and its new value, and the window then keeps the old screen, only some times.
 - The list a dialog shows can change while it is open: `AppModel` refreshes the games when Gluon becomes active.
   Decide what the dialog does when its selected item goes away.
 - A disabled button needs its reason in the text next to it.

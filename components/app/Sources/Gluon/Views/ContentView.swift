@@ -20,7 +20,10 @@ struct ContentView: View {
                 if let step = model.setupStep(of: model.route) {
                     Stepper(routes: model.setupRoutes, current: step).padding(.bottom, 12)
                 }
+                // Animated here, not with `withAnimation` in the model: that can redraw the window between a
+                // `@Published` property's announcement and its new value, and leave the old screen up.
                 screen.padding(.horizontal, 40).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(.easeInOut(duration: 0.15), value: model.route)
                 if showsCredit { CreditFooter() }
             }
             .disabled(model.modalOpen)   // keeps Return / Esc from reaching the screen behind an open dialog
