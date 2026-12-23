@@ -20,8 +20,9 @@ extension AppModel {
     }
 
     /// Opens a listed program or a file the user picked in the game's Windows. Checks come first: the runtime the
-    /// game runs on has to be installed, and the game's prefix has to be that runtime's (`ProgramStartDecision`).
-    func openProgram(_ file: URL, appId: String, gameName: String) {
+    /// game runs on has to be installed, and the game's prefix has to be that runtime's (`ProgramStartDecision`). The
+    /// file is looked up in the prefix that is active now, whenever the menu was last filled.
+    func openProgram(_ choice: ProgramChoice, appId: String, gameName: String) {
         // The card's menu is disabled while a program of the game runs.
         guard !gamesWithProgramRunning.contains(appId) else { return }
         homeNote = nil
@@ -50,6 +51,11 @@ extension AppModel {
                 start it from Steam once, then open the program again.
                 """, gameName, running.title)
         case .start:
+            guard let file = PrefixProgramFinder(prefix: URL(fileURLWithPath: prefix.path)).file(of: choice) else {
+                homeNote = L("%@ is not in the Windows %@ uses now.", choice.title, gameName)
+                refreshPrograms()
+                return
+            }
             start(file, installation: installation, gameName: gameName, variant: variant)
         }
     }

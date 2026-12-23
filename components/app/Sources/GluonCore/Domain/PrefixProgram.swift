@@ -1,5 +1,20 @@
 import Foundation
 
+/// What the user asked to open in a game's Windows.
+public enum ProgramChoice: Equatable {
+    /// An entry of the menu, which names a program rather than a file: each runtime's prefix has its own paths.
+    case listed(PrefixProgram)
+    /// A file picked in the file picker.
+    case picked(URL)
+
+    public var title: String {
+        switch self {
+        case .listed(let program): return program.title
+        case .picked(let file): return PrefixProgram.title(ofFile: file)
+        }
+    }
+}
+
 /// A program a game's Windows lists in its Start menu or on its Desktop: a shortcut, which Wine's shell opens as
 /// Windows does (`gluon runprogram`, ADR 0069). Nothing here reads the shortcut; Wine resolves it.
 public struct PrefixProgram: Identifiable, Equatable {

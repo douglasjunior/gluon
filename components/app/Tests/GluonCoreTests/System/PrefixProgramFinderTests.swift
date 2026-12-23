@@ -51,6 +51,31 @@ final class PrefixProgramFinderTests: XCTestCase {
         XCTAssertEqual(found.map(\.title), ["Game"])
     }
 
+    /// Each runtime names the profile folder its own way, so a switch of the game's prefix moves every program of the
+    /// user's: a choice from the menu is found where it is now, not where the last scan saw it.
+    func testAListedProgramIsFoundInThePrefixActiveWhenItIsOpened() throws {
+        try touch("users/crossover/Desktop/Launcher.lnk")
+        let listed = try XCTUnwrap(found.first)
+        try FileManager.default.moveItem(at: driveC.appendingPathComponent("users/crossover"),
+                                         to: driveC.appendingPathComponent("users/douglas"))
+        let file = PrefixProgramFinder(prefix: prefix).file(of: .listed(listed))
+        XCTAssertEqual(file?.resolvingSymlinksInPath().path,
+                       driveC.appendingPathComponent("users/douglas/Desktop/Launcher.lnk").resolvingSymlinksInPath().path)
+    }
+
+    func testAProgramTheActivePrefixDoesNotHaveHasNoFile() throws {
+        try touch("users/douglas/Desktop/Launcher.lnk")
+        try touch("Game/tool.exe")
+        let listed = try XCTUnwrap(found.first)
+        let picked = driveC.appendingPathComponent("Game/tool.exe")
+        let finder = PrefixProgramFinder(prefix: prefix)
+        XCTAssertEqual(finder.file(of: .picked(picked)), picked)
+        try FileManager.default.removeItem(at: listed.url)
+        try FileManager.default.removeItem(at: picked)
+        XCTAssertNil(finder.file(of: .listed(listed)))
+        XCTAssertNil(finder.file(of: .picked(picked)))
+    }
+
     func testSymlinkedPublicAndDefaultProfilesAreNotRead() throws {
         try touch("users/Public/Desktop/Public Thing.lnk")
         try touch("users/Default/Desktop/Default Thing.lnk")

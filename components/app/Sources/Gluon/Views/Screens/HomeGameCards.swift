@@ -70,7 +70,7 @@ struct GameCard: View {
             OptionRow(title: Text("Other programs"), caption: caption) {
                 Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open")) {
                     ForEach(programs) { program in
-                        Button { open(program.url) } label: {
+                        Button { open(.listed(program)) } label: {
                             Text(verbatim: menuTitle(program))
                         }
                     }
@@ -99,7 +99,9 @@ struct GameCard: View {
         program.folder.map { "\(program.title) (\($0))" } ?? program.title
     }
 
-    private func open(_ file: URL) { model.openProgram(file, appId: game.id, gameName: game.name) }
+    private func open(_ choice: ProgramChoice) {
+        model.openProgram(choice, appId: game.id, gameName: game.name)
+    }
 
     /// A file picker in the game's Windows, for a program that made no shortcut.
     private func chooseProgram() {
@@ -110,7 +112,7 @@ struct GameCard: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let file = panel.url else { return }
-        open(file)
+        open(.picked(file))
     }
 
     /// Only for games whose executable names more than one Direct3D generation.

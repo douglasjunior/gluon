@@ -83,7 +83,9 @@ Steam's `gluon_proton` links to.
   (Proton source, which the launcher sets for the game and for the program alike).
 - **What Home lists.** The programs in the game's prefix as Windows lists them: the Start menu shortcuts of all users
   and of each real profile, then the Desktop, without shortcuts named `Uninstall...`, one entry per title.
-  "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without a prefix has no
+  A menu entry names a program,
+  not a file: its file is looked up by title in the prefix that is active when it is chosen, because each runtime's
+  prefix has its own paths. "Other program..." opens a file picker in the prefix for anything without a shortcut. A game without a prefix has no
   entry: the feature never creates one.
 - **Rules.** A runtime that is not installed offers the existing download. A prefix of another variant than the one the
   program would use is refused by Home before the launcher is run: while a `wineserver` runs in it, with a request to

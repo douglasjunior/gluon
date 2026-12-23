@@ -27,6 +27,16 @@ public struct PrefixProgramFinder {
         return PrefixProgram.listed(found)
     }
 
+    /// The file that opens `choice` in this prefix now, nil when the prefix does not have it.
+    public func file(of choice: ProgramChoice) -> URL? {
+        switch choice {
+        case .listed(let program):
+            return programs().first { $0.title.caseInsensitiveCompare(program.title) == .orderedSame }?.url
+        case .picked(let file):
+            return file.entryExists ? file : nil
+        }
+    }
+
     private func realProfiles() -> [URL] {
         let users = driveC.appendingPathComponent("users")
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: users.path)) ?? []).sorted()
