@@ -68,7 +68,6 @@ static void pb_write_bytes(PbWriter *w, const uint8_t *data, size_t len) {
 }
 
 static void pb_write_string_field(PbWriter *w, uint32_t field_num, const char *str) {
-    if (!str || str[0] == '\0') return;
     size_t len = strlen(str);
     pb_write_varint(w, pb_tag(field_num, PB_WIRE_LENGTH_DELIM));
     pb_write_varint(w, (uint64_t)len);
@@ -173,6 +172,7 @@ int compat_proto_encode_get_tools_resp(uint8_t *out_buf, size_t out_cap, const C
         pb_write_bytes(&w, item_buf, iw.pos);
     }
 
+    /* Empty when the game is on the default. The picker needs the field even then: it shows nothing without it. */
     pb_write_string_field(&w, RESPONSE_SELECTED_TOOL, selected_tool);
     pb_write_string_field(&w, RESPONSE_DEFAULT_TOOL, default_tool);
     if (w.overflow) return -1;

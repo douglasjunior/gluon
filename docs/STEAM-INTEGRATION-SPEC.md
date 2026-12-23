@@ -53,6 +53,8 @@ The compatibility UI in the `steamui` scripts uses the `CompatManager` WebUI ser
 - `CompatManager.GetCompatTools#1`: request `{1: appid}`; response `{1: tools[], 2: aliases[], 3:
   selected_tool_identifier, 4: default_tool_identifier}`; a tool is `{1: name, 2: display_name, 3: is_default, 4:
   is_active, 5: is_legacy, 6: is_incompatible}`, an alias `{1: alias, 2: display_name, 3: current_tool_name}`.
+  The selected tool is empty for a game on the default, and the field must be sent even then: the picker compares
+  it with `===` and shows nothing when it is missing.
 - `CompatManager.SpecifyCompatTool#1`: request `{1: appid, 2: tool_name}`; empty response.
 - `CompatManager.NotifyStateChanged#1`: an empty notification the UI expects after a mapping changes.
 
