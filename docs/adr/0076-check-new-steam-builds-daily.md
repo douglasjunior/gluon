@@ -26,7 +26,10 @@ nothing of Valve's has to run.
    `.github/workflows/steam-client.yml` only schedules it, once a day.
 2. The downloaded files are untrusted data: each package must match the size and SHA-256 of the manifest, both binaries
    must carry Valve's Developer ID signature, only named members are extracted, and none of it is executed or
-   committed. The step that reads them has no token.
+   committed. The job that reads them has a read-only token. A second job, on its own runner and checkout, holds the
+   write permissions and gets one file from it, the results: per build a number, the channels, the kind of report, the
+   UUID and the probe's text. It takes them as untrusted input, rejects any other shape, strips the text to what cannot
+   leave its code block, and composes the titles, bodies and anchor file from its own checkout.
 3. The `webpatch` check is the enabler's own `features/webpatch_rules.c`, run by `anchor_probe`.
 4. The workflow only proposes. It opens one pull request or one issue per build and never merges. The pull request
    replaces the anchor file, so the folder keeps the single reference of

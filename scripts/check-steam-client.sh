@@ -6,6 +6,9 @@
 # Usage: ./scripts/check-steam-client.sh [--dry-run] [--out <dir>] [--anchors-dir <dir>]
 #        ./scripts/check-steam-client.sh --publish <dir>
 #
+# The check reads Valve's binaries and --publish writes to GitHub, so the workflow runs them in separate jobs; the only
+# thing that goes from one to the other is results.json, which --publish trusts no more than a download.
+#
 # Environment: GH_TOKEN or a gh login and, in GitHub Actions, GH_REPO (only to open pull requests and issues).
 # Bash 3.2 compatible (macOS /bin/bash).
 set -euo pipefail
@@ -21,9 +24,9 @@ finds what it needs in it (docs/ANCHOR-MAINTENANCE.md, "Automatic check").
 Usage: ./scripts/check-steam-client.sh [--dry-run] [--out <dir>] [--anchors-dir <dir>]
        ./scripts/check-steam-client.sh --publish <dir>
   --dry-run            check and print what would be opened; write nothing to GitHub
-  --out <dir>          keep the reports in <dir>, a new or empty directory
+  --out <dir>          keep the results (results.json) in <dir>, a new or empty directory
   --anchors-dir <dir>  compare with the anchor files of <dir> instead of components/enabler/anchors
-  --publish <dir>      only open the pull requests and issues of the reports a check left in <dir>
+  --publish <dir>      only open the pull requests and issues of the results a check left in <dir>
 
 Without --dry-run or --publish, checks and then publishes, which needs gh.
 USAGE
@@ -40,6 +43,9 @@ readonly VALVE_REQUIREMENT='=anchor apple generic and certificate 1[field.1.2.84
 readonly LABEL=steam-client
 readonly MAX_MANIFEST_BYTES=1048576
 readonly MAX_PACKAGE_BYTES=536870912
+readonly RESULTS=results.json
+readonly MAX_RESULTS_BYTES=262144
+readonly MAX_PROBE_CHARS=32768
 
 ANCHORS_DIR="$ROOT/$ANCHORS_PATH"
 WORK=""
@@ -195,17 +201,54 @@ probe() {
   return 1
 }
 
-# write_report <build> <channels> <kind: pr|issue> <probe output>: the report directory $OUT/<build>.
-write_report() {
-  local build="$1" channels="$2" kind="$3" output="$4" dir="$OUT/$1" title
+# record_result <build> <channels> <kind: pr|issue> <uuid> <probe output>: adds the verdict on a build to
+# $OUT/$RESULTS. That file is all a check hands to publish().
+record_result() {
+  jq --arg build "$1" --arg channels "$2" --arg kind "$3" --arg uuid "$4" --rawfile probe "$5" \
+    --argjson max "$MAX_PROBE_CHARS" \
+    '. + [{build: $build, channels: $channels, kind: $kind, uuid: $uuid, probe: $probe[0:$max]}]' \
+    "$OUT/$RESULTS" >"$WORK/$RESULTS"
+  mv "$WORK/$RESULTS" "$OUT/$RESULTS"
+}
+
+# read_results <dir>: checks the results of <dir> and leaves them in $WORK/$RESULTS. They come from a job that reads
+# Valve's binaries, so they are untrusted: anything but the expected shape fails, and the probe's text, the only free
+# one, keeps printable characters and nothing that ends its code block or forges the script's marker.
+read_results() {
+  local file="$1/$RESULTS"
+  [[ -f "$file" && ! -L "$file" && "$(wc -c <"$file")" -le "$MAX_RESULTS_BYTES" ]] || die "no usable $RESULTS in $1"
+  jq -es --argjson max "$MAX_PROBE_CHARS" '
+    if length == 1 and (.[0] | type == "array" and length <= 2 and all(.[];
+      type == "object" and keys == ["build", "channels", "kind", "probe", "uuid"] and all(.[]; type == "string")
+      and (.build | test("\\A[1-9][0-9]{0,11}\\z"))
+      and (.channels | IN("stable", "beta", "stable, beta"))
+      and (.kind | IN("pr", "issue"))
+      and (.uuid | test("\\A[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\\z"))
+      and (.probe | length <= $max)))
+    then .[0] | map(.probe |= (gsub("[^\n -~]"; "") | gsub("`"; "\u0027") | gsub("<!"; "< !")))
+    else false end' "$file" >"$WORK/$RESULTS" || die "$file is not the results of a check"
+}
+
+# result_value <index> <key>
+result_value() { jq -r ".[$1].$2" "$WORK/$RESULTS"; }
+
+# compose <index> <dir>: the title, the body and, for a pull request, the anchor file of a result, all made here from
+# this checkout's reference and the result's checked values.
+compose() {
+  local dir="$2" build channels kind uuid output="$2/probe.txt"
+  build="$(result_value "$1" build)"
+  channels="$(result_value "$1" channels)"
+  kind="$(result_value "$1" kind)"
+  uuid="$(result_value "$1" uuid)"
   mkdir -p "$dir"
-  echo "$kind" >"$dir/kind"
+  result_value "$1" probe >"$output"
   if [[ "$kind" == pr ]]; then
-    title="fix(enabler): replace the anchor file for Steam build $build"
+    [[ "$build" -gt "$REFERENCE_BUILD" ]] || die "build $build is not newer than the reference: no pull request for it"
+    write_candidate "$build" "$uuid" "$dir/$build.json"
+    echo "fix(enabler): replace the anchor file for Steam build $build" >"$dir/title"
   else
-    title="Steam client $build: the enabler does not find everything it needs"
+    echo "Steam client $build: the enabler does not find everything it needs" >"$dir/title"
   fi
-  echo "$title" >"$dir/title"
   {
     echo "<!-- gluon-steam-build: $build -->"
     echo "Valve publishes macOS Steam client build \`$build\` (channel: $channels). It was checked with the values of"
@@ -263,11 +306,10 @@ check_build() {
   probe "$dir" "$dir/$build.json" "$dir/probe.txt" || found=0
 
   if [[ "$found" == 0 ]]; then
-    write_report "$build" "$channels" issue "$dir/probe.txt"
+    record_result "$build" "$channels" issue "$uuid" "$dir/probe.txt"
     summary "Build $build ($channels): something is missing; an issue to open."
   elif [[ "$build" -gt "$REFERENCE_BUILD" ]]; then
-    write_report "$build" "$channels" pr "$dir/probe.txt"
-    cp "$dir/$build.json" "$OUT/$build/$build.json"
+    record_result "$build" "$channels" pr "$uuid" "$dir/probe.txt"
     summary "Build $build ($channels): everything is found; a pull request to open."
   else
     # The enabler uses the newest anchor file only, so one for an older build would never be read.
@@ -277,8 +319,8 @@ check_build() {
 
 check() {
   local channel build builds="" other channels known
-  require_tool jq
   find_reference
+  echo '[]' >"$OUT/$RESULTS"
   summary "Newest reference: build $REFERENCE_BUILD ($(basename "$REFERENCE"))."
   for channel in $CHANNELS; do
     fetch_manifest "$channel"
@@ -352,21 +394,28 @@ open_pull_request() {
     die "could not open the pull request (docs/ANCHOR-MAINTENANCE.md, \"Automatic check\")"
 }
 
-# publish <reports dir>
+# publish <results dir>
 publish() {
-  local dir build kind
+  local index count dir build kind
   require_tool gh
-  require_tool jq
-  for dir in "$1"/*/; do
-    [[ -f "$dir/kind" ]] || continue
-    dir="${dir%/}"
-    build="$(basename "$dir")"
-    kind="$(cat "$dir/kind")"
-    [[ "$build" =~ ^[0-9]+$ ]] || die "$dir is not a report"
+  find_reference
+  read_results "$1"
+  count="$(jq length "$WORK/$RESULTS")"
+  for ((index = 0; index < count; index++)); do
+    build="$(result_value "$index" build)"
+    kind="$(result_value "$index" kind)"
     gh label create "$LABEL" --force --color 1b2838 --description "A new Steam client build" >/dev/null
     if reported "$build"; then
       summary "Build $build already has a pull request or an issue; nothing opened."
-    elif [[ "$kind" == pr ]]; then
+      continue
+    fi
+    if [[ -n "$(anchor_of_build "$build")" ]]; then
+      summary "Build $build has its anchor file; nothing to do."
+      continue
+    fi
+    dir="$WORK/publish/$build"
+    compose "$index" "$dir"
+    if [[ "$kind" == pr ]]; then
       open_pull_request "$dir" "$build"
       summary "Opened the pull request of build $build."
     else
@@ -376,11 +425,15 @@ publish() {
   done
 }
 
-print_reports() {
-  local dir
-  for dir in "$OUT"/*/; do
-    [[ -f "$dir/kind" ]] || continue
-    printf '\n----- would open: %s -----\n%s\n\n' "$(cat "$dir/kind")" "$(cat "$dir/title")"
+# print_results <results dir>: what publish() would open.
+print_results() {
+  local index count dir
+  read_results "$1"
+  count="$(jq length "$WORK/$RESULTS")"
+  for ((index = 0; index < count; index++)); do
+    dir="$WORK/print/$index"
+    compose "$index" "$dir"
+    printf '\n----- would open: %s -----\n%s\n\n' "$(result_value "$index" kind)" "$(cat "$dir/title")"
     cat "$dir/body.md"
   done
 }
@@ -406,21 +459,20 @@ main() {
     esac
     shift
   done
+  [[ -z "$publish_dir" || ("$dry_run" == 0 && -z "$OUT") ]] || bad_usage "--publish takes no other option"
+  require_tool jq
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gluon-steam-client.XXXXXX")"
+  trap 'rm -rf "${WORK:?}"' EXIT
   if [[ -n "$publish_dir" ]]; then
-    [[ "$dry_run" == 0 && -z "$OUT" ]] || bad_usage "--publish takes no other option"
-    [[ -d "$publish_dir" ]] || die "$publish_dir is not a directory"
     publish "$publish_dir"
     return
   fi
-
-  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gluon-steam-client.XXXXXX")"
-  trap 'rm -rf "${WORK:?}"' EXIT
   [[ -n "$OUT" ]] || OUT="$WORK/reports"
   mkdir -p "$OUT"
   [[ -z "$(ls -A "$OUT")" ]] || die "$OUT is not empty"
   check
   if [[ "$dry_run" == 1 ]]; then
-    print_reports
+    print_results "$OUT"
   else
     publish "$OUT"
   fi
