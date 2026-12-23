@@ -1,3 +1,5 @@
+import GluonKit
+
 /// Pure ordered step plan for each job (presentation resolves localized titles/details). A setup (install or try-out)
 /// gets its runtime before it quits Steam, so Steam stays usable during the long download.
 public enum SetupJobPlan {
@@ -49,8 +51,17 @@ public enum SetupJobPlan {
         kind == .install ? nil : cancelOutcome(for: kind, steamTouched: false)
     }
 
-    /// `steamTouched`: the install got past its runtime download to the step that quits Steam.
-    public static func cancelOutcome(for kind: JobKind, steamTouched: Bool) -> CancelOutcome {
+    /// The runtime a setup over another build's install takes without asking: the one that is installed, when it is
+    /// the only one. Its records are not read (ADR 0077), so with two the user says which.
+    public static func runtimeToSetUpAgainWith(_ usable: [WineVariant]) -> WineVariant? {
+        usable.count == 1 ? usable.first : nil
+    }
+
+    /// `steamTouched`: the install got past its runtime download to the step that quits Steam. `reinstall`: Gluon was
+    /// set up before the job, so cancelling leaves what is there rather than taking Gluon out of Steam.
+    public static func cancelOutcome(for kind: JobKind, steamTouched: Bool,
+                                     reinstall: Bool = false) -> CancelOutcome {
+        if reinstall { return .home }
         switch kind {
         case .install: return steamTouched ? .undoThenConnect : .connect
         case .tryOut: return .connect   // Steam.app is never changed, and the next launch replaces what it registered.

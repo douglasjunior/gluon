@@ -53,6 +53,11 @@ extension SnapshotScenes {
             $0.steamRunning = true
             $0.route = .home
         }),
+        ("09l-home-set-up-again", {
+            withGames($0)
+            $0.needsSetupAgain = true
+            $0.route = .home
+        }),
         ("09f-home-steam-compat-warning", {
             withGames($0)
             let status = SteamCompatibilityStatus(

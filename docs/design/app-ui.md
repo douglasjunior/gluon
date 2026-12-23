@@ -345,6 +345,12 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
 - **Left column**
   - Title **Gluon** (34 pt bold, no version) and a status line: "Installed in Steam", "Try-out mode", "Steam was
     updated" or "Not connected to Steam yet".
+  - **Gluon was updated** card, first, when what is installed is not what the app carries
+    ([ADR 0077](../adr/0077-an-update-sets-up-again.md)): "Steam still has the previous version.", "Setting up again
+    resets Gluon's settings and per-game choices; your games, saves, downloaded runtimes and the Game Porting Toolkit are
+    kept." and **Set up again**, which quits Steam (after asking), sets up in the current mode and reopens it. With two
+    runtimes installed, or none, the runtime screen (§3.1a) asks first. The compatibility notice is hidden while the
+    card shows, and in try-out mode **Open Steam** does the same as the button.
   - **DirectX 12** card: "Ready", or amber "Needs setup" / "Postponed. These games won't start yet." with an **Add**
     button. Opens §3.3.
   - **Steam connection** card: "Installed. Steam opens with Gluon every time.", "Try-out: open Steam from here.", "Not

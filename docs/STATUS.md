@@ -52,6 +52,11 @@ tested.
   ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
   come the same way into the prefix, where Wine loads them with `lsteamclient` running behind them
   ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
+- **Updating Gluon:** replacing `Gluon.app` leaves the tool, anchors and enabler of the previous version. Home says
+  so and offers to set up again, which resets Gluon's settings and per-game choices; nothing is migrated
+  ([0077](adr/0077-an-update-sets-up-again.md)). Checked with `gluon-setup` over a 0.3.4 enabler on
+  a copy of `Steam.app`, and in the app up to macOS refusing the change without App Management, which leaves
+  `Steam.app` as it was. Not validated: the whole update from the app on the installed Steam, and try-out mode.
 - **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),

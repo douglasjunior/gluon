@@ -67,7 +67,9 @@ struct HomeView: View {
         }.padding(.bottom, 24)
     }
 
+    /// The notice reports what the installed enabler found, so it gives way while that enabler is another build's.
     @ViewBuilder private var statusCards: some View {
+        if model.needsSetupAgain { setUpAgainCard }
         actionCard(ActionCardModel(icon: "cube.transparent", title: "DirectX 12", subtitle: directXSubtitle,
                                    warn: !model.gptkImported,
                                    button: model.gptkImported ? nil : "Add")) { model.go(.directx) }
@@ -76,7 +78,7 @@ struct HomeView: View {
             model.choice = .install
             model.go(.connect)
         }
-        if let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
+        if !model.needsSetupAgain, let notice = model.steamCompatibilityNotice { compatibilityNoticeCard(notice) }
         if model.state.steamMode != nil && !model.tryOutBroken { defaultToggle }
     }
 
@@ -126,6 +128,29 @@ struct HomeView: View {
                 }
                 if let note = model.homeNote { WarningLabel(text: Text(verbatim: note)).padding(.leading, 20) }
             }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var setUpAgainCard: some View {
+        Card {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 20))
+                    .foregroundColor(Theme.warn).frame(width: 28)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Gluon was updated").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
+                    Text("Steam still has the previous version.").font(.system(size: 12)).foregroundColor(Theme.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("""
+                        Setting up again resets Gluon's settings and per-game choices; your games, saves, downloaded \
+                        runtimes and the Game Porting Toolkit are kept.
+                        """)
+                        .font(.system(size: 12)).foregroundColor(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Set up again") { model.setUpAgain() }.buttonStyle(FilledButton())
+                        .disabled(model.modalOpen)
+                }
+                Spacer(minLength: 0)
+            }
         }
     }
 

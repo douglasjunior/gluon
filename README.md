@@ -99,6 +99,10 @@ versions are on [GitHub Releases](https://github.com/douglasjunior/gluon/release
 
 Steam is closed and reopened during setup, so save what you are doing first.
 
+**Updating Gluon:** replace the app in Applications and open it. When what is installed is the previous version's, the
+Gluon window says so; click **Set up again**. That resets Gluon's settings and per-game choices, and keeps your games,
+saves, downloaded runtimes and the Game Porting Toolkit.
+
 <details>
 <summary>Verify the download</summary>
 

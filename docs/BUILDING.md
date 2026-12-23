@@ -236,7 +236,8 @@ The script installs this checkout's build: it runs `gluon-setup install --tool d
 with one `--runtime` for each runtime that is built, followed by the options it was given. Setup copies the tool into
 Gluon's data folder, links each development runtime there as `runtimes/<variant>` and links the tool into
 `~/Library/Application Support/Steam/compatibilitytools.d/gluon_proton`. Passing `--tool` or `--runtime` yourself
-replaces the defaults. `scripts/gluon-setup.sh install --help` lists the options.
+replaces the defaults. `scripts/gluon-setup.sh install --help` lists the options. Installing a build that differs from
+the installed one first resets `settings.json` and `games/` ([ADR 0077](adr/0077-an-update-sets-up-again.md)).
 
 `scripts/install-steam.sh`, `scripts/import-gptk.sh` and `scripts/fetch-legacycompat.sh` are shims over the native Swift
 `gluon-setup` ([ADR 0022](adr/0022-setup-steps-native-in-swift.md)), which `scripts/gluon-setup.sh` builds from

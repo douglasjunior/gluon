@@ -103,6 +103,10 @@ as versões estão nos [Releases do GitHub](https://github.com/douglasjunior/glu
 
 O Steam é fechado e reaberto durante a configuração, então salve o que estiver fazendo antes.
 
+**Atualizando o Gluon:** substitua o app em Aplicativos e abra-o. Quando o que está instalado é da versão anterior, a
+janela do Gluon avisa; clique em **Configurar de novo**. Isso zera os ajustes do Gluon e as escolhas de cada jogo, e
+mantém seus jogos, saves, runtimes baixados e o Game Porting Toolkit.
+
 <details>
 <summary>Verificar o download</summary>
 

@@ -344,3 +344,10 @@
 "Show tips" = "Ver dicas";
 "Tips for %@" = "Dicas para %@";
 "To get your Rockstar cloud saves back, choose \"Enable Cloud Saves\" when the Rockstar launcher asks at the start. If it no longer asks, use \"Reset this game's Windows\" on the Home screen." = "Para recuperar seus saves da nuvem da Rockstar, escolha \"Enable Cloud Saves\" quando o launcher da Rockstar perguntar no início. Se ele não perguntar mais, use \"Redefinir o Windows deste jogo\" na tela Home.";
+
+/* Home: Gluon was updated (ADR 0077) */
+"Gluon was updated" = "O Gluon foi atualizado";
+"Steam still has the previous version." = "A Steam ainda está com a versão anterior.";
+"Setting up again resets Gluon's settings and per-game choices; your games, saves, downloaded runtimes and the Game Porting Toolkit are kept." = "Configurar de novo zera os ajustes do Gluon e as escolhas de cada jogo; seus jogos, saves, runtimes baixados e o Game Porting Toolkit são mantidos.";
+"Set up again" = "Configurar de novo";
+"%@ is not in the Windows %@ uses now." = "%@ não está no Windows que %@ usa agora.";

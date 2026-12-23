@@ -17,7 +17,7 @@ public struct SteamSetup {
     public static let defaultSteamApp = "/Applications/Steam.app"
     public static let toolID = "gluon_proton"
     private static let launcherInTool = "gluon"
-    private static let enablerInTool = "lib/libgluon_enabler.dylib"
+    static let enablerInTool = "lib/libgluon_enabler.dylib"
 
     /// The tool to install: Gluon.app's `Contents/Resources/tool`, or a development build; nil for a copy of Gluon.app
     /// that holds none, which can still take Gluon out of Steam but not install it.

@@ -19,7 +19,10 @@ final class AppModel: ObservableObject {
     // MARK: Navigation and persisted state
 
     @Published var route: Route = .welcome {
-        didSet { watchGameFiles(route == .home) }
+        didSet {
+            watchGameFiles(route == .home)
+            if route == .home { settingUpAgain = false }
+        }
     }
     @Published var state = SetupState()
     @Published var settings = GluonSettings()
@@ -66,6 +69,13 @@ final class AppModel: ObservableObject {
     /// Whether "try it without changing Steam" can work with the Steam.app on this Mac (nil until checked; treated as
     /// yes).
     @Published var tryOutAvailable: Bool?
+
+    // MARK: Setting up again (ADR 0077)
+
+    /// What is installed is another build's: Home offers to set it up again.
+    @Published var needsSetupAgain = false
+    /// The wizard's runtime screen is open for that setup, which starts when the user continues.
+    var settingUpAgain = false
 
     // MARK: Progress
 
