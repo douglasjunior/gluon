@@ -9,6 +9,9 @@
 
 _Static_assert(WEBPATCH_ANCHOR_MAX < 32, "webpatch keeps one bit per anchor");
 
+/* Larger than any steamui script; the enabler serves a file beyond it unpatched. */
+enum { WEBPATCH_MAX_JS_BYTES = 32 * 1024 * 1024 };
+
 typedef enum {
     WEBPATCH_PENDING = 0,
     WEBPATCH_OK,
@@ -30,7 +33,7 @@ typedef struct {
 bool webpatch_is_steamui_script(const char *path);
 
 /* Replaces the platform gate before each anchor in input with db->webpatch_replacement. A gate is a call of an imported
- * function, `(0,<mod>.<fn>)()` or `<fn>()` with <fn> in an import clause of input. db comes from a validated anchor
+ * function, `(0,<mod>.<fn>)()` or `<fn>()` with <fn> in an import clause of input. db comes from a parsed anchor
  * file, so every anchor is a non-empty string (feat_webpatch refuses to run otherwise).
  * *anchors_seen gets one bit per anchor (index into db->webpatch_anchors) that occurs in input, *anchors_patched one
  * per anchor that had a gate replaced; when *anchors_patched is not zero, *out holds the patched text of *out_len bytes

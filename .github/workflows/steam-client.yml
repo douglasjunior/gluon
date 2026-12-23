@@ -1,0 +1,64 @@
+# Once a day, checks the macOS Steam client Valve publishes (stable and beta) against Gluon's anchor files and opens a
+# pull request or an issue for a build that has none. See scripts/check-steam-client.sh,
+# docs/ANCHOR-MAINTENANCE.md ("Automatic check") and docs/adr/0076-check-new-steam-builds-daily.md.
+#
+# The pull request needs the repository setting Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests".
+
+name: Steam client
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-client
+  cancel-in-progress: false
+
+# Two jobs: the one that reads files downloaded from outside the repository cannot write to it, and the one that can
+# gets from it only results.json, which the script checks as untrusted input.
+jobs:
+  check:
+    name: Check the published Steam client
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the builds Valve publishes
+        run: ./scripts/check-steam-client.sh --dry-run --out "$RUNNER_TEMP/steam-results"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: steam-results
+          path: ${{ runner.temp }}/steam-results/results.json
+          if-no-files-found: error
+
+  publish:
+    name: Open pull requests and issues
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Open pull requests and issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name steam-results --dir "$RUNNER_TEMP/steam-results"
+          ./scripts/check-steam-client.sh --publish "$RUNNER_TEMP/steam-results"

@@ -35,26 +35,17 @@ extension SteamCompatibilityNotice {
     }
 
     var localizedDetail: String {
-        switch cause {
-        case .unvalidatedSteamBuild(let installed, let validated?):
-            return L("Installed Steam build: %@ (Gluon was validated on %@). A Gluon update is needed.",
-                     installed, validated)
-        case .unvalidatedSteamBuild(let installed, nil):
-            return L("Installed Steam build: %@ (not validated with this version of Gluon). A Gluon update is needed.",
-                     installed)
-        case .failureOnValidatedBuild(let build):
+        switch steamBuild {
+        case .untested(let reference):
+            return L("Your Steam is newer than the versions this Gluon knows (last tested build: %@). "
+                     + "Gluon needs to be updated.", reference)
+        case .tested(let build):
             return L(
                 "Steam build %@ is supported by this version of Gluon, "
                 + "but a compatibility check failed. Restart Steam or check the logs for details.",
                 build
             )
-        case .unknownSteamBuild(let validated?):
-            return L(
-                "Installed Steam build could not be identified (Gluon was validated on %@). "
-                + "Restart Steam or check the logs for details.",
-                validated
-            )
-        case .unknownSteamBuild(nil):
+        case .unidentified, nil:
             return L("Installed Steam build could not be identified. Restart Steam or check the logs for details.")
         }
     }

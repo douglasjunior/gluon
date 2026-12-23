@@ -57,6 +57,18 @@ final class SetupJobPlanTests: XCTestCase {
         }
     }
 
+    func testCancellingASetupOverAWorkingOneUndoesNothing() {
+        for kind in [JobKind.install, .tryOut] {
+            XCTAssertEqual(SetupJobPlan.cancelOutcome(for: kind, steamTouched: true, reinstall: true), .home)
+        }
+    }
+
+    func testSettingUpAgainTakesTheOneRuntimeThatIsInstalled() {
+        XCTAssertEqual(SetupJobPlan.runtimeToSetUpAgainWith([.arm64]), .arm64)
+        XCTAssertNil(SetupJobPlan.runtimeToSetUpAgainWith([.cx, .arm64]), "the user says which")
+        XCTAssertNil(SetupJobPlan.runtimeToSetUpAgainWith([]))
+    }
+
     func testOnlyJobsThatEndByReopeningSteamSayTheyReopenIt() {
         XCTAssertTrue(SetupJobPlan.reopensSteam(for: .install))
         XCTAssertTrue(SetupJobPlan.reopensSteam(for: .restore))

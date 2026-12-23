@@ -24,7 +24,8 @@ enum PrefixSetup {
     static let steamFolder = #"C:\Program Files (x86)\Steam"#
 
     /// `steamFolder` inside the prefix's host folder.
-    static let steamFolderInPrefix = "drive_c/" + steamFolder.dropFirst(3).replacingOccurrences(of: "\\", with: "/")
+    static let steamFolderInPrefix = PrefixSlots.driveCName + "/"
+        + steamFolder.dropFirst(3).replacingOccurrences(of: "\\", with: "/")
 
     // MARK: Pure: which DLLs
 
@@ -58,6 +59,8 @@ enum PrefixSetup {
         let wine: [String]
         let prefix: String
         let backends: Backends
+        /// Whether this run may change which prefix is active (`Verb.switchesPrefix`).
+        let switchesPrefix: Bool
     }
 
     struct Outcome: Equatable {
@@ -75,8 +78,12 @@ enum PrefixSetup {
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
-        try slots.activate(req.ctx.variant)
-        if !FileSystem.isDir(FileSystem.join(req.prefix, "drive_c")) {
+        if req.switchesPrefix {
+            try slots.activate(req.ctx.variant)
+        } else {
+            try slots.requireActive(req.ctx.variant)
+        }
+        if !FileSystem.isDir(PrefixSlots.driveC(of: req.prefix)) {
             ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         }
 
@@ -111,7 +118,7 @@ enum PrefixSetup {
         for (subdir64, subdir32) in architectureLayouts(for: variant) {
             for (subdir, target) in [(subdir64, system64Folder), (subdir32, system32Folder)] {
                 let source = FileSystem.join(srcdir, subdir)
-                let destination = FileSystem.join(prefix, "drive_c", "windows", target)
+                let destination = FileSystem.join(PrefixSlots.driveC(of: prefix), "windows", target)
                 if !FileSystem.isDir(source) || !FileSystem.isDir(destination) { continue }
                 for name in names {
                     let file = FileSystem.join(source, name + ".dll")

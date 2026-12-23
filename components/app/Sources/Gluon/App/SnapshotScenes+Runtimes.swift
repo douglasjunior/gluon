@@ -89,11 +89,10 @@ extension SnapshotScenes {
             withGames($0)
             // Game 1 keeps the ARM runtime the user chose before the launcher found it needs DirectX 12; game 2 follows
             // the default, which is ARM, and shows what the launcher would use instead.
-            var chosen = GameState()
-            chosen.variant = .arm64
-            chosen.requirement = .direct3D12
             var followsDefault = GameState()
             followsDefault.requirement = .direct3D12
+            var chosen = followsDefault
+            chosen.variant = .arm64
             $0.gameStates = ["1": chosen, "2": followsDefault]
             $0.settings.defaultVariant = .arm64
             $0.route = .home

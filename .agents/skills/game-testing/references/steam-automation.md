@@ -25,7 +25,8 @@ rewrites them on exit.
   its version (or `"0"`) in the same `apps/<appid>` block. Only with the user's permission.
 - **Launch configs:** `appinfo.vdf` (binary VDF, `config/launch`) lists them with `executable`, `arguments` and
   `oslist`. `steam://rungameid/<appid>` opens the picker when several apply; `steam://launch/<appid>/Option<N>` runs the
-  N-th one shown (1-based).
+  N-th one shown (1-based). Run either through the steam-validation skill's `clean_env`: a Steam that such a command
+  starts inherits the shell's environment, which its minidumps carry.
 
 ## Input and screens
 

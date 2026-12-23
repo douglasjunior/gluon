@@ -42,6 +42,18 @@ typedef struct {
     uint32_t tool_entry_stride;   /* size of one tool entry of the vector */
     uint32_t tool_name_offset;
     uint32_t tool_display_name_offset;
+    /* In a message object: the flag whose bit 0 marks a request that did not parse, and the pointer to its header. */
+    uint32_t req_invalid_offset;
+    uint32_t msg_header_offset;
+    uint32_t hdr_target_name_offset;     /* the tagged std::string* the handler is looked up by, in the header */
+    uint32_t cpp_string_sso_flag_offset; /* the byte of a std::string whose sign says the text is on the heap */
+    /* In m_vecCompatTools and m_mapAppMappings, read from their validators. */
+    uint32_t tools_vec_elems_offset;
+    uint32_t tools_vec_count_offset;
+    uint32_t map_nodes_offset;
+    uint32_t map_count_offset;
+    uint32_t map_node_stride;
+    uint32_t map_node_val_offset;
 } CompatWebuiLoc;
 
 typedef struct {

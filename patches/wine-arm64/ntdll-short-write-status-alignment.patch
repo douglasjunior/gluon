@@ -1,0 +1,42 @@
+What: the status blocks of a background send are aligned. When a non-blocking send() is short, ntdll reports it as
+complete and queues the rest with a copy of the data; the queued request's two status blocks now come before that copy
+instead of after it.
+Why: after the copy their address depends on the size of the data. The status is written with a store-release, which
+faults on ARM64 when it crosses a 16-byte boundary. The fault happens while the thread waits in another system call,
+which then returns STATUS_ACCESS_VIOLATION: a select() fails with error 998. The network thread of the Rockstar Games
+Launcher gives up the request it is sending when select() fails, and reports "HTTP Code: 400, Reason: 18", the error seen
+when a GTA V save did not upload. x86 allows the unaligned store, so the cx variant is not affected. The layout is
+upstream Wine's (12.0-rc3).
+Removal: when upstream Wine aligns the status blocks of the rest of a short write
+(tests/samples/socket_short_write_test.c passes without the patch).
+
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -1427,6 +1427,12 @@
+                 rem_async->fd = dup( fd );
+                 rem_async->count = 1;
+                 p = (char *)rem_async + offsetof( struct async_send_ioctl, iov[1] );
++                /* The status blocks come before the data, whose size is arbitrary: the status is
++                 * written with WriteRelease(), which faults on ARM64 if it is not aligned. */
++                rem_io = (IO_STATUS_BLOCK *)p;
++                p += sizeof(IO_STATUS_BLOCK);
++                rem_io->Pointer = p;
++                p += sizeof(IO_STATUS_BLOCK32);
+                 rem_async->iov[0].iov_base = p;
+                 rem_async->iov[0].iov_len = data_size;
+                 for (i = 0; i < iov_count; ++i)
+@@ -1438,14 +1444,9 @@
+                 memcpy( p, async->addr, addr_size );
+                 rem_async->addr = (const struct WS_sockaddr *)p;
+                 rem_async->control = async->control;
+-                p += addr_size;
+                 rem_async->addr_len = async->addr_len;
+                 rem_async->iov_cursor = 0;
+                 rem_async->sent_len = 0;
+-                rem_io = (IO_STATUS_BLOCK *)p;
+-                p += sizeof(IO_STATUS_BLOCK);
+-                rem_io->Pointer = p;
+-                p += sizeof(IO_STATUS_BLOCK32);
+                 status = sock_send( handle, NULL, NULL, NULL, rem_io, fd, rem_async,
+                                     SERVER_SOCKET_IO_FORCE_ASYNC | SERVER_SOCKET_IO_SYSTEM );
+                 if (status == STATUS_PENDING) status = STATUS_SUCCESS;

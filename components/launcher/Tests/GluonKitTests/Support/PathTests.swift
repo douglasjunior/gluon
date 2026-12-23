@@ -11,6 +11,7 @@ final class PathTests: XCTestCase {
         XCTAssertEqual(FileSystem.dirname("c.exe"), "")
         XCTAssertEqual(FileSystem.dirname("/c.exe"), "/")
         XCTAssertEqual(FileSystem.basename("a/b/"), "")
+        XCTAssertEqual(FileSystem.windowsPath(of: "/Users/u/Library/Steam"), #"Z:\Users\u\Library\Steam"#)
         XCTAssertEqual(FileSystem.join("", "bin", "x"), "bin/x")
         XCTAssertEqual(FileSystem.join("a/", "b"), "a/b")
         XCTAssertEqual(FileSystem.join("a", "/b"), "/b")

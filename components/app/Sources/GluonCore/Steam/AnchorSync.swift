@@ -2,21 +2,6 @@ import Foundation
 import GluonKit
 
 public enum AnchorSync {
-    public static func latestValidatedBuild(in anchorsDir: URL) -> String? {
-        guard anchorsDir.isExistingDirectory,
-              let entries = try? FileManager.default.contentsOfDirectory(atPath: anchorsDir.path) else {
-            return nil
-        }
-        let builds = entries
-            .filter { $0.hasSuffix(".json") && $0 != AnchorManifest.filename }
-            .map { String($0.dropLast(5)) }
-            .filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-            .sorted { lhs, rhs in
-                (UInt64(lhs) ?? 0) < (UInt64(rhs) ?? 0)
-            }
-        return builds.last
-    }
-
     public static func sync(from source: URL, to destination: URL) throws {
         guard source.isExistingDirectory else { return }
         let fileManager = FileManager.default

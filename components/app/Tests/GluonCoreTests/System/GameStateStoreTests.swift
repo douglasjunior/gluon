@@ -129,4 +129,16 @@ final class GameStateStoreTests: XCTestCase {
         try store.clearPendingRuntime(appId: "9")
         XCTAssertFalse(FileManager.default.fileExists(atPath: gamesDir.appendingPathComponent("9.json").path))
     }
+
+    func testPendingTipsAreAnOfferUntilTheUserDismissesThemAndOnlyThatClearsThem() throws {
+        var state = GameState()
+        state.pendingTips = ["windowed-mode"]
+        try save(state, appId: "271590")
+        let offers = store.pendingOffers(steamName: { _ in "Grand Theft Auto V Legacy" })
+        XCTAssertEqual(offers.map(\.key), ["tips:271590:windowed-mode"])
+        try store.dismissTips(["windowed-mode"], appId: "271590")
+        XCTAssertEqual(load("271590").pendingTips, [])
+        XCTAssertEqual(load("271590").dismissedTips, ["windowed-mode"])
+        XCTAssertEqual(store.pendingOffers(steamName: { _ in nil }), [])
+    }
 }

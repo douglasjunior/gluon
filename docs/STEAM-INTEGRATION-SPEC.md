@@ -124,6 +124,8 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
 - Opening a game's Compatibility tab and leaving it on the default writes a `CompatToolMapping` entry whose `"name"` is
   empty (`"name" ""`) in `config.vdf`; Steam treats it as no tool of the game's own, so the game follows the global
   default (`Command prefix for tool 0` in `compat_log.txt`). Forcing a tool writes that tool's name.
+- A `config.vdf` can have no `CompatToolMapping` block at all (seen on a user's Mac on 2026-12-22, where Gluon was being
+  set up); setup then creates it in `InstallConfigStore/Software/Valve/Steam` (`SteamCompatMap`).
 - Steam creates a game's Wine prefix (`compatdata/<appid>/pfx`) only when it runs the game through a compatibility
   tool, so with `native_build_check` the games above get one the way Windows-only games do, and a game whose Mac build
   runs gets none.
@@ -183,31 +185,75 @@ Both features' locations and offsets are in the anchor file (`ceg_extract`, `ceg
 instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` instead of searching the tree, which below `Z:\`
 would walk the whole disk and its private folders (`patches/wine-cx/file-id-fsgetpath.patch`).
 
+### Install script evaluator
+
+Before a game starts (task `ProcessingInstallScript`), Steam writes `legacycompat/evaluatorscript_<app>.vdf` in its
+program folder (`Steam.AppBundle/Steam/Contents/MacOS`, the launcher's working folder) with one numbered step per
+install script of the game and its redistributables, and logs `Running install script evaluator for AppID <app>, <n>
+step(s)` followed by `<tool> run <steam>/legacycompat/iscriptevaluator.exe 'legacycompat\evaluatorscript_<app>.vdf'`.
+The environment is the game's (`STEAM_COMPAT_*`). Steam deletes the script afterwards and logs `Standalone evaluator
+returned error code` when the run fails; the macOS client has no `iscriptevaluator.exe`. Valve's evaluator starts
+`legacycompat\SteamService.exe` (relative to its working folder) for each "Run Process" step. The launcher runs Gluon's
+fetched copy of both from Gluon's app-support folder
+([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
+
 ### Anchors
 
 Everything that depends on the Steam build lives in `components/enabler/anchors/<build>.json`, never in C code: the
 strings and scan windows that locate functions, the instruction constants the locators verify, the values no
 instruction shows, message ids and sizes, and the `steamui` anchors. Values that
-instructions show (the compatibility manager's enabled flag, the tool vector, mapping and tool entry layout, the CEG
+instructions show (the compatibility manager's enabled flag, the request layout of the WebUI dispatcher, the tool
+vector, mapping and tool entry layout, the CEG
 job's offsets) are read from the code and are not in the file
 ([ADR 0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)).
 
-The file is chosen by the arm64 `LC_UUID` of `steamclient.dylib`, not by a Steam manifest: the file records it as
-`steamclient_uuid`, and the enabler reads the UUID from the headers of
-`Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start and loads the file whose UUID matches (two matching
-files are an error). Before hooking, it checks the image dyld mapped against the file's UUID again and refuses the
-hooks on a mismatch (`steamclient.dylib differs from its anchor file`). The build id in `steam_build` is only the
-file's label.
+The enabler uses one file, the reference: the one with the highest `steam_build` in its anchors folder, the newest
+Steam build Gluon was tested on. It uses it for whatever `steamclient.dylib` runs, and the locators search that binary
+([ADR 0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)). The file records the arm64 `LC_UUID` of the
+`steamclient.dylib` it was tested on as `steamclient_uuid`; a binary with another UUID is an untested build, and
+nothing more. The enabler reads the UUID from `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start, and
+from the mapped image once Steam loads it.
 
 - A file is accepted only if every key is present and every value is in range; offsets and sizes that index a buffer are
   checked against that buffer when the file loads.
 - Values the locators can confirm in the binary are confirmed at startup; a mismatch fails that feature.
 - Values that cannot be confirmed from code (C++ layouts of Steam's types) are kept in a separate `unverified_layout`
   section so their status is visible.
-- Without a valid file for the running `steamclient.dylib`, every hook into `steamclient.dylib`, `ceg_servicecall` and
-  `webpatch` refuse to install and report `unvalidated steam build`; `spawn_filter` still runs.
+- A locator that finds nothing, or ambiguous evidence, fails its feature and the features that depend on it
+  (`compat_webui` on `compat_enable`, `native_build_check` on `oslist_override`); no other feature depends on the
+  Compatibility page's `compat_webui` or `webpatch`.
+- Without any usable file, every hook into `steamclient.dylib`, `ceg_servicecall` and `webpatch` report `no usable
+  anchor file`; `spawn_filter` still runs.
 
 Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
+
+### Crash loop on an untested build
+
+A reference that does not fit can crash Steam at every start. On an untested build `steam_osx` therefore keeps a
+record in `steam-crash-guard`, in the app support folder:
+
+- In its constructor, before it can start a helper, it judges the last attempt and decides from the `steamclient.dylib`
+  on disk. The decision holds for that whole start, also for `steam_helper`, which reads the record. Should Steam
+  replace the file before it is loaded, the next start judges the new build.
+- When it hooks the loaded `steamclient.dylib`, it records the attempt: its pid and start time, the UUID it judged, the
+  reference and the enabler's own `LC_UUID`. A `steam_osx` that exits before that, such as one that restarts or hands a
+  URL to the running client, records none.
+
+The rules:
+
+- An attempt crashed only when `/private/tmp/dumps` holds a minidump of Steam's crash handler with an exception stream
+  and the attempt's pid and start time, written within 300 seconds of that start. A failed assertion writes a dump
+  without the stream. A crash outside the window, a signal from outside and a power cut count for nothing, and so does
+  a missing or unreadable folder or dump.
+- After two crashed attempts in a row, `steam_osx` installs no `steamclient.dylib` or `steamservice.dylib` hooks,
+  `steam_helper` installs no `webpatch`, and each of those features is `failed` with that reason. The spawn filter
+  stays. An attempt that did not crash resets the count.
+- Another `steamclient.dylib`, reference or enabler starts over, as does deleting `steam-crash-guard`. A tested build
+  records nothing.
+- A second `steam_osx` started while the recorded one runs hooks as usual and leaves the record.
+
+The folder is writable by everyone: the enabler reads only the user's own regular files there, follows no links and
+bounds what it reads.
 
 ### Status file
 
@@ -216,22 +262,23 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 `~/Library/Application Support/gluon/steam-status.jsonl`.
 
 ```json
-{"source":"enabler","event":"start","process":"steam_osx","steam_build":"<id>","time":"<ISO-8601 UTC>"}
-{"source":"enabler","event":"feature","feature":"<name>","state":"ok","steam_build":"<id>","detail":"<short>","time":"..."}
+{"source":"enabler","event":"start","process":"steam_osx","reference_build":"<id>","tested":true,"steamclient_uuid":"<uuid>","time":"<ISO-8601 UTC>"}
+{"source":"enabler","event":"feature","feature":"<name>","state":"ok","reference_build":"<id>","tested":true,"detail":"<short>","time":"..."}
 {"source":"lsteamclient","event":"missing_interface","interface":"<name>","appid":"<id>","time":"..."}
 ```
 
 - `process` is `steam_osx` or `steam_helper`; `feature` is one of the feature names above; `state` is `ok`, `pending`,
   `failed` or `skipped` (disabled with `GLUON_ENABLER_DISABLE`).
-- `steam_build` is the label of the anchor file matched by the `steamclient.dylib` UUID, and `unknown` when no file
-  matches.
+- `reference_build` is the reference's `steam_build` (empty without a usable anchor file) and `tested` says whether
+  the running `steamclient.dylib` is the binary it was tested on; `steamclient_uuid` names the running one (empty when
+  it cannot be read, and `tested` is then `null`). The lines written once Steam loads the library describe the mapped image.
 - `pending` means "not decided yet" and is never shown as a failure; `failed` is written only when the failure is
   established.
 - Lines are appended; the file is truncated only when it grows past a size limit. A reader takes the state of each
   feature after the latest `steam_osx` start, so missing-interface lines from a game still running across a Steam
   restart are kept.
-- `Gluon.app` shows a notice for `failed` features and missing interfaces, stating whether the Steam build is the one
-  Gluon was validated on.
+- `Gluon.app` shows a notice only for `failed` features and missing interfaces: on an untested build it says that Steam
+  is newer than the versions this Gluon knows and that Gluon needs to be updated.
 
 ## `lsteamclient`
 
@@ -281,7 +328,8 @@ render the game.
    start earlier or from elsewhere and never get them. The bridge sets neither when `STEAM_COMPAT_INSTALL_PATH` is
    missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
    the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
-   use the bridge and get no overlay.
+   use the bridge and get no overlay, and neither does `runprogram`, which is not a Steam verb: Gluon.app starts it
+   to open another program in a game's prefix ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)).
 3. In each process that inherits the insertion, the loader's constructor acts only when the process's program (argv[1]
    of the Wine process) is inside the game's install directory. Wine names a program the way it was started: the game,
    which Steam starts by its Unix path, as a Unix path (compared with `STEAM_COMPAT_INSTALL_PATH`, case-sensitive, both
@@ -360,6 +408,11 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 
 Games are tested only through Steam (`steam_osx steam://rungameid/<appid>`), never by running the launcher directly,
 because the overlay and Steamworks need the client.
+
+- **A clean environment:** a shell command that starts Steam itself (`steam_osx`, `open`) runs through
+  `env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`, because Steam inherits the
+  shell's environment and its minidumps carry it, secrets included. `Gluon.app` and `gluon-setup` pass Steam only the
+  user's session and the `GLUON_*` variables the enabler and the launcher read (`AppEnvKey.readInSteam`).
 
 - **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
   under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game

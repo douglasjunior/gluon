@@ -17,8 +17,7 @@ final class SteamRegistryTests: XCTestCase {
     }
 
     func testSteamPathValuesUseTheWindowsFormOfTheHostPath() {
-        let win = SteamRegistry.windowsPath(of: "/Users/u/Library/Steam")
-        XCTAssertEqual(win, #"Z:\Users\u\Library\Steam"#)
+        let win = #"Z:\Users\u\Library\Steam"#
         let values = SteamRegistry.steamPathValues(windowsSteamPath: win)
         XCTAssertEqual(values.map(\.name), ["SteamPath", "SteamExe", "InstallPath", "InstallPath"])
         XCTAssertEqual(values[1].data, .string(win + #"\steam.exe"#))

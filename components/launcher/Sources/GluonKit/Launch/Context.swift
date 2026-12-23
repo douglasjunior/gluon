@@ -60,7 +60,7 @@ public struct Context {
 
     /// The login name: LOGNAME, USER, LNAME, USERNAME, then the passwd entry.
     static func loginName(_ env: [String: String]) -> String {
-        for key in ["LOGNAME", "USER", "LNAME", "USERNAME"] {
+        for key in [EnvKey.logname, EnvKey.user, EnvKey.lname, EnvKey.username] {
             if let value = env[key], !value.isEmpty { return value }
         }
         if let pw = getpwuid(getuid()), let name = pw.pointee.pw_name { return String(cString: name) }

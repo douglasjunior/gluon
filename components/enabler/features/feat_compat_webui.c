@@ -96,21 +96,30 @@ static int get_compat_tools(const uint8_t *request, size_t request_len, uint8_t 
     size_t tool_count = 0;
     const CompatToolsLayout tools_layout = {
         .vec_offset = loc()->tools_vec_offset,
+        .elems_offset = loc()->tools_vec_elems_offset,
+        .count_offset = loc()->tools_vec_count_offset,
         .entry_stride = loc()->tool_entry_stride,
         .name_offset = loc()->tool_name_offset,
         .display_name_offset = loc()->tool_display_name_offset,
     };
+    const CompatMappingsLayout mappings_layout = {
+        .map_offset = loc()->mappings_map_offset,
+        .nodes_offset = loc()->map_nodes_offset,
+        .count_offset = loc()->map_count_offset,
+        .node_stride = loc()->map_node_stride,
+        .key_offset = layout()->map_node_key_offset,
+        .val_offset = loc()->map_node_val_offset,
+        .name_offset = layout()->mapping_name_offset,
+    };
     if (compat_mgr) {
-        compat_webui_layout_mapped_tool(compat_mgr, loc()->mappings_map_offset, layout(), 0, default_tool,
-                                        sizeof(default_tool));
+        compat_webui_layout_mapped_tool(compat_mgr, &mappings_layout, 0, default_tool, sizeof(default_tool));
         if (appid != 0) {
-            compat_webui_layout_mapped_tool(compat_mgr, loc()->mappings_map_offset, layout(), appid, selected_tool,
-                                            sizeof(selected_tool));
+            compat_webui_layout_mapped_tool(compat_mgr, &mappings_layout, appid, selected_tool, sizeof(selected_tool));
         } else {
             snprintf(selected_tool, sizeof(selected_tool), "%s", default_tool);
         }
-        tool_count = compat_webui_layout_tools(compat_mgr, &tools_layout, layout(), default_tool, selected_tool, tools,
-                                               MAX_COMPAT_TOOLS);
+        tool_count =
+            compat_webui_layout_tools(compat_mgr, &tools_layout, default_tool, selected_tool, tools, MAX_COMPAT_TOOLS);
     }
     return compat_proto_encode_get_tools_resp(response, response_cap, tools, tool_count, selected_tool, default_tool);
 }
@@ -135,7 +144,7 @@ static void send_reply(void *request, const uint8_t *payload, int payload_len, i
     uint8_t *reply = g_compat_webui.operator_new(w->reply_alloc_size); /* C++ operator new: throws, never NULL */
     g_compat_webui.reply_construct(reply, (int)w->reply_msg_type, request);
 
-    uint8_t *header = *(uint8_t **)(reply + l->msg_header_offset);
+    uint8_t *header = *(uint8_t **)(reply + loc()->msg_header_offset);
     if (header) {
         *(uint32_t *)(header + l->hdr_eresult_offset) = (uint32_t)eresult;
         *(uint32_t *)(header + l->hdr_flags_offset) |= l->hdr_flags_mask;
@@ -178,10 +187,10 @@ static void hook_dispatch_msg(void *dispatcher, void *net_pkt) {
     g_compat_webui.message_from_packet(request, net_pkt);
 
     bool answered = false;
-    const uint8_t *header = *(const uint8_t *const *)(request + l->msg_header_offset);
-    if ((request[l->req_invalid_offset] & 1) == 0 && header) {
-        uint64_t target = *(const uint64_t *)(header + l->hdr_target_name_offset);
-        answered = answer(request, compat_webui_layout_tagged_string(target, l->cpp_string_sso_flag_offset));
+    const uint8_t *header = *(const uint8_t *const *)(request + loc()->msg_header_offset);
+    if ((request[loc()->req_invalid_offset] & 1) == 0 && header) {
+        uint64_t target = *(const uint64_t *)(header + loc()->hdr_target_name_offset);
+        answered = answer(request, compat_webui_layout_tagged_string(target, loc()->cpp_string_sso_flag_offset));
     }
     g_compat_webui.message_destroy(request);
     if (!answered) g_compat_webui.orig_dispatch_msg(dispatcher, net_pkt);

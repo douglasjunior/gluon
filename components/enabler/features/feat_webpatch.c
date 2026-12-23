@@ -15,9 +15,6 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Larger than any steamui script; a file beyond it is served unpatched. */
-enum { WEBPATCH_MAX_JS_BYTES = 32 * 1024 * 1024 };
-
 static const char k_feature[] = "webpatch";
 
 /* Hook state (see enabler_hooks.h). Steam opens files from several threads, so the tracker is behind a lock. */
@@ -152,9 +149,13 @@ static FILE *hook_fopen(const char *path, const char *mode) {
     return g_webpatch.orig_fopen(path, mode);
 }
 
+void feat_webpatch_refuse(const EnablerConfig *cfg, const char *reason) {
+    if (!enabler_report_if_disabled(cfg, k_feature)) enabler_report_failed(cfg, k_feature, reason);
+}
+
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_report_if_disabled(cfg, k_feature)) return false;
-    if (!db->validated) return enabler_report_failed(cfg, k_feature, "unvalidated steam build");
+    if (!db->loaded) return enabler_report_failed(cfg, k_feature, "no usable anchor file");
 
     g_webpatch.cfg = cfg;
     g_webpatch.db = db;

@@ -143,6 +143,57 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(FileSystem.exists(FileSystem.join(c.appSupportDir, "last-run.log")))
     }
 
+    /// A Wine that records the command line it was given, and Steam's `run` of its missing install script evaluator.
+    private func runTheEvaluator(in ctx: Context, fetched: Bool, steamHasIt: Bool = false) throws
+        -> (status: Int32, wineArguments: String, console: [String]) {
+        let record = FileSystem.join(tmp, "wine-arguments")
+        let wine = FileSystem.join(ctx.root, "bin/wine")
+        write(wine, "#!/bin/sh\nprintf '%s\\n' \"$*\" > '\(record)'; pwd >> '\(record)'\n")
+        chmod(wine, 0o755)
+        let legacycompat = FileSystem.join(tmp, "Steam/MacOS/legacycompat")
+        let valve = FileSystem.join(legacycompat, "iscriptevaluator.exe")
+        if steamHasIt { write(valve) }
+        let gluon = FileSystem.join(LegacyCompat.sourceDir(appSupport: ctx.appSupportDir), "iscriptevaluator.exe")
+        if fetched { write(gluon) }
+        // Steam starts the launcher in its program folder, where `legacycompat` holds only the script it wrote.
+        write(FileSystem.join(legacycompat, "evaluatorscript_5.vdf"))
+        let previous = FileManager.default.currentDirectoryPath
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(FileSystem.join(tmp, "Steam/MacOS")))
+        defer { _ = FileManager.default.changeCurrentDirectoryPath(previous) }
+        var console: [String] = []
+        let status = Launcher.main(argv: ["gluon", "run", valve, "legacycompat\\evaluatorscript_5.vdf"], ctx: ctx,
+                                   ops: testOps(stderr: { console.append($0) }))
+        let arguments = String(decoding: FileSystem.readBytes(record) ?? [], as: UTF8.self)
+        return (status, arguments, console)
+    }
+
+    func testSteamsMissingInstallScriptEvaluatorRunsGluonsFetchedCopyWithTheScriptSteamNamed() throws {
+        let c = makeContext(tmp, ["SteamAppId": "5"])
+        let result = try runTheEvaluator(in: c, fetched: true)
+        let gluon = FileSystem.join(c.appSupportDir, "legacycompat/iscriptevaluator.exe")
+        XCTAssertEqual(result.status, 0)
+        let script = FileSystem.windowsPath(of: FileSystem.join(tmp, "Steam/MacOS/legacycompat/evaluatorscript_5.vdf"))
+        // Run from Gluon's app-support folder, where `legacycompat\SteamService.exe` is, and told the script's full path.
+        XCTAssertTrue(result.wineArguments.hasSuffix("\(gluon) \(script)\n\(c.appSupportDir)\n"), result.wineArguments)
+    }
+
+    func testAnEvaluatorThatSteamShipsRunsAsSteamAsked() throws {
+        let c = makeContext(tmp, ["SteamAppId": "5"])
+        let result = try runTheEvaluator(in: c, fetched: true, steamHasIt: true)
+        XCTAssertTrue(result.wineArguments.contains(FileSystem.join(tmp, "Steam/MacOS/legacycompat/iscriptevaluator.exe")),
+                      result.wineArguments)
+    }
+
+    func testAMissingEvaluatorThatSetupHasNotFetchedIsSaidAndStillAsksWine() throws {
+        let c = makeContext(tmp, ["SteamAppId": "5"])
+        let result = try runTheEvaluator(in: c, fetched: false)
+        XCTAssertTrue(result.console.contains { $0.contains("iscriptevaluator.exe") && $0.contains("setup") },
+                      "\(result.console)")
+        let valve = FileSystem.join(tmp, "Steam/MacOS/legacycompat/iscriptevaluator.exe")
+        XCTAssertTrue(result.wineArguments.contains("\(valve) legacycompat\\evaluatorscript_5.vdf"),
+                      "Wine is asked for Steam's file, as named: \(result.wineArguments)")
+    }
+
     func testAGameDoesNotStartWhileGluonAppReplacesItsRuntimeAndReleasesTheRuntimeWhenItEnds() throws {
         let c = makeContext(tmp, ["SteamAppId": "292030"])
         let launcher = installReplacedGame(in: c)
@@ -312,8 +363,7 @@ final class LauncherTests: XCTestCase {
         let exe = installD3D12Game()
         let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
         _ = Launcher.main(argv: ["gluon", "run", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]), ops: ops)
-        XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, RuntimeRequirement.none,
-                       "an installer or tool is no game")
+        XCTAssertNil(GameState.load(appSupport: support, appId: "7").usesD3DMetal, "an installer or tool is no game")
         _ = Launcher.main(argv: ["gluon", "waitforexitandrun", exe, "-dx12"], env: launchEnv(["SteamAppId": "7"]),
                           ops: ops)
         XCTAssertEqual(GameState.load(appSupport: support, appId: "7").requirement, .direct3D12)

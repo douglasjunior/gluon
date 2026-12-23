@@ -17,7 +17,7 @@ public struct SteamSetup {
     public static let defaultSteamApp = "/Applications/Steam.app"
     public static let toolID = "gluon_proton"
     private static let launcherInTool = "gluon"
-    private static let enablerInTool = "lib/libgluon_enabler.dylib"
+    static let enablerInTool = "lib/libgluon_enabler.dylib"
 
     /// The tool to install: Gluon.app's `Contents/Resources/tool`, or a development build; nil for a copy of Gluon.app
     /// that holds none, which can still take Gluon out of Steam but not install it.
@@ -50,8 +50,7 @@ public struct SteamSetup {
         steamRunning = { SteamProcess.isRunning() }
         openApp = { app, env in
             let envArguments = env.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
-            let result = try? await ProcessRunner.run("/usr/bin/open", ["-n", app] + envArguments, timeout: 15)
-            return result?.ok ?? false
+            return await SteamControl.open(["-n", app] + envArguments)?.ok ?? false
         }
         fetchLegacyCompat = { onLine in try await LegacyCompatFetcher(paths: paths).run(onLine: onLine) }
         hardenedRuntime = { app in

@@ -38,7 +38,9 @@ extension AppModel {
         presented = nil
         job?.cancel()
         let steamTouched = progress.rows.first(where: { $0.id == JobStepID.quit })?.status != .waiting
-        switch SetupJobPlan.cancelOutcome(for: previewMode, steamTouched: steamTouched) {
+        // `state` records a setup only once a job succeeds, so it still tells whether one was there before this job.
+        switch SetupJobPlan.cancelOutcome(for: previewMode, steamTouched: steamTouched,
+                                          reinstall: previewMode.isSetup && state.steamMode != nil) {
         case .home:
             route = .home
         case .connect:
@@ -91,7 +93,10 @@ extension AppModel {
     private func runJob(_ request: JobRequest) async {
         let flow = SetupFlow(makeSetup(app: knownSteamApp ?? SteamSetup.defaultSteamApp))
         if let variant = request.variant, !(await provideRuntime(flow, variant: variant)) { return }
-        guard await quitSteam(), await runSteamSteps(flow, request) else { return }
+        guard await quitSteam(), await runSteamSteps(flow, request) else {
+            settings = GluonSettings.load(paths)   // a failed setup may have reset them
+            return
+        }
 
         completePendingRows()
         switch request {

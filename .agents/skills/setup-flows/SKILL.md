@@ -42,17 +42,22 @@ CONTRIBUTING.md ("Keep logic apart from effects"). The flows are short; read `St
   (GluonKit) is the one "is Steam running" check.
 - Inside `Steam.app` only `Contents/Info.plist`, `Contents/MacOS/libgluon_enabler.dylib` and the signature change,
   only in `installEnabler` / `uninstallEnabler`. Try-out changes nothing in `Steam.app`.
+- Never delete a file in `Steam.app` before its replacement is there: without App Management macOS allows the deletion
+  and refuses the new file.
 - Remove only what Gluon created: tool links that are symlinks, anchor files whose hash still matches the managed
   manifest. `Paths.removeUserData()` removes only `Paths.userDataNames`.
 - Never retry with elevated rights or `sudo`; a permission failure becomes `SetupError.isPermissionDenied`, which the
   app explains.
 - Setup knows only the current layout; there is no migration from older installs
-  ([0036](../../../docs/adr/0036-no-migration-from-pre-release-installs.md)).
+  ([0036](../../../docs/adr/0036-no-migration-from-pre-release-installs.md)) or between versions
+  ([0077](../../../docs/adr/0077-an-update-sets-up-again.md)): an update resets Gluon's records and sets up again. A
+  new installed part joins `SteamSetup.needsSetupAgain` (`SteamSetup+Update.swift`), and a new file Gluon saves joins
+  its `records` when an update must reset it.
 
 ## Home notice
 
 `SteamStatusReader` reads the status file, `SteamCompatibilityStatus.parse` (Domain) folds it and
-`SteamCompatibilityNotice` decides the cause; wording lives in
+`SteamCompatibilityNotice` decides whether there is a notice; wording lives in
 `Gluon/Model/SteamCompatibilityNotice+Presentation.swift`. A new feature name or status field changes the spec, the
 enabler and `Domain/EnablerFeature.swift` together.
 

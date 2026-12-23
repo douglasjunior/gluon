@@ -20,6 +20,12 @@ public enum EnvKey {
     public static let steamStatusFile = "GLUON_STEAM_STATUS_FILE"
     public static let dryRun = "GLUON_DRY_RUN"
     static let gameDrive = "GLUON_GAME_DRIVE"
+    /// Every Gluon variable above: what the launcher reads of its own, and what it hands to the programs it starts.
+    public static let gluonVariables: Set<String> = [
+        d3d9, d3d11, d3d12, resolvedBackends, runtimeRoot, variant, log, logFile, msync, noOverlayShim, overlayShim,
+        overlayGlFix, noQuirks, gptkDir, appSupport, steamPath, steamStatusFile, dryRun, gameDrive,
+        gameDyldInsertLibraries, steamClientDll, steamClientDll64,
+    ]
 
     // Wine
     static let wineDebug = "WINEDEBUG"
@@ -50,6 +56,8 @@ public enum EnvKey {
     static let dyldFallbackLibraryPath = "DYLD_FALLBACK_LIBRARY_PATH"
     static let dyldFallbackFrameworkPath = "DYLD_FALLBACK_FRAMEWORK_PATH"
 
+    // FEX: the folder it reads app configs from
+    static let fexAppConfigLocation = "FEX_APP_CONFIG_LOCATION"
     // FEX-darwin: whether the emulated EFLAGS bits beyond NZCV and TF (PF, AF, DF) are reloaded from Wine's thread
     // context on every context sync (`WineVariant.environmentDefaults` sets it)
     static let fexCarryExtraEflags = "LMISXH_AKMOCL_EFLAGS"
@@ -61,9 +69,19 @@ public enum EnvKey {
     static let steamCompatInstallPath = "STEAM_COMPAT_INSTALL_PATH"
     static let steamCompatClientInstallPath = "STEAM_COMPAT_CLIENT_INSTALL_PATH"
     static let steamDyldInsertLibraries = "STEAM_DYLD_INSERT_LIBRARIES"
+    static let steamOverlayGameId = "SteamOverlayGameId"
+    static let steamCompatAppId = "STEAM_COMPAT_APP_ID"
 
     // Process
     static let home = "HOME"
+    static let path = "PATH"
+    static let user = "USER"
+    static let logname = "LOGNAME"
+    static let lname = "LNAME"
+    static let username = "USERNAME"
+    static let lang = "LANG"
+    static let tmpdir = "TMPDIR"
+    static let cfUserTextEncoding = "__CF_USER_TEXT_ENCODING"
 }
 
 /// Gluon's own variables (GLUON_*): empty counts as unset, and a switch is on unless set to "0". Other software's

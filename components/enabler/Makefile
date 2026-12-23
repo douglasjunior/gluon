@@ -35,6 +35,7 @@ PURE_SRCS := \
 
 # Code with effects that the unit tests still run (logging, spawning steamservice.exe through a fake launcher).
 EFFECT_SRCS := \
+	core/crash_guard.c \
 	core/enabler_log.c \
 	features/ceg_run.c
 
@@ -69,7 +70,7 @@ $(OUT)/libgluon_enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) $(D
 	codesign -f -s - $@ >/dev/null 2>&1
 
 # Mach-O reading only anchor_probe needs, on a file from disk: the unit tests run it, the dylib leaves it out.
-TOOL_SRCS := tools/macho_stubs.c
+TOOL_SRCS := tools/macho_stubs.c tools/steamui_check.c
 
 probe: $(BUILD_DIR)/anchor_probe
 
@@ -77,8 +78,30 @@ $(BUILD_DIR)/anchor_probe: tools/anchor_probe.c $(TOOL_SRCS) $(wildcard tools/*.
 	mkdir -p $(BUILD_DIR)
 	clang $(CFLAGS) -o $@ tools/anchor_probe.c $(TOOL_SRCS) $(PURE_SRCS)
 
-test: $(BUILD_DIR)/enabler_test
+test: $(BUILD_DIR)/enabler_test $(BUILD_DIR)/steamui_check_test $(BUILD_DIR)/load/enabler_load_test
 	$(BUILD_DIR)/enabler_test
+	$(BUILD_DIR)/steamui_check_test
+	$(BUILD_DIR)/load/enabler_load_test
+
+# The whole enabler, with tests/load/dobby_stub.c in Dobby's place, loaded into stand-ins for Steam's processes. The
+# stand-in for steamclient.dylib has no tested build's UUID.
+LOAD_MACOS := $(BUILD_DIR)/load/Steam.AppBundle/Steam/Contents/MacOS
+
+$(BUILD_DIR)/load-enabler.dylib: $(PURE_INPUTS) $(EFFECT_SRCS) $(RUNTIME_SRCS) tests/load/dobby_stub.c
+	mkdir -p $(BUILD_DIR)
+	clang $(DYLIB_FLAGS) -o $@ $(PURE_SRCS) $(EFFECT_SRCS) $(RUNTIME_SRCS) tests/load/dobby_stub.c
+
+$(BUILD_DIR)/load/enabler_load_test: tests/load/enabler_load_test.c tests/load/steam_stub.c \
+		tests/load/steamclient_stub.c $(BUILD_DIR)/load-enabler.dylib $(PURE_INPUTS)
+	mkdir -p "$(LOAD_MACOS)"
+	clang $(CFLAGS) -o $(LOAD_MACOS)/steam_osx tests/load/steam_stub.c
+	cp $(LOAD_MACOS)/steam_osx "$(LOAD_MACOS)/Steam Helper"
+	clang $(CFLAGS) -dynamiclib -o $(LOAD_MACOS)/steamclient.dylib tests/load/steamclient_stub.c
+	clang $(TEST_FLAGS) -o $@ tests/load/enabler_load_test.c $(PURE_SRCS)
+
+$(BUILD_DIR)/steamui_check_test: tools/steamui_check_test.c $(TOOL_SRCS) $(wildcard tools/*.h) $(PURE_INPUTS)
+	mkdir -p $(BUILD_DIR)
+	clang $(TEST_FLAGS) -o $@ tools/steamui_check_test.c $(TOOL_SRCS) $(PURE_SRCS)
 
 $(BUILD_DIR)/enabler_test: tests/enabler_test.c $(wildcard tests/fixtures/*) $(TOOL_SRCS) $(wildcard tools/*.h) \
 		$(PURE_INPUTS) $(EFFECT_SRCS)

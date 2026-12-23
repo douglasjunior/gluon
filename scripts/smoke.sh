@@ -285,6 +285,30 @@ check_dxmt_surface() {
     }'
 }
 
+# A process presents through DXMT into windows of another process (ADR 0067). The sample prints the place each of the two
+# layers must take in the top-level window, below whose menu its client area starts; winemac traces the place it gives
+# the layer in the presenting process, and the window's process traces that it hosts it.
+check_dxmt_cross_process() {
+  local log="$ROOT/build/smoke-dxmt-cross-process.log"
+  mkdir -p "$ROOT/build"
+  WINEDEBUG=+macdrv gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/dxmt_cross_process_test.exe" >"$log" 2>&1 || {
+    grep '^dxmt_cross_process:' "$log" || tail -n 3 "$log"
+    return 1
+  }
+  tr -d '\r' <"$log" | awk '
+    function fail(message) { print message; failed = 1 }
+    /^marker: layer expected at / { expected[++windows] = $NF }
+    /:macdrv_client_surface_acquire_metal_swapchain layer of .* at / { placed[++layers] = $NF }
+    /WM_MACDRV_CREATE_REMOTE_LAYER context_id/ { hosted++ }
+    END {
+      if (windows != 2 || layers != 2) fail(layers + 0 " layers placed for " windows + 0 " windows, expected 2")
+      for (i = 1; i <= windows; i++)
+        if (placed[i] != expected[i]) fail("layer " i " placed at " placed[i] ", expected " expected[i])
+      if (hosted != 2) fail("the window\047s process hosted " hosted + 0 " layers, expected 2")
+      exit failed
+    }'
+}
+
 # check_steamclient <64|32> <valve|fallback>: the Steam client sample runs as a game through the launcher and the
 # bridge, which write and read ActiveProcess like a real run. With "valve", the launcher's scratch app-support folder
 # holds stand-ins for Valve's steamclient DLLs as setup would fetch them: ActiveProcess must name the copy the launcher
@@ -341,6 +365,19 @@ check_launcher_chain() {
   [[ -f "$result" ]] || { echo "the run ended before the game reported"; return 1; }
   reported="$(tr -d '\r' <"$result")"
   [[ "$reported" == alive ]] || { echo "the game found ActiveProcess's pid $reported, expected alive"; return 1; }
+}
+
+# `gluon runprogram` (Gluon.app's verb, ADR 0069) starts the program with Wine's shell, as a host path, with no Steam
+# bridge, and keeps a log per game. It opens in the Windows the game left, here the shared prefix the items above made.
+# The dry run says all this without starting Wine.
+check_run_program() {
+  local report
+  report="$(GLUON_DRY_RUN=1 SteamAppId=1 STEAM_COMPAT_DATA_PATH="$PFX" "$LAUNCHER" runprogram /usr/bin/true 2>&1)" ||
+    { echo "the launcher's dry run failed"; return 1; }
+  grep -qx 'start.exe' <<<"$report" || { echo "the command does not run Wine's start.exe"; return 1; }
+  grep -qx '/unix' <<<"$report" || { echo "the program is not given as a host path (/unix)"; return 1; }
+  ! grep -q 'gluon_bridge' <<<"$report" || { echo "a program must not run behind the Steam bridge"; return 1; }
+  grep -q 'last-program-1\.log$' <<<"$report" || { echo "the program does not have the game's program log"; return 1; }
 }
 
 # D3D10/11 routed to D3DMetal must still give a 32-bit process DXMT's i386 DLLs, because the GPTK has no i386 directory
@@ -545,6 +582,10 @@ main() {
     gluon_wined3d cmd /c ver
   run_check "Win32 dialogs have a size (FreeType and fonts)" 1 "" \
     gluon_wined3d "$SAMPLES/text_metrics_test.exe"
+  run_check "a window that repaints without end still gets its timers" 1 "" \
+    gluon_wined3d "$SAMPLES/paint_timer_test.exe"
+  run_check "a short non-blocking send finishes in the background without failing select()" 1 "" \
+    gluon_wined3d "$SAMPLES/socket_short_write_test.exe"
   run_check "GStreamer decodes MPEG-1 video and MP2 audio (Media Foundation)" 1 "" \
     gluon_wined3d "$SAMPLES/media_test.exe" mf "Z:$SAMPLE_MEDIA/clip.mpg" 20
   run_check "GStreamer decodes WMV and WMA (Windows Media sync reader)" 1 "" \
@@ -559,6 +600,8 @@ main() {
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test.exe"
   run_check "DXMT's surface follows its window and ends with its swapchain" 1 "$(dxmt_surface_skip)" \
     check_dxmt_surface
+  run_check "DXMT presents into a window of another process, at its place" 1 "$(dxmt_surface_skip)" \
+    check_dxmt_cross_process
   run_check "D3D10 via DXMT (32-bit)" 1 "$(has lib/dxmt 'DXMT not staged')" \
     gluon run "$PFX_DXMT" dxvk dxmt vkd3d "$SAMPLES/d3d10_test32.exe"
   run_check "a 32-bit process under D3DMetal routing resolves DXMT's i386 DLLs" 1 "$(d3dmetal_routing_skip)" \
@@ -603,6 +646,7 @@ main() {
   run_check "x87 instructions keep callee-saved registers (32-bit)" 1 "" \
     gluon_wined3d "$SAMPLES/x87_callee_saved_test32.exe"
   run_check "wine.inf defaults reach a new prefix" 1 "" check_wine_inf_defaults
+  run_check "runprogram opens a program with Wine's shell and its own log" 1 "" check_run_program
   run_check "a crash ends the run with winedbg's backtrace in the log" 1 "" check_crash_backtrace
   run_check "the crash debugger gets the program's environment, WINEDEBUG emptied" 1 "" check_debugger_environment
   run_check "a game in a long library path starts from the game drive S:" 1 "" check_game_drive

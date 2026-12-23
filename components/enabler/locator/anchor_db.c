@@ -26,6 +26,7 @@ typedef enum {
     FIELD_U32_OR_ZERO, /* unsigned 32-bit number; zero is the offset of a structure's first member */
     FIELD_I32,
     FIELD_STRING,      /* non-empty string */
+    FIELD_NUMBER_TEXT, /* a string of decimal digits */
     FIELD_STRING_LIST, /* non-empty array of non-empty strings */
     FIELD_OBJECT,
     FIELD_EXACT_INT,    /* a number that must equal exact_int */
@@ -51,6 +52,8 @@ typedef struct Field {
 #define U32_OR_ZERO(k, member) {.key = (k), .kind = FIELD_U32_OR_ZERO, .offset = DB(member)}
 #define I32(k, member)         {.key = (k), .kind = FIELD_I32, .offset = DB(member)}
 #define STR(k, member)         {.key = (k), .kind = FIELD_STRING, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
+#define NUMBER_TEXT(k, member)                                                                                         \
+    {.key = (k), .kind = FIELD_NUMBER_TEXT, .offset = DB(member), .capacity = MEMBER_SIZE(member)}
 #define STR_LIST(k, member, count_member, max)                                                                         \
     {.key = (k), .kind = FIELD_STRING_LIST, .offset = DB(member), .capacity = (max), .count_offset = DB(count_member)}
 #define UUID(k, member)             {.key = (k), .kind = FIELD_UUID, .offset = DB(member)}
@@ -96,27 +99,17 @@ static const Field k_native_build_check[] = {
 #define LAYOUT(member) compat_webui.unverified_layout.member
 static const Field k_unverified_layout[] = {
     U32("req_msg_stack_size", LAYOUT(req_msg_stack_size)),
-    U32("req_invalid_offset", LAYOUT(req_invalid_offset)),
-    U32("msg_header_offset", LAYOUT(msg_header_offset)),
     U32("msg_type_offset", LAYOUT(msg_type_offset)),
     U32("msg_body_vec_bytes", LAYOUT(msg_body_vec_bytes)),
-    U32("hdr_target_name_offset", LAYOUT(hdr_target_name_offset)),
     U32("hdr_eresult_offset", LAYOUT(hdr_eresult_offset)),
     U32("hdr_flags_offset", LAYOUT(hdr_flags_offset)),
     U32("hdr_flags_mask", LAYOUT(hdr_flags_mask)),
-    U32_OR_ZERO("tools_vec_elems_offset", LAYOUT(tools_vec_elems_offset)),
-    U32("tools_vec_count_offset", LAYOUT(tools_vec_count_offset)),
-    U32("map_nodes_offset", LAYOUT(map_nodes_offset)),
-    U32("map_count_offset", LAYOUT(map_count_offset)),
-    U32("map_node_stride", LAYOUT(map_node_stride)),
     U32_OR_ZERO("map_node_key_offset", LAYOUT(map_node_key_offset)),
-    U32("map_node_val_offset", LAYOUT(map_node_val_offset)),
     U32_OR_ZERO("mapping_name_offset", LAYOUT(mapping_name_offset)),
     I32("specify_priority", LAYOUT(specify_priority)),
     U32("vtable_type_name_slot", LAYOUT(vtable_type_name_slot)),
     U32("vtable_serialize_slot", LAYOUT(vtable_serialize_slot)),
     U32("vtable_dtor_slot", LAYOUT(vtable_dtor_slot)),
-    U32("cpp_string_sso_flag_offset", LAYOUT(cpp_string_sso_flag_offset)),
 };
 
 static const Field k_compat_webui[] = {
@@ -201,7 +194,7 @@ static const Field k_webpatch[] = {
 
 static const Field k_root[] = {
     EXACT_INT("schema_version", schema_version, ANCHOR_SCHEMA_VERSION),
-    STR("steam_build", steam_build),
+    NUMBER_TEXT("steam_build", steam_build),
     UUID("steamclient_uuid", steamclient_uuid),
     EXACT_STR("arch", arch, "arm64"),
     OBJECT("anchors", k_anchors),
@@ -360,6 +353,11 @@ static bool parse_field(Parser *p, const Field *f, const char *path) {
         return parse_string_list(p, f, path);
     case FIELD_STRING:
         return parse_string(p, dst, f->capacity) || fail(p, "invalid value for '%s'", path);
+    case FIELD_NUMBER_TEXT:
+        if (!parse_string(p, dst, f->capacity) || dst[strspn(dst, "0123456789")] != '\0') {
+            return fail(p, "invalid value for '%s'", path);
+        }
+        return true;
     case FIELD_UUID:
         return parse_uuid(p, f, path);
     case FIELD_EXACT_STRING:
@@ -447,7 +445,6 @@ static bool check_vtable_slots(Parser *p, const CompatWebuiUnverifiedLayout *ul,
 /* The WebUI hook reads and writes Steam objects at these offsets, so each one must lie inside its object. */
 static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
     const CompatWebuiUnverifiedLayout *ul = &w->unverified_layout;
-    const uint64_t ptr = sizeof(void *);
     const uint64_t u32 = sizeof(uint32_t);
     const Extent reply[] = {
         /* The vector setter writes the whole vector object inside the reply allocation. */
@@ -456,23 +453,11 @@ static bool check_compat_webui(Parser *p, const CompatWebuiAnchor *w) {
     };
     const Extent layout[] = {
         {"req_msg_stack_size", ul->req_msg_stack_size, ANCHOR_WEBUI_REQ_STACK_MAX},
-        {"req_invalid_offset", (uint64_t)ul->req_invalid_offset + 1, ul->req_msg_stack_size},
-        {"msg_header_offset", (uint64_t)ul->msg_header_offset + ptr, ul->req_msg_stack_size},
-        {"msg_header_offset", (uint64_t)ul->msg_header_offset + ptr, w->reply_alloc_size},
         {"msg_type_offset", (uint64_t)ul->msg_type_offset + u32, w->reply_alloc_size},
-        {"hdr_target_name_offset", ul->hdr_target_name_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"hdr_eresult_offset", ul->hdr_eresult_offset, ANCHOR_MAX_STRUCT_OFFSET},
         {"hdr_flags_offset", ul->hdr_flags_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"tools_vec_elems_offset", ul->tools_vec_elems_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"tools_vec_count_offset", ul->tools_vec_count_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"map_nodes_offset", ul->map_nodes_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"map_count_offset", ul->map_count_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"map_node_stride", ul->map_node_stride, ANCHOR_MAX_STRIDE},
-        {"map_node_stride", ptr, ul->map_node_stride},
-        {"map_node_key_offset", (uint64_t)ul->map_node_key_offset + u32, ul->map_node_stride},
-        {"map_node_val_offset", (uint64_t)ul->map_node_val_offset + ptr, ul->map_node_stride},
+        {"map_node_key_offset", (uint64_t)ul->map_node_key_offset + u32, ANCHOR_MAX_STRIDE},
         {"mapping_name_offset", ul->mapping_name_offset, ANCHOR_MAX_STRUCT_OFFSET},
-        {"cpp_string_sso_flag_offset", (uint64_t)ul->cpp_string_sso_flag_offset + 1, ANCHOR_MAX_CPP_STRING_BYTES},
     };
     const char *layout_path = "anchors.compat_webui.unverified_layout";
     return check_extents(p, "anchors.compat_webui", reply, FIELD_COUNT(reply)) &&
@@ -508,15 +493,6 @@ bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_
     return ok;
 }
 
-/* Reads one candidate file of the folder; true when it parses and is for steamclient_uuid. */
-static bool candidate_matches(const char *dir, const char *name, const MachoUuid *steamclient_uuid, AnchorDB *out) {
-    char path[PATH_MAX];
-    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path)) return false;
-    char ignored[192];
-    return anchor_db_read_file(path, out, ignored, sizeof(ignored)) &&
-           macho_uuid_equal(&out->steamclient_uuid, steamclient_uuid);
-}
-
 static int compare_names(const void *a, const void *b) {
     return strcmp(*(const char *const *)a, *(const char *const *)b);
 }
@@ -548,35 +524,33 @@ static char **list_json_files(const char *dir, size_t *count) {
     return names;
 }
 
-bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
-                    size_t err_cap) {
+/* Reads one candidate file of the folder; true when it parses. */
+static bool read_candidate(const char *dir, const char *name, AnchorDB *out) {
+    char path[PATH_MAX];
+    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path)) return false;
+    char ignored[192];
+    return anchor_db_read_file(path, out, ignored, sizeof(ignored));
+}
+
+bool anchor_db_load_reference(const char *anchors_dir, AnchorDB *out, char *err, size_t err_cap) {
     memset(out, 0, sizeof(*out));
     size_t count = 0;
     char **names = list_json_files(anchors_dir, &count);
-    AnchorDB found = {0};
-    size_t matches = 0;
+    unsigned long long newest = 0;
     for (size_t i = 0; i < count; i++) {
         AnchorDB candidate;
-        if (candidate_matches(anchors_dir, names[i], steamclient_uuid, &candidate)) {
-            if (matches == 0) found = candidate;
-            matches++;
+        if (read_candidate(anchors_dir, names[i], &candidate)) {
+            /* The names are sorted, so of two files with one build the later one stays. */
+            unsigned long long build = strtoull(candidate.steam_build, NULL, 10);
+            if (!out->loaded || build >= newest) {
+                newest = build;
+                *out = candidate;
+                out->loaded = true;
+            }
         }
         free(names[i]);
     }
     free(names);
-    if (matches > 1) {
-        set_error(err, err_cap, "%s", "two anchor files for one steamclient.dylib");
-        return false;
-    }
-    if (matches == 0) {
-        char text[MACHO_UUID_TEXT_BYTES];
-        macho_uuid_format(steamclient_uuid, text);
-        if (err && err_cap > 0) {
-            snprintf(err, err_cap, "no anchor file in %s is for steamclient.dylib %s", anchors_dir, text);
-        }
-        return false;
-    }
-    found.validated = true;
-    *out = found;
-    return true;
+    if (!out->loaded) set_error(err, err_cap, "no usable anchor file in %s", anchors_dir);
+    return out->loaded;
 }

@@ -14,6 +14,12 @@ final class PrefixSlotsTests: XCTestCase {
     private func text(_ path: String) -> String? { FileSystem.readBytes(path).map { String(decoding: $0, as: UTF8.self) } }
     private func marker(_ dir: String) -> String? { text(FileSystem.join(dir, PrefixSlots.markerName)) }
 
+    func testTheLayoutOfACompatDataFolder() {
+        XCTAssertEqual(PrefixSlots.activePrefix(in: "/c/7"), "/c/7/pfx")
+        XCTAssertEqual(PrefixSlots.driveC(of: "/c/7/pfx"), "/c/7/pfx/drive_c")
+        XCTAssertEqual(PrefixSlots.paths(in: "/c/7"), ["/c/7/pfx.arm64", "/c/7/pfx.cx", "/c/7/pfx.new", "/c/7/pfx"])
+    }
+
     func testAPrefixWithoutAMarkerIsCx() throws {
         mkdir(prefix)
         XCTAssertEqual(try PrefixSlots.variant(of: prefix), .cx)

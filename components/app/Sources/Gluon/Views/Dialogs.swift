@@ -171,3 +171,159 @@ struct VariantChangeDialog: View {
         }
     }
 }
+
+/// Offers the runtime a game runs on, which a program of its Windows needs and which is not downloaded yet.
+struct ProgramRuntimeDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: ProgramRuntimeOffer
+
+    var body: some View {
+        Modal(width: 460) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("%@ uses %@, which is not downloaded yet.", offer.gameName, offer.variant.title))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("""
+                Programs in a game's Windows open with the same runtime as the game. \
+                Download it, then open the program again.
+                """)
+                    .font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                if let refusal = model.runtimeRefusal(offer.variant) {
+                    WarningLabel(text: Text(verbatim: refusal.message)).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Download") { model.acceptProgramRuntime(offer) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                        .disabled(model.runtimeRefusal(offer.variant) != nil)
+                }
+            }
+        }
+    }
+}
+
+/// Says a program did not open, with what the launcher last said and the log.
+struct ProgramFailedDialog: View {
+    @EnvironmentObject var model: AppModel
+    let failure: ProgramFailure
+
+    var body: some View {
+        Modal(width: 500) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: failure.heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: failure.message).font(.system(size: 13)).foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !failure.detail.isEmpty {
+                    Text(verbatim: failure.detail).font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Theme.text3).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button("Close") { model.closeProgramFailure(failure) }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Show log") { model.showProgramLog(failure) }
+                        .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+}
+
+/// Confirms a reset of a game's Windows, which goes to the Trash.
+struct GameResetDialog: View {
+    @EnvironmentObject var model: AppModel
+    let reset: GameReset
+
+    var body: some View {
+        Modal(width: 500) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: L("Reset %@'s Windows?", reset.gameName))
+                    .font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("""
+                The game's local saves and settings, and the programs installed in its Windows (such as its launcher), \
+                are removed. The next time the game starts, it builds its Windows again, as on the first run.
+                """).font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                Text("""
+                It goes to the Trash, so you can get it back. Games that use Steam Cloud get their saves back from \
+                the cloud on the next start.
+                """).font(.system(size: 13)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                WarningLabel(text: Text("""
+                Progress the game keeps only on this Mac is lost, unless you restore it from the Trash.
+                """)).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.presented = nil }
+                        .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+                    Button("Reset") { model.confirmReset(reset) }.buttonStyle(FilledButton(color: Theme.danger))
+                }
+            }
+        }
+    }
+}
+
+/// What the user has to do themselves for a game to work (ADR 0071): at the game's start, or to read again.
+struct GameTipsDialog: View {
+    @EnvironmentObject var model: AppModel
+    let offer: TipsOffer
+    let mode: TipsDialogMode
+
+    var body: some View {
+        Modal(width: 480) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: heading).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.text1)
+                    .fixedSize(horizontal: false, vertical: true)
+                GameTipList(tips: offer.tips)
+                if mode == .beforePlaying {
+                    Text("The game keeps starting meanwhile. You can read this again on the game's card in Home.")
+                        .font(.system(size: 12)).foregroundColor(Theme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    buttons
+                }
+            }
+        }
+    }
+
+    private var heading: String {
+        switch mode {
+        case .beforePlaying: return L("Before you play %@", offer.gameName)
+        case .reference: return L("Tips for %@", offer.gameName)
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        switch mode {
+        case .beforePlaying:
+            Button("Close") { model.closeTips(offer) }
+                .buttonStyle(OutlineButton()).keyboardShortcut(.cancelAction)
+            Button("Got it, don't show again") { model.dismissTips(offer) }
+                .buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+        case .reference:
+            Button("Close") { model.presented = nil }.buttonStyle(FilledButton()).keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+/// A game's tips, one per line.
+struct GameTipList: View {
+    let tips: [GameTip]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(tips, id: \.id) { tip in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lightbulb.fill").font(.system(size: 12)).foregroundColor(Theme.warn)
+                    Text(verbatim: L(tip.text)).font(.system(size: 13)).foregroundColor(Theme.text1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

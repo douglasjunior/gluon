@@ -20,6 +20,14 @@ public enum VariantResolver {
         /// The game requires what the runtime the rule `from` chose does not have.
         case required(RuntimeRequirement, from: Source)
 
+        /// The rule reads the environment, which for a game comes from its launch options.
+        var isEnvironment: Bool {
+            switch self {
+            case .runtimeRoot, .variable: return true
+            case .game, .quirk, .settings, .fallback, .required: return false
+            }
+        }
+
         /// The rule names a variant the user asked for, which is used or refused, never replaced.
         var isUsersWord: Bool {
             switch self {
@@ -93,13 +101,18 @@ public enum VariantResolver {
 
     // MARK: Pure decision
 
+    /// What the game requires of its runtime, for a caller that has no command line of the game: what its last start
+    /// recorded (`D3D12Routing.follow`).
+    public static func requirement(appId: String, game: GameState) -> RuntimeRequirement {
+        D3D12Routing.follow(game, env: [EnvKey.steamAppId: appId]).requirement
+    }
+
     /// The runtime a game runs on when the launcher is started without GLUON_RUNTIME_ROOT or GLUON_VARIANT: the
-    /// user's choice for the game, else `defaultFor`. What the game requires is what the launcher last recorded in
-    /// `game`.
+    /// user's choice for the game, else `defaultFor`, for the `requirement` of the game.
     public static func effective(appId: String, game: GameState, settings: GluonSettings,
                                  macOS: OperatingSystemVersion) -> WineVariant {
-        let picked = choices(appId: appId, game: game.variant, requirement: game.requirement, settings: settings,
-                             env: [:])
+        let picked = choices(appId: appId, game: game.variant, requirement: requirement(appId: appId, game: game),
+                             settings: settings, env: [:])
         return choose(picked, macOS: macOS).variant
     }
 
@@ -109,6 +122,14 @@ public enum VariantResolver {
                                   macOS: OperatingSystemVersion) -> WineVariant {
         let picked = choices(appId: appId, game: nil, requirement: requirement, settings: settings, env: [:])
         return choose(picked, macOS: macOS).variant
+    }
+
+    /// The runtime `resolution` runs on when the game's launch options chose it over what `effective` picks: an
+    /// environment rule named it, or the environment changed what Gluon alone would pick (GLUON_NO_QUIRKS).
+    static func launchOptionsVariant(_ resolution: Resolution, appId: String, game: GameState,
+                                     settings: GluonSettings, macOS: OperatingSystemVersion) -> WineVariant? {
+        let own = effective(appId: appId, game: game, settings: settings, macOS: macOS)
+        return resolution.source.isEnvironment || resolution.variant != own ? resolution.variant : nil
     }
 
     /// The choices that come from the game's files and the quirk table, which `effective`, `defaultFor` and `resolve`

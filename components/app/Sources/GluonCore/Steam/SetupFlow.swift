@@ -173,6 +173,7 @@ public struct SetupFlow {
     private func prepareGames(_ defaultVariant: WineVariant, _ out: Output,
                               _ onStep: ((InstallStep) -> Void)?) async throws {
         try requireInstalled(defaultVariant)
+        try await resetRecordsOfAnotherBuild(out)
         try await saveDefaultVariant(defaultVariant, out)
         onStep?(.legacyCompat)
         try await fetchLegacyCompatIfPossible(out)
@@ -197,6 +198,15 @@ public struct SetupFlow {
         guard setup.dryRun || runtimes.store.installed(variant) != nil else {
             throw SetupError("the \(variant.rawValue) runtime is not installed in "
                 + setup.paths.runtimeDir(variant).path)
+        }
+    }
+
+    /// Nothing is carried from one build to another: setting up over another build's install starts over (ADR 0077).
+    private func resetRecordsOfAnotherBuild(_ out: Output) async throws {
+        guard setup.needsSetupAgain() else { return }
+        out.heading("Resetting what another version of Gluon saved")
+        try await perform("remove " + setup.records.map(\.path).joined(separator: " and "), out) {
+            try setup.removeRecords()
         }
     }
 

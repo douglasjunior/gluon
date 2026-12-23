@@ -60,7 +60,7 @@ Proton's Wine patches, fsync/esync, the build system and the Steam Linux Runtime
 | Overlay shim | Makes the Steam overlay (Shift+Tab, FPS counter) see D3DMetal 4 / HDR frames; loaded by the overlay loader via `GLUON_OVERLAY_SHIM` (set by the launcher) | Gluon `components/overlay-shim` ([ADR 0027](adr/0027-own-overlay-shim.md)), built into `lib/libgluon_overlay_shim.dylib` |
 | Overlay loader | Brings Steam's overlay libraries, Gluon's GL fix and the shim into the game's process, with or without Steamworks | Gluon `components/overlay-loader` ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md)), built into `lib/libgluon_overlay_loader.dylib` |
 | Enabler dylib | Enables Steam Play in macOS Steam.app, registers the "Gluon" tool, serves `CompatManager` WebUI routes | Gluon `components/enabler` ([ADR 0028](adr/0028-own-enabler.md)) with Dobby, built into `lib/libgluon_enabler.dylib` |
-| `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`), plus prefix setup and backend selection | Rewritten, Proton design |
+| `gluon` launcher | Native Swift rewrite (`components/launcher`) of Proton's `proton` script: only the verbs Steam uses (`waitforexitandrun`, `run`, `runinprefix`, `getcompatpath`, `getnativepath`) and `runprogram`, which only Gluon.app uses to open another program in a game's prefix ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)), plus prefix setup and backend selection | Rewritten, Proton design |
 | Manifests | `compatibilitytool.vdf` (display name "Gluon"), `toolmanifest.vdf`, in the tool | Rewritten for Gluon |
 | Valve's legacycompat files | `Steam.dll`, `steamclient.dll` and `steamclient64.dll`, which games with Steam DRM load and check, and `SteamService.exe`, which reads CEG executables' DRM GUIDs for Steam; never shipped, fetched on the user's Mac | Fetched from Valve ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md), [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)), see "Valve's legacycompat files" below |
 | Test samples | D3D9/D3D11/D3D12 offscreen readback tests, text metrics and media decoding checks, mingw-w64 | Rewritten (`tests/samples/`) |
@@ -94,10 +94,11 @@ The variant is a launcher input, not a build option of it: `VariantResolver` pic
 (`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime; only a launch argument makes
 Direct3D 12 a requirement), and a pick the user did not make that does not satisfy it (`WineVariant.satisfies`, over
 `supportsD3D12` and `supportsD3DMetal`) is replaced by the first runtime that does and runs on this macOS, so the rule
-follows the properties when `arm64` gains Direct3D 12. The launcher records the requirement in the game's file so that
-Gluon.app resolves the same runtime for its labels and menus. `GLUON_RUNTIME_ROOT` forces a runtime directory
-(`smoke.sh`, `bench.sh`). A game has one prefix per variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud
-keeps working, and the others are parked as `pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
+follows the properties when `arm64` gains Direct3D 12. The launcher records what each start of the game decided
+(`requirement` and the facts beside it) in the game's file, so that Gluon.app resolves the same runtime for its labels,
+menus and programs. `GLUON_RUNTIME_ROOT` forces a runtime directory (`smoke.sh`, `bench.sh`). A game has one prefix per
+variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud keeps working, and the others are parked as
+`pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
 along, finishing a swap a stopped launch left half done. While a game runs, the launcher holds `RuntimeLock` (shared) on
 its runtime and Gluon.app takes it exclusively to update or remove one, so neither replaces what the other uses. The
 GPTK imported by the user lives in `<app support>/gptk` for every runtime.
@@ -135,15 +136,29 @@ d3d10_1 stay in `lib/wine/`. Dependencies are pinned in `sbom.cdx.json` and git 
 
 ## Per-game quirks
 
-The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed
-by Steam app id: environment defaults (an exported variable wins) and optionally `exe_replace` (the requested program is
-replaced by the first existing candidate relative to its directory, extra args are kept, cwd becomes the new exe's
-directory, and the swap is a notice at the top of `last-run.log`). The table owns nothing else. After it, `D3D12Routing`
+The table is `Quirks.table` in `components/launcher/Sources/GluonKit/Environment/Quirks.swift`, keyed by Steam app id.
+An entry can hold:
+
+- environment defaults (an exported variable wins);
+- `exe_replace`: the requested program is replaced by the first existing candidate relative to its directory, extra args
+  are kept, the working directory becomes the new exe's, and the swap is a notice at the top of `last-run.log`;
+- a runtime variant;
+- on the `arm64` variant, FEX options for single programs of the game, written as FEX app configs under
+  `~/Library/Caches/gluon/fex/<appid>/`, which `FEX_APP_CONFIG_LOCATION` names
+  ([ADR 0066](adr/0066-per-program-fex-options-from-quirks.md));
+- `arguments`: switches appended to the game's command line by `waitforexitandrun` only, each skipped when the user's
+  launch arguments already carry it in any case, and noted in the log;
+- `tips`: what only the user can do for the game ([CONFIGURATION.md](CONFIGURATION.md#per-game-tips)).
+
+The table owns nothing else. After it, `D3D12Routing`
 (a separate launch step) runs automatic D3D12 detection (`D3D12Detector.finding`) when `GLUON_D3D11` is still unset and
 sets it to `d3dmetal` for D3D12 titles; its outcome (`notRouted`, `routed(finding)`, or `preset` when `GLUON_D3D11`
 already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a launch argument requires Direct3D 12,
 one from the install's files nothing), which the runtime choice and the failed-run offer take. The game's own arguments
-decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)).
+decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). What
+runs beside the game for it, a program of its Windows ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md))
+and Steam's install script evaluator ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)),
+follows what the game's last start recorded (`D3D12Routing.follow`).
 `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:

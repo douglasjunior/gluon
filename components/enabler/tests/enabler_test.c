@@ -1,3 +1,4 @@
+#include "core/crash_guard.h"
 #include "core/enabler_config.h"
 #include "core/enabler_io.h"
 #include "core/enabler_process.h"
@@ -37,11 +38,31 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* The anchor file shipped for the Steam build Gluon is validated on; tests parse it as the reference input. */
-#define SHIPPED_STEAMCLIENT_UUID "4313D74A-9684-3612-97C2-2C05A01D8EDF"
+/* anchors/ holds one file, the reference of the newest tested Steam build. Tests take its name, build and UUID from
+ * it, so that replacing it for another build needs no change here. */
+#define SHIPPED_ANCHORS_DIR GLUON_ENABLER_DIR "/anchors"
+
+/* The number of files in anchors/, dot files aside; name gets the last one read. */
+static size_t shipped_anchor_files(char *name, size_t cap) {
+    DIR *d = opendir(SHIPPED_ANCHORS_DIR);
+    GLUON_ASSERT(d != NULL);
+    size_t count = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(name, cap, "%s", e->d_name);
+        count++;
+    }
+    closedir(d);
+    return count;
+}
 
 static char *read_shipped_anchor_file(void) {
-    return enabler_read_file_bounded(GLUON_ENABLER_DIR "/anchors/1797451042.json", 1024 * 1024, NULL);
+    char name[256];
+    GLUON_ASSERT(shipped_anchor_files(name, sizeof(name)) == 1);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%s", SHIPPED_ANCHORS_DIR, name);
+    return enabler_read_file_bounded(path, 1024 * 1024, NULL);
 }
 
 static void load_shipped_anchors(AnchorDB *db) {
@@ -49,7 +70,7 @@ static void load_shipped_anchors(AnchorDB *db) {
     GLUON_ASSERT(json != NULL);
     char err[192];
     GLUON_ASSERT(anchor_db_parse_json(json, db, err, sizeof(err)));
-    db->validated = true;
+    db->loaded = true;
     free(json);
 }
 
@@ -789,6 +810,16 @@ static void assert_key_value_rejected(const char *base_json, const char *key, co
     free(copy);
 }
 
+static void test_anchors_folder_holds_one_file_named_after_its_build(void) {
+    char name[256];
+    GLUON_ASSERT(shipped_anchor_files(name, sizeof(name)) == 1);
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    char expected[sizeof(db.steam_build) + sizeof(".json")];
+    snprintf(expected, sizeof(expected), "%s.json", db.steam_build);
+    GLUON_ASSERT(strcmp(name, expected) == 0);
+}
+
 static void test_anchor_db_valid_load(void) {
     char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
@@ -796,14 +827,13 @@ static void test_anchor_db_valid_load(void) {
     char err[192];
     GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
 
-    GLUON_ASSERT(db.schema_version == 5);
+    GLUON_ASSERT(db.schema_version == 6);
     GLUON_ASSERT(db.native_build_check.platform_string_count == 2 && db.native_build_check.build_string_count == 2);
     GLUON_ASSERT(strcmp(db.native_build_check.build_strings[0], "macosapplesilicon") == 0);
     GLUON_ASSERT(db.native_build_check.tracking_string_count == 2);
     char uuid_text[MACHO_UUID_TEXT_BYTES];
     macho_uuid_format(&db.steamclient_uuid, uuid_text);
-    GLUON_ASSERT(strcmp(uuid_text, SHIPPED_STEAMCLIENT_UUID) == 0);
-    GLUON_ASSERT(strcmp(db.steam_build, "1797451042") == 0);
+    GLUON_ASSERT(strstr(json, uuid_text) != NULL && strstr(json, db.steam_build) != NULL);
     GLUON_ASSERT(strcmp(db.compat_enable.string, "CCompatManager::BIsCompatibilityToolEnabled") == 0);
     GLUON_ASSERT(db.compat_enable.prologue_scan_back == 256);
     GLUON_ASSERT(strcmp(db.compat_webui.tool_name_field, "sName") == 0);
@@ -819,8 +849,8 @@ static void test_anchor_db_valid_load(void) {
     free(json);
 
     AnchorDB fb;
-    GLUON_ASSERT(!anchor_db_find("/nonexistent/anchors", &db.steamclient_uuid, &fb, err, sizeof(err)));
-    GLUON_ASSERT(!fb.validated);
+    GLUON_ASSERT(!anchor_db_load_reference("/nonexistent/anchors", &fb, err, sizeof(err)));
+    GLUON_ASSERT(!fb.loaded);
 }
 
 static void test_anchor_db_missing_keys_and_arch(void) {
@@ -829,10 +859,8 @@ static void test_anchor_db_missing_keys_and_arch(void) {
 
     AnchorDB bad;
     char err[192];
-    GLUON_ASSERT(
-        !anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
-    GLUON_ASSERT(
-        !anchor_db_parse_json("{\"schema_version\":5,\"steam_build\":\"1797451042\"}", &bad, err, sizeof(err)));
+    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1000\"}", &bad, err, sizeof(err)));
+    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":6,\"steam_build\":\"1000\"}", &bad, err, sizeof(err)));
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "platform_strings");
     assert_missing_key_fails(json, "tracking_strings");
@@ -840,9 +868,9 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     assert_missing_key_fails(json, "build_caller_scan_back");
     assert_missing_key_fails(json, "hdr_flags_mask");
     assert_missing_key_fails(json, "vtable_dtor_slot");
-    assert_missing_key_fails(json, "tools_vec_elems_offset");
+    assert_missing_key_fails(json, "map_node_key_offset");
     assert_missing_key_fails(json, "specify_priority");
-    assert_missing_key_fails(json, "cpp_string_sso_flag_offset");
+    assert_missing_key_fails(json, "vtable_dtor_slot");
     assert_missing_key_fails(json, "replacement");
     assert_missing_key_fails(json, "tool_name_field");
     assert_missing_key_fails(json, "tool_display_name_field");
@@ -910,17 +938,13 @@ static void test_anchor_db_unverified_layout_bounds(void) {
     GLUON_ASSERT(json != NULL);
 
     assert_key_value_rejected(json, "req_msg_stack_size", "513");
-    assert_key_value_rejected(json, "req_invalid_offset", "288");
-    assert_key_value_rejected(json, "msg_header_offset", "92");
     assert_key_value_rejected(json, "msg_type_offset", "93");
     assert_key_value_rejected(json, "msg_body_vec_offset", "92");
     /* offset 80 + 32 bytes overruns the 96-byte reply allocation. */
     assert_key_value_rejected(json, "msg_body_vec_bytes", "32");
-    assert_key_value_rejected(json, "map_node_stride", "4");
-    assert_key_value_rejected(json, "map_node_val_offset", "20");
+    assert_key_value_rejected(json, "map_node_key_offset", "4096");
     assert_key_value_rejected(json, "vtable_type_name_slot", "16");
     assert_key_value_rejected(json, "vtable_serialize_slot", "2");
-    assert_key_value_rejected(json, "cpp_string_sso_flag_offset", "64");
 
     free(json);
 }
@@ -934,7 +958,7 @@ static void test_large_anchor_json(void) {
     char tmp_dir[] = GLUON_TEST_TMP "/anchor-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
     char anchor_path[256];
-    snprintf(anchor_path, sizeof(anchor_path), "%s/1797451042.json", tmp_dir);
+    snprintf(anchor_path, sizeof(anchor_path), "%s/reference.json", tmp_dir);
     FILE *f = fopen(anchor_path, "w");
     GLUON_ASSERT(f != NULL);
     fprintf(f, "{\"padding\":\"");
@@ -943,17 +967,11 @@ static void test_large_anchor_json(void) {
     fclose(f);
     free(base_json);
 
-    MachoUuid shipped, other;
-    GLUON_ASSERT(macho_uuid_parse(SHIPPED_STEAMCLIENT_UUID, &shipped));
-    memset(&other, 0x11, sizeof(other));
     AnchorDB db;
     char err[192];
-    GLUON_ASSERT(anchor_db_find(tmp_dir, &shipped, &db, err, sizeof(err)));
-    GLUON_ASSERT(db.validated);
+    GLUON_ASSERT(anchor_db_load_reference(tmp_dir, &db, err, sizeof(err)));
+    GLUON_ASSERT(db.loaded);
     GLUON_ASSERT(db.compat_enable.prologue_scan_back == 256);
-
-    GLUON_ASSERT(!anchor_db_find(tmp_dir, &other, &db, err, sizeof(err)));
-    GLUON_ASSERT(!db.validated);
 
     unlink(anchor_path);
     rmdir(tmp_dir);
@@ -969,6 +987,7 @@ typedef struct {
     uint64_t dispatch_vm, recvpkt_vm, broadcast_vm, specify_vm, async_send_vm, terminate_vm;
     uint64_t flag_load_vm, flag_spare_vm; /* the ldrb of the flag, and a nop after it */
     uint64_t tools_vec_add_vm;            /* the add that addresses m_vecCompatTools */
+    uint64_t dispatch_reads_vm, map_call_vm, map_validator_vm;
     uint64_t tool_validator_vm, tool_decoy_vm,
         tool_loop_vm;       /* the element validator, a validator of sName only, the loop */
     uint64_t tool_spare_vm; /* a nop outside every function */
@@ -980,7 +999,8 @@ enum {
     SYNTH_DECOY_INDEX = 270,
     SYNTH_VALIDATOR_INDEX = 300,
     SYNTH_LOOP_INDEX = 330,
-    SYNTH_SPARE_INDEX = 400
+    SYNTH_SPARE_INDEX = 400,
+    SYNTH_MAP_VALIDATOR_INDEX = 430
 };
 
 static void patch_insn(const SyntheticSteamclient *s, uint64_t vm, uint32_t insn) {
@@ -1113,6 +1133,10 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     code[idx++] = 0x52800c00u; /* mov w0, #96 */
     code[idx] = insn_bl(base + idx * 4, stub_fn);
     idx++;
+    size_t dispatch_reads = idx;
+    memcpy(code + idx, k_dispatch_read_insns, sizeof(k_dispatch_read_insns));
+    code[idx + DISPATCH_LOOKUP_BL] = insn_bl(base + (idx + DISPATCH_LOOKUP_BL) * 4, stub_fn);
+    idx += sizeof(k_dispatch_read_insns) / sizeof(k_dispatch_read_insns[0]);
     code[idx++] = 0xd65f03c0u;
 
     /* 5. RecvPkt, Broadcast, Specify, AsyncSend */
@@ -1173,7 +1197,13 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
     code[idx] = insn_add_imm(0, 0, (uint32_t)(svm[9] & 0xfff));
     idx++;
     code[idx++] = insn_add_imm(0, 19, 1016);
+    uint64_t map_call_vm = base + idx * 4;
+    code[idx] = insn_bl(map_call_vm, base + SYNTH_MAP_VALIDATOR_INDEX * 4);
+    idx++;
     code[idx++] = 0xd65f03c0u;
+    memcpy(code + SYNTH_MAP_VALIDATOR_INDEX, k_map_validator_insns, sizeof(k_map_validator_insns));
+    code[SYNTH_MAP_VALIDATOR_INDEX + MAP_VALIDATOR_ELEMENT_BL] =
+        insn_bl(base + (SYNTH_MAP_VALIDATOR_INDEX + MAP_VALIDATOR_ELEMENT_BL) * 4, stub_fn);
 
     /* 7. Terminate: step_func -> bl action_fn -> mov w8,#2000 -> b term_fn */
     uint64_t term_vm = base + (idx + 20) * 4;
@@ -1216,6 +1246,9 @@ static void build_synthetic_steamclient(SyntheticSteamclient *s) {
         .flag_load_vm = flag_load_vm,
         .flag_spare_vm = flag_spare_vm,
         .tools_vec_add_vm = tools_vec_add_vm,
+        .dispatch_reads_vm = base + dispatch_reads * 4,
+        .map_call_vm = map_call_vm,
+        .map_validator_vm = base + SYNTH_MAP_VALIDATOR_INDEX * 4,
         .tool_validator_vm = tools.tool_validator_vm,
         .tool_decoy_vm = tools.tool_decoy_vm,
         .tool_loop_vm = tools.tool_loop_vm,
@@ -1296,6 +1329,76 @@ static void test_locate_compat_webui_finds_routes_and_offsets(void) {
     /* Read from the code that names each field and from the validator of the tool entries and its loop. */
     GLUON_ASSERT(loc.tools_vec_offset == 800 && loc.mappings_map_offset == 1016);
     GLUON_ASSERT(loc.tool_entry_stride == 320 && loc.tool_name_offset == 72 && loc.tool_display_name_offset == 88);
+}
+
+static void test_locate_compat_webui_reads_the_message_and_container_layouts(void) {
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    CompatWebuiLoc loc;
+    GLUON_ASSERT(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc) == NULL);
+    /* From the dispatcher: the request's invalid flag and header, and the target name it looks the handler up by. */
+    GLUON_ASSERT(loc.req_invalid_offset == 27 && loc.msg_header_offset == 48);
+    GLUON_ASSERT(loc.hdr_target_name_offset == 64 && loc.cpp_string_sso_flag_offset == 23);
+    /* From the validator of the tool vector and its loop, and from the validator of the mapping map. */
+    GLUON_ASSERT(loc.tools_vec_elems_offset == 0 && loc.tools_vec_count_offset == 16);
+    GLUON_ASSERT(loc.map_nodes_offset == 48 && loc.map_count_offset == 72);
+    GLUON_ASSERT(loc.map_node_stride == 24 && loc.map_node_val_offset == 8);
+
+    /* The values are the code's: other encodings give other values. */
+    patch_insn(&s, s.tool_loop_vm + TOOL_LOOP_ELEMS_LOAD * 4, insn_ldr(true, 8, 20, 8));
+    GLUON_ASSERT(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc) == NULL);
+    GLUON_ASSERT(loc.tools_vec_elems_offset == 8);
+}
+
+/* Replaces the instruction index of the code at vm, expects compat_webui to fail for reason, and restores the image. */
+static void expect_webui_failure(SyntheticSteamclient *s, uint64_t vm, size_t index, uint32_t insn,
+                                 const char *reason) {
+    patch_insn(s, vm + index * 4, insn);
+    CompatWebuiLoc loc;
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s->image, &s->db.compat_webui, &loc), reason));
+    build_synthetic_steamclient(s);
+}
+
+static void test_locate_compat_webui_rejects_message_layouts_it_cannot_read(void) {
+    const uint32_t nop = 0xd503201fu;
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+    const uint64_t vm = s.dispatch_reads_vm;
+
+    /* No test of the invalid flag, no load of the header from the request, or no lookup by the name. */
+    expect_webui_failure(&s, vm, DISPATCH_INVALID_TBNZ, nop, "request layout not found");
+    expect_webui_failure(&s, vm, DISPATCH_HEADER_LOAD, nop, "request layout not found");
+    expect_webui_failure(&s, vm, DISPATCH_LOOKUP_ARG, nop, "request layout not found");
+    /* Two strings that keep their short flag in different bytes. */
+    expect_webui_failure(&s, vm, DISPATCH_OTHER_SSO, 0x39c05828u /* ldrsb w8, [x1, #0x16] */,
+                         "request layout is ambiguous");
+    /* A header beyond the request object. */
+    expect_webui_failure(&s, vm, DISPATCH_HEADER_LOAD, insn_ldr(true, 20, 31, 32 + 288),
+                         "request layout is inconsistent");
+}
+
+static void test_locate_compat_webui_rejects_containers_it_cannot_read(void) {
+    const uint32_t nop = 0xd503201fu;
+    SyntheticSteamclient s;
+    build_synthetic_steamclient(&s);
+
+    expect_webui_failure(&s, s.tool_loop_vm, TOOL_LOOP_ELEMS_LOAD, nop, "tool vector layout not found");
+    expect_webui_failure(&s, s.tool_loop_vm, TOOL_LOOP_COUNT_LOAD, nop, "tool vector layout not found");
+    /* A second count at another offset. */
+    expect_webui_failure(&s, s.tool_loop_vm, TOOL_LOOP_INDEX_ZERO, insn_ldr(false, 9, 20, 0x14),
+                         "tool vector layout is ambiguous");
+
+    expect_webui_failure(&s, s.map_call_vm, 0, nop, "mapping validator not found");
+    expect_webui_failure(&s, s.map_validator_vm, MAP_VALIDATOR_NODES_LOAD, nop, "mapping layout not found");
+    expect_webui_failure(&s, s.map_validator_vm, MAP_VALIDATOR_COUNT_RELOAD, insn_ldr(false, 8, 20, 0x4c),
+                         "mapping layout is ambiguous");
+    /* A value that does not fit in the node, and a key (from the anchor file) that does not. */
+    expect_webui_failure(&s, s.map_validator_vm, MAP_VALIDATOR_STRIDE_ADD, insn_add_imm(23, 23, 12),
+                         "mapping layout is inconsistent");
+    s.db.compat_webui.unverified_layout.map_node_key_offset = 24;
+    CompatWebuiLoc loc;
+    GLUON_ASSERT(failed_with(steamclient_locate_compat_webui(&s.image, &s.db.compat_webui, &loc),
+                             "mapping layout is inconsistent"));
 }
 
 static void test_locate_compat_webui_rejects_fields_it_cannot_read(void) {
@@ -1387,6 +1490,12 @@ static void test_locate_all_fills_the_features_of_the_synthetic_steamclient(void
     steamclient_locate_all(&s.image, &s.db, &ctx);
     GLUON_ASSERT(!ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
                  !ctx.terminate.failure);
+
+    /* The Compatibility page's locator finding nothing takes nothing else with it. */
+    snprintf(s.db.compat_webui.dispatch_string, sizeof(s.db.compat_webui.dispatch_string), "not in the binary");
+    steamclient_locate_all(&s.image, &s.db, &ctx);
+    GLUON_ASSERT(ctx.compat_webui.failure != NULL);
+    GLUON_ASSERT(!ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.terminate.failure);
 }
 
 /* A value the anchor file states must match the code; a mismatch means a different Steam build. */
@@ -2728,15 +2837,25 @@ static void test_webpatch_not_failed_when_an_anchor_has_a_gated_and_an_ungated_o
     GLUON_ASSERT(webpatch_tracker_on_script(&t, seen, patched) == WEBPATCH_PENDING);
 }
 
-/* Synthetic Steam objects laid out with the shipped anchor file's offsets. */
+static const CompatToolsLayout k_test_tools_layout = {.vec_offset = 800,
+                                                      .elems_offset = 0,
+                                                      .count_offset = 16,
+                                                      .entry_stride = 320,
+                                                      .name_offset = 72,
+                                                      .display_name_offset = 88};
+static const CompatMappingsLayout k_test_mappings_layout = {.map_offset = 1016,
+                                                            .nodes_offset = 48,
+                                                            .count_offset = 72,
+                                                            .node_stride = 24,
+                                                            .key_offset = 0,
+                                                            .val_offset = 8,
+                                                            .name_offset = 0};
+
+/* Synthetic Steam objects laid out as the locator reads Steam's code. */
 static void test_compat_layout_reads_tools_and_mappings(void) {
-    AnchorDB db;
-    load_shipped_anchors(&db);
-    const CompatWebuiAnchor *w = &db.compat_webui;
-    const CompatWebuiUnverifiedLayout *l = &w->unverified_layout;
     static uint64_t manager[1024], tools[256], nodes[64], mapping_default[8], mapping_game[8];
-    const CompatToolsLayout tl = {.vec_offset = 800, .entry_stride = 320, .name_offset = 72, .display_name_offset = 88};
-    const uint32_t mappings_map_offset = 1016;
+    const CompatToolsLayout tl = k_test_tools_layout;
+    const CompatMappingsLayout l = k_test_mappings_layout;
 
     uint8_t *tool0 = (uint8_t *)tools;
     uint8_t *tool1 = tool0 + tl.entry_stride;
@@ -2744,48 +2863,46 @@ static void test_compat_layout_reads_tools_and_mappings(void) {
     *(const char **)(tool0 + tl.display_name_offset) = "Gluon";
     *(const char **)(tool1 + tl.name_offset) = "proton_9";
     uint8_t *vec = (uint8_t *)manager + tl.vec_offset;
-    *(void **)(vec + l->tools_vec_elems_offset) = tools;
-    *(int32_t *)(vec + l->tools_vec_count_offset) = 2;
+    *(void **)(vec + tl.elems_offset) = tools;
+    *(int32_t *)(vec + tl.count_offset) = 2;
 
-    *(const char **)((uint8_t *)mapping_default + l->mapping_name_offset) = "gluon_proton";
-    *(const char **)((uint8_t *)mapping_game + l->mapping_name_offset) = "proton_9";
+    *(const char **)((uint8_t *)mapping_default + l.name_offset) = "gluon_proton";
+    *(const char **)((uint8_t *)mapping_game + l.name_offset) = "proton_9";
     uint8_t *node0 = (uint8_t *)nodes;
-    uint8_t *node1 = node0 + l->map_node_stride;
-    *(uint32_t *)(node0 + l->map_node_key_offset) = 0;
-    *(void **)(node0 + l->map_node_val_offset) = mapping_default;
-    *(uint32_t *)(node1 + l->map_node_key_offset) = 292030;
-    *(void **)(node1 + l->map_node_val_offset) = mapping_game;
-    uint8_t *map = (uint8_t *)manager + mappings_map_offset;
-    *(void **)(map + l->map_nodes_offset) = nodes;
-    *(int32_t *)(map + l->map_count_offset) = 2;
+    uint8_t *node1 = node0 + l.node_stride;
+    *(uint32_t *)(node0 + l.key_offset) = 0;
+    *(void **)(node0 + l.val_offset) = mapping_default;
+    *(uint32_t *)(node1 + l.key_offset) = 292030;
+    *(void **)(node1 + l.val_offset) = mapping_game;
+    uint8_t *map = (uint8_t *)manager + l.map_offset;
+    *(void **)(map + l.nodes_offset) = nodes;
+    *(int32_t *)(map + l.count_offset) = 2;
 
     char name[64];
-    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, &l, 0, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "gluon_proton") == 0);
-    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 292030, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, &l, 292030, name, sizeof(name));
     GLUON_ASSERT(strcmp(name, "proton_9") == 0);
-    compat_webui_layout_mapped_tool(manager, mappings_map_offset, l, 1, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, &l, 1, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
 
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, l, "gluon_proton", "proton_9", entries, 4) == 2);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, "gluon_proton", "proton_9", entries, 4) == 2);
     GLUON_ASSERT(entries[0].is_default && !entries[0].is_active && strcmp(entries[0].display_name, "Gluon") == 0);
     GLUON_ASSERT(!entries[1].is_default && entries[1].is_active && strcmp(entries[1].display_name, "proton_9") == 0);
 }
 
 static void test_compat_layout_survives_bad_pointers(void) {
-    AnchorDB db;
-    load_shipped_anchors(&db);
-    const CompatWebuiAnchor *w = &db.compat_webui;
     static uint64_t manager[1024]; /* every pointer inside is NULL */
-    const CompatToolsLayout tl = {.vec_offset = 800, .entry_stride = 320, .name_offset = 72, .display_name_offset = 88};
+    const CompatToolsLayout tl = k_test_tools_layout;
+    const CompatMappingsLayout l = k_test_mappings_layout;
     char name[64];
-    compat_webui_layout_mapped_tool(NULL, 1016, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(NULL, &l, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
-    compat_webui_layout_mapped_tool(manager, 1016, &w->unverified_layout, 0, name, sizeof(name));
+    compat_webui_layout_mapped_tool(manager, &l, 0, name, sizeof(name));
     GLUON_ASSERT(name[0] == '\0');
     CompatToolEntry entries[4];
-    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, &w->unverified_layout, "", "", entries, 4) == 0);
+    GLUON_ASSERT(compat_webui_layout_tools(manager, &tl, "", "", entries, 4) == 0);
 }
 
 static void test_compat_layout_reads_short_and_long_tagged_strings(void) {
@@ -2834,13 +2951,33 @@ static void test_env_filter(void) {
 }
 
 static void test_status_line_format(void) {
-    char line[256];
-    int n = enabler_format_feature_line(line, sizeof(line), "compat_enable", "ok", "1797451042", "hooked",
+    EnablerSteamBuild tested = {
+        .reference_build = "1000", .tested = true, .steamclient_uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"};
+    char line[512];
+    int n = enabler_format_feature_line(line, sizeof(line), "compat_enable", "ok", &tested, "hooked",
                                         "2026-12-06T00:00:00Z");
     GLUON_ASSERT(n > 0);
     GLUON_ASSERT(strcmp(line, "{\"source\":\"enabler\",\"event\":\"feature\",\"feature\":\"compat_enable\","
-                              "\"state\":\"ok\",\"steam_build\":\"1797451042\",\"detail\":\"hooked\","
+                              "\"state\":\"ok\",\"reference_build\":\"1000\",\"tested\":true,"
+                              "\"detail\":\"hooked\",\"time\":\"2026-12-06T00:00:00Z\"}\n") == 0);
+
+    EnablerSteamBuild untested = tested;
+    untested.tested = false;
+    n = enabler_format_start_line(line, sizeof(line), "steam_osx", &untested, "2026-12-06T00:00:00Z");
+    GLUON_ASSERT(n > 0);
+    GLUON_ASSERT(strcmp(line, "{\"source\":\"enabler\",\"event\":\"start\",\"process\":\"steam_osx\","
+                              "\"reference_build\":\"1000\",\"tested\":false,"
+                              "\"steamclient_uuid\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\","
                               "\"time\":\"2026-12-06T00:00:00Z\"}\n") == 0);
+
+    /* A binary whose UUID could not be read is neither: it is not reported as untested. */
+    EnablerSteamBuild unidentified = untested;
+    unidentified.steamclient_uuid[0] = '\0';
+    n = enabler_format_feature_line(line, sizeof(line), "compat_enable", "ok", &unidentified, "hooked",
+                                    "2026-12-06T00:00:00Z");
+    GLUON_ASSERT(n > 0 && strstr(line, "\"reference_build\":\"1000\",\"tested\":null,") != NULL);
+    n = enabler_format_start_line(line, sizeof(line), "steam_osx", &unidentified, "2026-12-06T00:00:00Z");
+    GLUON_ASSERT(n > 0 && strstr(line, "\"tested\":null,\"steamclient_uuid\":\"\",") != NULL);
 }
 
 /* ---- steamclient identity and anchor file lookup ----------------------------------------------------------------- */
@@ -2962,6 +3099,308 @@ static void write_bytes(const char *path, const void *data, size_t len) {
     fclose(f);
 }
 
+/* ---- crash guard --------------------------------------------------------------------------------------------------
+ */
+
+static void remove_dir_files(const char *dir);
+
+enum {
+    DUMP_BYTES = 256,
+    DUMP_TIMESTAMP_AT = 20,
+    DUMP_DIRECTORY_AT = 32,
+    DUMP_MISC_AT = 96,
+    DUMP_EXCEPTION_AT = 160,
+    DUMP_MISC_BYTES = 24,
+    DUMP_EXCEPTION_BYTES = 32,
+    DUMP_STREAM_MISC = 15,
+    DUMP_STREAM_EXCEPTION = 6,
+    DUMP_STREAM_OTHER = 3,
+};
+
+static const CrashGuardProcess k_crashed_process = {.pid = 99999999, .start = 1000000};
+
+/* A minidump of process written after seconds: a header, a directory of a misc info stream (the process id and start
+ * time) and, for a crash, an exception stream. */
+static void make_dump(uint8_t *dump, CrashGuardProcess process, uint32_t after, bool crash) {
+    memset(dump, 0, DUMP_BYTES);
+    memcpy(dump, "MDMP", 4);
+    put_u32_le(dump + 8, 2);
+    put_u32_le(dump + 12, DUMP_DIRECTORY_AT);
+    put_u32_le(dump + DUMP_TIMESTAMP_AT, process.start + after);
+    uint8_t *entry = dump + DUMP_DIRECTORY_AT;
+    put_u32_le(entry, DUMP_STREAM_MISC);
+    put_u32_le(entry + 4, DUMP_MISC_BYTES);
+    put_u32_le(entry + 8, DUMP_MISC_AT);
+    put_u32_le(entry + 12, crash ? DUMP_STREAM_EXCEPTION : DUMP_STREAM_OTHER);
+    put_u32_le(entry + 16, DUMP_EXCEPTION_BYTES);
+    put_u32_le(entry + 20, DUMP_EXCEPTION_AT);
+    put_u32_le(dump + DUMP_MISC_AT, DUMP_MISC_BYTES);
+    put_u32_le(dump + DUMP_MISC_AT + 4, 3); /* the pid and the times are present */
+    put_u32_le(dump + DUMP_MISC_AT + 8, process.pid);
+    put_u32_le(dump + DUMP_MISC_AT + 12, process.start);
+}
+
+/* A folder under the test folder; its files' modification times are now, after k_crashed_process started. */
+static void make_dumps_dir(char *dir) {
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+}
+
+static void write_dump(const char *dir, const char *name, const uint8_t *dump, size_t len) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    write_bytes(path, dump, len);
+}
+
+static bool crash_in_dump(const uint8_t *dump, size_t len) {
+    char dir[] = GLUON_TEST_TMP "/dumps-test.XXXXXX";
+    make_dumps_dir(dir);
+    write_dump(dir, "crash_1.dmp", dump, len);
+    bool crashed = crash_guard_has_crash(dir, k_crashed_process);
+    remove_dir_files(dir);
+    return crashed;
+}
+
+static void test_crash_guard_counts_only_a_crash_dump_of_that_process(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    GLUON_ASSERT(crash_in_dump(dump, sizeof(dump)));
+
+    /* A failed assertion writes a dump without an exception stream. */
+    make_dump(dump, k_crashed_process, 16, false);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    CrashGuardProcess other = k_crashed_process;
+    other.pid++;
+    make_dump(dump, other, 16, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    other = k_crashed_process;
+    other.start++; /* the pid, used again */
+    make_dump(dump, other, 16, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    /* Written before the process started, or long after. */
+    make_dump(dump, k_crashed_process, 0, true);
+    put_u32_le(dump + DUMP_TIMESTAMP_AT, k_crashed_process.start - 1);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    make_dump(dump, k_crashed_process, CRASH_GUARD_WINDOW_SECONDS, true);
+    GLUON_ASSERT(crash_in_dump(dump, sizeof(dump)));
+    make_dump(dump, k_crashed_process, CRASH_GUARD_WINDOW_SECONDS + 1, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    /* Misc info that does not state the start time. */
+    make_dump(dump, k_crashed_process, 16, true);
+    put_u32_le(dump + DUMP_MISC_AT + 4, 1);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+}
+
+static void test_crash_guard_rejects_truncated_and_hostile_dumps(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    for (size_t len = 0; len < DUMP_EXCEPTION_AT + DUMP_EXCEPTION_BYTES; len += 4) {
+        GLUON_ASSERT(!crash_in_dump(dump, len));
+    }
+
+    static const struct {
+        size_t at;
+        uint32_t value;
+    } k_hostile[] = {
+        {0, 0},                                   /* signature */
+        {8, 0xffffffffU},                         /* stream count */
+        {12, 0xfffffff0U},                        /* directory */
+        {DUMP_DIRECTORY_AT + 4, 0xffffffffU},     /* misc info size */
+        {DUMP_DIRECTORY_AT + 8, 0xfffffff0U},     /* misc info */
+        {DUMP_DIRECTORY_AT + 16, 0xffffffffU},    /* exception stream size */
+        {DUMP_DIRECTORY_AT + 16, 0},              /* an empty exception stream */
+        {DUMP_DIRECTORY_AT + 20, DUMP_BYTES - 4}, /* exception stream past the end */
+    };
+    for (size_t i = 0; i < sizeof(k_hostile) / sizeof(k_hostile[0]); i++) {
+        make_dump(dump, k_crashed_process, 16, true);
+        put_u32_le(dump + k_hostile[i].at, k_hostile[i].value);
+        GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    }
+}
+
+static void test_crash_guard_reads_only_regular_files_and_follows_no_links(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    char real[] = GLUON_TEST_TMP "/dumps-real.XXXXXX";
+    make_dumps_dir(real);
+    write_dump(real, "crash_1.dmp", dump, sizeof(dump));
+    GLUON_ASSERT(crash_guard_has_crash(real, k_crashed_process));
+
+    char dir[] = GLUON_TEST_TMP "/dumps-test.XXXXXX";
+    make_dumps_dir(dir);
+    char target[512], path[512];
+    snprintf(target, sizeof(target), "%s/crash_1.dmp", real);
+    snprintf(path, sizeof(path), "%s/link.dmp", dir);
+    GLUON_ASSERT(symlink(target, path) == 0);
+    snprintf(path, sizeof(path), "%s/pipe.dmp", dir);
+    GLUON_ASSERT(mkfifo(path, 0600) == 0);
+    write_dump(dir, "crash.txt", dump, sizeof(dump));
+    GLUON_ASSERT(!crash_guard_has_crash(dir, k_crashed_process));
+
+    /* The folder itself as a link, and no folder. */
+    snprintf(path, sizeof(path), "%s/linked", dir);
+    GLUON_ASSERT(symlink(real, path) == 0);
+    GLUON_ASSERT(!crash_guard_has_crash(path, k_crashed_process));
+    GLUON_ASSERT(!crash_guard_has_crash("/nonexistent/dumps", k_crashed_process));
+    remove_dir_files(dir);
+    remove_dir_files(real);
+}
+
+static CrashGuardKey guard_key(void) {
+    return (CrashGuardKey){.steamclient_uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                           .reference_build = "1000",
+                           .enabler_uuid = "11111111-2222-3333-4444-555555555555"};
+}
+
+/* A record and a dumps folder, with processes that are not running. */
+typedef struct {
+    char dir[sizeof(GLUON_TEST_TMP "/guard-test.XXXXXX")];
+    char record[256];
+    uint32_t next_pid;
+} GuardFixture;
+
+static void guard_setup(GuardFixture *g) {
+    memcpy(g->dir, GLUON_TEST_TMP "/guard-test.XXXXXX", sizeof(g->dir));
+    make_dumps_dir(g->dir);
+    snprintf(g->record, sizeof(g->record), "%s/record", g->dir);
+    g->next_pid = 90000000;
+}
+
+/* One start of Steam: whether it may hook. crash leaves a crash dump of it behind. */
+static bool guard_start(GuardFixture *g, const CrashGuardKey *key, bool crash) {
+    CrashGuardProcess self = {.pid = g->next_pid++, .start = 1000000};
+    bool admitted = crash_guard_decide(g->record, g->dir, key, self);
+    if (admitted) crash_guard_record_attempt(g->record, g->dir, key, self);
+    if (crash) {
+        uint8_t dump[DUMP_BYTES];
+        make_dump(dump, self, 16, true);
+        char name[32];
+        snprintf(name, sizeof(name), "crash_%u.dmp", self.pid);
+        write_dump(g->dir, name, dump, sizeof(dump));
+    }
+    return admitted;
+}
+
+static void test_crash_guard_refuses_after_two_crashed_attempts_in_a_row(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, true)); /* one crash can be Steam's own */
+    GLUON_ASSERT(!crash_guard_refused(g.record, &key));
+    GLUON_ASSERT(!guard_start(&g, &key, false));
+    /* What the processes that only follow steam_osx's decision read. */
+    GLUON_ASSERT(crash_guard_refused(g.record, &key));
+    CrashGuardKey other = key;
+    other.enabler_uuid[0] = '9';
+    GLUON_ASSERT(!crash_guard_refused(g.record, &other));
+    GLUON_ASSERT(!crash_guard_refused("/nonexistent/record", &key));
+    GLUON_ASSERT(!guard_start(&g, &key, false)); /* it stays refused: a refused start is no attempt */
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_forgets_a_crash_after_an_attempt_without_one(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    remove_dir_files(g.dir);
+}
+
+/* A start that exits before it hooks, such as a client that updates itself and restarts, takes the verdict on the
+ * attempt before it and is none of its own. */
+static void test_crash_guard_counts_no_start_that_hooked_nothing(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    CrashGuardProcess unhooked = {.pid = 90000300, .start = 1000000};
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, unhooked));
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(!guard_start(&g, &key, false));
+    remove_dir_files(g.dir);
+}
+
+/* A restart that overlaps: the new process decides while the old one, which did not crash, still runs, and hooks once
+ * the old one is gone. */
+static void test_crash_guard_judges_an_attempt_that_ended_before_the_next_one_hooked(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false)); /* its attempt is not judged yet */
+    CrashGuardProcess next = {.pid = 90000400, .start = 1000000};
+    crash_guard_record_attempt(g.record, g.dir, &key, next);
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, next, 16, true);
+    write_dump(g.dir, "crash_next.dmp", dump, sizeof(dump));
+    GLUON_ASSERT(guard_start(&g, &key, false)); /* one crash since the clean attempt, not two */
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_starts_over_for_another_build_reference_or_enabler(void) {
+    for (int changed = 0; changed < 3; changed++) {
+        GuardFixture g;
+        guard_setup(&g);
+        CrashGuardKey key = guard_key();
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(!guard_start(&g, &key, false));
+        char *part = changed == 0 ? key.steamclient_uuid : changed == 1 ? key.reference_build : key.enabler_uuid;
+        part[0] = '9';
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(!guard_start(&g, &key, false));
+        remove_dir_files(g.dir);
+    }
+}
+
+static void test_crash_guard_survives_a_bad_record(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    static const char *const k_records[] = {"", "garbage", "gluon-crash-guard 1\nA B C 9\n"};
+    for (size_t i = 0; i < sizeof(k_records) / sizeof(k_records[0]); i++) {
+        write_bytes(g.record, k_records[i], strlen(k_records[i]));
+        GLUON_ASSERT(guard_start(&g, &key, false));
+    }
+    /* A record that cannot be written keeps nobody out. */
+    CrashGuardProcess self = {.pid = 90000100, .start = 1000000};
+    GLUON_ASSERT(crash_guard_decide("/nonexistent/record", g.dir, &key, self));
+    crash_guard_record_attempt("/nonexistent/record", g.dir, &key, self);
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_leaves_the_record_of_a_running_process(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    CrashGuardProcess running;
+    GLUON_ASSERT(crash_guard_current_process(&running));
+    GLUON_ASSERT(running.pid == (uint32_t)getpid() && running.start != 0);
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, running));
+    crash_guard_record_attempt(g.record, g.dir, &key, running);
+    size_t len = 0;
+    char *before = enabler_read_file_bounded(g.record, 4096, &len);
+    GLUON_ASSERT(before != NULL);
+
+    /* A second process while the first runs, such as one that hands a steam:// URL to it. */
+    CrashGuardProcess second = {.pid = 90000200, .start = 1000000};
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, second));
+    crash_guard_record_attempt(g.record, g.dir, &key, second);
+    char *after = enabler_read_file_bounded(g.record, 4096, &len);
+    GLUON_ASSERT(after != NULL && strcmp(before, after) == 0);
+    free(before);
+    free(after);
+    remove_dir_files(g.dir);
+}
+
 static void test_macho_file_arm64_uuid(void) {
     char tmp_dir[] = GLUON_TEST_TMP "/macho-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
@@ -3000,16 +3439,30 @@ static void test_macho_file_arm64_uuid(void) {
     rmdir(tmp_dir);
 }
 
+/* Replaces the string value of key in json, a heap string it may move. */
+static char *replace_string_value(char *json, const char *key, const char *value) {
+    char quoted[64];
+    snprintf(quoted, sizeof(quoted), "\"%s\"", key);
+    char *hit = strstr(json, quoted);
+    GLUON_ASSERT(hit != NULL);
+    char *open_quote = strchr(hit + strlen(quoted), '"');
+    GLUON_ASSERT(open_quote != NULL);
+    char *close_quote = strchr(open_quote + 1, '"');
+    GLUON_ASSERT(close_quote != NULL);
+    size_t cap = strlen(json) + strlen(value) + 1;
+    char *out = malloc(cap);
+    GLUON_ASSERT(out != NULL);
+    snprintf(out, cap, "%.*s%s%s", (int)(open_quote + 1 - json), json, value, close_quote);
+    free(json);
+    return out;
+}
+
 /* The shipped anchor file with its steamclient_uuid and steam_build replaced, written as name in dir. */
 static void write_anchor_variant(const char *dir, const char *name, const char *uuid_text, const char *build) {
     char *json = read_shipped_anchor_file();
     GLUON_ASSERT(json != NULL);
-    char *hit = strstr(json, SHIPPED_STEAMCLIENT_UUID);
-    GLUON_ASSERT(hit != NULL && strlen(uuid_text) == strlen(SHIPPED_STEAMCLIENT_UUID));
-    memcpy(hit, uuid_text, strlen(uuid_text));
-    char *build_hit = strstr(json, "1797451042");
-    GLUON_ASSERT(build_hit != NULL && strlen(build) == strlen("1797451042"));
-    memcpy(build_hit, build, strlen(build));
+    json = replace_string_value(json, "steamclient_uuid", uuid_text);
+    json = replace_string_value(json, "steam_build", build);
     char path[256];
     snprintf(path, sizeof(path), "%s/%s", dir, name);
     write_bytes(path, json, strlen(json));
@@ -3029,38 +3482,108 @@ static void remove_dir_files(const char *dir) {
     rmdir(dir);
 }
 
-static void test_anchor_db_find_by_uuid(void) {
-    char dir[] = GLUON_TEST_TMP "/find-test.XXXXXX";
+static void test_anchor_db_loads_the_newest_build_as_the_reference(void) {
+    char dir[] = GLUON_TEST_TMP "/reference-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(dir) != NULL);
-    const char *other_uuid = "11111111-2222-3333-4444-555555555555";
-    write_anchor_variant(dir, "1000000001.json", other_uuid, "1000000001");
-    write_anchor_variant(dir, "1797451042.json", SHIPPED_STEAMCLIENT_UUID, "1797451042");
-    char broken[512];
-    snprintf(broken, sizeof(broken), "%s/0000000000.json", dir);
-    write_bytes(broken, "{ not json", 10);
-    snprintf(broken, sizeof(broken), "%s/notes.txt", dir);
-    write_bytes(broken, "ignored", 7);
+    const char *older_uuid = "11111111-2222-3333-4444-555555555555";
+    /* The newest build wins by its number, whatever the files are called. */
+    const char *newest_uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
+    write_anchor_variant(dir, "a-newest.json", newest_uuid, "9999999999");
+    write_anchor_variant(dir, "z-older.json", older_uuid, "1000");
+    char other[512];
+    snprintf(other, sizeof(other), "%s/zz-broken.json", dir);
+    write_bytes(other, "{ not json", 10);
+    snprintf(other, sizeof(other), "%s/notes.txt", dir);
+    write_bytes(other, "ignored", 7);
 
-    MachoUuid wanted, unknown;
-    GLUON_ASSERT(macho_uuid_parse(SHIPPED_STEAMCLIENT_UUID, &wanted));
-    GLUON_ASSERT(macho_uuid_parse("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", &unknown));
     AnchorDB db;
     char err[192];
-    GLUON_ASSERT(anchor_db_find(dir, &wanted, &db, err, sizeof(err)));
-    GLUON_ASSERT(db.validated);
-    GLUON_ASSERT(strcmp(db.steam_build, "1797451042") == 0);
-    GLUON_ASSERT(macho_uuid_equal(&db.steamclient_uuid, &wanted));
+    GLUON_ASSERT(anchor_db_load_reference(dir, &db, err, sizeof(err)));
+    GLUON_ASSERT(db.loaded);
+    GLUON_ASSERT(strcmp(db.steam_build, "9999999999") == 0);
 
-    GLUON_ASSERT(!anchor_db_find(dir, &unknown, &db, err, sizeof(err)));
-    GLUON_ASSERT(!db.validated);
-    GLUON_ASSERT(strstr(err, "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE") != NULL);
-
-    /* Two files for one steamclient.dylib load nothing. */
-    write_anchor_variant(dir, "1797451043.json", SHIPPED_STEAMCLIENT_UUID, "1797451043");
-    GLUON_ASSERT(!anchor_db_find(dir, &wanted, &db, err, sizeof(err)));
-    GLUON_ASSERT(!db.validated);
-    GLUON_ASSERT(strstr(err, "two anchor files for one steamclient.dylib") != NULL);
+    /* Two files of one build: the last in name order, on every run. */
+    write_anchor_variant(dir, "b-newest.json", older_uuid, "9999999999");
+    GLUON_ASSERT(anchor_db_load_reference(dir, &db, err, sizeof(err)));
+    MachoUuid expected;
+    GLUON_ASSERT(macho_uuid_parse(older_uuid, &expected));
+    GLUON_ASSERT(macho_uuid_equal(&db.steamclient_uuid, &expected));
     remove_dir_files(dir);
+}
+
+/* A file an earlier Gluon left in the folder is passed over, newer build or not, and is no error. */
+static void test_anchor_db_passes_over_a_file_of_an_older_schema(void) {
+    char dir[] = GLUON_TEST_TMP "/schema-test.XXXXXX";
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+    write_anchor_variant(dir, "old.json", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "9999999999");
+    char path[512];
+    snprintf(path, sizeof(path), "%s/old.json", dir);
+    char *old = enabler_read_file_bounded(path, 1024 * 1024, NULL);
+    GLUON_ASSERT(old != NULL);
+    char *hit = strstr(old, "\"schema_version\": 6");
+    GLUON_ASSERT(hit != NULL);
+    hit[strlen("\"schema_version\": 6") - 1] = '5';
+    write_bytes(path, old, strlen(old));
+    free(old);
+    write_anchor_variant(dir, "shipped.json", "11111111-2222-3333-4444-555555555555", "1000");
+
+    AnchorDB db;
+    char err[192] = "";
+    GLUON_ASSERT(anchor_db_load_reference(dir, &db, err, sizeof(err)));
+    GLUON_ASSERT(strcmp(db.steam_build, "1000") == 0 && err[0] == '\0');
+    remove_dir_files(dir);
+}
+
+static void test_anchor_db_without_a_usable_file_loads_nothing(void) {
+    char dir[] = GLUON_TEST_TMP "/empty-test.XXXXXX";
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+    char broken[512];
+    snprintf(broken, sizeof(broken), "%s/broken.json", dir);
+    write_bytes(broken, "{ not json", 10);
+    AnchorDB db;
+    char err[192];
+    GLUON_ASSERT(!anchor_db_load_reference(dir, &db, err, sizeof(err)));
+    GLUON_ASSERT(!db.loaded);
+    GLUON_ASSERT(strstr(err, dir) != NULL);
+    remove_dir_files(dir);
+}
+
+/* A build label orders the reference files, so it is a number. */
+static void test_anchor_db_rejects_a_build_label_that_is_not_a_number(void) {
+    char *json = read_shipped_anchor_file();
+    GLUON_ASSERT(json != NULL);
+    assert_key_value_rejected(json, "steam_build", "\"1000-beta\"");
+    free(json);
+}
+
+static void test_steam_build_is_tested_only_on_the_reference_binary(void) {
+    AnchorDB db;
+    load_shipped_anchors(&db);
+    MachoUuid tested = db.steamclient_uuid, other;
+    char tested_text[MACHO_UUID_TEXT_BYTES];
+    macho_uuid_format(&tested, tested_text);
+    GLUON_ASSERT(macho_uuid_parse("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", &other));
+
+    EnablerSteamBuild build;
+    enabler_steam_build_identify(&build, &db, &tested);
+    GLUON_ASSERT(build.tested);
+    GLUON_ASSERT(strcmp(build.reference_build, db.steam_build) == 0);
+    GLUON_ASSERT(strcmp(build.steamclient_uuid, tested_text) == 0);
+
+    enabler_steam_build_identify(&build, &db, &other);
+    GLUON_ASSERT(!build.tested);
+    GLUON_ASSERT(strcmp(build.reference_build, db.steam_build) == 0);
+    GLUON_ASSERT(strcmp(build.steamclient_uuid, "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE") == 0);
+
+    /* A binary that cannot be identified is not a tested one. */
+    enabler_steam_build_identify(&build, &db, NULL);
+    GLUON_ASSERT(!build.tested);
+    GLUON_ASSERT(strcmp(build.steamclient_uuid, "") == 0);
+
+    AnchorDB none = {0};
+    enabler_steam_build_identify(&build, &none, &tested);
+    GLUON_ASSERT(!build.tested);
+    GLUON_ASSERT(strcmp(build.reference_build, "") == 0);
 }
 
 static void test_anchor_db_ignores_the_removed_webpatch_files_key(void) {
@@ -3087,9 +3610,9 @@ static void test_anchor_db_rejects_old_schema_and_bad_uuid(void) {
 
     char *old = strdup(json);
     GLUON_ASSERT(old != NULL);
-    char *hit = strstr(old, "\"schema_version\": 5");
+    char *hit = strstr(old, "\"schema_version\": 6");
     GLUON_ASSERT(hit != NULL);
-    hit[strlen("\"schema_version\": 5") - 1] = '4';
+    hit[strlen("\"schema_version\": 6") - 1] = '5';
     GLUON_ASSERT(!anchor_db_parse_json(old, &db, err, sizeof(err)));
     GLUON_ASSERT(strstr(err, "schema_version") != NULL);
     free(old);
@@ -3129,7 +3652,7 @@ static void test_config_resolves_steamclient_path(void) {
     GLUON_ASSERT(strcmp(cfg.steamclient_path, expected) == 0);
     enabler_config_load(&cfg, NULL);
     GLUON_ASSERT(strcmp(cfg.steamclient_path, expected) == 0);
-    GLUON_ASSERT(strcmp(cfg.steam_build, "unknown") == 0);
+    GLUON_ASSERT(!cfg.build.tested && cfg.build.reference_build[0] == '\0');
     unsetenv("GLUON_STEAM_SUPPORT");
 }
 
@@ -3752,6 +4275,7 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_image_refers_to_only_inside_the_window);
     GLUON_RUN_TEST(test_macho_adrp_clobber);
     GLUON_RUN_TEST(test_macho_prologue_skips_mid_sub_sp);
+    GLUON_RUN_TEST(test_anchors_folder_holds_one_file_named_after_its_build);
     GLUON_RUN_TEST(test_anchor_db_valid_load);
     GLUON_RUN_TEST(test_anchor_db_missing_keys_and_arch);
     GLUON_RUN_TEST(test_anchor_db_error_messages_and_max_anchors);
@@ -3800,6 +4324,9 @@ int main(void) {
     GLUON_RUN_TEST(test_native_build_counts_changes_only_a_native_answer_about_the_macos_build);
     GLUON_RUN_TEST(test_macho_insn_written_gprs);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_routes_and_offsets);
+    GLUON_RUN_TEST(test_locate_compat_webui_reads_the_message_and_container_layouts);
+    GLUON_RUN_TEST(test_locate_compat_webui_rejects_message_layouts_it_cannot_read);
+    GLUON_RUN_TEST(test_locate_compat_webui_rejects_containers_it_cannot_read);
     GLUON_RUN_TEST(test_locate_compat_webui_rejects_fields_it_cannot_read);
     GLUON_RUN_TEST(test_locate_compat_webui_finds_the_validator_that_names_both_fields);
     GLUON_RUN_TEST(test_locate_compat_webui_rejects_tool_layouts_it_cannot_read);
@@ -3847,13 +4374,27 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_arm64_slice_range);
     GLUON_RUN_TEST(test_macho_uuid_text);
     GLUON_RUN_TEST(test_macho_file_arm64_uuid);
-    GLUON_RUN_TEST(test_anchor_db_find_by_uuid);
+    GLUON_RUN_TEST(test_anchor_db_loads_the_newest_build_as_the_reference);
+    GLUON_RUN_TEST(test_anchor_db_passes_over_a_file_of_an_older_schema);
+    GLUON_RUN_TEST(test_anchor_db_without_a_usable_file_loads_nothing);
+    GLUON_RUN_TEST(test_anchor_db_rejects_a_build_label_that_is_not_a_number);
+    GLUON_RUN_TEST(test_steam_build_is_tested_only_on_the_reference_binary);
     GLUON_RUN_TEST(test_anchor_db_ignores_the_removed_webpatch_files_key);
     GLUON_RUN_TEST(test_anchor_db_rejects_old_schema_and_bad_uuid);
     GLUON_RUN_TEST(test_config_resolves_steamclient_path);
     GLUON_RUN_TEST(test_config_disable_list);
     GLUON_RUN_TEST(test_process_classification);
     GLUON_RUN_TEST(test_terminate_policy);
+    GLUON_RUN_TEST(test_crash_guard_counts_only_a_crash_dump_of_that_process);
+    GLUON_RUN_TEST(test_crash_guard_rejects_truncated_and_hostile_dumps);
+    GLUON_RUN_TEST(test_crash_guard_reads_only_regular_files_and_follows_no_links);
+    GLUON_RUN_TEST(test_crash_guard_refuses_after_two_crashed_attempts_in_a_row);
+    GLUON_RUN_TEST(test_crash_guard_forgets_a_crash_after_an_attempt_without_one);
+    GLUON_RUN_TEST(test_crash_guard_counts_no_start_that_hooked_nothing);
+    GLUON_RUN_TEST(test_crash_guard_judges_an_attempt_that_ended_before_the_next_one_hooked);
+    GLUON_RUN_TEST(test_crash_guard_starts_over_for_another_build_reference_or_enabler);
+    GLUON_RUN_TEST(test_crash_guard_survives_a_bad_record);
+    GLUON_RUN_TEST(test_crash_guard_leaves_the_record_of_a_running_process);
     GLUON_RUN_TEST(test_read_fd_bounded);
     GLUON_RUN_TEST(test_terminate_action_scan_window);
     printf("enabler unit tests: %d passed\n", g_gluon_tests_run);

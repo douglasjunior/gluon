@@ -49,6 +49,10 @@ static void load_env_paths(EnablerConfig *cfg) {
         snprintf(cfg->status_file, sizeof(cfg->status_file), "%s/steam-status.jsonl", cfg->app_support);
     }
 
+    snprintf(cfg->crash_guard_file, sizeof(cfg->crash_guard_file), "%s/steam-crash-guard", cfg->app_support);
+    /* Not /tmp, a link to /private/tmp: the folder is opened without following links. */
+    copy_str(cfg->crash_dumps_dir, sizeof(cfg->crash_dumps_dir), "/private/tmp/dumps");
+
     const char *anchors_env = getenv("GLUON_ENABLER_ANCHORS_DIR");
     if (anchors_env && anchors_env[0] != '\0') {
         copy_str(cfg->anchors_dir, sizeof(cfg->anchors_dir), anchors_env);
@@ -73,7 +77,6 @@ void enabler_config_load(EnablerConfig *cfg, const char *exec_path) {
     load_env_paths(cfg);
     copy_str(cfg->disable_list, sizeof(cfg->disable_list), getenv("GLUON_ENABLER_DISABLE"));
     copy_str(cfg->log_setting, sizeof(cfg->log_setting), getenv("GLUON_ENABLER_LOG"));
-    copy_str(cfg->steam_build, sizeof(cfg->steam_build), "unknown");
     resolve_steamclient_path(cfg, exec_path);
 }
 

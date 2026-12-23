@@ -1,0 +1,108 @@
+What: an expired timer waits for one WM_PAINT at most. The wineserver's get_message looks for an expired timer that the
+request accepts before it looks for a WM_PAINT, and marks that timer when it returns the WM_PAINT for removal; a marked
+timer is returned before the next WM_PAINT. Any other timer still comes after WM_PAINT, the order Windows documents. The
+mark is part of the timer: it ends when the timer is returned for removal, killed or set again, so a timer that is
+always due lets a WM_PAINT through each time too.
+Why: WM_PAINT always came before timers, so a window that invalidates itself while it paints never let one through. The
+Rockstar Games Launcher installer, which GTA V, GTA IV and Red Dead Redemption 2 run before the game, invalidates its
+status text in every paint and ends its install from a timer: it finished its work and then repainted at 100% CPU
+forever (docs/adr/0074-expired-timers-wait-for-one-paint.md). WineHQ bug 52065 has the same symptom. The rule is
+Gluon's own, not taken from another project.
+Removal: when upstream Wine delivers timers to a window that invalidates itself in every paint
+(tests/samples/paint_timer_test.c passes without the patch).
+
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -103,6 +103,7 @@
+     unsigned int    msg;       /* message to post */
+     lparam_t        id;        /* timer id */
+     lparam_t        lparam;    /* lparam for message */
++    int             passed;    /* has a WM_PAINT been returned before it since it expired? */
+ };
+ 
+ struct thread_input
+@@ -1604,6 +1605,7 @@
+ static void restart_timer( struct msg_queue *queue, struct timer *timer )
+ {
+     list_remove( &timer->entry );
++    timer->passed = 0;
+     while (-timer->when <= monotonic_time) timer->when -= (timeout_t)timer->rate * 10000;
+     link_timer( queue, timer );
+     set_next_timer( queue );
+@@ -1611,19 +1613,14 @@
+ 
+ /* find an expired timer matching the filtering parameters */
+ static struct timer *find_expired_timer( struct msg_queue *queue, user_handle_t win,
+-                                         unsigned int get_first, unsigned int get_last,
+-                                         int remove )
++                                         unsigned int get_first, unsigned int get_last )
+ {
+     struct timer *timer;
+ 
+     LIST_FOR_EACH_ENTRY( timer, &queue->expired_timers, struct timer, entry )
+     {
+         if (win && timer->win != win) continue;
+-        if (check_msg_filter( timer->msg, get_first, get_last ))
+-        {
+-            if (remove) restart_timer( queue, timer );
+-            return timer;
+-        }
++        if (check_msg_filter( timer->msg, get_first, get_last )) return timer;
+     }
+     return NULL;
+ }
+@@ -1635,6 +1632,7 @@
+     if (timer)
+     {
+         timer->rate = max( rate, 1 );
++        timer->passed = 0;
+         timer->when = -monotonic_time - (timeout_t)timer->rate * 10000;
+         link_timer( queue, timer );
+         /* check if we replaced the next timer */
+@@ -3294,7 +3292,7 @@
+ /* get a message from the current queue */
+ DECL_HANDLER(get_message)
+ {
+-    struct timer *timer;
++    struct timer *timer = NULL;
+     struct list *ptr;
+     struct msg_queue *queue = get_current_queue();
+     user_handle_t get_win = get_user_full_handle( req->get_win );
+@@ -3373,8 +3371,12 @@
+         get_hardware_message( current, req->hw_id, get_win, req->get_first, req->get_last, req->flags, reply ))
+         return;
+ 
++    /* an expired timer waits for one WM_PAINT at most: a window that invalidates itself while it paints
++     * always has another one pending */
++    if (filter & QS_TIMER) timer = find_expired_timer( queue, get_win, req->get_first, req->get_last );
++
+     /* now check for WM_PAINT */
+-    if ((filter & QS_PAINT) &&
++    if ((filter & QS_PAINT) && !(timer && timer->passed) &&
+         queue->paint_count &&
+         check_msg_filter( WM_PAINT, req->get_first, req->get_last ) &&
+         (reply->win = find_window_to_repaint( get_win, current )))
+@@ -3384,13 +3386,12 @@
+         reply->wparam = 0;
+         reply->lparam = 0;
+         get_message_defaults( queue, &reply->x, &reply->y, &reply->time );
++        if (timer && (req->flags & PM_REMOVE)) timer->passed = 1;
+         return;
+     }
+ 
+     /* now check for timer */
+-    if ((filter & QS_TIMER) &&
+-        (timer = find_expired_timer( queue, get_win, req->get_first,
+-                                     req->get_last, (req->flags & PM_REMOVE) )))
++    if (timer)
+     {
+         reply->type   = MSG_POSTED;
+         reply->win    = timer->win;
+@@ -3398,6 +3399,7 @@
+         reply->wparam = timer->id;
+         reply->lparam = timer->lparam;
+         get_message_defaults( queue, &reply->x, &reply->y, &reply->time );
++        if (req->flags & PM_REMOVE) restart_timer( queue, timer );
+         return;
+     }
+ 

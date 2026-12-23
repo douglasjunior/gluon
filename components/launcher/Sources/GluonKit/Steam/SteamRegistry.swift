@@ -5,11 +5,6 @@ import Foundation
 enum SteamRegistry {
     // MARK: Pure: what to write
 
-    /// The Z:\ form of a host path, as Wine sees it.
-    static func windowsPath(of hostPath: String) -> String {
-        "Z:" + hostPath.replacingOccurrences(of: "/", with: "\\")
-    }
-
     static func steamPathValues(windowsSteamPath win: String) -> [RegistryValue] {
         [
             RegistryValue(key: #"HKCU\Software\Valve\Steam"#, name: "SteamPath", data: .string(win)),
@@ -24,7 +19,7 @@ enum SteamRegistry {
     /// Writes the Steam install location (HKCU SteamPath/SteamExe, HKLM InstallPath) as Z:\ paths of the macOS Steam
     /// folder, only when user.reg lacks the value or holds another path (Hogwarts Legacy's Denuvo layer needs it).
     static func ensureSteamPath(ctx: Context, wine: [String], env: [String: String], prefix: String, ops: Ops) {
-        let win = windowsPath(of: FileSystem.realpath(steamInstallDir(ctx: ctx, env: env)))
+        let win = FileSystem.windowsPath(of: FileSystem.realpath(steamInstallDir(ctx: ctx, env: env)))
         let userReg = FileSystem.readBytes(FileSystem.join(prefix, "user.reg")) ?? []
         let registryForm = win.replacingOccurrences(of: "\\", with: "\\\\")
         if userReg.containsUTF8("\"SteamPath\"=\"\(registryForm)\"") { return }

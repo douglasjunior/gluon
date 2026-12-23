@@ -19,7 +19,10 @@ final class AppModel: ObservableObject {
     // MARK: Navigation and persisted state
 
     @Published var route: Route = .welcome {
-        didSet { watchGameFiles(route == .home) }
+        didSet {
+            watchGameFiles(route == .home)
+            if route == .home { settingUpAgain = false }
+        }
     }
     @Published var state = SetupState()
     @Published var settings = GluonSettings()
@@ -67,6 +70,13 @@ final class AppModel: ObservableObject {
     /// yes).
     @Published var tryOutAvailable: Bool?
 
+    // MARK: Setting up again (ADR 0077)
+
+    /// What is installed is another build's: Home offers to set it up again.
+    @Published var needsSetupAgain = false
+    /// The wizard's runtime screen is open for that setup, which starts when the user continues.
+    var settingUpAgain = false
+
     // MARK: Progress
 
     @Published var progress = ProgressState()
@@ -97,6 +107,15 @@ final class AppModel: ObservableObject {
     @Published var steamCompatibilityNotice: SteamCompatibilityNotice?
     /// The per-game files, for the games that ship more than one Direct3D generation (by Steam app id).
     @Published var gameStates: [String: GameState] = [:]
+    /// The games that have a Windows (a prefix), by Steam app id (`AppModel+Programs`).
+    @Published var gamesWithPrefix: Set<String> = []
+    /// The programs each of those Windows lists, by Steam app id; empty until its first scan ends.
+    @Published var programs: [String: [PrefixProgram]] = [:]
+    /// The scan of `programs` under way; a newer one cancels it, so an older result never replaces a newer one.
+    var programScan: Task<Void, Never>?
+    /// The games with a program Gluon opened that has not ended yet: one at a time per game, because two launchers
+    /// starting together would set the same prefix up twice and truncate the same log (`ProgramRun.logPath`).
+    @Published var gamesWithProgramRunning: Set<String> = []
     /// Offers that wait for the open dialog to close, oldest first.
     @Published var offerQueue: [GameOffer] = []
 

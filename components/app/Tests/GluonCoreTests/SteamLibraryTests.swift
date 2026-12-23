@@ -67,4 +67,29 @@ final class SteamLibraryTests: XCTestCase {
         try writeMapping(#""0" { "name" "proton_9" "priority" "75" }"# + "\n" + perGame)
         XCTAssertEqual(games.map(\.id), ["42"])
     }
+
+    // MARK: Where a game is installed
+
+    func testTheInstallationIsTheLibraryThatHoldsTheManifestWithItsFolders() throws {
+        let second = FileManager.default.temporaryDirectory.appendingPathComponent("gluon-lib-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: second) }
+        try FileManager.default.createDirectory(at: second.appendingPathComponent("steamapps"),
+                                                withIntermediateDirectories: true)
+        try """
+        "libraryfolders" { "0" { "path" "\(steam.path)" } "1" { "path" "\(second.path)" } }
+        """.write(to: steam.appendingPathComponent("steamapps/libraryfolders.vdf"), atomically: true, encoding: .utf8)
+        try #""AppState" { "appid" "271590" "name" "GTA V" "installdir" "Grand Theft Auto V" }"#
+            .write(to: second.appendingPathComponent("steamapps/appmanifest_271590.acf"), atomically: true,
+                   encoding: .utf8)
+        let installation = try XCTUnwrap(SteamLibrary(steamSupport: steam).installation(ofAppID: "271590"))
+        XCTAssertEqual(installation.library.path, second.path)
+        XCTAssertEqual(installation.installPath.path, second.path + "/steamapps/common/Grand Theft Auto V")
+        XCTAssertEqual(installation.compatData.path, second.path + "/steamapps/compatdata/271590")
+    }
+
+    func testAGameWithoutAManifestOrAnInstallFolderHasNoInstallation() throws {
+        try installGame("42", "No Folder", lastPlayed: 1)
+        XCTAssertNil(SteamLibrary(steamSupport: steam).installation(ofAppID: "42"))
+        XCTAssertNil(SteamLibrary(steamSupport: steam).installation(ofAppID: "99"))
+    }
 }

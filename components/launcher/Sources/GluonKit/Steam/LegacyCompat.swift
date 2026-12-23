@@ -8,10 +8,11 @@ import Foundation
 /// Gluon's.
 /// Valve's `steamclient.dll` and `steamclient64.dll` belong to the prefix's Steam folder (`PrefixSetup` places them,
 /// ADR 0040); this type only lists them. Valve's `SteamService.exe` stays in the app-support folder, where the enabler
-/// runs it for Steam's CEG step (ADR 0055).
+/// runs it for Steam's CEG step (ADR 0055), and so does `iscriptevaluator.exe`, which the launcher runs when Steam asks
+/// for its own (ADR 0072).
 public enum LegacyCompat {
-    /// The folder of the fetched files in Gluon's app-support folder.
-    public static let appSupportFolder = "legacycompat"
+    /// The name of Valve's folder, in Gluon's app-support folder (the fetched files), in Valve's package and in Steam.
+    public static let folderName = "legacycompat"
 
     /// Where a fetched file is used.
     public enum Home: Equatable {
@@ -39,6 +40,10 @@ public enum LegacyCompat {
     /// Linux runs for Proton games and the enabler runs for Gluon's (ADR 0055). The enabler names the same file.
     static let steamService = "SteamService.exe"
 
+    /// Valve's install script evaluator, which Steam runs through the compatibility tool before a game starts
+    /// (ADR 0072).
+    static let installScriptEvaluator = InstallScriptEvaluator.fileName
+
     /// The files taken from Valve's package, the only list of them. The overlay renderer is not here because the
     /// overlay is the macOS one.
     public static let files = [
@@ -46,11 +51,12 @@ public enum LegacyCompat {
         File(name: steamClient32, packageMember: steamClient32, home: .prefixSteamFolder),
         File(name: steamClient64, packageMember: steamClient64, home: .prefixSteamFolder),
         File(name: steamService, packageMember: "legacycompat/" + steamService, home: .appSupport),
+        File(name: installScriptEvaluator, packageMember: "legacycompat/" + installScriptEvaluator, home: .appSupport),
     ]
 
     private static let placementsFileName = "legacycompat-placements.txt"
 
-    public static func sourceDir(appSupport: String) -> String { FileSystem.join(appSupport, appSupportFolder) }
+    public static func sourceDir(appSupport: String) -> String { FileSystem.join(appSupport, folderName) }
 
     /// The record of the files placed in Steam libraries: one `<sha256>\t<absolute path>` line each.
     public static func placementsFile(appSupport: String) -> String { FileSystem.join(appSupport, placementsFileName) }

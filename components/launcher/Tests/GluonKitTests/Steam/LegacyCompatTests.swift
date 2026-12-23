@@ -170,7 +170,8 @@ final class LegacyCompatTests: XCTestCase {
         let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })
         let outcome = try PrefixSetup.prepare(
             PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
-                                backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d)),
+                                backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d),
+                                switchesPrefix: true),
             ops: ops)
         XCTAssertTrue(outcome.legacyCompatFailed)
     }

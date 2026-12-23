@@ -77,7 +77,11 @@ struct ContentView: View {
         if model.presented == .appManagement { AppManagementDialog() }
         if case .runSuggestion(let offer) = model.presented { RunSuggestionDialog(offer: offer) }
         if case .runtimeOffer(let offer) = model.presented { RuntimeOfferDialog(offer: offer) }
+        if case let .gameTips(offer, mode) = model.presented { GameTipsDialog(offer: offer, mode: mode) }
         if case .variantChange(let change) = model.presented { VariantChangeDialog(change: change) }
+        if case .programNeedsRuntime(let offer) = model.presented { ProgramRuntimeDialog(offer: offer) }
+        if case .resetGame(let reset) = model.presented { GameResetDialog(reset: reset) }
+        if case .programFailed(let failure) = model.presented { ProgramFailedDialog(failure: failure) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {

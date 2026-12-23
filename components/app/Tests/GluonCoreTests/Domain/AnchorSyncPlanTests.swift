@@ -37,16 +37,4 @@ final class AnchorSyncPlanTests: XCTestCase {
         XCTAssertEqual(roundTrip, flat)
     }
 
-    func testLatestValidatedBuildSelectsHighestNumericJson() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-
-        XCTAssertNil(AnchorSync.latestValidatedBuild(in: dir))
-        try Data("{}".utf8).write(to: dir.appendingPathComponent("1790000000.json"))
-        try Data("{}".utf8).write(to: dir.appendingPathComponent("1794536281.json"))
-        try Data("{}".utf8).write(to: dir.appendingPathComponent(AnchorManifest.filename))
-        try Data("{}".utf8).write(to: dir.appendingPathComponent("notes.json"))
-        XCTAssertEqual(AnchorSync.latestValidatedBuild(in: dir), "1794536281")
-    }
 }

@@ -75,7 +75,17 @@ public enum SteamControl {
     }
 
     public static func launch(appPath: String) async -> Bool {
-        let result = try? await ProcessRunner.run("/usr/bin/open", ["-a", appPath], timeout: 15)
-        return result?.ok ?? false
+        await open(["-a", appPath])?.ok ?? false
+    }
+
+    /// Runs `open` to start or bring forward Steam; nil when it cannot run. `open` hands its environment to Steam,
+    /// which writes its own into the crash dumps it uploads, so only what `passesOn` accepts goes through.
+    static func open(_ arguments: [String], opener: String = "/usr/bin/open") async -> ProcessResult? {
+        try? await ProcessRunner.run(opener, arguments, inherit: passesOn, timeout: 15)
+    }
+
+    /// The user's session, and the Gluon variables read inside Steam.
+    static func passesOn(_ key: String) -> Bool {
+        ProgramRun.passesOn(key) || key == AppEnvKey.shell || AppEnvKey.readInSteam.contains(key)
     }
 }

@@ -1,6 +1,8 @@
 #ifndef GLUON_ENABLER_CONFIG_H
 #define GLUON_ENABLER_CONFIG_H
 
+#include "core/enabler_status.h"
+
 #include <stdbool.h>
 #include <limits.h>
 #include <stddef.h>
@@ -11,9 +13,10 @@ typedef struct {
     char anchors_dir[512];
     char steam_support[512];
     char compat_tools_dir[512];
-    char steamclient_path[PATH_MAX]; /* the steamclient.dylib whose UUID picks the anchor file */
-    /* The label of the anchor file that matched, else "unknown"; enabler_init fills it after the match. */
-    char steam_build[64];
+    char crash_guard_file[PATH_MAX]; /* the crash guard's record */
+    char crash_dumps_dir[64];        /* where Steam's crash handler writes its minidumps */
+    char steamclient_path[PATH_MAX]; /* the steamclient.dylib this process loads */
+    EnablerSteamBuild build;         /* filled by enabler_init once the reference is loaded */
     char disable_list[256];
     char log_setting[512];
 } EnablerConfig;

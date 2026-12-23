@@ -48,7 +48,7 @@ extension AppModel {
 
     /// The same choice as the Home option: the lower DirectX switch, or the runtime picker with its confirmation.
     func acceptOffer(_ offer: RunSuggestionOffer) {
-        closeOffer(offer)
+        closeOffer(.suggestion(offer))
         switch offer.suggestion {
         case .lowerDirectX: setLowerDirectX(true, appId: offer.id)
         case .variant(let variant): requestVariant(variant, appId: offer.id, gameName: offer.title)
@@ -56,7 +56,7 @@ extension AppModel {
     }
 
     func declineOffer(_ offer: RunSuggestionOffer) {
-        closeOffer(offer)
+        closeOffer(.suggestion(offer))
         guard !dryRun else {
             gameStates[offer.id]?.dismiss(offer.suggestion)
             return
@@ -90,34 +90,5 @@ extension AppModel {
             add("Could not save the answer: \(error)")
         }
         refreshGameStates()
-    }
-
-    private func closeOffer(_ offer: RunSuggestionOffer) { closeOffer(.suggestion(offer)) }
-
-    private func closeOffer(_ offer: GameOffer) {
-        offerQueue.removeAll { $0.key == offer.key }
-        if presented == offer.presented { presented = nil }
-        showNextOffer()
-    }
-
-    private func queueOffer(_ offer: GameOffer) {
-        if !offerQueue.contains(where: { $0.key == offer.key }) { offerQueue.append(offer) }
-        showNextOffer()
-    }
-
-    /// Puts the oldest waiting offer in a dialog once no other dialog is open.
-    func showNextOffer() {
-        guard presented == nil, let next = offerQueue.first else { return }
-        presented = next.presented
-    }
-}
-
-extension GameOffer {
-    /// The dialog that shows the offer.
-    var presented: Presented {
-        switch self {
-        case .suggestion(let offer): return .runSuggestion(offer)
-        case .runtime(let offer): return .runtimeOffer(offer)
-        }
     }
 }

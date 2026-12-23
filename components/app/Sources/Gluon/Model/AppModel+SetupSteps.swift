@@ -20,6 +20,7 @@ extension AppModel {
     }
 
     func goToNextSetupStep(after route: Route) {
+        if settingUpAgain { return startSetupAgainJob() }
         guard inSetup else { return go(.home) }
         guard let index = setupRoutes.firstIndex(of: route), index + 1 < setupRoutes.count else { return }
         go(setupRoutes[index + 1])

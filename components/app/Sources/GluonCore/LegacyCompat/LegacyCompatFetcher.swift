@@ -34,7 +34,7 @@ public struct LegacyCompatFetcher {
         let archive = work.appendingPathComponent(package.file)
         try await fetch(ValveClient.url(of: package.file), to: archive)
         try verify(archive, against: package)
-        let staged = work.appendingPathComponent(LegacyCompat.appSupportFolder)
+        let staged = work.appendingPathComponent(LegacyCompat.folderName)
         try await extract(archive, to: staged)
         try LegacyCompatRecord(package: package).encoded()
             .write(to: staged.appendingPathComponent(LegacyCompatRecord.fileName))

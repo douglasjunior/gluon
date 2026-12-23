@@ -1,6 +1,7 @@
 /* anchor_probe: runs the enabler's locators against a steamclient.dylib on disk and prints what they found, then
- * the anchor values they cannot verify. Used to write the anchor file of a new Steam build
- * (docs/ANCHOR-MAINTENANCE.md). */
+ * the anchor values they cannot verify. Given the build's `steamui` directory, it also applies the webpatch rules to
+ * its scripts. Used to write the anchor file of a new Steam build (docs/ANCHOR-MAINTENANCE.md), by hand and by
+ * scripts/check-steam-client.sh, which reads the "name: FAIL (reason)" lines. */
 
 #include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
@@ -8,6 +9,7 @@
 #include "locator/steamclient_locate.h"
 #include "locator/steamservice_locate.h"
 #include "tools/macho_stubs.h"
+#include "tools/steamui_check.h"
 
 #include <fcntl.h>
 #include <stdbool.h>
@@ -64,6 +66,13 @@ static void print_verified(const AnchorDB *db, const SteamclientCtx *ctx) {
                "tool_name_offset=%u tool_display_name_offset=%u\n",
                w->tools_vec_offset, w->mappings_map_offset, w->tool_entry_stride, w->tool_name_offset,
                w->tool_display_name_offset);
+        printf("  read from the code: req_invalid_offset=%u msg_header_offset=%u hdr_target_name_offset=%u "
+               "cpp_string_sso_flag_offset=%u\n",
+               w->req_invalid_offset, w->msg_header_offset, w->hdr_target_name_offset, w->cpp_string_sso_flag_offset);
+        printf("  read from the code: tools_vec_elems_offset=%u tools_vec_count_offset=%u map_nodes_offset=%u "
+               "map_count_offset=%u map_node_stride=%u map_node_val_offset=%u\n",
+               w->tools_vec_elems_offset, w->tools_vec_count_offset, w->map_nodes_offset, w->map_count_offset,
+               w->map_node_stride, w->map_node_val_offset);
     }
     const TerminateLoc *t = &ctx->terminate;
     if (print_result("terminate_fallback", t->failure)) printf("  function=0x%llx\n", (u64)t->func_vm);
@@ -102,27 +111,18 @@ static void print_unverified(const AnchorDB *db, const SteamclientCtx *ctx, cons
     } else {
         printf("Messages, in BDispatchMessage 0x%llx and BAsyncSend 0x%llx:\n", (u64)w->dispatch_vm,
                (u64)w->async_send_vm);
-        printf("  req_msg_stack_size=%u req_invalid_offset=%u msg_header_offset=%u msg_type_offset=%u\n",
-               l->req_msg_stack_size, l->req_invalid_offset, l->msg_header_offset, l->msg_type_offset);
-        printf("  hdr_target_name_offset=%u hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n",
-               l->hdr_target_name_offset, l->hdr_eresult_offset, l->hdr_flags_offset, l->hdr_flags_mask);
+        printf("  req_msg_stack_size=%u msg_type_offset=%u\n", l->req_msg_stack_size, l->msg_type_offset);
+        printf("  hdr_eresult_offset=%u hdr_flags_offset=%u hdr_flags_mask=%u\n", l->hdr_eresult_offset,
+               l->hdr_flags_offset, l->hdr_flags_mask);
         printf("Reply body, in the reply constructor 0x%llx:\n", (u64)w->msg_ctor_reply_vm);
         printf("  msg_body_vec_bytes=%u (the vector at msg_body_vec_offset=%u)\n", l->msg_body_vec_bytes,
                db->compat_webui.msg_body_vec_offset);
-        printf("Compatibility manager, in Validate and GetOSListOverrideForApp 0x%llx:\n",
-               (u64)ctx->oslist_override.func_vm);
-        printf("  tools_vec_elems_offset=%u tools_vec_count_offset=%u\n", l->tools_vec_elems_offset,
-               l->tools_vec_count_offset);
-        printf("Mappings, in Validate and InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
-        printf("  map_nodes_offset=%u map_count_offset=%u map_node_stride=%u map_node_key_offset=%u "
-               "map_node_val_offset=%u mapping_name_offset=%u specify_priority=%d\n",
-               l->map_nodes_offset, l->map_count_offset, l->map_node_stride, l->map_node_key_offset,
-               l->map_node_val_offset, l->mapping_name_offset, l->specify_priority);
+        printf("Mappings, in InternalSpecifyCompatTool 0x%llx:\n", (u64)w->specify_vm);
+        printf("  map_node_key_offset=%u mapping_name_offset=%u specify_priority=%d\n", l->map_node_key_offset,
+               l->mapping_name_offset, l->specify_priority);
         printf("Notification vtable, in ThreadedBroadcastNotification 0x%llx:\n", (u64)w->broadcast_vm);
         printf("  vtable_dtor_slot=%u vtable_type_name_slot=%u vtable_serialize_slot=%u\n", l->vtable_dtor_slot,
                l->vtable_type_name_slot, l->vtable_serialize_slot);
-        printf("libc++ std::string, in any code reading a message target name:\n");
-        printf("  cpp_string_sso_flag_offset=%u\n", l->cpp_string_sso_flag_offset);
     }
     const NativeBuildCheckLoc *n = &ctx->native_build_check;
     if (n->failure) return;
@@ -195,9 +195,33 @@ static bool probe_steamservice(const char *steamclient_path, const AnchorDB *db)
     return true;
 }
 
+/* Prints "webpatch: OK" when every anchor string has a gate in some script of steamui_dir. A directory that cannot be
+ * read or holds no script is an error of the probe's input, not a missing anchor. */
+static bool probe_webpatch(const char *steamui_dir, const AnchorDB *db) {
+    SteamuiCheck check;
+    if (!steamui_check_dir(steamui_dir, db, &check) || check.scripts == 0) {
+        fprintf(stderr, "error: cannot read the scripts of '%s'\n", steamui_dir);
+        return false;
+    }
+    if (steamui_check_passed(&check, db)) {
+        print_result("webpatch", NULL);
+        printf("  %zu anchors patched in %zu scripts\n", db->webpatch_anchor_count, check.scripts);
+        return true;
+    }
+    for (size_t a = 0; a < db->webpatch_anchor_count; a++) {
+        uint32_t bit = (uint32_t)1U << a;
+        if (check.patched & bit) continue;
+        char reason[ANCHOR_STR_MAX + 64];
+        snprintf(reason, sizeof(reason), "%s %s", (check.seen & bit) ? "no gate before" : "no script holds",
+                 db->webpatch_anchors[a]);
+        print_result("webpatch", reason);
+    }
+    return false;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s <steamclient.dylib> <anchor file to start from>\n", argv[0]);
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "usage: %s <steamclient.dylib> <anchor file to start from> [<steamui directory>]\n", argv[0]);
         return 2;
     }
     AnchorDB db;
@@ -212,8 +236,9 @@ int main(int argc, char **argv) {
     print_verified(&db, &ctx);
     print_unverified(&db, &ctx, slice, slice_size);
     bool service_located = probe_steamservice(argv[1], &db);
+    bool webpatch_found = argc < 4 || probe_webpatch(argv[3], &db);
     bool located = !ctx.compat_enable.failure && !ctx.oslist_override.failure && !ctx.compat_webui.failure &&
                    !ctx.terminate.failure && !ctx.ceg_extract.failure && !ctx.native_build_check.failure &&
-                   service_located && uuid_matches;
+                   service_located && webpatch_found && uuid_matches;
     return located ? 0 : 1;
 }

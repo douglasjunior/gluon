@@ -10,7 +10,6 @@ extension SteamSetup {
     public func installEnabler() async throws {
         let fileManager = FileManager.default
         do {
-            try copyAnchors()
             try fileManager.createDirectory(at: plistBackup.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
             // The backup must be the Info.plist Steam currently ships. If the live plist carries no injection (first
@@ -20,11 +19,28 @@ extension SteamSetup {
                 if plistBackup.entryExists { try fileManager.removeItem(at: plistBackup) }
                 try fileManager.copyItem(at: plist, to: plistBackup)
             }
-            if enablerDestination.entryExists { try fileManager.removeItem(at: enablerDestination) }
-            try fileManager.copyItem(at: enablerSource, to: enablerDestination)
+            try placeEnabler()
+            // Only now: the anchors and the enabler are one build's pair, and a Steam.app that refuses the change
+            // (App Management) must keep both of its own.
+            try copyAnchors()
             try Self.editLSEnvironment(plist) { $0[Self.injectionVariable] = enablerDestination.path }
             try await codesign(steamApp)
         } catch { throw SetupError(wrapping: error) }
+    }
+
+    /// Puts the tool's enabler in Steam.app in one step. Without the App Management permission macOS lets a file there be
+    /// deleted but not created, and Steam does not start when the enabler its Info.plist names is missing: the installed
+    /// one stays until the new one is beside it.
+    private func placeEnabler() throws {
+        let fileManager = FileManager.default
+        let staged = enablerDestination.appendingPathExtension("new")
+        if staged.entryExists { try fileManager.removeItem(at: staged) }
+        defer { try? fileManager.removeItem(at: staged) }
+        try fileManager.copyItem(at: enablerSource, to: staged)
+        guard rename(staged.path, enablerDestination.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno),
+                          userInfo: [NSFilePathErrorKey: enablerDestination.path])
+        }
     }
 
     /// Takes Gluon out of Steam.app: restores Info.plist from the backup (or clears the injected variable) when it
@@ -38,8 +54,8 @@ extension SteamSetup {
             var changed = false
             if Self.hasInjection(plist) {
                 if plistBackup.isRegularFile {
-                    try fileManager.removeItem(at: plist)
-                    try fileManager.moveItem(at: plistBackup, to: plist)
+                    // In place: a Steam.app that refuses the change keeps the Info.plist it has.
+                    try Data(contentsOf: plistBackup).write(to: plist)
                 } else {
                     try Self.editLSEnvironment(plist) { $0.removeValue(forKey: Self.injectionVariable) }
                 }

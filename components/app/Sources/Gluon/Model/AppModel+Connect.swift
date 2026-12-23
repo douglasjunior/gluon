@@ -1,5 +1,6 @@
 import Foundation
 import GluonCore
+import GluonKit
 
 extension AppModel {
     /// Shown when Steam did not quit in time (install, restore, try-out and the "Restart Steam now" button).
@@ -49,6 +50,26 @@ extension AppModel {
         setDefault = state.defaultForWindowsGames
         previewMode = .install
         go(.preview)
+    }
+
+    /// Home's "Set up again": the setup of a fresh install in the mode already chosen, or an install when Steam can no
+    /// longer be tried out. The runtime is asked for only when the installed ones do not settle it.
+    func setUpAgain() {
+        selectedSteam = state.steamAppPath ?? selectedSteam
+        previewMode = state.steamMode == .compatibility && !tryOutBroken ? .tryOut : .install
+        setDefault = state.defaultForWindowsGames
+        let usable = WineVariant.allCases.filter { isSupported($0) && isInstalled($0) }
+        setupVariant = SetupJobPlan.runtimeToSetUpAgainWith(usable)
+        if setupVariant != nil {
+            startSetupAgainJob()
+        } else {
+            settingUpAgain = true
+            go(.variant)
+        }
+    }
+
+    func startSetupAgainJob() {
+        confirmSteamClosed(previewMode == .tryOut ? .openSteam : .install) { [weak self] in self?.startJob() }
     }
 
     // MARK: Closing Steam (shared by the jobs and by Home's try-out launch)

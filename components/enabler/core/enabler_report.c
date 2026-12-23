@@ -4,7 +4,7 @@
 #include "core/enabler_status.h"
 
 static void report(const EnablerConfig *cfg, const char *feature, const char *state, const char *detail) {
-    enabler_status_write_feature(cfg->status_file, feature, state, cfg->steam_build, detail);
+    enabler_status_write_feature(cfg->status_file, feature, state, &cfg->build, detail);
 }
 
 bool enabler_report_if_disabled(const EnablerConfig *cfg, const char *feature) {

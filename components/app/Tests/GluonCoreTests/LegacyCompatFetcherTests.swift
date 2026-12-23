@@ -96,9 +96,10 @@ final class LegacyCompatFetcherTests: XCTestCase {
         XCTAssertEqual(fetched("steamclient.dll"), "valve steamclient.dll")
         XCTAssertEqual(fetched("steamclient64.dll"), "valve steamclient64.dll")
         XCTAssertEqual(fetched("SteamService.exe"), "SteamService.exe")
+        XCTAssertEqual(fetched("iscriptevaluator.exe"), "iscriptevaluator.exe")
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: paths.legacyCompatDir.path).sorted(),
-                       [LegacyCompatRecord.fileName, "Steam.dll", "SteamService.exe", "steamclient.dll",
-                        "steamclient64.dll"].sorted())
+                       [LegacyCompatRecord.fileName, "Steam.dll", "SteamService.exe", "iscriptevaluator.exe",
+                        "steamclient.dll", "steamclient64.dll"].sorted())
         XCTAssertFalse(FileSystem.isLink(paths.legacyCompatDir.appendingPathComponent("steamclient.dll").path))
         XCTAssertTrue(lines.contains { $0.contains("Fetched") })
         let mode = try fileManager.attributesOfItem(atPath: paths.legacyCompatDir.appendingPathComponent("Steam.dll").path)
@@ -164,6 +165,17 @@ final class LegacyCompatFetcherTests: XCTestCase {
             XCTAssertTrue(error.message.contains("Steam.dll"), error.message)
         }
         XCTAssertFalse(paths.legacyCompatDir.entryExists)
+    }
+
+    func testAPackageWithoutTheInstallScriptEvaluatorIsAnError() async throws {
+        let cdn = FakeCDN()
+        try publish(cdn, steamDLL: "x", members: ["Steam.dll", "SteamService.exe"])
+        do {
+            _ = try await fetcher(cdn).run()
+            XCTFail("a package without iscriptevaluator.exe must fail")
+        } catch let error as SetupError {
+            XCTAssertTrue(error.message.contains("iscriptevaluator.exe"), error.message)
+        }
     }
 
     func testAPackageWithoutASteamclientDllIsAnError() async throws {

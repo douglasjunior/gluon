@@ -34,6 +34,13 @@ public struct GameStateStore {
         try state.save(appSupport: appSupport, appId: appId)
     }
 
+    /// "Got it, don't show again": the tips are dismissed and no longer pending.
+    public func dismissTips(_ ids: [String], appId: String) throws {
+        var state = GameState.load(appSupport: appSupport, appId: appId)
+        state.dismissTips(ids)
+        try state.save(appSupport: appSupport, appId: appId)
+    }
+
     /// The user's runtime for the game; nil follows the default (ADR 0057). Making it ends a pending offer of one.
     public func setVariant(_ variant: WineVariant?, appId: String) throws {
         var state = GameState.load(appSupport: appSupport, appId: appId)
@@ -65,7 +72,8 @@ public struct GameStateStore {
         all().sorted { $0.key < $1.key }.flatMap { appId, state -> [GameOffer] in
             let name = steamName(appId)
             return [RunSuggestionOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.suggestion),
-                    RuntimeOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.runtime)]
+                    RuntimeOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.runtime),
+                    TipsOffer.make(appId: appId, state: state, steamName: name).map(GameOffer.tips)]
                 .compactMap { $0 }
         }
     }

@@ -18,21 +18,30 @@ extension AppModel {
         let currentGames = SteamLibrary(steamSupport: paths.steamSupport).games()
         games = currentGames
         refreshGameStates()
+        refreshPrograms()
         refreshRuntimes()
         gptkImported = GptkImporter(paths: paths).isImported()
         refreshConfigDefault()
+        refreshNeedsSetupAgain()
         let statusURL = paths.steamStatusFile
-        let anchorsURL = paths.shippedAnchorsDir()
         Task {
             let notice = await Task.detached(priority: .utility) {
                 let status = SteamStatusReader.load(from: statusURL)
-                let validated = AnchorSync.latestValidatedBuild(in: anchorsURL)
-                return SteamCompatibilityNotice.make(status: status, games: currentGames, validatedBuild: validated)
+                return SteamCompatibilityNotice.make(status: status, games: currentGames)
             }.value
             steamCompatibilityNotice = notice
             steamRunning = await SteamControl.isRunning()
             await refreshTryOut()
         }
+    }
+
+    /// Only for a finished setup: before it, or after Restore Steam, there is nothing to set up "again".
+    private func refreshNeedsSetupAgain() {
+        guard state.steamMode != nil, let app = state.steamAppPath ?? knownSteamApp else {
+            needsSetupAgain = false
+            return
+        }
+        needsSetupAgain = makeSetup(app: app).needsSetupAgain()
     }
 
     /// Home follows the launcher's game files while it is shown: a run records a game's runtime, its requirement or a
@@ -65,6 +74,8 @@ extension AppModel {
 
     func openSteam() {
         guard let app = knownSteamApp else { return }
+        // A try-out launch installs the tool, which would leave the other build's records in place.
+        if state.steamMode == .compatibility && needsSetupAgain { return setUpAgain() }
         if state.steamMode == .compatibility {
             confirmSteamClosed(.openSteam) { [weak self] in
                 Task { @MainActor in
@@ -116,6 +127,7 @@ extension AppModel {
     /// mode does.
     func restartSteamToApplyDefault() {
         guard !defaultBusy, let app = knownSteamApp else { return }
+        if state.steamMode == .compatibility && needsSetupAgain { return setUpAgain() }
         defaultBusy = true
         homeNote = nil
         Task { @MainActor in

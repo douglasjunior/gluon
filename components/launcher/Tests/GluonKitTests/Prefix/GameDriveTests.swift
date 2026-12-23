@@ -38,7 +38,8 @@ final class GameDriveTests: XCTestCase {
         let launch = ["SteamAppId": "5", "GLUON_APP_SUPPORT": FileSystem.join(tmp, "support")]
         let context = makeContext(tmp, env.merging(launch) { own, _ in own })
         return PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
-                                   backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d))
+                                   backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d),
+                                   switchesPrefix: true)
     }
 
     // MARK: Pure: what to do

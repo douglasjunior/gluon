@@ -1,25 +1,25 @@
 ---
 name: steam-enabler
-description: How to change Gluon's arm64 Steam enabler (components/enabler) - core, locator and feature layers, the per-build anchor files and their schema, feature status reporting, all-or-nothing hooks, and what to do when a Steam update breaks a feature. Use when editing enabler C code, an anchor JSON, a locator or a feature, when steam-status.jsonl shows a failed or unvalidated feature, or when supporting a new Steam client build.
+description: How to change Gluon's arm64 Steam enabler (components/enabler) - core, locator and feature layers, the reference anchor file and its schema, feature status reporting, all-or-nothing hooks, and what to do when a Steam update breaks a feature. Use when editing enabler C code, an anchor JSON, a locator or a feature, when steam-status.jsonl shows a failed feature or an untested build, or when supporting a new Steam client build.
 ---
 
 # Steam enabler
 
 Owning docs: the spec's "Enabler" section (the features, anchors, status file:
 [STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTEGRATION-SPEC.md#enabler)),
-[ANCHOR-MAINTENANCE.md](../../../docs/ANCHOR-MAINTENANCE.md) (a new Steam build), ADRs 0028, 0035 and 0058,
+[ANCHOR-MAINTENANCE.md](../../../docs/ANCHOR-MAINTENANCE.md) (a new Steam build), ADRs 0028, 0035, 0058 and 0075,
 CONFIGURATION.md (`GLUON_ENABLER_*`). Rules shared with the other native components (exports, locks, logging,
 Makefile, format) apply too.
 
 ## A Steam update broke a feature
 
-1. Read `~/Library/Application Support/gluon/steam-status.jsonl`: `unvalidated steam build` means no anchor file
-   records the UUID of the running `steamclient.dylib`; `steamclient.dylib differs from its anchor file` means the
-   loaded image is not the file the anchor was chosen for; any other `failed` detail names the locator or hook that
-   failed.
-2. A new build is a new `components/enabler/anchors/<build>.json` carrying its `steamclient_uuid`, produced with
-   `anchor_probe`, following ANCHOR-MAINTENANCE.md step by step. No C change when only values moved; values the code
-   shows are read from it, not edited.
+1. Read `~/Library/Application Support/gluon/steam-status.jsonl`: `"tested":false` means the running
+   `steamclient.dylib` is not the reference's, and the reference is tried on it anyway; `no usable anchor file` means no
+   file of the anchors folder parses; a detail about Steam crashing twice is the crash guard's (spec, "Crash loop on
+   an untested build"); any other `failed` detail names the locator or hook that failed.
+2. A new tested build replaces `components/enabler/anchors/<build>.json`, checked with `anchor_probe`, following
+   ANCHOR-MAINTENANCE.md step by step. No C change when only values moved; values the code shows are read from it, not
+   edited.
 3. If a locator cannot express the new code shape, change the generic decoder in `locator/` with a byte fixture
    (`tests/fixtures/arm64_snippets.h`) and a test first. Never special-case a build in C.
 4. Validate in try-out mode through Steam and leave Steam as found (spec, "Validating through Steam").
@@ -44,15 +44,16 @@ Makefile, format) apply too.
   `DobbyHook` from a feature.
 - Report `pending` until the outcome is known; write `failed` only when it is established (spec, "Status file").
 - A new pure source goes in `PURE_SRCS` of `components/enabler/Makefile` and gets cases in `tests/enabler_test.c`;
-  hook code goes in `RUNTIME_SRCS`.
+  hook code goes in `RUNTIME_SRCS`. What the constructor does, and in which order, is tested by `tests/load/`, which
+  `make test` runs on the whole enabler in stand-ins for Steam's processes.
 - A new or renamed feature updates the spec, CONFIGURATION.md (`GLUON_ENABLER_DISABLE`) and
   `components/app/Sources/GluonCore/Domain/EnablerFeature.swift` together; a new feature needs an ADR.
 
 ## Changing the anchor schema
 
 A value an instruction shows is read by the locator, not stored (ADR 0058). Change together: the struct in
-`locator/anchor_db.h`, the field table in `locator/anchor_db.c`, every `anchors/*.json` (the schema version and each
-file's `steamclient_uuid` included), the tests in `tests/enabler_test.c`, `tools/anchor_probe.c` when it prints the
+`locator/anchor_db.h`, the field table in `locator/anchor_db.c`, the `anchors/*.json` file (its schema version
+included), the tests in `tests/enabler_test.c`, `tools/anchor_probe.c` when it prints the
 field, and the field table in ANCHOR-MAINTENANCE.md. A value no instruction can confirm belongs under
 `unverified_layout`; never move a value there to skip its verification.
 

@@ -15,19 +15,23 @@ Paths: `STEAM_DIR="$HOME/Library/Application Support/Steam"`,
 `STEAM="$STEAM_DIR/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"`, Gluon's files in
 `~/Library/Application Support/gluon/`.
 
+Define this in the same shell call as any command below that reaches Steam, because Steam inherits the environment of
+the shell that opens it and its minidumps carry it, secrets included:
+`clean_env() { env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR" "$@"; }`
+
 ## Steps
 
 1. **Snapshot** what the spec lists (`config.vdf`'s `CompatToolMapping`, `compatibilitytools.d/`,
    `Steam.app/Contents/Info.plist`, `~/Library/Application Support/gluon/`), plus
    `codesign -dv /Applications/Steam.app` and any launch options you will add.
-2. **Quit Steam:** `"$STEAM" -shutdown`, then wait until `pgrep -x steam_osx` prints nothing.
+2. **Quit Steam:** `clean_env "$STEAM" -shutdown`, then wait until `pgrep -x steam_osx` prints nothing.
 3. **Start Steam with the enabler.** Installed mode: the user runs `./scripts/install-steam.sh` (AGENTS.md, STATUS.md
    "User actions"). Try-out mode does what `SteamSetup.launchCompat` does: tool link and anchors in place, then
-   `open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/tool/lib/libgluon_enabler.dylib`. It only
+   `clean_env open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/tool/lib/libgluon_enabler.dylib`. It only
    works when `steam_osx` is not signed with the Hardened Runtime (`canTryOut`).
 4. **Check the enabler:** the status file gets a `start` record and one line per feature (spec, "Status file"). All
    `ok`, or `webpatch` `pending` when Steam served its UI from cache.
-5. **Launch a game:** `"$STEAM" steam://rungameid/<appid>`. Make sure the game is mapped to Gluon first (Properties,
+5. **Launch a game:** `clean_env "$STEAM" steam://rungameid/<appid>`. Make sure the game is mapped to Gluon first (Properties,
    Compatibility). Then check the enabler did not reach the game: `ps eww -p <pid>` shows no `libgluon_enabler.dylib`.
 6. **Logs:** `~/Library/Application Support/gluon/last-run.log` (game and launcher output; add
    `/usr/bin/env GLUON_LOG=1 %command%` for Wine errors) and `$STEAM_DIR/logs/`.
@@ -48,7 +52,7 @@ Paths: `STEAM_DIR="$HOME/Library/Application Support/Steam"`,
 
 To show that a broken feature degrades instead of breaking Steam, start Steam in try-out mode with
 `GLUON_ENABLER_ANCHORS_DIR` set to an empty folder (read in `components/enabler/core/enabler_config.c`): the
-`steamclient.dylib` features must report `failed` with `unvalidated steam build`, Steam must keep running, and
+`steamclient.dylib` features must report `failed` with `no usable anchor file`, Steam must keep running, and
 Gluon.app's Home must show the Steam compatibility notice.
 
 ## Pitfalls

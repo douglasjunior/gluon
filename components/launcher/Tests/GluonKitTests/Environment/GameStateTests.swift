@@ -17,6 +17,8 @@ final class GameStateTests: XCTestCase {
         state.variant = .arm64
         state.pendingRuntime = RuntimeRequest(variant: .arm64, reason: .needsD3D12)
         state.requirement = .direct3D12
+        state.usesD3DMetal = true
+        state.launchOptionsVariant = .cx
         return state
     }
 
@@ -186,6 +188,9 @@ final class GameStateTests: XCTestCase {
         XCTAssertNil(load(#"{"pendingRuntime": "arm64"}"#).pendingRuntime)
         XCTAssertEqual(load(#"{"requirement": "yes", "variant": "arm64"}"#).requirement, RuntimeRequirement.none)
         XCTAssertEqual(load(#"{"requirement": "d3dMetal"}"#).requirement, .d3dMetal)
+        XCTAssertNil(load(#"{"requirement": "d3dMetal"}"#).usesD3DMetal)
+        XCTAssertNil(load(#"{"usesD3DMetal": "yes"}"#).usesD3DMetal)
+        XCTAssertNil(load(#"{"launchOptionsVariant": "upstream"}"#).launchOptionsVariant)
     }
 
     func testUpdateChangesOnlyTheLaunchersFieldsOnTheFileAsItIsNow() {
@@ -197,6 +202,8 @@ final class GameStateTests: XCTestCase {
         try! onDisk.save(appSupport: tmp, appId: "7670", ops: ops)
         XCTAssertTrue(GameState.update(appSupport: tmp, appId: "7670", ops: ops) {
             $0.requirement = .d3dMetal
+            $0.usesD3DMetal = true
+            $0.launchOptionsVariant = .cx
             $0.pendingSuggestion = .lowerDirectX(.d3d9)
             $0.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
             $0.variant = .cx
@@ -205,6 +212,8 @@ final class GameStateTests: XCTestCase {
         })
         var expected = onDisk
         expected.requirement = .d3dMetal
+        expected.usesD3DMetal = true
+        expected.launchOptionsVariant = .cx
         expected.pendingSuggestion = .lowerDirectX(.d3d9)
         expected.pendingRuntime = RuntimeRequest(variant: .cx, reason: .needsD3DMetal)
         XCTAssertEqual(saved, expected, "the app's fields are never the launcher's to write")
@@ -213,7 +222,7 @@ final class GameStateTests: XCTestCase {
     func testUpdateSavesNothingWhenNothingChangesAndNothingForANonGame() {
         let ops = testOps(dryRun: true, stderr: { _ in })
         XCTAssertTrue(GameState.update(appSupport: tmp, appId: "7670", ops: ops) { $0.variant = .arm64 })
-        XCTAssertFalse(GameState.update(appSupport: tmp, appId: "tool", ops: ops) { $0.requirement = .d3dMetal })
+        XCTAssertFalse(GameState.update(appSupport: tmp, appId: "tool", ops: ops) { $0.pendingTips = ["x"] })
         XCTAssertEqual(ops.actions, [])
     }
 

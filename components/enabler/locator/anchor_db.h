@@ -8,7 +8,7 @@
 #include "locator/macho_identity.h"
 
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 5
+#define ANCHOR_SCHEMA_VERSION 6
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */
@@ -69,31 +69,20 @@ typedef struct {
 /* Build-pinned C++ layout constants that cannot be verified by ARM64 instruction decoding. */
 typedef struct {
     uint32_t req_msg_stack_size;
-    uint32_t req_invalid_offset;
-    uint32_t msg_header_offset;
     uint32_t msg_type_offset;
     uint32_t msg_body_vec_bytes; /* size of the reply body vector object (CUtlVector) */
 
-    uint32_t hdr_target_name_offset;
     uint32_t hdr_eresult_offset;
     uint32_t hdr_flags_offset;
     uint32_t hdr_flags_mask;
 
-    uint32_t tools_vec_elems_offset;
-    uint32_t tools_vec_count_offset;
-
-    uint32_t map_nodes_offset;
-    uint32_t map_count_offset;
-    uint32_t map_node_stride;
     uint32_t map_node_key_offset;
-    uint32_t map_node_val_offset;
     uint32_t mapping_name_offset;
 
     int32_t specify_priority;
     uint32_t vtable_type_name_slot;
     uint32_t vtable_serialize_slot;
     uint32_t vtable_dtor_slot;
-    uint32_t cpp_string_sso_flag_offset;
 } CompatWebuiUnverifiedLayout;
 
 typedef struct {
@@ -183,9 +172,9 @@ typedef struct {
 
 typedef struct {
     int schema_version;
-    bool validated;
-    char steam_build[64];       /* a label for status lines and the app; the binary is identified by steamclient_uuid */
-    MachoUuid steamclient_uuid; /* the arm64 LC_UUID of the steamclient.dylib the file was validated on */
+    bool loaded;
+    char steam_build[64];       /* the tested Steam build, a number: it orders anchor files and names the reference */
+    MachoUuid steamclient_uuid; /* the arm64 LC_UUID of the steamclient.dylib of that build */
     char arch[32];
 
     CompatEnableAnchor compat_enable;
@@ -209,12 +198,9 @@ bool anchor_db_parse_json(const char *json_text, AnchorDB *out, char *err, size_
 /* anchor_db_parse_json on the contents of the file at path. */
 bool anchor_db_read_file(const char *path, AnchorDB *out, char *err, size_t err_cap);
 
-/* Finds the anchor file of the steamclient.dylib whose arm64 LC_UUID is steamclient_uuid: reads every *.json of
- * anchors_dir in name order, skips the ones that do not parse and keeps the one whose steamclient_uuid matches. Sets
- * out->validated on success. Two matching files are an error and nothing is loaded. On failure out is zeroed
- * (validated is false) and the reason, with the UUID in text form when nothing matched, is written to err (if
- * non-NULL). */
-bool anchor_db_find(const char *anchors_dir, const MachoUuid *steamclient_uuid, AnchorDB *out, char *err,
-                    size_t err_cap);
+/* Loads the reference, the anchor file the enabler uses for whatever steamclient.dylib runs: of the *.json of
+ * anchors_dir that parse, the one with the highest steam_build (of two with the same build, the last in name order).
+ * Sets out->loaded on success. On failure out is zeroed and the reason is written to err (if non-NULL). */
+bool anchor_db_load_reference(const char *anchors_dir, AnchorDB *out, char *err, size_t err_cap);
 
 #endif

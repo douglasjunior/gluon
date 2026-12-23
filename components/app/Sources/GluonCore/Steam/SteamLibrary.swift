@@ -28,6 +28,16 @@ public struct SteamLibrary {
             .sorted(by: Self.mostRecentlyPlayedFirst)
     }
 
+    /// Where the installed game lives, or nil when no library has its appmanifest.
+    public func installation(ofAppID id: String) -> GameInstallation? {
+        for library in libraryFolders() {
+            guard let state = appState(ofAppID: id, in: library),
+                  let installDir = VDF.string("installdir", state), !installDir.isEmpty else { continue }
+            return GameInstallation(appId: id, library: library, installDir: installDir)
+        }
+        return nil
+    }
+
     /// Whether Gluon is registered: the tool link exists.
     public func toolLinked() -> Bool {
         let link = steamSupport.appendingPathComponent(SteamSetup.toolsFolder)
@@ -70,8 +80,8 @@ public struct SteamLibrary {
             guard let entries = try? fileManager.contentsOfDirectory(atPath: compatdata.path) else { continue }
             for id in entries where isGluonCandidate(id, excluding: otherTools) {
                 var isDirectory: ObjCBool = false
-                let prefix = compatdata.appendingPathComponent(id).appendingPathComponent("pfx")
-                if fileManager.fileExists(atPath: prefix.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                let prefix = PrefixSlots.activePrefix(in: compatdata.appendingPathComponent(id).path)
+                if fileManager.fileExists(atPath: prefix, isDirectory: &isDirectory), isDirectory.boolValue {
                     ids.insert(id)
                 }
             }
@@ -87,10 +97,7 @@ public struct SteamLibrary {
     /// The game's entry from its appmanifest, or nil when it is not installed (or is a tool/runtime app).
     private func entry(forAppID id: String, in libraries: [URL], isDefault: Bool) -> GameEntry? {
         for library in libraries {
-            let manifest = library.appendingPathComponent("steamapps/appmanifest_\(id).acf")
-            guard let text = try? String(contentsOf: manifest, encoding: .utf8) else { continue }
-            let parsed = VDF.parse(text)
-            let state = VDF.find("AppState", in: parsed) ?? parsed
+            guard let state = appState(ofAppID: id, in: library) else { continue }
             let lastPlayed = VDF.string("LastPlayed", state).flatMap(TimeInterval.init)
                 .map { Date(timeIntervalSince1970: $0) }
             // Steam writes 0 for "never played".
@@ -102,6 +109,14 @@ public struct SteamLibrary {
                              isDefault: isDefault)
         }
         return nil
+    }
+
+    /// The `AppState` of the game's appmanifest in `library`, or nil when the library has none.
+    private func appState(ofAppID id: String, in library: URL) -> [String: VDF.Value]? {
+        let manifest = library.appendingPathComponent("steamapps/appmanifest_\(id).acf")
+        guard let text = try? String(contentsOf: manifest, encoding: .utf8) else { return nil }
+        let parsed = VDF.parse(text)
+        return VDF.find("AppState", in: parsed) ?? parsed
     }
 
     private static func mostRecentlyPlayedFirst(_ lhs: GameEntry, _ rhs: GameEntry) -> Bool {

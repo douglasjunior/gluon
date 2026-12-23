@@ -58,4 +58,67 @@ final class QuirksTests: XCTestCase {
         XCTAssertNil(Quirks.variant(for: "312660", env: ["GLUON_NO_QUIRKS": "1"]))
         XCTAssertNil(Quirks.variant(for: "292030", env: [:]))
     }
+
+    func testGTAVRunsOnArm64TheOnlyRuntimeItIsValidatedOn() {
+        XCTAssertEqual(Quirks.variant(for: "271590", env: [:]), .arm64)
+        XCTAssertNil(Quirks.variant(for: "271590", env: ["GLUON_NO_QUIRKS": "1"]))
+    }
+
+    func testFexConfigIsWrittenForTheGameAndFexIsPointedAtIt() throws {
+        let ctx = makeContext(tmp, variant: .arm64)
+        var env = ["SteamAppId": "271590"]
+        Quirks.applyFexConfig(ctx: ctx, env: &env, ops: testOps(stderr: { _ in }))
+        let dir = FileSystem.join(ctx.cacheDir, "fex", "271590")
+        XCTAssertEqual(env["FEX_APP_CONFIG_LOCATION"], FileSystem.windowsPath(of: dir) + "\\")
+        XCTAssertEqual(String(decoding: FileSystem.readBytes(FileSystem.join(dir, "AppConfig/GTA5.exe.json")) ?? [], as: UTF8.self),
+                       try FexAppConfig(options: ["SMCChecks": "none"]).json())
+    }
+
+    func testTheFexAppConfigFolderHoldsOnlyWhatTheTableSays() {
+        let ctx = makeContext(tmp, variant: .arm64)
+        for appId in ["271590", "424242"] {
+            let folder = FileSystem.join(ctx.cacheDir, "fex", appId, "AppConfig")
+            write(FileSystem.join(folder, "Removed.exe.json"), "{}")
+            var env = ["SteamAppId": appId]
+            let dry = testOps(dryRun: true, stderr: { _ in })
+            Quirks.applyFexConfig(ctx: ctx, env: &env, ops: dry)
+            XCTAssertTrue(dry.actions.contains("unlink \(folder)/Removed.exe.json"), "\(dry.actions)")
+            env["FEX_APP_CONFIG_LOCATION"] = nil
+            Quirks.applyFexConfig(ctx: ctx, env: &env, ops: testOps(stderr: { _ in }))
+            XCTAssertEqual(try FileSystem.directoryEntries(folder).sorted(),
+                           appId == "271590" ? ["GTA5.exe.json"] : [], appId)
+        }
+    }
+
+    func testFexConfigNeedsFexAQuirkAndNoChoiceOfTheUser() {
+        let ops = testOps(stderr: { _ in })
+        var cx = ["SteamAppId": "271590"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .cx), env: &cx, ops: ops)
+        XCTAssertNil(cx["FEX_APP_CONFIG_LOCATION"])
+        var other = ["SteamAppId": "424242"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &other, ops: ops)
+        XCTAssertNil(other["FEX_APP_CONFIG_LOCATION"])
+        var off = ["SteamAppId": "271590", "GLUON_NO_QUIRKS": "1"]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &off, ops: ops)
+        XCTAssertNil(off["FEX_APP_CONFIG_LOCATION"])
+        var exported = ["SteamAppId": "271590", "FEX_APP_CONFIG_LOCATION": #"Z:\mine\"#]
+        Quirks.applyFexConfig(ctx: makeContext(tmp, variant: .arm64), env: &exported, ops: ops)
+        XCTAssertEqual(exported["FEX_APP_CONFIG_LOCATION"], #"Z:\mine\"#)
+        XCTAssertFalse(FileSystem.exists(FileSystem.join(makeContext(tmp).cacheDir, "fex")))
+    }
+
+    func testAGameGetsItsQuirkSwitchesUnlessTheUserPassedThemOrQuirksAreOff() {
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe"], env: [:]), ["-nobattleye"])
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe", "-windowed"], env: [:]),
+                       ["-nobattleye"])
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe", "-NoBattlEye"], env: [:]), [],
+                       "the user's own switch counts, in any case")
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["/g/PlayGTAV.exe"],
+                                             env: ["GLUON_NO_QUIRKS": "1"]), [])
+        XCTAssertEqual(Quirks.extraArguments(for: "1", args: ["/g/a.exe"], env: [:]), [])
+    }
+
+    func testTheProgramItselfIsNotASwitch() {
+        XCTAssertEqual(Quirks.extraArguments(for: "271590", args: ["-nobattleye"], env: [:]), ["-nobattleye"])
+    }
 }

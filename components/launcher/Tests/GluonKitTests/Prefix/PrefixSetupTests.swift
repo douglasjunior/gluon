@@ -149,7 +149,8 @@ final class PrefixSetupTests: XCTestCase {
             mkdir(FileSystem.join(prefix, "drive_c"))
             let context = makeContext(tmp, ["GLUON_APP_SUPPORT": appSupport, "SteamAppId": "5"])
             let request = PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
-                                              backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d))
+                                              backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d),
+                                              switchesPrefix: true)
             let outcome = try PrefixSetup.prepare(request, ops: testOps(stderr: { _ in }, runner: { _, _, _ in 0 }))
             XCTAssertEqual(outcome.activeProcessDlls.dll64, PrefixSetup.steamFolder + #"\steamclient64.dll"#)
             XCTAssertEqual(outcome.activeProcessDlls.dll32, ActiveProcessDlls.lsteamclient.dll32)
@@ -168,7 +169,8 @@ final class PrefixSetupTests: XCTestCase {
                 return 0
             }
             let request = PrefixSetup.Request(ctx: context, env: context.env, wine: ["/nonexistent-wine"], prefix: prefix,
-                                              backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d))
+                                              backends: Backends(d3d9: .wined3d, d3d11: .wined3d, d3d12: .wined3d),
+                                              switchesPrefix: true)
             try PrefixSetup.prepare(request, ops: testOps(stderr: { _ in }, runner: wineboot))
             XCTAssertEqual(try PrefixSlots.variant(of: prefix), .arm64)
             XCTAssertEqual(try PrefixSlots.variant(of: prefix + ".cx"), .cx)

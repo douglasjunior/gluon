@@ -17,8 +17,10 @@ extension AppModel {
         VariantResolver.defaultFor(appId: appId, requirement: requirement(of: appId), settings: settings, macOS: macOS)
     }
 
-    /// What the game required of its runtime the last time the launcher started it.
-    func requirement(of appId: String) -> RuntimeRequirement { gameStates[appId]?.requirement ?? .none }
+    /// What the game requires of its runtime, as the launcher takes it when it has no command line of the game.
+    func requirement(of appId: String) -> RuntimeRequirement {
+        VariantResolver.requirement(appId: appId, game: gameStates[appId] ?? GameState())
+    }
 
     /// The user may pick the runtime for the game: this Mac runs it and it has what the game requires.
     func canChoose(_ variant: WineVariant, appId: String) -> Bool {

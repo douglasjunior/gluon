@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import GluonCore
 import GluonKit
 
@@ -16,13 +17,27 @@ struct GameCard: View {
                     Text(verbatim: game.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text1)
                     Text(verbatim: HomeView.subtitle(game)).font(.system(size: 12)).foregroundColor(Theme.text2)
                     if let tag { Badge(text: tag, icon: "checkmark.circle") }
+                    tipsRow
                     variantRow
+                    programsRow
+                    resetRow
                     if let state = model.gameStates[game.id], let lower = state.lower {
                         lowerDirectXRow(state: state, lower: lower)
                     }
                 }
                 Spacer()
             }
+        }
+    }
+
+    /// What the user has to do themselves for this game, in a dialog.
+    @ViewBuilder private var tipsRow: some View {
+        if !model.tips(for: game.id).isEmpty {
+            OptionRow(title: Text("Tips"), caption: Text("What only you can do for this game to work.")) {
+                Button { model.showTips(appId: game.id, gameName: game.name) } label: {
+                    Label("Show tips", systemImage: "lightbulb")
+                }.buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
+            }.padding(.top, 6)
         }
     }
 
@@ -44,6 +59,60 @@ struct GameCard: View {
             }
             RuntimeProgressView(variant: model.effectiveVariant(of: game.id))
         }.padding(.top, 6)
+    }
+
+    /// The programs installed in the game's Windows, such as its launcher, and any other program in it. Hidden for a
+    /// game that never ran, which has no Windows yet.
+    @ViewBuilder private var programsRow: some View {
+        if model.hasPrefix(game.id) {
+            let programs = model.programs[game.id] ?? []
+            let caption = Text("Open a program installed in this game's Windows, such as its launcher's settings.")
+            OptionRow(title: Text("Other programs"), caption: caption) {
+                Menu(model.gamesWithProgramRunning.contains(game.id) ? L("Running") : L("Open")) {
+                    ForEach(programs) { program in
+                        Button { open(.listed(program)) } label: {
+                            Text(verbatim: menuTitle(program))
+                        }
+                    }
+                    if !programs.isEmpty { Divider() }
+                    Button("Other program...") { chooseProgram() }
+                }.fixedSize().disabled(model.modalOpen || model.gamesWithProgramRunning.contains(game.id))
+            }.padding(.top, 6)
+        }
+    }
+
+    /// Starts the game's Windows over, for a game that has one.
+    @ViewBuilder private var resetRow: some View {
+        if model.hasPrefix(game.id) {
+            let caption = Text("""
+            Starts over as if the game never ran here: the next start builds it again. It goes to the Trash.
+            """)
+            OptionRow(title: Text("Reset this game's Windows"), caption: caption) {
+                Button { model.requestReset(appId: game.id, gameName: game.name) } label: {
+                    Label("Reset", systemImage: "arrow.counterclockwise")
+                }.buttonStyle(OutlineButton()).fixedSize().disabled(model.modalOpen)
+            }.padding(.top, 6)
+        }
+    }
+
+    private func menuTitle(_ program: PrefixProgram) -> String {
+        program.folder.map { "\(program.title) (\($0))" } ?? program.title
+    }
+
+    private func open(_ choice: ProgramChoice) {
+        model.openProgram(choice, appId: game.id, gameName: game.name)
+    }
+
+    /// A file picker in the game's Windows, for a program that made no shortcut.
+    private func chooseProgram() {
+        let panel = NSOpenPanel()
+        panel.message = L("Choose a program in %@'s Windows", game.name)
+        panel.allowedContentTypes = [UTType(filenameExtension: "exe")].compactMap { $0 }
+        panel.directoryURL = model.programPickerFolder(appId: game.id)
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        open(.picked(file))
     }
 
     /// Only for games whose executable names more than one Direct3D generation.

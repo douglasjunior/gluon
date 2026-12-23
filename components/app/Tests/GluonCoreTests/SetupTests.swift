@@ -150,6 +150,43 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: s.plist), updated)
     }
 
+    /// macOS without App Management: files in Steam.app can be deleted but none can be created.
+    private func denyNewFiles(in directory: URL) throws {
+        let chmod = Process()
+        chmod.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        chmod.arguments = ["+a", "everyone deny add_file", directory.path]
+        try chmod.run()
+        chmod.waitUntilExit()
+        XCTAssertEqual(chmod.terminationStatus, 0)
+    }
+
+    func testAnInstallMacOSRefusesLeavesTheInstalledEnablerInSteam() async throws {
+        let (_, s) = try makeEnv()
+        try s.installTool()
+        try await s.installEnabler()
+        try write("old enabler", s.enablerDestination)
+        let plist = try Data(contentsOf: s.plist)
+        try denyNewFiles(in: s.enablerDestination.deletingLastPathComponent())
+
+        do { try await s.installEnabler(); XCTFail("the copy was not refused") } catch {}
+
+        XCTAssertEqual(try? String(contentsOf: s.enablerDestination, encoding: .utf8), "old enabler",
+                       "Steam's Info.plist still names it, and Steam does not start without it")
+        XCTAssertEqual(try Data(contentsOf: s.plist), plist)
+    }
+
+    func testAnUninstallNeverLeavesSteamWithoutItsInfoPlist() async throws {
+        let (_, s) = try makeEnv()
+        let shipped = try Data(contentsOf: s.plist)
+        try s.installTool()
+        try await s.installEnabler()
+        try denyNewFiles(in: s.plist.deletingLastPathComponent())
+
+        try? await s.uninstallEnabler()
+
+        XCTAssertEqual(try? Data(contentsOf: s.plist), shipped)
+    }
+
     func testUninstallWithoutBackupClearsInjectedVariable() async throws {
         let (_, s) = try makeEnv()
         try s.installTool()

@@ -35,11 +35,15 @@ tested.
   client offer Gluon ([0028](adr/0028-own-enabler.md)), `lsteamclient` with Gluon's patches
   ([0026](adr/0026-own-lsteamclient-patches.md)), and the overlay shim and OpenGL fix
   ([0027](adr/0027-own-overlay-shim.md)), loaded in the game's process by the overlay loader
-  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler picks its anchor file by the `LC_UUID` of Steam's
-  `steamclient.dylib` and is validated on build 1797451042
-  ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)); the values that instructions show are read from the
-  code. A Steam build without an anchor file ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)) shows a notice in the
-  app.
+  ([0051](adr/0051-load-the-overlay-in-the-game-process.md)). The enabler tries the anchor file of the
+  newest tested Steam build (1797911173) on whatever `steamclient.dylib` runs
+  ([0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)); the values that instructions show are read from
+  the code ([0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)). When something fails on a build it was not
+  tested on, the app says Gluon needs to be updated. Checked in try-out mode on build 1797911173 with only a
+  reference for 1797451042: every feature was `ok`, Portal reached its menu with the overlay, and one broken locator
+  failed its own feature alone. A daily workflow checks the stable and beta clients Valve publishes and opens
+  a pull request or an issue for a new build ([0076](adr/0076-check-new-steam-builds-daily.md),
+  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md#automatic-check)); it has never run on GitHub.
 - **Launcher and setup:** native Swift, no Python ([0019](adr/0019-swift-only-launcher.md),
   [0022](adr/0022-setup-steps-native-in-swift.md)). The setup steps (fetch Valve's legacycompat files, register Gluon in
   Steam, the enabler, `config.vdf`, GPTK import) are shared by the app, "Open Steam" (try-out mode) and the
@@ -48,6 +52,11 @@ tested.
   ([0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md)); Valve's `steamclient.dll` and `steamclient64.dll`
   come the same way into the prefix, where Wine loads them with `lsteamclient` running behind them
   ([0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
+- **Updating Gluon:** replacing `Gluon.app` leaves the tool, anchors and enabler of the previous version. Home says
+  so and offers to set up again, which resets Gluon's settings and per-game choices; nothing is migrated
+  ([0077](adr/0077-an-update-sets-up-again.md)). Checked from the app over a 0.3.4 enabler in the
+  installed Steam (build 1797911173): every feature reports ok and Portal runs with Steam opened from its icon. When
+  macOS refuses the change without App Management, `Steam.app` stays as it was. Not validated in try-out mode.
 - **Lower DirectX path:** a game whose executable names more than one Direct3D generation gets a per-game option on
   Home to run on the lower one, and an offer after it closes early with an error
   ([0048](adr/0048-directx-fallback-for-multi-api-games.md),
@@ -183,14 +192,19 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 - **In try-out mode a Steam self-update drops the enabler:** Steam restarts without it, so games do not show with Gluon
   until Steam is reopened from Gluon. Installed mode is not affected.
-- **A Steam build with no anchor file disables every binary feature,** even those whose values are all read from the
-  code, and anchor files ship only with a Gluon release. Planned: running the code-read features on an unknown build,
-  and delivering anchor files through the signed runtime catalog.
+- **The crash-loop guard on an untested Steam build covers a crash at start only:** in Steam (build 1797911173, with a
+  reference of another build) two real faults in `steam_osx` about 15 seconds after start left the record at 0, then 1,
+  and on the third start every feature, `webpatch` included, was `failed` with the guard's reason and Steam stayed up.
+  It does not cover a crash later than 300 seconds; there, open Steam without Gluon or set `GLUON_ENABLER_DISABLE`.
+- **A new anchor file ships only with a Gluon release.** Planned: delivering it through the signed runtime catalog.
 - **Some enabler values are still checked against numbers in the anchor file** instead of being read from the code: the
   `compat_webui` message plumbing, `terminate_fallback` and `ceg_servicecall`.
 - **The D3D12 detector's scan cache** (`~/Library/Caches/gluon/d3d12/`) stores `""` for "nothing found" instead of an
   absent value.
 - **After a failed first install, Restore Steam leads to Home** although setup is not complete.
+- **Right clicks and control clicks on a Windows tray icon produce no event** in a `WINEDEBUG=+systray` trace on
+  macOS 27 (the Rockstar Games Launcher's icon), so its context menu cannot be opened. Left clicks and double clicks
+  arrive ([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)). Cause not diagnosed.
 
 ## Roadmap and backlog
 
@@ -291,8 +305,9 @@ win32u's list of used surfaces, one per swapchain, so its view follows the windo
 - Sniper Elite 4 (DXMT on `arm64`) reaches its menu full screen with this runtime; its overlay covers the whole screen
   and gives input back when closed.
 
-`smoke.sh --variant=arm64` passes (33 passed, 5 skipped), including the DXMT surface item. The `cx` variant is not
-affected: its surfaces are all on that list (read from its code, not run). The Steam measurements above were taken with
+`smoke.sh` passes (`--variant=arm64`: 50 passed, 5 skipped, including the DXMT surface items; `--variant=cx`: 46
+passed, 9 skipped). The `cx` variant is not affected by these surfaces: they are all on that list (read from its code,
+not run). The Steam measurements above were taken with
 one surface per window. With the per-swapchain surfaces, Just Cause 2 still starts full screen at the saved 1280x832;
 the overlay and the in-game resolution change were not rerun. Not validated: DXMT games on `arm64` other than these two.
 
@@ -334,9 +349,104 @@ varargs exit thunks break `secur32`'s TLS handshake (Wine for `arm64` is built w
 as closed while its 32-bit launcher handed over to the 64-bit game, which the bridge's wait for every game process
 fixes ([0054](adr/0054-bridge-stays-until-every-game-process-exits.md)).
 
+### Install scripts (GTA V and every game with one)
+
+macOS Steam ships no `iscriptevaluator.exe`, so the launcher runs Valve's copy, which setup fetches, in the game's
+prefix ([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md); what Steam runs:
+[spec](STEAM-INTEGRATION-SPEC.md#install-script-evaluator)). On a Mac set up before that fetch existed,
+`./scripts/fetch-legacycompat.sh` or Gluon.app's setup has to run once. On GTA V the script runs through Steam and
+writes `InstallFolderSteam`, on a new prefix too; Grand Theft Auto IV's (12210) runs without an error. Not validated:
+other games' scripts, and a Steam that ships its own evaluator.
+
+### GTA V on the `arm64` variant
+
+GTA V Legacy (271590) needs four fixes, each for a cause measured through Steam on an Apple M5:
+
+- The Rockstar Games Launcher installer repaints without end, and Wine never let its timer through, so it hung after
+  finishing its work ([0074](adr/0074-expired-timers-wait-for-one-paint.md), both variants).
+- The launcher's pages come from a Chromium child process that presents into a window of the launcher
+  ([0067](adr/0067-dxmt-swapchains-on-windows-of-another-process.md)).
+- winemac hides DXMT's view when the game window paints through GDI, which left it black on focus
+  (`patches/wine-arm64/winemac-dxmt-metal-view.patch`).
+- FEX's self-modifying-code checks held gameplay at 1 fps, and are off for `GTA5.exe` alone
+  ([0066](adr/0066-per-program-fex-options-from-quirks.md)).
+
+BattlEye cannot run (no kernel driver under Wine), so the game's quirk adds Rockstar's `-nobattleye` switch for Story
+Mode. Ruled out by measurement for the black window and the low frame rate: the Steam overlay, Proton's
+`WINE_ALERT_SIMULATE_SCHED_QUANTUM` and shader compilation. On `cx` the installer stopped at 0% CPU, not
+diagnosed and not tried since the timer fix.
+
+The Rockstar launcher started from Steam runs the game at once, blocks its window meanwhile and exits with it. Home
+opens it alone from the game's card ([open another program](CONFIGURATION.md#open-another-program-in-a-games-windows)),
+resets a game's Windows ([reset](CONFIGURATION.md#reset-a-games-windows)) and shows the game's
+[tips](CONFIGURATION.md#per-game-tips).
+
+Known issue: in fullscreen the game's picture goes black (not diagnosed); a tip says to keep it windowed.
+
+Cloud saves: the Rockstar launcher asks to enable them at the game's start, only while
+`Documents/Rockstar Games/GTA V/Profiles` is empty, and answering Enable downloads them. Its settings list no installed
+titles, so they are no place to enable them.
+
+Uploading a save after play needs `ntdll-short-write-status-alignment.patch` on `arm64`. Wine completes the rest of a
+short non-blocking send in the background and wrote its status to an address that depends on the size of the rest; the
+write faults for 3 of 16 alignments, and the `select()` the launcher's network thread waits in fails. The launcher then
+shows "Cloud Sync Error" (`HTTP Code: 400, Reason: 18` in `socialclub_launcher.log`), which is its own code for a failed
+send, not the server's answer. Without the patch the same save failed to upload two of two times; with it, two of two
+uploads passed, each with short writes whose old address would have faulted. `socket_short_write_test.c` in `smoke.sh`
+checks it.
+
+Known issue, both variants: when the peer ends its side of a connection, `select()` also reports the socket in
+`exceptfds`, which Windows keeps for failed connects and out-of-band data. macOS's `poll()` returns `POLLPRI` at the end
+of a stream, and Wine's server takes it for out-of-band data. No game is known to fail from it; not fixed.
+
+The launcher's tray icon opens its window only on a double click, which macOS 27 does not report for status items, so
+`winemac-tray-double-click.patch` (both variants) derives it
+([0068](adr/0068-derive-tray-icon-double-clicks-from-timing.md)).
+
+Validated through the real app and Steam (seen on screen):
+
+- **Other programs** lists the Rockstar launcher's shortcut and opens it alone with its full UI, and Steam does not take
+  it for the game. The same command opens it with Steam closed.
+- The `gluon runprogram` process ends when the prefix empties.
+- **Reset this game's Windows** refuses while a program runs in the prefix, then moves both prefixes to the Trash, keeps
+  the runtime choice, and the next start builds a new prefix. The prefix put back from the Trash works, with its Rockstar
+  sign-in and saves.
+- The tips sheet at the game's start (Gluon.app opened with a pending tip), the **Show tips** dialog and the pt-BR texts.
+- The quirk's `-nobattleye` appears once on the game's command line, and GTA V reaches its menu.
+- The install script runs and writes `InstallFolderSteam`.
+- The Rockstar launcher installs on a new prefix (five of five: three with an earlier build of the timer fix, two with
+  the committed patch).
+- On a new prefix the launcher signs in through the linked Steam account without asking for a password, its cloud saves
+  prompt downloads the saves, and the game opens in an 800x600 window with its picture and loads one of them.
+- A save made in the game uploads after quitting, and the game, the launcher and Wine then close by themselves.
+- The launcher's pages show in place with the layers at their client surface's `monitor_rect`.
+- With `cx` as the default and no choice for the game, GTA V starts on `arm64` through its quirk.
+- A click that activates the game's window leaves its picture shown.
+- Story Mode loads a save and runs at 41 to 47 fps indoors with the `SMCChecks` option from the quirk, windowed, while
+  the Mac was also compiling; the keyboard moves the character.
+- A double click on the tray icon shows the launcher's window, behind the game's.
+
+Not validated:
+
+- Whether the last build is slower outdoors. The same save on a street, 1280 wide and windowed, ran at 22 to 23 fps with
+  an iPad connected through Sidecar and at 23 to 31 without it, while a container VM was running and swap was nearly
+  full. An earlier build of the branch ran at 32 to 36 fps on a street the same day, on another run. The two builds were
+  not compared under the same load.
+- `-windowed` as a launch argument, to keep a user's fullscreen setting from giving a black window.
+- The tips sheet while Gluon.app is already running.
+- `cx`, for all of the above.
+- The program failure dialog.
+- Free roam and long play.
+- Through Steam, the tray double click timed by the click's `NSEvent`: the double click above was seen with the click
+  timed when handled, and nothing automated checks the tray decision.
+
+Grand Theft Auto IV (12210) uses the same launcher: its install script, the launcher and the sign-in work on `arm64`,
+then the fullscreen window of `GTAIV.exe` stayed black for over two minutes at about 100% CPU in the game's own code. Not
+diagnosed.
+
 ## User actions
 
-Pending actions that need the user, because they touch the host or `Steam.app`:
+Pending actions that need the user, because they touch the host, `Steam.app` or the repository's settings:
 
 - **Enable Steam Play in `Steam.app` from a source build:** build with `./scripts/build-tool.sh` and
   `./scripts/build.sh --variant=<variant>`, quit Steam (Cmd+Q), then run `./scripts/install-steam.sh` in your own
@@ -358,3 +468,5 @@ Pending actions that need the user, because they touch the host or `Steam.app`:
   store the seed as the repository secret `GLUON_CATALOG_SIGNING_KEY` ([RELEASING.md](RELEASING.md#the-runtime-catalog-key)).
   Until then the embedded key is empty, Gluon.app trusts no catalog, and the catalog job of `runtime.yml` fails its
   check against the app's key.
+- **Daily Steam client check:** turn on **Settings > Actions > General > Allow GitHub Actions to create and approve pull
+  requests** in the GitHub repository, or `steam-client.yml` cannot open its pull requests.

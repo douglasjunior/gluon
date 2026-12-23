@@ -35,7 +35,7 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 | `GLUON_RUNTIME_ROOT` | path | unset | Runs on the runtime in this folder (a development build such as `dist/runtimes/arm64`) instead of an installed one; its `share/gluon/variant` names the variant and wins over `GLUON_VARIANT`. A folder without that file stops the launch. |
 | `GLUON_MSYNC` | `0` | on | `0` disables msync (Mach-semaphore synchronization). Only the `cx` variant has msync; an explicit `WINEMSYNC` wins. |
 | `GLUON_LOG` | `1`, `2` | off | Raises Wine logging. By default `WINEDEBUG=-all`; `1` = `err+all`; `2` = `err+all,fixme+all`. |
-| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
+| `GLUON_LOG_FILE` | path | `$GLUON_APP_SUPPORT/last-run.log` | Where `waitforexitandrun` (not `runprogram`, which always writes `last-program-<appid>.log`) writes the launcher's notices, then the game's output (default `~/Library/Application Support/gluon/last-run.log`). |
 | `GLUON_GAME_DRIVE` | `0` | on | Diagnostic: `0` removes the game drive `S:`, so the game runs from its `Z:\Users\...` path and a path problem can be told from another one ([ADR 0053](adr/0053-game-drive-s-like-proton.md)). |
 | `GLUON_NO_QUIRKS` | `1` | off | Disables per-game quirks, automatic DirectX 12 detection and the lower DirectX option (below). |
 | `GLUON_NO_OVERLAY_SHIM` | `1` | off | Keeps Gluon's Steam overlay shim out of the game; Valve's overlay itself still loads. Without it the overlay loader loads the shim in the game's process whenever Steam passes its overlay libraries, unless `GLUON_OVERLAY_SHIM` names another one. |
@@ -43,8 +43,8 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 | `GLUON_GPTK_DIR` | path | `<app support>/gptk` | Where the imported Game Porting Toolkit lives, for every runtime: where Gluon.app and `scripts/import-gptk.sh` import it to and where the launcher looks for it. |
 | `GLUON_STEAM_PATH` | path | `~/Library/Application Support/Steam` | Steam folder written into the prefix registry (`HKCU\Software\Valve\Steam`). |
 | `GLUON_STEAM_SUPPORT` | path | `~/Library/Application Support/Steam` | Overrides the Steam Application Support folder used by `libgluon_enabler.dylib` and `Gluon.app` / `gluon-setup` (`Paths.steamSupport`) for `compatibilitytools.d` and manifest lookup. |
-| `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `libgluon_enabler.dylib` (per-feature state and Steam build id) and `lsteamclient` (missing Steamworks interfaces) append status records read by `Gluon.app`. |
-| `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder containing the `<build>.json` structural anchor files (each names its `steamclient.dylib` by UUID) for `libgluon_enabler.dylib`. |
+| `GLUON_STEAM_STATUS_FILE` | path | `<app support>/steam-status.jsonl` | JSONL file where `libgluon_enabler.dylib` (per-feature state, reference build and whether Steam's build was tested) and `lsteamclient` (missing Steamworks interfaces) append status records read by `Gluon.app`. |
+| `GLUON_ENABLER_ANCHORS_DIR` | path | `<app support>/anchors` | Folder of the `<build>.json` structural anchor files of `libgluon_enabler.dylib`, which uses the one with the newest build. |
 | `GLUON_ENABLER_DISABLE` | comma list | off | Disables specific enabler features (`compat_enable`, `oslist_override`, `native_build_check`, `compat_webui`, `webpatch`, `spawn_filter`, `terminate_fallback`, `ceg_extract`, `ceg_servicecall`), recording them as `skipped`. |
 | `GLUON_ENABLER_LOG` | `1` or path | off | Enables verbose `gluon: enabler:` diagnostics on stderr (and appends to the given file path when set to a path). |
 | `GLUON_APP_SUPPORT` | path | `~/Library/Application Support/gluon` | Folder with `settings.json`, `games/`, the installed runtimes (`runtimes/<variant>`), `last-run.log` default, and `steam-status.jsonl` default (also used by `Gluon.app` for its state, backups, GPTK, the legacycompat files fetched from Valve and the cached runtime catalog in `runtime-catalog/`). Handy for tests and scratch runs. |
@@ -57,7 +57,9 @@ processes is in [ARCHITECTURE.md](ARCHITECTURE.md#graphics-backends).
 
 Other variables the launcher honors when already set: `WINEMSYNC`, `GLUON_OVERLAY_SHIM`, `DXMT_SHADER_CACHE_PATH`
 (default `~/Library/Caches/gluon/dxmt/<variant>/<appid>`), `DXMT_LOG_LEVEL` (default `error`) and, on the `arm64`
-variant, `LMISXH_AKMOCL_EFLAGS` (default `0`). That last one is FEX-darwin's switch for carrying the extra emulated
+variant, `FEX_APP_CONFIG_LOCATION` (set only for games whose quirk has FEX options, to
+`~/Library/Caches/gluon/fex/<appid>/`, [ADR 0066](adr/0066-per-program-fex-options-from-quirks.md)) and
+`LMISXH_AKMOCL_EFLAGS` (default `0`). That last one is FEX-darwin's switch for carrying the extra emulated
 EFLAGS bits (PF, AF, DF) across context syncs: WineHQ's ARM64EC thread context holds only NZCV and TF, so with `0` FEX
 keeps its own values instead of reloading those bits from the context.
 
@@ -113,7 +115,9 @@ writes that file. Detection reads the executable again only when its path or mod
 | `useLowerDirectX` | The user's choice: start the game on the generation below its highest. Default `false`. |
 | `variant` | The user's Wine variant for the game (`"cx"` or `"arm64"`); absent follows the default. |
 | `pendingRuntime` | `{"variant": "cx", "reason": "needsD3D12"}`: the runtime that is missing and made the launcher stop, and why (`variantChosen`, `needsD3D12` or `needsD3DMetal`); Gluon.app offers its download. A request with another variant or reason is dropped. |
-| `requirement` | What the game's last start required of its runtime, written by the launcher for Gluon.app: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
+| `requirement` | What the game's last start required of its runtime, written by the launcher: `none`, `direct3D12` (its launch arguments ask for Direct3D 12) or `d3dMetal` (`GLUON_D3D11=d3dmetal`, from a quirk or you). Default `none`. |
+| `usesD3DMetal` | Whether that start was routed to D3DMetal, which Direct3D 12 files in the install do while requiring nothing. Absent until a start records it. |
+| `launchOptionsVariant` | The runtime that start ran on when its launch options chose it (`GLUON_VARIANT`, `GLUON_RUNTIME_ROOT`, or `GLUON_NO_QUIRKS` changing the pick), else absent. Gluon.app, programs opened from Home and Steam's install scripts go by these three. |
 | `pendingSuggestion` | The remedy the launcher recorded after the game closed early, for Gluon.app to offer: `"lowerDirectX:9"` (a generation) or `"variant:arm64"`. Absent when none waits. |
 | `dismissedSuggestions` | The suggestions the user answered "Not now" to, sorted, such as `["variant:arm64"]`; none is made again. |
 
@@ -149,7 +153,8 @@ Each game runs on one Wine variant: `cx` (CodeWeavers' Wine under Rosetta 2, wit
 1. `GLUON_RUNTIME_ROOT`, a runtime folder, whose `share/gluon/variant` names the variant;
 2. `GLUON_VARIANT`;
 3. `variant` in the game's `games/<appid>.json`, the choice made in Gluon.app;
-4. the game's quirk (Sniper Elite 4 runs on `arm64`), unless `GLUON_NO_QUIRKS=1`;
+4. the game's quirk, where it names a runtime
+   ([`Quirks.table`](../components/launcher/Sources/GluonKit/Environment/Quirks.swift)), unless `GLUON_NO_QUIRKS=1`;
 5. `defaultVariant` in `settings.json`;
 6. `cx`.
 
@@ -193,17 +198,68 @@ keeping the newer of two copies of a file and the other in `pfx/gluon-profile-ba
 that stops before that leaves the mark, and the next launch moves the saves. Anything else the game keeps in the prefix
 (registry, `ProgramData`) stays with the old prefix.
 
+## Open another program in a game's Windows
+
+On each game's card, Home lists the programs installed in that game's Wine prefix (**Other programs**), plus "Other
+program..." for any executable. Choosing one runs `gluon runprogram <host path> [args...]` on the runtime, variant and
+settings the game uses ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)). Use it for a launcher whose
+settings are out of reach when Steam starts it with the game (the Rockstar Games Launcher).
+
+- The list is the `.lnk` shortcuts of the Start menu (all users and each real profile), then of the Desktop, except
+  uninstallers (names starting with `Uninstall`). A game that never ran has no prefix and no entry.
+- Wine's own shell opens it (`start.exe /unix`), so a shortcut's target, arguments and working directory apply as on
+  Windows. The launcher stays, holding the runtime against updates, until the prefix's `wineserver` has ended.
+- The output is in `~/Library/Application Support/gluon/last-program-<appid>.log` (one file per game, replaced by each
+  of its programs); the game's `last-run.log` is untouched. A program records nothing about the game and has no Steam
+  overlay or bridge. One program is open per game at a time.
+- `gluon runprogram` exits with 69 when the program did not open, and with 0 otherwise; Gluon.app then shows the last
+  lines and the log. The program's own exit status is not reported.
+- Steam need not be running. The game may be running. A program opens only in the Windows the game left, on the same
+  runtime: after the game's runtime changes, start the game from Steam once first.
+- The game's launch options do not reach a program; it takes the routing of the game's last start (`requirement`,
+  `usesD3DMetal`). When those options put the game on another runtime than Gluon picks (`GLUON_VARIANT`,
+  `GLUON_NO_QUIRKS`), Home says so: remove them and start the game once, or choose that runtime under **Runs with**.
+
+## Reset a game's Windows
+
+**Reset this game's Windows** on a game's card in Home starts the game's Wine prefix over
+([ADR 0070](adr/0070-reset-a-games-windows-to-the-trash.md)). It asks first, and only shows for a game that has a
+prefix.
+
+- It moves `compatdata/<appid>/pfx`, the other runtime's parked `pfx.<variant>` and a half-made `pfx.new` to the Trash;
+  nothing is deleted. The next start from Steam builds the prefix again, as on the first run, and Steam Cloud brings the
+  saves back for games that use it.
+- It is refused while a Wine server runs in the prefix or a program opened from Home has not ended: close the game and
+  its programs first.
+- It keeps the rest of Steam's data folder, the game's install folder, `games/<appid>.json` (runtime choice, DirectX
+  choice) and Gluon's caches.
+
+## Per-game tips
+
+A game can have tips: what the user has to do themselves for it to work, which Gluon cannot do for them (GTA V:
+keep the game in windowed mode, because in fullscreen the picture goes black). They are data in `Quirks.table`
+(`tips`: an id and the English text), explained in [ADR 0071](adr/0071-per-game-tips-for-what-the-user-must-do.md).
+
+- When the game starts through Steam, the launcher records the tips the user has not dismissed in `games/<appid>.json`
+  (`pendingTips`) and opens Gluon.app in the background; the game starts at once, whatever Gluon.app does.
+- Gluon.app shows them in a sheet. "Got it, don't show again" dismisses them (`dismissedTips`, by id, so a tip added
+  later is shown); closing the sheet keeps them pending. A game with tips has a "Show tips" button on its card in Home,
+  which opens a dialog with all of them, dismissed or not.
+- `GLUON_NO_QUIRKS=1` records no tips. Translations are the tip's English text in `pt-BR.lproj/Localizable.strings`.
+
 ## Valve's legacycompat files
 
 Games with Steam DRM load Valve's `Steam.dll` and check Valve's `steamclient.dll`, which macOS Steam does not have
 ([ADR 0039](adr/0039-valve-legacycompat-files-fetched-from-valve.md),
 [ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)). Setup downloads Valve's
 `bins_misc_ubuntu12` client package (about 28 MB) from `https://client-update.steamstatic.com/`, checks its size and
-SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll` and `SteamService.exe`
-in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came from). The enabler runs
-`SteamService.exe` from there for Steam's CEG steps ([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md));
-nothing copies it.
-`./scripts/fetch-legacycompat.sh` does this alone; Gluon.app does it as its first install step.
+SHA-256 against Valve's manifest and keeps `Steam.dll`, `steamclient.dll`, `steamclient64.dll`, `SteamService.exe` and
+`iscriptevaluator.exe` in `~/Library/Application Support/gluon/legacycompat` (with `package.json`, the package it came
+from). The enabler runs `SteamService.exe` from there for Steam's CEG steps
+([ADR 0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)); nothing copies it. The launcher runs
+`iscriptevaluator.exe` from there when Steam asks for its own, which macOS Steam does not ship
+([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)). `./scripts/fetch-legacycompat.sh` does
+this alone; Gluon.app does it as its first install step.
 
 The launcher copies `Steam.dll` to the root of the Steam library that holds the game (the folder that contains
 `steamapps`, from `STEAM_COMPAT_INSTALL_PATH`) when no file of that name is there, and writes one

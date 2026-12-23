@@ -31,8 +31,37 @@ enum Presented: Equatable {
     case runSuggestion(RunSuggestionOffer)
     /// A game stopped because it needs DirectX 12 and the runtime that has it is not installed.
     case runtimeOffer(RuntimeOffer)
+    /// What the user has to do themselves for a game to work (`TipsDialogMode` says which tips and why).
+    case gameTips(TipsOffer, TipsDialogMode)
     /// "Switch how this game runs?", before a game's runtime changes.
     case variantChange(VariantChange)
+    /// A program of a game's Windows cannot open until the runtime the game runs on is downloaded.
+    case programNeedsRuntime(ProgramRuntimeOffer)
+    /// A program did not open (`ProgramFailure`).
+    case programFailed(ProgramFailure)
+    /// "Reset this game's Windows?", before its prefix goes to the Trash.
+    case resetGame(GameReset)
+}
+
+/// A request to reset a game's Windows, waiting for the user's confirmation.
+struct GameReset: Equatable {
+    var appId: String
+    var gameName: String
+}
+
+/// Why the tips dialog is open.
+enum TipsDialogMode {
+    /// The game's start left tips pending: they can be dismissed for good.
+    case beforePlaying
+    /// Every tip of the game, opened from its card, only to read.
+    case reference
+}
+
+/// The download that opening a program of a game's Windows waits for. Not a `RuntimeOffer`: the game requires nothing
+/// here and no request of the launcher waits in its file, so there is no reason to give and nothing to decline.
+struct ProgramRuntimeOffer: Equatable {
+    var gameName: String
+    var variant: WineVariant
 }
 
 /// A game's runtime choice waiting for the user's confirmation; `variant` nil goes back to the default.
