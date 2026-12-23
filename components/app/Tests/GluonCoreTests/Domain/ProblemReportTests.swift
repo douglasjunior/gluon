@@ -19,7 +19,7 @@ final class ProblemReportTests: XCTestCase {
         let game = ProblemReport.Subject.game(name: "Tom & Jerry: #1", appId: "42", runtime: .cx)
         XCTAssertEqual(fields(report(game, .portuguese)), [
             "template": "3-game-pt-BR.yml", "gluon": "1.2.3", "mac": "Mac16,8, Apple M4 Pro, 24 GB",
-            "macos": "macOS 15.4.0", "steam": "1797911173", "game": "Tom & Jerry: #1 (42)", "runtime": "Rosetta (x86)"
+            "macos": "macOS 15.4.0", "steam": "1797911173", "game": "Tom & Jerry: #1 (42)", "runtime": "\"Rosetta (x86)\""
         ])
     }
 
@@ -47,6 +47,11 @@ final class ProblemReportTests: XCTestCase {
         let game = ProblemReport.Subject.game(name: "Guilty Gear +R", appId: "1", runtime: .cx)
         let url = report(game, .english).url(newIssue: newIssue).absoluteString
         XCTAssertTrue(url.contains("game=Guilty%20Gear%20%2BR%20%281%29"), url)
+    }
+
+    func testRuntimeIsQuotedForTheDropdown() {
+        let url = report(.game(name: "G", appId: "1", runtime: .arm64), .portuguese).url(newIssue: newIssue)
+        XCTAssertTrue(url.absoluteString.contains("runtime=%22ARM%20nativo%20%28FEX%29%22"), url.absoluteString)
     }
 
     func testAccentsInAGameNameAreEncoded() {

@@ -62,7 +62,8 @@ public struct ProblemReport: Equatable {
         var fields = [("template", form), ("gluon", gluonVersion), ("mac", mac), ("macos", macOS)]
         if let steamVersion { fields.append(("steam", steamVersion)) }
         if case let .game(name, appId, runtime) = subject {
-            fields += [("game", "\(name) (\(appId))"), ("runtime", option(for: runtime))]
+            // GitHub selects a dropdown's option only when the value is in double quotes (measured, not documented).
+            fields += [("game", "\(name) (\(appId))"), ("runtime", "\"\(option(for: runtime))\"")]
         }
         // Not `URLQueryItem`: it leaves "+" as it is, and GitHub reads that as a space.
         let query = fields.map { "\($0.0)=\(Self.encoded($0.1))" }.joined(separator: "&")
