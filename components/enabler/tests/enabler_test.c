@@ -827,7 +827,7 @@ static void test_anchor_db_valid_load(void) {
     char err[192];
     GLUON_ASSERT(anchor_db_parse_json(json, &db, err, sizeof(err)));
 
-    GLUON_ASSERT(db.schema_version == 5);
+    GLUON_ASSERT(db.schema_version == 6);
     GLUON_ASSERT(db.native_build_check.platform_string_count == 2 && db.native_build_check.build_string_count == 2);
     GLUON_ASSERT(strcmp(db.native_build_check.build_strings[0], "macosapplesilicon") == 0);
     GLUON_ASSERT(db.native_build_check.tracking_string_count == 2);
@@ -860,7 +860,7 @@ static void test_anchor_db_missing_keys_and_arch(void) {
     AnchorDB bad;
     char err[192];
     GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":1,\"steam_build\":\"1000\"}", &bad, err, sizeof(err)));
-    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":5,\"steam_build\":\"1000\"}", &bad, err, sizeof(err)));
+    GLUON_ASSERT(!anchor_db_parse_json("{\"schema_version\":6,\"steam_build\":\"1000\"}", &bad, err, sizeof(err)));
     assert_missing_key_fails(json, "msg_body_vec_offset");
     assert_missing_key_fails(json, "platform_strings");
     assert_missing_key_fails(json, "tracking_strings");
@@ -3511,6 +3511,29 @@ static void test_anchor_db_loads_the_newest_build_as_the_reference(void) {
     remove_dir_files(dir);
 }
 
+/* A file an earlier Gluon left in the folder is passed over, newer build or not, and is no error. */
+static void test_anchor_db_passes_over_a_file_of_an_older_schema(void) {
+    char dir[] = GLUON_TEST_TMP "/schema-test.XXXXXX";
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+    write_anchor_variant(dir, "old.json", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "9999999999");
+    char path[512];
+    snprintf(path, sizeof(path), "%s/old.json", dir);
+    char *old = enabler_read_file_bounded(path, 1024 * 1024, NULL);
+    GLUON_ASSERT(old != NULL);
+    char *hit = strstr(old, "\"schema_version\": 6");
+    GLUON_ASSERT(hit != NULL);
+    hit[strlen("\"schema_version\": 6") - 1] = '5';
+    write_bytes(path, old, strlen(old));
+    free(old);
+    write_anchor_variant(dir, "shipped.json", "11111111-2222-3333-4444-555555555555", "1000");
+
+    AnchorDB db;
+    char err[192] = "";
+    GLUON_ASSERT(anchor_db_load_reference(dir, &db, err, sizeof(err)));
+    GLUON_ASSERT(strcmp(db.steam_build, "1000") == 0 && err[0] == '\0');
+    remove_dir_files(dir);
+}
+
 static void test_anchor_db_without_a_usable_file_loads_nothing(void) {
     char dir[] = GLUON_TEST_TMP "/empty-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(dir) != NULL);
@@ -3587,9 +3610,9 @@ static void test_anchor_db_rejects_old_schema_and_bad_uuid(void) {
 
     char *old = strdup(json);
     GLUON_ASSERT(old != NULL);
-    char *hit = strstr(old, "\"schema_version\": 5");
+    char *hit = strstr(old, "\"schema_version\": 6");
     GLUON_ASSERT(hit != NULL);
-    hit[strlen("\"schema_version\": 5") - 1] = '4';
+    hit[strlen("\"schema_version\": 6") - 1] = '5';
     GLUON_ASSERT(!anchor_db_parse_json(old, &db, err, sizeof(err)));
     GLUON_ASSERT(strstr(err, "schema_version") != NULL);
     free(old);
@@ -4352,6 +4375,7 @@ int main(void) {
     GLUON_RUN_TEST(test_macho_uuid_text);
     GLUON_RUN_TEST(test_macho_file_arm64_uuid);
     GLUON_RUN_TEST(test_anchor_db_loads_the_newest_build_as_the_reference);
+    GLUON_RUN_TEST(test_anchor_db_passes_over_a_file_of_an_older_schema);
     GLUON_RUN_TEST(test_anchor_db_without_a_usable_file_loads_nothing);
     GLUON_RUN_TEST(test_anchor_db_rejects_a_build_label_that_is_not_a_number);
     GLUON_RUN_TEST(test_steam_build_is_tested_only_on_the_reference_binary);

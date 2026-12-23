@@ -8,7 +8,7 @@
 #include "locator/macho_identity.h"
 
 #define ANCHOR_STR_MAX        128
-#define ANCHOR_SCHEMA_VERSION 5
+#define ANCHOR_SCHEMA_VERSION 6
 
 enum {
     /* webpatch.anchors entries; each one is a bit in the webpatch masks. */

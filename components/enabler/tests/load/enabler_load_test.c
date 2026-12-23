@@ -2,6 +2,7 @@
  * steamclient.dylib, the order the unit tests cannot see. Everything it writes is under GLUON_TEST_TMP. */
 #include "core/enabler_io.h"
 #include "gluon_test.h"
+#include "locator/anchor_db.h"
 #include "locator/macho_identity.h"
 
 #include <spawn.h>
@@ -22,6 +23,8 @@
 enum { DEAD_PID = 99999999, READ_BYTES = 64 * 1024 };
 
 static char g_uuid[MACHO_UUID_TEXT_BYTES], g_enabler_uuid[MACHO_UUID_TEXT_BYTES];
+/* The shipped anchor file, whose build is the one the enabler records: replacing it needs no change here. */
+static AnchorDB g_reference;
 static char g_text[READ_BYTES];
 
 static void uuid_of(const char *path, char out[MACHO_UUID_TEXT_BYTES]) {
@@ -64,14 +67,15 @@ static unsigned run(const char *exe, const char *library) {
 static void seed_record(unsigned crashes, unsigned pid) {
     FILE *f = fopen(RECORD, "w");
     GLUON_ASSERT(f != NULL);
-    fprintf(f, "gluon-crash-guard 1\n%s 1797911173 %s %u %u %u\n", g_uuid, g_enabler_uuid, crashes, pid,
-            pid ? 1000000U : 0U);
+    fprintf(f, "gluon-crash-guard 1\n%s %s %s %u %u %u\n", g_uuid, g_reference.steam_build, g_enabler_uuid, crashes,
+            pid, pid ? 1000000U : 0U);
     fclose(f);
 }
 
 static void expect_record(unsigned crashes, unsigned pid) {
     char expected[256];
-    snprintf(expected, sizeof(expected), "%s 1797911173 %s %u %u ", g_uuid, g_enabler_uuid, crashes, pid);
+    snprintf(expected, sizeof(expected), "%s %s %s %u %u ", g_uuid, g_reference.steam_build, g_enabler_uuid, crashes,
+             pid);
     GLUON_ASSERT(strstr(read_text(RECORD), expected) != NULL);
 }
 
@@ -99,6 +103,7 @@ static void test_the_helper_follows_a_refusal(void) {
 }
 
 int main(void) {
+    GLUON_ASSERT(anchor_db_load_reference(GLUON_ENABLER_DIR "/anchors", &g_reference, NULL, 0));
     uuid_of(STEAMCLIENT, g_uuid);
     uuid_of(ENABLER, g_enabler_uuid);
     GLUON_RUN_TEST(test_steam_osx_decides_in_its_constructor);
