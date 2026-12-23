@@ -5,8 +5,8 @@ import GluonCore
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
 
-    /// The one size every screen and dialog is laid out for (docs/design/app-ui.md §1.1): the window's content under
-    /// the hidden title bar's strip, which macOS adds above it. Not resizable.
+    /// The one size every screen and dialog is laid out for (.agents/skills/app-ui/references/design-language.md
+    /// §1.1): the window's content under the hidden title bar's strip, which macOS adds above it. Not resizable.
     static let windowSize = CGSize(width: 960, height: 600)
 
     /// The credit line is shown only on the calm screens (welcome and home), never on progress screens or over dialogs.

@@ -77,4 +77,4 @@ update check, login, library), so a crash after hours of use does not keep the f
 Amends item 1 of [0058](0058-steam-build-identified-by-steamclient-uuid.md), item 1 of
 [0035](0035-steam-build-data-and-repository-checks.md) (which carries the rule
 [0029](0029-steam-integration-hardening-and-guardrails.md) stated) and the unvalidated-build policy of
-[0028](0028-own-enabler.md). The procedure for a new build is in [ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md).
+[0028](0028-own-enabler.md). The procedure for a new build is in [anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md).

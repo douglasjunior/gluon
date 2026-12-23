@@ -77,7 +77,7 @@ logic of the removed patch `0004` as a unit-tested C function, so the overlay is
 validated. The launcher offers the loader to `gluon_bridge.exe`, which hands the game the loader and the game's
 directory just before it creates the game's process. Wine's helpers exist before that point or are not children of the
 bridge. The steps, the variables and their failure behavior are in
-[STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md#overlay-loading). Patch `0004-macos-overlay-loader.patch` is
+[overlay.md](../../.agents/skills/overlay-shim/references/overlay.md#overlay-loading). Patch `0004-macos-overlay-loader.patch` is
 removed and the series renumbered; the callback forwarding patch (now `0004`) still finds
 `gluon_overlay_shim_set_active` in the global namespace, so Steamworks games keep input blocking.
 
@@ -99,4 +99,4 @@ removed and the series renumbered; the callback forwarding patch (now `0004`) st
 
 ## More Information
 
-[STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md#overlay-loading), [ARCHITECTURE.md](../ARCHITECTURE.md).
+[overlay.md](../../.agents/skills/overlay-shim/references/overlay.md#overlay-loading), [ARCHITECTURE.md](../ARCHITECTURE.md).

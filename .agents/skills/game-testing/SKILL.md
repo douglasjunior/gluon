@@ -7,7 +7,7 @@ description: How an agent tests and measures Windows games through the macOS Ste
 
 The rules (Steam only, no debuggers, ask before touching anything outside the repository) are in AGENTS.md; the
 validation procedure and the leftover-process check are in
-[STEAM-INTEGRATION-SPEC.md, "Validating through Steam"](../../../docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam);
+[validation.md, "Validating through Steam"](../steam-validation/references/validation.md#validating-through-steam);
 the FPS method is in [PERFORMANCE.md](../../../docs/PERFORMANCE.md); results go in [GAMES.md](../../../docs/GAMES.md).
 The commands and file formats below are in [references/steam-automation.md](references/steam-automation.md).
 

@@ -11,7 +11,7 @@ because its executable kept the holes. Steam for Linux has supported CEG for gam
 (Proton) since October 2021; Proton itself has no CEG code.
 
 Comparing the macOS and Linux Steam clients of build 1794536281 and measuring through Steam (the facts are in
-[STEAM-INTEGRATION-SPEC.md](../STEAM-INTEGRATION-SPEC.md#ceg-custom-executable-generation)), macOS Steam has the whole
+[steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md#ceg-custom-executable-generation)), macOS Steam has the whole
 CEG job but leaves out what Steam for Linux does for a compatibility tool: it reads no DRM GUIDs (Linux runs Valve's
 `legacycompat/steamservice.exe /extractguids`), sends the request flags of a native launch, and does not run the
 Windows service module Valve's server sends during the download (Linux runs `steamservice.exe /runfunc`). Once those

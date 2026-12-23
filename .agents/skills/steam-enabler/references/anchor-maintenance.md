@@ -2,7 +2,7 @@
 
 `components/enabler/anchors/<build>.json` is the reference: the anchor file of the newest Steam build Gluon was tested
 on, with the binary's arm64 `LC_UUID` as `steamclient_uuid`. The enabler tries it on whatever `steamclient.dylib` runs
-([ADR 0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)), so a Steam update breaks only the features
+([ADR 0075](../../../../docs/adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)), so a Steam update breaks only the features
 whose locators no longer find their code, or whose values no code confirms (step 5). Testing a new build replaces the
 file.
 
@@ -66,7 +66,7 @@ file.
    | `ceg_servicecall.unverified_layout.result_failed` | The service-call result Steam for Linux returns when `steamservice.exe` fails (13); macOS has no such path to read it from | `steamservice.so` of Valve's `bins_ubuntu12` package, the compatibility-tool call path | A failed CEG service call is reported to Valve with the wrong result |
 
    For `native_build_check`, check what the hook assumes beyond what the locator proves ([ADR
-   0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)). The locator proves that every call or tail
+   0064](../../../../docs/adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)). The locator proves that every call or tail
    call to the platform check passes a constant third argument, 1 only from inside the tracking functions (each the
    function the image's function starts, `LC_FUNCTION_STARTS`, put its name's reference in, at most `tracking_scan_back`
    bytes from its start, and read up to `tracking_scan_window` bytes), and that no code takes either check's address
@@ -98,7 +98,7 @@ file.
 ## Automatic check
 
 `.github/workflows/steam-client.yml` runs `scripts/check-steam-client.sh` once a day, and on demand from the Actions
-tab ([ADR 0076](adr/0076-check-new-steam-builds-daily.md)). It reads the public manifests of the stable and beta macOS
+tab ([ADR 0076](../../../../docs/adr/0076-check-new-steam-builds-daily.md)). It reads the public manifests of the stable and beta macOS
 clients; a build without an anchor file is downloaded from Valve and probed with the values of the newest one. A
 feature that is not found opens an issue. When everything is found and the build is newer than the newest anchor file,
 it opens a pull request that replaces the anchor file: one commit adds the build's file and removes those of older

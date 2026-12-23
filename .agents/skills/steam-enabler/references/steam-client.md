@@ -1,13 +1,14 @@
-# Steam integration specification
+# The macOS Steam client and the enabler
 
-What Gluon's Steam integration must do on the macOS Steam client, the facts about Steam it relies on, and how each fact
-was measured. The decision to own this code is [ADR 0025](adr/0025-own-steam-integration.md); the components are the
-enabler ([ADR 0028](adr/0028-own-enabler.md)), the `lsteamclient` patches
-([ADR 0026](adr/0026-own-lsteamclient-patches.md)) and the overlay shim ([ADR 0027](adr/0027-own-overlay-shim.md)).
+The facts about the macOS Steam client that Gluon's integration relies on, how each was measured, and what the enabler
+must do. [`lsteamclient`](../../lsteamclient-patches/references/lsteamclient.md#lsteamclient), the [overlay](../../overlay-shim/references/overlay.md#overlay-shim) and the
+[validation through Steam](../../steam-validation/references/validation.md#validating-through-steam) have their own files. The decision to own this code is [ADR 0025](../../../../docs/adr/0025-own-steam-integration.md); the components are the
+enabler ([ADR 0028](../../../../docs/adr/0028-own-enabler.md)), the `lsteamclient` patches
+([ADR 0026](../../../../docs/adr/0026-own-lsteamclient-patches.md)) and the overlay shim ([ADR 0027](../../../../docs/adr/0027-own-overlay-shim.md)).
 
 Facts were measured on Steam client build 1794536281 (public stable, bootstrapper 6.1), Apple Silicon, macOS 27, on
 2026-12-06, with Gluon registered as `compatibilitytools.d/gluon_proton`
-([ADR 0013](adr/0013-internal-tool-id-gluon-proton.md)). Titles used: Guacamelee! (275390, OpenGL), Little Nightmares
+([ADR 0013](../../../../docs/adr/0013-internal-tool-id-gluon-proton.md)). Titles used: Guacamelee! (275390, OpenGL), Little Nightmares
 (424840, D3D11), The Witcher 3 (292030, D3D12) and Hogwarts Legacy (990080, D3D12 with HDR).
 
 ## Steam processes
@@ -28,7 +29,7 @@ measured on builds 1794536281, 1797451042 and 1797911173). Gluon reads it only t
 ## Environment Steam passes to `gluon`
 
 Captured from the `gluon waitforexitandrun` process Steam started for 275390. The launcher's use of each variable is
-described in [CONFIGURATION.md](CONFIGURATION.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+described in [CONFIGURATION.md](../../../../docs/CONFIGURATION.md) and [ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md).
 
 | Variable | Value | Used for |
 |---|---|---|
@@ -77,12 +78,12 @@ or in the section the feature links to:
 3. **`native_build_check`**: count a game as native only when its Mac build supports the running macOS, so a game
    whose Mac build is 32-bit only runs through the default compatibility tool, as a Windows-only game does
    ([Mac builds that cannot run](#mac-builds-that-cannot-run),
-   [0064](adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)).
+   [0064](../../../../docs/adr/0064-mac-builds-that-cannot-run-do-not-count-as-native.md)).
 4. **`compat_webui`**: serve `GetCompatTools` and `SpecifyCompatTool` and emit `NotifyStateChanged` after a change.
    Tools are reported as neither legacy nor incompatible.
 5. **`webpatch`**: in the main `Steam Helper`, serve an in-memory patched copy of the `steamui` scripts that hold the
    compatibility gates, never changing files on disk
-   ([0065](adr/0065-find-steamui-scripts-by-content.md)). Steam names its UI scripts by the hash of their content and
+   ([0065](../../../../docs/adr/0065-find-steamui-scripts-by-content.md)). Steam names its UI scripts by the hash of their content and
    moves code between them, so every `.js` file under `steamui/` is read and the anchors are searched for in its text.
    A gate is `(0,<mod>.<fn>)()` or a call `<fn>()` of a function the script imports. The feature is `ok` once every
    anchor was patched, `failed` as soon as a script holds an anchor that no script has patched yet with no gate before any of its
@@ -93,7 +94,7 @@ or in the section the feature links to:
    `SIGTERM` to it, and only to processes under the Gluon runtime or the game's install folder.
 8. **`ceg_extract`**: give Steam's CEG download job the executable's DRM GUIDs, which macOS Steam never reads, and
    the request flags of a compatibility-tool launch, as Steam for Linux does
-   ([CEG](#ceg-custom-executable-generation), [0055](adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
+   ([CEG](#ceg-custom-executable-generation), [0055](../../../../docs/adr/0055-run-steams-ceg-steps-like-steam-for-linux.md)).
 9. **`ceg_servicecall`**: in `steamservice.dylib`, run the service calls Valve's server makes into a Windows module
    during a CEG download through `steamservice.exe /runfunc`, as Steam for Linux does, instead of macOS Steam's stub
    ([CEG](#ceg-custom-executable-generation)).
@@ -184,7 +185,7 @@ it. Every other module keeps Steam's path.
 Both features start `gluon run` through `ceg_run.c`, which sets those four variables on top of the Steam client's own
 environment and no other per-game one. The launcher finds the game's library from `STEAM_COMPAT_INSTALL_PATH` alone, so
 a CEG step keeps the game drive and `steamservice.exe` names the game through `S:`, as the game itself does
-([0053](adr/0053-game-drive-s-like-proton.md)).
+([0053](../../../../docs/adr/0053-game-drive-s-like-proton.md)).
 
 Both features' locations and offsets are in the anchor file (`ceg_extract`, `ceg_servicecall`), each confirmed by an
 instruction; Gluon's Wine resolves file ids on macOS with `fsgetpath()` instead of searching the tree, which below `Z:\`
@@ -200,7 +201,7 @@ The environment is the game's (`STEAM_COMPAT_*`). Steam deletes the script after
 returned error code` when the run fails; the macOS client has no `iscriptevaluator.exe`. Valve's evaluator starts
 `legacycompat\SteamService.exe` (relative to its working folder) for each "Run Process" step. The launcher runs Gluon's
 fetched copy of both from Gluon's app-support folder
-([0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
+([0072](../../../../docs/adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)).
 
 ### Anchors
 
@@ -210,11 +211,11 @@ instruction shows, message ids and sizes, and the `steamui` anchors. Values that
 instructions show (the compatibility manager's enabled flag, the request layout of the WebUI dispatcher, the tool
 vector, mapping and tool entry layout, the CEG
 job's offsets) are read from the code and are not in the file
-([ADR 0058](adr/0058-steam-build-identified-by-steamclient-uuid.md)).
+([ADR 0058](../../../../docs/adr/0058-steam-build-identified-by-steamclient-uuid.md)).
 
 The enabler uses one file, the reference: the one with the highest `steam_build` in its anchors folder, the newest
 Steam build Gluon was tested on. It uses it for whatever `steamclient.dylib` runs, and the locators search that binary
-([ADR 0075](adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)). The file records the arm64 `LC_UUID` of the
+([ADR 0075](../../../../docs/adr/0075-try-the-newest-tested-steam-build-on-any-steam.md)). The file records the arm64 `LC_UUID` of the
 `steamclient.dylib` it was tested on as `steamclient_uuid`; a binary with another UUID is an untested build, and
 nothing more. The enabler reads the UUID from `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` at start, and
 from the mapped image once Steam loads it.
@@ -230,7 +231,7 @@ from the mapped image once Steam loads it.
 - Without any usable file, every hook into `steamclient.dylib`, `ceg_servicecall` and `webpatch` report `no usable
   anchor file`; `spawn_filter` still runs.
 
-Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
+Producing the file for a new Steam build: [anchor-maintenance.md](anchor-maintenance.md).
 
 ### Crash loop on an untested build
 
@@ -285,111 +286,6 @@ breaks something. Path: `GLUON_STEAM_STATUS_FILE`, else `$GLUON_APP_SUPPORT/stea
 - `Gluon.app` shows a notice only for `failed` features and missing interfaces: on an untested build it says that Steam
   is newer than the versions this Gluon knows and that Gluon needs to be updated.
 
-## `lsteamclient`
-
-Gluon builds Proton's `lsteamclient` at a pinned commit (`sbom.cdx.json`) with its own patch series, one behavior per
-patch; each patch says what it changes and why, and [patches/lsteamclient/README.md](../patches/lsteamclient/README.md)
-explains how to rebase it. The facts about the macOS client that the series relies on:
-
-- `steamclient.dylib` does not export `Steam_IsKnownInterface` or `Steam_NotifyMissingInterface`.
-- 64-bit games load `steamclient64.dll`.
-- Games and their DRM open and check the DLL that `ActiveProcess\SteamClientDll` (32-bit) and `SteamClientDll64`
-  name, so it is Valve's real file, with lsteamclient running behind it
-  ([ADR 0040](adr/0040-valve-steamclient-native-image-with-lsteamclient-trampolines.md)).
-- macOS has no X11 keysym table for Steam Input's keycode conversion.
-- The client exports `SteamNetworkingSocketsSerialized` versions 001 to 005, while Proton (checked on
-  `experimental_10.0`, `experimental_11.0` and `bleeding-edge` on 2026-12-06) wraps only 002 and 003. Version 005 has 11
-  vtable slots: 0 to 7 match 003, then `GetSTUNServer`, `AllowDirectConnectToPeer` and `BeginAsyncRequestFakeIP`
-  (measured on the x86_64 slice with `lldb` and `strings`).
-- On macOS Steam does not inject its overlay into the game, with or without Steamworks: it passes the libraries as
-  `STEAM_DYLD_INSERT_LIBRARIES` and leaves loading them to the compatibility tool (see "Overlay loading"). Only
-  `GameOverlayActivated_t` (callback 331), which `lsteamclient` forwards to the shim, reports when the overlay opens.
-- A game asking for an interface version `lsteamclient` does not wrap is reported once per process on stderr
-  (`gluon: steam: missing interface <name> (appid <id>)`) and as a status-file line, ignoring write errors so the game
-  is never affected.
-
-## Overlay loading
-
-Proton (checked on commit `164e0ccd`) does nothing special for the overlay: Steam on Linux puts `gameoverlayrenderer.so`
-in `LD_PRELOAD`, Proton's `proton` script copies its environment (`self.env = dict(os.environ)`) and every Wine process,
-wineserver included, runs with it, so a game without Steamworks has the overlay. The macOS equivalent differs in what
-macOS requires: Steam passes the libraries as `STEAM_DYLD_INSERT_LIBRARIES`, a name dyld ignores, so the tool decides
-which process gets them (`/usr/bin/arch` and `/usr/bin/env`, which start Wine, are SIP-protected and drop `DYLD_*`
-anyway), and Gluon loads them with `dlopen`, not through dyld's insertion, because the shim applies the overlay's
-`__interpose` entries itself and leaves the system libraries alone. The overlay belongs in the game's programs only:
-Wine's own programs (`wineserver`, `services.exe`, `explorer.exe`, `conhost.exe`, `winedbg.exe`, `cmd.exe`, ...) never
-render the game.
-
-1. The launcher, when Steam passes overlay libraries and `lib/libgluon_overlay_loader.dylib` exists, sets
-   `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader's path, `GLUON_OVERLAY_SHIM` to the shim and appends the GL fix to
-   `STEAM_DYLD_INSERT_LIBRARIES` ([CONFIGURATION.md](CONFIGURATION.md) has the opt-outs). Nothing sets
-   `DYLD_INSERT_LIBRARIES` for Wine.
-2. `gluon_bridge.exe`, just before it starts the game, sets two Windows variables: `__CX_UNIX_DYLD_INSERT_LIBRARIES`,
-   the value of `GLUON_GAME_DYLD_INSERT_LIBRARIES`, and `__CX_UNIX_GLUON_GAME_DIRECTORY`, the Windows form (Wine's
-   `wine_get_dos_file_name`) of `STEAM_COMPAT_INSTALL_PATH`, the game's install directory that Steam passes. Wine's
-   process creation (`dlls/ntdll/unix/process.c` of the pinned source, "Promote specially prefixed PE variables into the
-   Unix environment") turns them into `DYLD_INSERT_LIBRARIES` and `GLUON_GAME_DIRECTORY` for the processes it starts
-   from there on: the game and what the game starts. `wineserver`, `wineboot`, `services.exe` and the other helpers
-   start earlier or from elsewhere and never get them. The bridge sets neither when `STEAM_COMPAT_INSTALL_PATH` is
-   missing or cannot be converted, and says so on stderr (`gluon_bridge:`). The release runtime's entitlements allow
-   the variable ([ADR 0023](adr/0023-developer-id-signed-and-notarized.md)). The `run` and `runinprefix` verbs do not
-   use the bridge and get no overlay, and neither does `runprogram`, which is not a Steam verb: Gluon.app starts it
-   to open another program in a game's prefix ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md)).
-3. In each process that inherits the insertion, the loader's constructor acts only when the process's program (argv[1]
-   of the Wine process) is inside the game's install directory. Wine names a program the way it was started: the game,
-   which Steam starts by its Unix path, as a Unix path (compared with `STEAM_COMPAT_INSTALL_PATH`, case-sensitive, both
-   resolved with `realpath` so a symlinked library matches), and a program found through Wine, such as a launcher's
-   child or `explorer.exe`, as a Windows path (compared with `GLUON_GAME_DIRECTORY`, without case); both match whole
-   path components. A launcher in the game's folder and the game it starts both qualify; every Wine program is outside
-   the folder however it is started, and one `gluon: overlay: loader:` line says which program was skipped. In a
-   qualifying process it `dlopen`s every library of `STEAM_DYLD_INSERT_LIBRARIES`, then `GLUON_OVERLAY_SHIM`, then calls
-   `gluon_overlay_shim_install`. A failure is logged the same way and skipped; with neither directory set nothing loads
-   and one `no game directory` line says so.
-4. `lsteamclient` loads nothing. When the game uses Steamworks it looks `gluon_overlay_shim_set_active` up in the global
-   namespace (the loader loaded the shim with `RTLD_GLOBAL`) and forwards `GameOverlayActivated_t` to it.
-
-`smoke.sh` checks the chain with stand-ins for Valve's overlay and the shim, in a game with and without Steamworks: one
-process, the game's, loads each library once, and `wineserver` and Wine's programs load none.
-
-A game without Steamworks has no `GameOverlayActivated_t`, so nothing tells the shim the overlay opened and input is not
-blocked while it is open (unvalidated; see STATUS.md).
-
-## Overlay shim
-
-The universal `libgluon_overlay_shim.dylib` exports `gluon_overlay_shim_install(void)` and
-`gluon_overlay_shim_set_active(int)`; the launcher sets `GLUON_OVERLAY_SHIM` to it when Steam passes overlay libraries,
-unless the user turned it off ([CONFIGURATION.md](CONFIGURATION.md)), and the loader installs it. It must:
-
-1. **Bridge Metal 4 presents:** D3DMetal 4 presents with `MTL4CommandQueue signalDrawable:` and `[drawable present]`,
-   while Valve's overlay hooks the Metal 3 `presentDrawable:`; the shim presents the drawable through Metal 3 so the
-   overlay draws on D3DMetal 4 frames.
-2. **Support HDR and other drawable formats:** create matching variants of the overlay pipelines for `RGBA8Unorm`,
-   `BGRA8Unorm`, `BGRA8Unorm_sRGB`, `RGB10A2Unorm`, `BGR10A2Unorm` and `RGBA16Float` drawables.
-3. **Work when the overlay library loads late:** apply its `__interpose` entries after a `dlopen`, and route OpenGL
-   presents (`-[NSOpenGLContext flushBuffer]`) to it.
-4. **Block game input while the overlay is open**, letting key-up and button-up events through so nothing stays pressed.
-5. **Degrade without crashing** when a class, symbol or format is missing.
-
-The OpenGL fix (`libgluon_overlay_glfix.dylib`) stays a separate library so it can be turned off on its own.
-
-### Facts about Valve's overlay
-
-Measured on `gameoverlayrenderer.dylib` of build 1794536281 with `dyld_info -fixups`, `otool -ov`, `strings`,
-disassembly and `dlopen` probes:
-
-- Its `__DATA,__interpose` section has 15 entries: CGL/OpenGL present (`CGLFlushDrawable`, `glSwapAPPLE`,
-  `CGLChoosePixelFormat`), cursor functions and `CFRunLoopRun`/`CFRunLoopRunInMode`.
-- It installs its Metal hooks from a swizzled `-[NSApplication init]` (`steammetalhook_init`). When the library is
-  loaded after the application already exists, those hooks are missing until something triggers that code.
-- Its shaders are `steamoverlay_vs`, `steamoverlay_update_ps`, `steamoverlay_update_ps_hdr10`,
-  `steamoverlay_update_ps_hdr10_pq` and `steamoverlay_nocolor_ps`, with cached pipelines for RGBA8, BGRA8, BGR10A2 and
-  RGBA16Float.
-- On a present it creates all its pipelines before opening any render encoder, so no overlay encoder exists before the
-  first overlay pipeline.
-- On Apple Silicon the concrete `MTL4CommandQueue` class implements `signalDrawable:` and `signalEvent:value:`.
-- Wine (`winemac.drv`) reads events with `[NSApp nextEventMatchingMask:...]`, where the overlay reads its input, and
-  dispatches them through `-[WineApplication sendEvent:]`; it presents OpenGL with `-[NSOpenGLContext flushBuffer]`.
-
 ## Ablation runs
 
 Each candidate hook of the earlier enabler was disabled in turn on build 1794536281 and the result observed in Steam's
@@ -408,29 +304,3 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 | Launch wrapping | `/usr/bin/env` launch options work without it | Excluded |
 | Spawn filter | The enabler leaked into `gluon waitforexitandrun` (`ps eww`) | Required (`spawn_filter`) |
 | `steamui` patching | The Steam Play pages stayed hidden | Required (`webpatch`) |
-
-## Validating through Steam
-
-Games are tested only through Steam (`steam_osx steam://rungameid/<appid>`), never by running the launcher directly,
-because the overlay and Steamworks need the client.
-
-- **A clean environment:** a shell command that starts Steam itself (`steam_osx`, `open`) runs through
-  `env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`, because Steam inherits the
-  shell's environment and its minidumps carry it, secrets included. `Gluon.app` and `gluon-setup` pass Steam only the
-  user's session and the `GLUON_*` variables the enabler and the launcher read (`AppEnvKey.readInSteam`).
-
-- **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
-  under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game
-  make the next run of it misbehave; an overlay that activates but draws nothing was traced to four leftover instances.
-  This must print nothing:
-
-  ```bash
-  ps -axo pid,command | grep -Ei 'wineserver|C:\\windows|Z:\\|steamapps/common/|gluon/(tool/gluon|runtimes/[a-z0-9]+/bin/wine)|gluon_bridge\.exe' | grep -v grep
-  ```
-
-- **The right window:** to send Shift+Tab, bring the process that owns the game window to the front (the Wine process
-  `Z:\...\<game>.exe`), not the launcher-side process under `steamapps/common`.
-- **Leave Steam as found:** snapshot `config.vdf` (its `CompatToolMapping`), `compatibilitytools.d/`,
-  `Steam.app/Contents/Info.plist` and `~/Library/Application Support/gluon/` first, and restore them afterwards.
-  `gluon-setup uninstall` also clears Gluon from `CompatToolMapping`, so restore it after an uninstall
-  test.

@@ -21,13 +21,13 @@ Chosen option: "Keep only the decisions, in one ADR".
    (amends [0028](0028-own-enabler.md)). Every key is required and range-checked when the file loads. Without a valid
    file for the running build, the hooks into `steamclient.dylib` and the `steamui` patching refuse to install and
    report it; only `spawn_filter` runs. A new Steam build needs a new file:
-   [ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md).
+   [anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md).
 2. **The status file is appended, not reset on each Steam start**, and truncated only past a size limit, so that reports
    from a game still running across a Steam restart survive; readers take the state after the latest Steam start (amends
    [0028](0028-own-enabler.md)).
 3. **The `steamui` patching is decided only by the scripts the anchor file lists** (`webpatch.files`): opening them
    settles the outcome, and until then it stays `pending`; no timer or directory scan decides a failure. The outcome
-   rule is in the [spec](../STEAM-INTEGRATION-SPEC.md).
+   rule is in the [spec](../../.agents/skills/steam-enabler/references/steam-client.md).
 4. **The `lsteamclient` series has one behavior per patch**, documented in `patches/lsteamclient/README.md` (amends
    [0026](0026-own-lsteamclient-patches.md)).
 5. **`scripts/runtime-hash.sh` alone lists the runtime inputs.** The runtime workflow runs on every push to `main` and
@@ -48,7 +48,7 @@ Chosen option: "Keep only the decisions, in one ADR".
 ### Consequences
 
 - Good: a Steam update is handled by adding a data file and running the checks in
-  [ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md), without C changes.
+  [anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md), without C changes.
 - Good: the repository checks are few, and each failure points at a real problem.
 - Bad: rules that are not checked automatically (layering, naming) depend on review and on the structure of the code.
 

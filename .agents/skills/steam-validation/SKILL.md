@@ -5,8 +5,8 @@ description: Commands an agent uses to carry out Gluon's validation procedure in
 
 # Steam validation
 
-The rules and the leftover-process check are owned by the spec,
-["Validating through Steam"](../../../docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam); manual steps for people
+The rules and the leftover-process check are in
+[validation.md](references/validation.md); manual steps for people
 are in [BUILDING.md](../../../docs/BUILDING.md) ("Testing in Steam"). AGENTS.md requires asking the user before touching
 `Steam.app` or anything outside the repository, and forbids debuggers on Steam or games. Ask first, record what is
 pending in STATUS.md ("User actions"), then run the steps below.
@@ -21,7 +21,7 @@ the shell that opens it and its minidumps carry it, secrets included:
 
 ## Steps
 
-1. **Snapshot** what the spec lists (`config.vdf`'s `CompatToolMapping`, `compatibilitytools.d/`,
+1. **Snapshot** what validation.md lists (`config.vdf`'s `CompatToolMapping`, `compatibilitytools.d/`,
    `Steam.app/Contents/Info.plist`, `~/Library/Application Support/gluon/`), plus
    `codesign -dv /Applications/Steam.app` and any launch options you will add.
 2. **Quit Steam:** `clean_env "$STEAM" -shutdown`, then wait until `pgrep -x steam_osx` prints nothing.
@@ -29,13 +29,13 @@ the shell that opens it and its minidumps carry it, secrets included:
    "User actions"). Try-out mode does what `SteamSetup.launchCompat` does: tool link and anchors in place, then
    `clean_env open -n /Applications/Steam.app --env DYLD_INSERT_LIBRARIES=<repo>/dist/tool/lib/libgluon_enabler.dylib`. It only
    works when `steam_osx` is not signed with the Hardened Runtime (`canTryOut`).
-4. **Check the enabler:** the status file gets a `start` record and one line per feature (spec, "Status file"). All
+4. **Check the enabler:** the status file gets a `start` record and one line per feature ([steam-client.md](../steam-enabler/references/steam-client.md#status-file)). All
    `ok`, or `webpatch` `pending` when Steam served its UI from cache.
 5. **Launch a game:** `clean_env "$STEAM" steam://rungameid/<appid>`. Make sure the game is mapped to Gluon first (Properties,
    Compatibility). Then check the enabler did not reach the game: `ps eww -p <pid>` shows no `libgluon_enabler.dylib`.
 6. **Logs:** `~/Library/Application Support/gluon/last-run.log` (game and launcher output; add
    `/usr/bin/env GLUON_LOG=1 %command%` for Wine errors) and `$STEAM_DIR/logs/`.
-7. **Overlay:** bring the process that owns the game window to the front (the spec says which), press Shift+Tab
+7. **Overlay:** bring the process that owns the game window to the front (validation.md says which), press Shift+Tab
    (`osascript -e 'tell application "System Events" to key code 48 using shift down'`), screenshot with
    `screencapture -x <file>.png`. `last-run.log` shows `gluon: overlay: active=1 (input blocked)`. Close it the same
    way before quitting the game.
@@ -43,7 +43,7 @@ the shell that opens it and its minidumps carry it, secrets included:
    wined3d's `+fps` channel for D3D9/OpenGL), passed as `/usr/bin/env ... %command%` launch options. For overlay changes
    compare against `overlayShim: false` in `settings.json`; a series that keeps falling is a regression, a flat
    plateau is not.
-9. **Clean up:** quit the game, end leftovers until the spec's `ps` check prints nothing, remove the launch options
+9. **Clean up:** quit the game, end leftovers until validation.md's `ps` check prints nothing, remove the launch options
    you added (edit `localconfig.vdf` only while Steam is shut down), quit Steam.
 10. **Restore and compare** with the snapshot. `gluon-setup uninstall` also clears Gluon from
     `CompatToolMapping`; with Steam shut down, copy the snapshot's `config.vdf` back.

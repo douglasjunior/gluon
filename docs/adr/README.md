@@ -90,3 +90,4 @@ Rules (also in [CONTRIBUTING.md](../../CONTRIBUTING.md#architecture-decision-rec
 | [0075](0075-try-the-newest-tested-steam-build-on-any-steam.md) | The enabler tries the newest tested Steam build's anchor file on any Steam | Proposed | 2026-12-22 |
 | [0076](0076-check-new-steam-builds-daily.md) | A daily workflow checks each new Steam build and proposes its anchor file | Proposed | 2026-12-22 |
 | [0077](0077-an-update-sets-up-again.md) | State is not migrated between versions: an update sets up again | Proposed | 2026-12-22 |
+| [0078](0078-agent-references-live-in-skills.md) | What an agent works from lives in the skills; docs/ is for people | Proposed | 2026-12-23 |

@@ -1,6 +1,6 @@
 ---
 name: docs-writing
-description: Where each kind of fact is documented in Gluon and how to edit docs without stating a fact twice - the owning doc per topic, current state instead of history, ADR changes, STATUS.md updates and measured claims. Use when creating or editing README, AGENTS.md, CONTRIBUTING.md, anything in docs/, an ADR, docs/STATUS.md, a patch README or user-facing text.
+description: Where each kind of fact is documented in Gluon and how to edit docs without stating a fact twice - the owning doc per topic, current state instead of history, ADR changes, STATUS.md updates and measured claims. Use when creating or editing README, AGENTS.md, CONTRIBUTING.md, anything in docs/, a skill reference, an ADR, docs/STATUS.md, a patch README or user-facing text.
 ---
 
 # Docs writing
@@ -11,6 +11,9 @@ Conventions (English, 120-column wrap, README.pt-BR.md in the same change, ADR p
 
 ## Which doc owns what
 
+`docs/` is for people: users, contributors and the maintainer. What an agent needs in context to work on one area lives
+in that area's skill, under `references/` ([ADR 0078](../../../docs/adr/0078-agent-references-live-in-skills.md)).
+
 | Fact | Owner |
 |---|---|
 | Rules for agents, the check commands | `AGENTS.md` |
@@ -19,8 +22,11 @@ Conventions (English, 120-column wrap, README.pt-BR.md in the same change, ADR p
 | Components, flow, layers, backends, variants | `docs/ARCHITECTURE.md` |
 | Requirements, build, test, import, register, package, prebuilt runtime | `docs/BUILDING.md` |
 | Environment variables, settings.json, launch options | `docs/CONFIGURATION.md` |
-| Measured Steam facts, enabler features, status file, overlay, validation | `docs/STEAM-INTEGRATION-SPEC.md` |
-| New Steam build procedure, anchor fields | `docs/ANCHOR-MAINTENANCE.md` |
+| Facts only an agent needs while working on an area | that area's `.agents/skills/<name>/references/` |
+| Measured Steam facts, enabler features, status file | `steam-enabler/references/steam-client.md` |
+| New Steam build procedure, anchor fields | `steam-enabler/references/anchor-maintenance.md` |
+| `lsteamclient` facts, the overlay, validation through Steam | the `references/` of their skills |
+| What the app's screens show, visual language, copy and accessibility rules | `app-ui/references/` |
 | Release, signing, credentials | `docs/RELEASING.md` |
 | Verified games, how to report one | `docs/GAMES.md` |
 | FPS measurements and method | `docs/PERFORMANCE.md` |

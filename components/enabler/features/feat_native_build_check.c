@@ -8,7 +8,7 @@
 /* Steam's functions this feature calls, and its hook state (see enabler_hooks.h). The locator proves which functions
  * these are and how Steam calls them: the app lookup the platform check starts with, and the guarded build check call
  * of Steam's app state, with what find returned and a constant OS type. The argument and return types are taken from
- * Steam's code by hand (ANCHOR-MAINTENANCE.md, step 5). app_cache_wait waits until Steam's app info cache is ready;
+ * Steam's code by hand (anchor-maintenance.md, step 5). app_cache_wait waits until Steam's app info cache is ready;
  * the platform check's own lookup calls it before find, so calling it again here does what that lookup does. */
 static struct {
     bool (*orig_platform_check)(void *apps, uint32_t appid, bool host_platform);

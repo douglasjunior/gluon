@@ -36,5 +36,5 @@ builds the DMG (LZMA/ULMO compression, about 150 MB) and verifies it. Releases a
 
 ## More Information
 
-Screen design: [app-ui.md](../design/app-ui.md). Build and release: [BUILDING.md](../BUILDING.md). Signing: [0018](0018-ad-hoc-signed-not-notarized.md).
+Screen design: [design-language.md](../../.agents/skills/app-ui/references/design-language.md). Build and release: [BUILDING.md](../BUILDING.md). Signing: [0018](0018-ad-hoc-signed-not-notarized.md).
 Commits `51ed3c6`, `6801125`, `fb659be`.

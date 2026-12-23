@@ -2,7 +2,7 @@ import GluonKit
 
 /// What the compat tool mapping of Steam's config.vdf says about one tool: whether it is the global Steam Play default
 /// and which apps are mapped to it or to another tool. An entry with an empty name counts as no entry (Steam's rule:
-/// docs/STEAM-INTEGRATION-SPEC.md, "Mac builds that cannot run").
+/// .agents/skills/steam-enabler/references/steam-client.md, "Mac builds that cannot run").
 struct CompatToolAssignments {
     private(set) var isGlobalDefault = false
     private(set) var apps = Set<String>()

@@ -5,9 +5,8 @@ description: How to change Gluon's Steam overlay shim (components/overlay-shim) 
 
 # Overlay shim
 
-Owning docs: the spec's "Overlay shim" section (what the shim must do and the measured facts about Valve's overlay,
-[STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTEGRATION-SPEC.md#overlay-shim)), ADR 0027 (why the GL fix is a
-separate library), CONFIGURATION.md for the opt-outs. Each module's header states its contract; read it before
+Owning docs: [overlay.md](references/overlay.md) (how the overlay is loaded, what the shim must do and the measured facts
+about Valve's overlay), ADR 0027 (why the GL fix is a separate library), CONFIGURATION.md for the opt-outs. Each module's header states its contract; read it before
 changing the module.
 
 ## Adding or changing a hook
@@ -29,14 +28,15 @@ changing the module.
    classes; add the new `.m` to `OBJC_TEST_SRCS` in the Makefile. Run `make -C components/overlay-shim test` and
    `./scripts/lint.sh`.
 8. Validate through Steam on a title of each present path touched: OpenGL/wined3d (D3D9), Metal 3 (DXMT, D3D11) and
-   Metal 4 (D3DMetal, D3D12); HDR changes on an HDR title. The spec's opening lists the titles used.
+   Metal 4 (D3DMetal, D3D12); HDR changes on an HDR title. The titles measured so far are in the opening of
+   [steam-client.md](../steam-enabler/references/steam-client.md).
 
 ## Pitfalls
 
 - An ObjC hook stores the original IMP before the hook can run and never frees a hook that may be running;
   `objc_hook.h` documents the guarantees. Do not hand-roll a swizzle to "just" hook one more method.
 - Never call a foreign IMP (Steam's swizzled `-[NSApplication init]`, Metal) while holding a shim lock.
-- Valve's overlay creates all its pipelines before opening any render encoder (spec, "Facts about Valve's overlay");
+- Valve's overlay creates all its pipelines before opening any render encoder (overlay.md, "Facts about Valve's overlay");
   encoder tracking relies on that order. Re-measure before changing it.
 - Log through `gluon_overlay_log` (prefix `gluon: overlay:`), once per state change, never per frame.
 - The GL fix (`overlay-glfix`) stays plain C with no ObjC, Metal or AppKit and does not depend on the shim; both share
@@ -44,13 +44,12 @@ changing the module.
 
 ## Live diagnosis
 
-- Loading (which process, which variables) is specified in the spec's "Overlay loading". `last-run.log` shows
-  `gluon: overlay: loader: loaded <path>` for each library in the game's process. No such line: see the spec for what
+- Loading (which process, which variables) is specified in overlay.md, "Overlay loading". `last-run.log` shows
+  `gluon: overlay: loader: loaded <path>` for each library in the game's process. No such line: see that section for what
   the launcher, the bridge (`gluon_bridge:` lines) and the loader (`no game directory`) each need.
 - `last-run.log` shows `gluon: overlay: shim installed`, the `metal3:` decision, and `active=1 (input blocked)` when
   Shift+Tab opens the overlay. No `shim installed` line but loader lines: check that `GLUON_OVERLAY_SHIM` was set
   (CONFIGURATION.md).
-- An overlay that activates but draws nothing: first rule out leftover game processes (spec, "Validating through
-  Steam").
+- An overlay that activates but draws nothing: first rule out leftover game processes ([validation.md](../steam-validation/references/validation.md)).
 - FPS cost or decay: measure with and without the shim (`overlayShim: false` in `settings.json` or
   `GLUON_NO_OVERLAY_SHIM=1`) using the method in [PERFORMANCE.md](../../../docs/PERFORMANCE.md).

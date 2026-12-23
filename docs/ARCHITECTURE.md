@@ -203,7 +203,7 @@ roots, never deleting anything and keeping backups under `<prefix>/gluon-profile
 through `libgluon_overlay_shim.dylib` and `libgluon_overlay_glfix.dylib` ([ADR 0027](adr/0027-own-overlay-shim.md)).
 Steam hands its overlay libraries to the compatibility tool, and the overlay loader brings them into the game's
 process, so a game without Steamworks gets the overlay too ([ADR 0051](adr/0051-load-the-overlay-in-the-game-process.md);
-the steps are in [the spec](STEAM-INTEGRATION-SPEC.md#overlay-loading)).
+the steps are in [the spec](../.agents/skills/overlay-shim/references/overlay.md#overlay-loading)).
 Opt-outs are in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Graphics backends

@@ -17,7 +17,7 @@ BUILDING.md ("Native and Swift tests", "Test") says how they are built and run.
   dyld, Steam or Wine, move it into a pure file first.
 - Every named limit and fallback has a case at and past the limit, and a case for each outcome (`ok`, `failed`,
   `skipped`, `pending`).
-- Behavior visible only in Steam or a game is validated through Steam (spec, "Validating through Steam") and the
+- Behavior visible only in Steam or a game is validated through Steam ([validation.md](../steam-validation/references/validation.md)) and the
   evidence goes to the pull request.
 
 ## Native tests

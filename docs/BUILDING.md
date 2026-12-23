@@ -268,7 +268,7 @@ Manual validation steps: [Testing in Steam](#testing-in-steam) below.
 It runs `build-tool.sh`, collects the legal files (including the LGPL source offer in `Contents/Resources/legal/SOURCE.txt`), runs `components/app/build-app.sh`,
 audits that no D3DMetal/GPTK file is included, creates the DMG and verifies it. It never touches Steam. Why it is built
 this way: [ADR 0017](adr/0017-swiftui-setup-app-distributed-as-dmg.md) and ADR 0057; screen design:
-[design/app-ui.md](design/app-ui.md).
+[design-language.md](../.agents/skills/app-ui/references/design-language.md).
 
 The app alone:
 
@@ -300,7 +300,7 @@ ad hoc has no team and installs no downloaded runtime; it is enough for UI work 
   for the variant's `MAC_ARCH`, `steam-shim` builds `gluon_bridge.exe` with MinGW) or, for the enabler, into
   `dist/tool`. `make test` builds and runs the unit tests of `enabler`, `overlay-shim` and `steam-shim` in
   `build/<name>`, and `make -C components/enabler probe` builds `anchor_probe`
-  ([ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)).
+  ([anchor-maintenance.md](../.agents/skills/steam-enabler/references/anchor-maintenance.md)).
 - `components/app` (`Gluon.app`: `GluonCore` action layer + SwiftUI UI, and the `gluon-setup` CLI):
   `cd components/app && swift test`
 - `components/launcher` (`GluonKit` library and the `gluon` launcher): `cd components/launcher && swift test`

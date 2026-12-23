@@ -2,7 +2,7 @@
 
 This plan is complete; the note is kept because ADRs 0025 to 0028 link to it. The decision and its reasons are in
 [ADR 0025](adr/0025-own-steam-integration.md), the behavior the code implements is in
-[STEAM-INTEGRATION-SPEC.md](STEAM-INTEGRATION-SPEC.md), and the current state is in [STATUS.md](STATUS.md).
+[steam-client.md](../.agents/skills/steam-enabler/references/steam-client.md), and the current state is in [STATUS.md](STATUS.md).
 
 ## Goal
 
@@ -32,5 +32,5 @@ was replaced only after its replacement passed the same validation through Steam
 4. Remove the submodule, update the SBOM, the runtime hash inputs and the docs, and mark ADRs 0008 and 0015 superseded.
 
 All five are done. The risks that remain (Steam updates breaking the enabler's anchors, Apple or Valve changes breaking
-the overlay) are tracked in [STATUS.md](STATUS.md) and handled as [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md)
+the overlay) are tracked in [STATUS.md](STATUS.md) and handled as [anchor-maintenance.md](../.agents/skills/steam-enabler/references/anchor-maintenance.md)
 describes.

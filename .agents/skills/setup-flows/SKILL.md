@@ -58,7 +58,8 @@ CONTRIBUTING.md ("Keep logic apart from effects"). The flows are short; read `St
 
 `SteamStatusReader` reads the status file, `SteamCompatibilityStatus.parse` (Domain) folds it and
 `SteamCompatibilityNotice` decides whether there is a notice; wording lives in
-`Gluon/Model/SteamCompatibilityNotice+Presentation.swift`. A new feature name or status field changes the spec, the
+`Gluon/Model/SteamCompatibilityNotice+Presentation.swift`. A new feature name or status field changes
+[steam-client.md](../steam-enabler/references/steam-client.md), the
 enabler and `Domain/EnablerFeature.swift` together.
 
 ## Manual checks

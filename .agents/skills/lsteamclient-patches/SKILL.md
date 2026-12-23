@@ -6,8 +6,7 @@ description: How to add, change or rebase a patch in Gluon's patches/lsteamclien
 # lsteamclient patches
 
 Owning docs: [patches/lsteamclient/README.md](../../../patches/lsteamclient/README.md) (series rules, rebase onto a new
-Proton commit, the generated-style patch 0006), the spec's "`lsteamclient`" section for the required behaviors and the
-missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTEGRATION-SPEC.md#lsteamclient)), ADRs
+Proton commit, the generated-style patch 0006), [lsteamclient.md](references/lsteamclient.md) (facts about the macOS client and the missing-interface contract), ADRs
 0026, 0033 and 0035. Each patch's own `What:` / `Why:` header says what it does; do not keep a second list.
 
 ## Adding or changing a patch
@@ -16,14 +15,14 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
    tree from the patches before N (copy the base, apply them in order); to add one, start from the full tree.
 2. Copy that tree to `a/` and `b/`, edit `b/`, and from their parent run `diff -ruN a b`, so paths read `a/<file>` and
    `b/<file>` (applied with `-p1`).
-3. Prepend the header: `What:` (one line) and `Why:` (the requirement, citing the spec or an ADR), then a blank line.
+3. Prepend the header: `What:` (one line) and `Why:` (the requirement, citing lsteamclient.md or an ADR), then a blank line.
 4. One behavior per patch. A bug in an earlier Gluon patch is fixed in that patch, not by a follow-up patch. A new
    patch takes the next free number: `NNNN-macos-<behavior>.patch`.
 5. macOS-only code in files shared with other platforms goes under `#ifdef __APPLE__` (see 0003, 0007).
 6. `./scripts/prepare-lsteamclient.sh` must apply the whole series with `--fuzz=0`; then `./scripts/build.sh --variant=<variant>` (`components/lsteamclient/Makefile` rebuilds
    `lsteamclient.so` from what changed), `./scripts/smoke.sh --variant=<variant>` (its
    `steamclient` items) and `./scripts/lint.sh`.
-7. Validate through Steam any change to loading, callbacks or interface wrappers; update the spec when a required
+7. Validate through Steam any change to loading, callbacks or interface wrappers; update lsteamclient.md when a required
    behavior changes.
 
 ## A game reports a missing interface
@@ -31,7 +30,7 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
 1. `scripts/steam-interfaces.sh` compares the interface versions the installed `steamclient.dylib` exports with those
    the lsteamclient source wraps (read-only). A version in its "Unwrapped" list is a candidate, not proof that a game
    uses it.
-2. Measure the new version's vtable on the macOS client and record it in the spec, then add a binding patch in the
+2. Measure the new version's vtable on the macOS client and record it in lsteamclient.md, then add a binding patch in the
    generator's pattern (the README's 0006 section is the model).
 
 ## Pitfalls
@@ -43,6 +42,6 @@ missing-interface contract ([STEAM-INTEGRATION-SPEC.md](../../../docs/STEAM-INTE
   dependency files.
 - The missing-interface reporter (`components/lsteamclient/status_report.c`) writes through
   `components/shared/gluon_status_jsonl.h`, the same writer as the enabler. Changing its stderr line or JSON fields
-  means changing the spec, the app reader (`GluonCore/Domain/SteamCompatibilityStatus.swift`) and the smoke check
+  means changing lsteamclient.md, the app reader (`GluonCore/Domain/SteamCompatibilityStatus.swift`) and the smoke check
   (`check_steamclient` in `scripts/smoke.sh`) together. It must never block, abort or fail the game on an I/O
   error.

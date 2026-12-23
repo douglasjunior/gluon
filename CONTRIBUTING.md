@@ -31,7 +31,7 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
   license); read pins only through `scripts/deps.sh`.
 - **Dependabot submodule bumps:** the PR only moves the gitlink. Run `scripts/deps.sh sync` and commit `sbom.cdx.json`
   (CI's `scripts/deps.sh check` fails otherwise). Changing runtime inputs makes `runtime.yml` publish a new prebuilt
-  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#prebuilt-runtime)).
+  runtime after the merge ([docs/BUILDING.md](docs/BUILDING.md#published-runtimes)).
 - **Never commit proprietary software or binaries** (no D3DMetal, CrossOver or Steam files; no built `.dylib`, `.dll`,
   `.exe`, `.dmg`, `.so` or `.a`).
 - **Naming:** names users see (the app, the compatibility tool display names, release assets) do not use "Proton",
@@ -108,8 +108,9 @@ CI (`.github/workflows/ci.yml`) runs the same checks:
 - [ ] Native tests: `make test` in `components/enabler`, `components/overlay-shim` and `components/steam-shim`.
 - [ ] Swift tests: `swift test` in `components/launcher` and in `components/app`.
 - [ ] If you touched a runtime: `./scripts/build.sh --variant=<variant>` and `./scripts/smoke.sh --variant=<variant>`;
-  if you touched Steam integration or rendering, a game run through Steam ([validation procedure](docs/STEAM-INTEGRATION-SPEC.md#validating-through-steam)).
-- [ ] An ADR if this changes a decision; docs updated (README for users, `docs/` for the rest).
+  if you touched Steam integration or rendering, a game run through Steam ([validation procedure](.agents/skills/steam-validation/references/validation.md#validating-through-steam)).
+- [ ] An ADR if this changes a decision; docs updated (README and `docs/` for people, the area's `.agents/skills/` references for
+  what an agent works from).
 - [ ] New dependencies pinned, with their license in [docs/LICENSES.md](docs/LICENSES.md).
 
 ## License

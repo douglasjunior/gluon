@@ -8,7 +8,7 @@ extension Color {
     }
 }
 
-/// Colour tokens from docs/design/app-ui.md §1.2.
+/// Colour tokens from .agents/skills/app-ui/references/design-language.md §1.2.
 enum Theme {
     static let bgWindow = Color(hex: 0x16181D)
     static let bgSurface = Color(hex: 0x1F2128)

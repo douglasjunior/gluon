@@ -44,4 +44,4 @@ thing that says whether it holds an anchor.
 ## More Information
 
 Amends item 3 of [0035](0035-steam-build-data-and-repository-checks.md). The procedure for a new build is in
-[ANCHOR-MAINTENANCE.md](../ANCHOR-MAINTENANCE.md); the feature is in the [spec](../STEAM-INTEGRATION-SPEC.md).
+[anchor-maintenance.md](../../.agents/skills/steam-enabler/references/anchor-maintenance.md); the feature is in the [spec](../../.agents/skills/steam-enabler/references/steam-client.md).
