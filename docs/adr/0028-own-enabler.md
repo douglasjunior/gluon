@@ -12,7 +12,7 @@ Gluon previously built `libgluon_enabler.dylib` from an external submodule using
 and shipped that project's signature database in its own folder under `~/Library/Application Support/`
 ([ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md)). Most of that enabler served features
 Gluon does not use, while Steam updates could silently break hooks without surfacing any diagnostic in `Gluon.app`. Per
-[ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md), phase 3
+[ADR 0025](0025-own-steam-integration.md) and [STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md), phase 3
 replaces that dylib with Gluon's own layered C implementation in `components/enabler`, scoped strictly to the six
 features measured in phase 0 ([steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md)).
 
@@ -71,6 +71,6 @@ Chosen option: "Option 1: Layered C enabler with structural anchors, JSON anchor
 
 ## More Information
 
-- [steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](../STEAM-INTEGRATION-PLAN.md).
+- [steam-client.md](../../.agents/skills/steam-enabler/references/steam-client.md), [STEAM-INTEGRATION-PLAN.md](https://github.com/douglasjunior/gluon/blob/5dff7fb2ff825482e1743feadd8a8bab15d7ebf1/docs/STEAM-INTEGRATION-PLAN.md).
 - [ADR 0008](0008-steam-integration-via-external-enabler-and-lsteamclient.md) remains Accepted until phase 4 removes the
   external submodule.
