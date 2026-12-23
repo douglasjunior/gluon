@@ -252,6 +252,9 @@ struct HomeView: View {
             }
             Button("Check for updates") { model.checkForUpdates() }
                 .buttonStyle(TextAction(size: 11))
+            Text(verbatim: "·")
+            Button("Report a problem") { model.presented = .reportProblem }
+                .buttonStyle(TextAction(size: 11))
         }.font(.system(size: 11)).foregroundColor(Theme.text3).padding(.bottom, 24)
     }
 

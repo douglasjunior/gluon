@@ -28,6 +28,9 @@ public struct Context {
     /// The status file the enabler and lsteamclient write, in Gluon's app-support folder.
     public static let steamStatusFileName = "steam-status.jsonl"
 
+    /// The log of the last game that ran, in Gluon's app-support folder unless `GLUON_LOG_FILE` moves it.
+    public static let lastRunLogName = "last-run.log"
+
     /// Gluon's own files (settings, status file, an imported GPTK): $GLUON_APP_SUPPORT, else
     /// ~/Library/Application Support/gluon.
     var appSupportDir: String { Context.appSupportDir(env: env, home: home) }

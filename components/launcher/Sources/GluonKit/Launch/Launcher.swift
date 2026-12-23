@@ -2,7 +2,6 @@ import Foundation
 
 /// Entry point logic of the `gluon` executable (Steam runs `<tool dir>/gluon <verb> <program> [args...]`).
 public enum Launcher {
-    private static let lastRunLogName = "last-run.log"
 
     /// Runs one verb and returns the process exit code. The runtime comes from `VariantResolver`, not from where the
     /// executable is: Steam runs the launcher from the tool folder, and the runtimes are installed beside it.
@@ -250,7 +249,7 @@ public enum Launcher {
         if verb == .runProgram {
             return ProgramRun.logPath(appSupport: ctx.appSupportDir, appId: Context.appId(ctx.env))
         }
-        return ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, lastRunLogName)
+        return ctx.env.nonEmpty(EnvKey.logFile) ?? FileSystem.join(ctx.appSupportDir, Context.lastRunLogName)
     }
 
     /// Creates the run's log (truncating the previous run's) and its folder.

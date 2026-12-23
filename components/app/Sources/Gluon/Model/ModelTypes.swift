@@ -41,6 +41,8 @@ enum Presented: Equatable {
     case programFailed(ProgramFailure)
     /// "Reset this game's Windows?", before its prefix goes to the Trash.
     case resetGame(GameReset)
+    /// How to report a problem: the log to attach and the GitHub form.
+    case reportProblem
 }
 
 /// A request to reset a game's Windows, waiting for the user's confirmation.

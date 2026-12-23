@@ -28,6 +28,8 @@ extension SnapshotScenes {
             $0.state.steamAppPath = nil
             $0.route = .home
         }),
+        ("09m-report-game", { withGames($0); $0.route = .home; $0.presented = .reportProblem }),
+        ("09n-report-gluon", { $0.route = .home; $0.presented = .reportProblem }),
         ("11-settings", { withGames($0); $0.route = .home; $0.presented = .settings }),
         ("11b-settings-options-off", {
             withGames($0)
