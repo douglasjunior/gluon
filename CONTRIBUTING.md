@@ -19,9 +19,9 @@ Build from source, run the tests and package the app: [docs/BUILDING.md](docs/BU
 
 ## Conventions
 
-- **English** in docs, code comments, commit messages and script output. The exceptions are `README.pt-BR.md` and the
-  app's pt-BR strings, which are translations: when `README.md` changes, update `README.pt-BR.md` in the same pull
-  request.
+- **English** in docs, code comments, commit messages and script output. The exceptions are `README.pt-BR.md`, the
+  pt-BR issue forms in `.github/ISSUE_TEMPLATE` and the app's pt-BR strings, which are translations: when the English
+  one changes, update the translation in the same pull request.
 - **Docs line wrap:** wrap Markdown prose at 120 columns (code blocks, tables and long links excepted).
 - **Conventional Commits:** `type(scope): imperative summary`, for example `feat(wine): ...`, `fix(dxmt): ...`. Allowed
   types: `feat`, `fix`, `docs`, `build`, `test`, `refactor`, `chore`, `ci`. Subject at most 72 characters, starting with

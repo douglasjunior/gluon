@@ -2,7 +2,6 @@ import Foundation
 
 /// Entry point logic of the `gluon` executable (Steam runs `<tool dir>/gluon <verb> <program> [args...]`).
 public enum Launcher {
-
     /// Runs one verb and returns the process exit code. The runtime comes from `VariantResolver`, not from where the
     /// executable is: Steam runs the launcher from the tool folder, and the runtimes are installed beside it.
     public static func main(argv: [String], env: [String: String], ops: Ops) -> Int32 {

@@ -9,12 +9,12 @@ final class SteamClientVersionTests: XCTestCase {
         [2026-12-23 09:30:19] Client version: 1797911173
         [2026-12-23 09:30:20] AppID 400 state changed
         """
-        XCTAssertEqual(SteamClientVersion.parse(log), "1797911173")
+        XCTAssertEqual(SteamClientVersion.parse(Data(log.utf8)), "1797911173")
     }
 
     func testNoVersionInTheLog() {
-        XCTAssertNil(SteamClientVersion.parse("[2026-12-23 09:30:20] AppID 400 state changed"))
-        XCTAssertNil(SteamClientVersion.parse("Client version: "))
+        XCTAssertNil(SteamClientVersion.parse(Data("[2026-12-23 09:30:20] AppID 400 state changed".utf8)))
+        XCTAssertNil(SteamClientVersion.parse(Data("Client version: ".utf8)))
     }
 
     func testNoLog() {

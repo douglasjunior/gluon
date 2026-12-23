@@ -191,9 +191,10 @@
 "If an error shows up in Gluon or Steam, it helps a lot." = "Se aparecer um erro no Gluon ou na Steam, isso ajuda muito.";
 "Find the log" = "Encontre o registro";
 "Reports are public, and the log can show your Mac user name. Remove what you do not want to share." = "Os relatos são públicos, e o registro pode mostrar seu nome de usuário do Mac. Apague o que não quiser compartilhar.";
+"There is no log yet. You can send the report without it." = "Ainda não há registro. Você pode enviar o relato sem ele.";
 "Show in Finder" = "Mostrar no Finder";
 "Fill in the form" = "Preencha o formulário";
-"It opens on GitHub with your Gluon, Steam, macOS and Mac details filled in. Drag the log and the screenshots into it. You review everything before sending. It needs a free GitHub account." = "Ele abre no GitHub já com os dados do Gluon, da Steam, do macOS e do seu Mac. Arraste para ele o registro e as capturas de tela. Você confere tudo antes de enviar. É preciso ter uma conta gratuita no GitHub.";
+"It opens on GitHub with what Gluon knows about your Mac and Steam filled in. Drag the log and the screenshots into it. You review everything before sending. It needs a free GitHub account." = "Ele abre no GitHub já com o que o Gluon sabe sobre o seu Mac e a Steam. Arraste para ele o registro e as capturas de tela. Você confere tudo antes de enviar. É preciso ter uma conta gratuita no GitHub.";
 "Open the form" = "Abrir o formulário";
 "Show logs in Finder" = "Mostrar registros no Finder";
 "Folder with the logs to attach to a bug report." = "Pasta com os registros para anexar a um relato de problema.";

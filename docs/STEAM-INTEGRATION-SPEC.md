@@ -22,6 +22,9 @@ Measured with `ps` and `lsof` while Steam ran:
 | `ipcserver` | No | Standalone IPC helper. |
 | `gluon`, Wine and the game | Must not inherit it | Started by Steam through the compatibility tool. |
 
+The client writes its version to its logs at every start (`Client version: 1797911173` in `logs/compat_log.txt`,
+measured on builds 1794536281, 1797451042 and 1797911173). Gluon reads it only to fill in a problem report.
+
 ## Environment Steam passes to `gluon`
 
 Captured from the `gluon waitforexitandrun` process Steam started for 275390. The launcher's use of each variable is

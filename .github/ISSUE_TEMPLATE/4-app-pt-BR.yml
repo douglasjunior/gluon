@@ -69,7 +69,7 @@ body:
     attributes:
       label: "Registro (log)"
       description: >-
-        Na janela do Gluon, abra **Ajustes** → **Mostrar registros no Finder** e arraste o `setup.log` para cá.
+        Arraste para cá o arquivo `setup.log`: na janela do Gluon, **Relatar um problema** → **Mostrar no Finder**, ou **Ajustes** → **Mostrar registros no Finder**.
         Os registros podem mostrar seu nome de usuário do Mac e nomes de pastas: apague o que não quiser deixar público.
   - type: textarea
     id: extra

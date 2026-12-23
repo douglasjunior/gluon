@@ -1,11 +1,11 @@
 import Foundation
+import GluonKit
 
 /// A report the user is about to write on GitHub: which issue form it opens and what Gluon already fills in.
-/// The form names and field ids are those of `.github/ISSUE_TEMPLATE`.
+/// The form names, field ids and dropdown options are those of `.github/ISSUE_TEMPLATE`.
 public struct ProblemReport: Equatable {
     public enum Subject: Equatable {
-        /// `runtime` is the runtime's name as the form lists it.
-        case game(name: String, appId: String, runtime: String)
+        case game(name: String, appId: String, runtime: WineVariant)
         /// Gluon itself: setup, its window, updates.
         case app
     }
@@ -48,13 +48,29 @@ public struct ProblemReport: Equatable {
         }
     }
 
+    /// The runtime's option in the form's "runs with" dropdown.
+    func option(for runtime: WineVariant) -> String {
+        switch (runtime, language) {
+        case (.cx, _): return "Rosetta (x86)"
+        case (.arm64, .english): return "ARM native (FEX)"
+        case (.arm64, .portuguese): return "ARM nativo (FEX)"
+        }
+    }
+
     /// The filled-in form; `newIssue` is the repository's new issue page.
     public func url(newIssue: URL) -> URL {
         var fields = [("template", form), ("gluon", gluonVersion), ("mac", mac), ("macos", macOS)]
         if let steamVersion { fields.append(("steam", steamVersion)) }
         if case let .game(name, appId, runtime) = subject {
-            fields += [("game", "\(name) (\(appId))"), ("runtime", runtime)]
+            fields += [("game", "\(name) (\(appId))"), ("runtime", option(for: runtime))]
         }
-        return newIssue.appending(queryItems: fields.map { URLQueryItem(name: $0.0, value: $0.1) })
+        // Not `URLQueryItem`: it leaves "+" as it is, and GitHub reads that as a space.
+        let query = fields.map { "\($0.0)=\(Self.encoded($0.1))" }.joined(separator: "&")
+        return URL(string: "\(newIssue.absoluteString)?\(query)") ?? newIssue
+    }
+
+    private static func encoded(_ value: String) -> String {
+        // Characters outside ASCII are encoded too, whatever the set says.
+        value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
     }
 }

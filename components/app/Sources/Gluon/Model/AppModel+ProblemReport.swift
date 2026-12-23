@@ -12,7 +12,7 @@ extension AppModel {
 
     func openProblemForm(game: GameEntry?) {
         let subject = game.map {
-            ProblemReport.Subject.game(name: $0.name, appId: $0.id, runtime: effectiveVariant(of: $0.id).title)
+            ProblemReport.Subject.game(name: $0.name, appId: $0.id, runtime: effectiveVariant(of: $0.id))
         }
         let system = "macOS \(macOS.majorVersion).\(macOS.minorVersion).\(macOS.patchVersion)"
         let report = ProblemReport(

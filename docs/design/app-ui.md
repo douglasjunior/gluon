@@ -422,9 +422,15 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     the offer comes back the next time Gluon starts.
   - Empty state: controller icon, **No games yet**, "Open Steam, pick a Windows game and press Play. It shows up here
     after it runs with Gluon."
-  - Footnote: "Your games use 8.4 GB · Check for updates" (the size is hidden with no games; the link fetches the
-    runtime catalog again, so Settings shows a newer runtime, and opens the releases page, since app updates are
-    manual in v1).
+  - Footnote: "Your games use 8.4 GB · Check for updates · Report a problem" (the size is hidden with no games; Check
+    for updates fetches the runtime catalog again, so Settings shows a newer runtime, and opens the releases page,
+    since app updates are manual in v1).
+  - **Report a problem** (`ReportProblemDialog`, also in Settings, About): "The problem is with" picks a game, the most
+    recently played one first, or "Gluon itself". Three numbered steps follow: make the problem happen again (or take
+    a screenshot, for Gluon), find the log (**Show in Finder** selects `last-run.log`, or `setup.log` for Gluon; it is
+    disabled, and the step says so, when there is no log) and fill in the form. **Open the form** (primary) opens the
+    GitHub issue form of the app's language, filled in with the game and its runtime, the Gluon, Steam and macOS
+    versions, and the Mac's model, chip and memory. Gluon sends nothing itself.
 - **Credit footer (Welcome and Home only):** one centred line at the bottom of the window, 11 pt, tertiary: "Made by
   Douglas Nassif Roma Junior · ★ Star Gluon on GitHub". The second part opens https://github.com/douglasjunior/gluon;
   on hover it brightens to primary text and underlines. Never drawn over dialogs.
@@ -487,7 +493,7 @@ Single screen for every later launch. Two columns: left 360 pt, right fills.
     DirectX 12 toolkit are deleted, and games and saves are not deleted.
 - **About** (12 pt, secondary): "Gluon v<version> · Open source, GPL-3.0-or-later" (links to LICENSE), "Made by
   Douglas Nassif Roma Junior · douglasjunior.work" (links to https://douglasjunior.work), "Source code on GitHub · ★
-  Star Gluon on GitHub" (both open the repo). Links use `LinkText` (browser via NSWorkspace; brighten and underline on
+  Star Gluon on GitHub" (both open the repo) and "Report a problem" (opens its dialog in place of Settings). Links use `LinkText` (browser via NSWorkspace; brighten and underline on
   hover).
 - **Close** (secondary) sits at the right, on the same row as the About block.
 

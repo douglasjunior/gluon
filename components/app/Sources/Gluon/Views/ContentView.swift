@@ -82,7 +82,7 @@ struct ContentView: View {
         if case .programNeedsRuntime(let offer) = model.presented { ProgramRuntimeDialog(offer: offer) }
         if case .resetGame(let reset) = model.presented { GameResetDialog(reset: reset) }
         if case .programFailed(let failure) = model.presented { ProgramFailedDialog(failure: failure) }
-        if model.presented == .reportProblem { ReportProblemDialog(gameId: model.games.first?.id) }
+        if model.presented == .reportProblem { ReportProblemDialog(games: model.games) }
     }
 
     @ViewBuilder private func quitDialog(_ prompt: QuitPrompt) -> some View {

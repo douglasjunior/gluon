@@ -69,7 +69,7 @@ body:
     attributes:
       label: "Log"
       description: >-
-        In the Gluon window, open **Settings** → **Show logs in Finder** and drag `setup.log` here.
+        Drag here the file `setup.log`: in the Gluon window, **Report a problem** → **Show in Finder**, or **Settings** → **Show logs in Finder**.
         Logs can show your Mac user name and folder names: remove anything you do not want to be public.
   - type: textarea
     id: extra
