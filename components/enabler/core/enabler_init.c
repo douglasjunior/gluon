@@ -1,3 +1,4 @@
+#include "core/crash_guard.h"
 #include "core/enabler_config.h"
 #include "core/enabler_log.h"
 #include "core/enabler_process.h"
@@ -25,6 +26,7 @@ static EnablerConfig g_cfg;
 static AnchorDB g_db;
 static SteamclientCtx g_sc_ctx;
 static const char k_no_reference[] = "no usable anchor file";
+static const char k_crashed[] = "Steam crashed twice in a row with this untested build hooked";
 static pthread_mutex_t g_sc_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool g_sc_initialized = false;
 static atomic_bool g_svc_initialized = false;
@@ -46,6 +48,53 @@ static void identify_loaded_steamclient(const struct mach_header_64 *hdr) {
                    g_cfg.build.steamclient_uuid, g_cfg.build.reference_build);
 }
 
+/* The LC_UUID of the enabler itself: what changes with every build of it. */
+static bool enabler_uuid(char out[MACHO_UUID_TEXT_BYTES]) {
+    Dl_info info;
+    MachoUuid uuid;
+    if (dladdr(&g_cfg, &info) == 0 || !macho_uuid_from_header(info.dli_fbase, 0, &uuid)) return false;
+    macho_uuid_format(&uuid, out);
+    return true;
+}
+
+/* The key of what this process would hook, for the crash guard. None for a tested build, which is exempt (a crash
+ * there is no sign that the reference does not fit), or when nothing identifies the build or the enabler. */
+static bool crash_guard_key(CrashGuardKey *key) {
+    if (g_cfg.build.tested || g_cfg.build.reference_build[0] == '\0' || g_cfg.build.steamclient_uuid[0] == '\0') {
+        return false;
+    }
+    if (!enabler_uuid(key->enabler_uuid)) {
+        gluon_log_warn("crash guard: cannot identify the enabler; a crash loop would not be stopped");
+        return false;
+    }
+    snprintf(key->steamclient_uuid, sizeof(key->steamclient_uuid), "%s", g_cfg.build.steamclient_uuid);
+    snprintf(key->reference_build, sizeof(key->reference_build), "%s", g_cfg.build.reference_build);
+    return true;
+}
+
+/* steam_osx's decision, taken in its constructor on the steamclient.dylib on disk, so it stands before any process it
+ * starts reads it. It is for this whole start: should the mapped image differ (Steam replaced the file in between), the
+ * next start judges the new one. Written by the constructor only. */
+static struct {
+    CrashGuardKey key;
+    CrashGuardProcess self;
+    bool guarded; /* whether an attempt is to be recorded */
+    bool admitted;
+} g_guard = {.admitted = true};
+
+static void decide_hooks(void) {
+    if (!crash_guard_key(&g_guard.key)) return;
+    if (!crash_guard_current_process(&g_guard.self)) {
+        gluon_log_warn("crash guard: cannot identify this process; a crash loop would not be stopped");
+        return;
+    }
+    g_guard.admitted = crash_guard_decide(g_cfg.crash_guard_file, g_cfg.crash_dumps_dir, &g_guard.key, g_guard.self);
+    g_guard.guarded = g_guard.admitted;
+    if (!g_guard.admitted) {
+        gluon_log_error("crash guard: not hooking this Steam build; delete '%s' to try again", g_cfg.crash_guard_file);
+    }
+}
+
 /* Hooking synchronously inside dyld's add-image callback (serialized by g_sc_lock) runs after
  * steamclient.dylib is mapped and slid, before dlopen returns and before any thread executes its code. */
 static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t slide) {
@@ -57,8 +106,14 @@ static void init_steamclient_features(const struct mach_header_64 *hdr, int64_t 
         } else {
             identify_loaded_steamclient(hdr);
             MachoImage sc;
-            if (macho_image_from_header(hdr, slide, &sc)) {
+            if (!g_guard.admitted) {
+                steamclient_features_refuse(&g_cfg, k_crashed);
+            } else if (macho_image_from_header(hdr, slide, &sc)) {
                 gluon_log_info("steamclient.dylib loaded (slide=0x%llx)", (unsigned long long)sc.slide);
+                if (g_guard.guarded) {
+                    crash_guard_record_attempt(g_cfg.crash_guard_file, g_cfg.crash_dumps_dir, &g_guard.key,
+                                               g_guard.self);
+                }
                 steamclient_locate_all(&sc, &g_db, &g_sc_ctx);
                 steamclient_features_install(&g_cfg, &g_sc_ctx);
             } else {
@@ -78,6 +133,8 @@ static void init_steamservice_features(const struct mach_header_64 *hdr, int64_t
         MachoImage svc;
         if (!g_db.loaded) {
             feat_ceg_servicecall_refuse(&g_cfg, k_no_reference);
+        } else if (!g_guard.admitted) {
+            feat_ceg_servicecall_refuse(&g_cfg, k_crashed);
         } else if (!macho_image_from_header(hdr, slide, &svc)) {
             feat_ceg_servicecall_refuse(&g_cfg, "steamservice sections missing");
         } else {
@@ -140,12 +197,19 @@ __attribute__((constructor)) static void gluon_enabler_init(void) {
     if (role == ROLE_STEAM_LAUNCHER) {
         feat_spawn_filter_init(&g_cfg);
     } else if (role == ROLE_STEAM_OSX) {
+        decide_hooks();
         enabler_status_write_start(g_cfg.status_file, "steam_osx", &g_cfg.build);
         feat_spawn_filter_init(&g_cfg);
         _dyld_register_func_for_add_image(on_dyld_image_added);
     } else if (role == ROLE_STEAM_HELPER) {
         enabler_status_write_start(g_cfg.status_file, "steam_helper", &g_cfg.build);
         feat_spawn_filter_init(&g_cfg);
-        feat_webpatch_init(&g_cfg, &g_db);
+        /* The UI changes offer what only steam_osx's hooks make work, so they follow its decision. */
+        CrashGuardKey key;
+        if (crash_guard_key(&key) && crash_guard_refused(g_cfg.crash_guard_file, &key)) {
+            feat_webpatch_refuse(&g_cfg, k_crashed);
+        } else {
+            feat_webpatch_init(&g_cfg, &g_db);
+        }
     }
 }

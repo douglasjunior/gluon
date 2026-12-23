@@ -36,20 +36,26 @@ binary that runs and fail on missing or ambiguous evidence, so a refusal by UUID
 4. **Gluon.app speaks only when something fails.** On an untested build its notice says that Steam is newer than the
    versions this Gluon knows and that Gluon needs to be updated; on a tested one, as before; when the running binary's
    UUID could not be read (`tested` is `null`), that the build could not be identified.
+5. **A crash loop stops.** After two starts in a row in which Steam crashed with an untested build hooked, the enabler
+   hooks that build no more and reports its features failed, until Steam, the reference or Gluon changes. The evidence
+   is the minidump of Steam's own crash handler: an exception stream, the recorded process (pid and start time) and a
+   time soon after the start. `steam_osx` decides in its constructor, on the `steamclient.dylib` on disk, so that the
+   processes it starts follow the same decision, and records an attempt only when it hooks. Measured on build 1797911173: a bad pointer in `steam_osx` left such a dump, a failed
+   assertion left one without the stream, a signal from outside left none, and macOS kept no crash report of the
+   first. The rules are in the spec, "Crash loop on an untested build".
 
-Not decided here: not hooking a build again after Steam ended abnormally with its hooks in. The enabler has no evidence
-of how the previous process ended that is both reliable and verified: Steam's own crash handler writes minidumps for
-failed assertions as well as crashes (under `/tmp/dumps`, an interface of Valve's), macOS keeps no crash report of a
-process that handler ends, and a marker that the process itself removes on exit would read a force quit or a power cut
-as a crash. A wrong guess would keep a working build unhooked.
+For item 5, a marker that the process removes on exit, and Steam's own `.crash` file, were rejected: a force quit or a
+power cut would read as a crash. The guard is exempt on a tested build, where a crash is no sign that the reference
+does not fit. It takes two crashes because one can be Steam's own, and it counts only crashes of a start (300 seconds:
+update check, login, library), so a crash after hours of use does not keep the features off.
 
 ### Consequences
 
 - Good: a Steam update that only moves code needs no Gluon release.
 - Bad: the values no code confirms (`unverified_layout`, and by-hand checks of `native_build_check`) are used on builds
-  nobody checked them on. A moved one can misbehave or crash Steam, including at every start;
-  `GLUON_ENABLER_DISABLE`, or opening Steam without Gluon, is the way out. They are not all confined to a choice on the
-  Compatibility page:
+  nobody checked them on. A moved one can misbehave or crash Steam. A crash at start is stopped after two; a later one
+  is not, and `GLUON_ENABLER_DISABLE`, or opening Steam without Gluon, is the way out. The values are not all confined
+  to a choice on the Compatibility page:
   - on every WebUI message, from Steam's start: `req_msg_stack_size`, the size of the request the dispatch hook builds
     on its stack;
   - written at install into the enabler's own vtable, whose slots Steam calls when `NotifyStateChanged` is broadcast,
@@ -61,6 +67,8 @@ as a crash. A wrong guess would keep a working build unhooked.
   - when a CEG service call fails at a game launch: `result_failed`;
   - `msg_body_vec_bytes` is only checked when the anchor file loads;
   - the assumptions of `native_build_check` are used from Steam's start.
+- Bad: the guard depends on where Steam writes its minidumps and what they hold. If Steam changes that, it stops
+  nothing.
 - Neutral: a Steam older than the reference is reported like a newer one; the enabler reads no build id from Steam
   ([0058](0058-steam-build-identified-by-steamclient-uuid.md)).
 

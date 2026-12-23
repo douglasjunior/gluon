@@ -149,6 +149,10 @@ static FILE *hook_fopen(const char *path, const char *mode) {
     return g_webpatch.orig_fopen(path, mode);
 }
 
+void feat_webpatch_refuse(const EnablerConfig *cfg, const char *reason) {
+    if (!enabler_report_if_disabled(cfg, k_feature)) enabler_report_failed(cfg, k_feature, reason);
+}
+
 bool feat_webpatch_init(const EnablerConfig *cfg, const AnchorDB *db) {
     if (enabler_report_if_disabled(cfg, k_feature)) return false;
     if (!db->loaded) return enabler_report_failed(cfg, k_feature, "no usable anchor file");

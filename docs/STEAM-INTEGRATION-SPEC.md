@@ -225,6 +225,34 @@ from the mapped image once Steam loads it.
 
 Producing the file for a new Steam build: [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md).
 
+### Crash loop on an untested build
+
+A reference that does not fit can crash Steam at every start. On an untested build `steam_osx` therefore keeps a
+record in `steam-crash-guard`, in the app support folder:
+
+- In its constructor, before it can start a helper, it judges the last attempt and decides from the `steamclient.dylib`
+  on disk. The decision holds for that whole start, also for `steam_helper`, which reads the record. Should Steam
+  replace the file before it is loaded, the next start judges the new build.
+- When it hooks the loaded `steamclient.dylib`, it records the attempt: its pid and start time, the UUID it judged, the
+  reference and the enabler's own `LC_UUID`. A `steam_osx` that exits before that, such as one that restarts or hands a
+  URL to the running client, records none.
+
+The rules:
+
+- An attempt crashed only when `/private/tmp/dumps` holds a minidump of Steam's crash handler with an exception stream
+  and the attempt's pid and start time, written within 300 seconds of that start. A failed assertion writes a dump
+  without the stream. A crash outside the window, a signal from outside and a power cut count for nothing, and so does
+  a missing or unreadable folder or dump.
+- After two crashed attempts in a row, `steam_osx` installs no `steamclient.dylib` or `steamservice.dylib` hooks,
+  `steam_helper` installs no `webpatch`, and each of those features is `failed` with that reason. The spawn filter
+  stays. An attempt that did not crash resets the count.
+- Another `steamclient.dylib`, reference or enabler starts over, as does deleting `steam-crash-guard`. A tested build
+  records nothing.
+- A second `steam_osx` started while the recorded one runs hooks as usual and leaves the record.
+
+The folder is writable by everyone: the enabler reads only the user's own regular files there, follows no links and
+bounds what it reads.
+
 ### Status file
 
 The enabler and `lsteamclient` report to a JSON Lines file that `Gluon.app` reads to warn the user when a Steam update
@@ -379,9 +407,10 @@ UI (Settings and Properties compatibility pages, the Install button of a Windows
 Games are tested only through Steam (`steam_osx steam://rungameid/<appid>`), never by running the launcher directly,
 because the overlay and Steamworks need the client.
 
-- **A clean environment:** every command that opens Steam from a shell runs through
+- **A clean environment:** a shell command that starts Steam itself (`steam_osx`, `open`) runs through
   `env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" TMPDIR="$TMPDIR"`, because Steam inherits the
-  shell's environment and its minidumps carry it, secrets included.
+  shell's environment and its minidumps carry it, secrets included. `Gluon.app` and `gluon-setup` pass Steam only the
+  user's session and the `GLUON_*` variables.
 
 - **No leftovers:** before a run, between games and after it, end every game and Wine process (`Z:\...\*.exe`, anything
   under `steamapps/common/`, `gluon`, `gluon_bridge.exe`, `wineserver`, `C:\windows\*`). Leftover instances of a game

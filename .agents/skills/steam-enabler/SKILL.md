@@ -15,7 +15,8 @@ Makefile, format) apply too.
 
 1. Read `~/Library/Application Support/gluon/steam-status.jsonl`: `"tested":false` means the running
    `steamclient.dylib` is not the reference's, and the reference is tried on it anyway; `no usable anchor file` means no
-   file of the anchors folder parses; any other `failed` detail names the locator or hook that failed.
+   file of the anchors folder parses; a detail about Steam crashing twice is the crash guard's (spec, "Crash loop on
+   an untested build"); any other `failed` detail names the locator or hook that failed.
 2. A new tested build replaces `components/enabler/anchors/<build>.json`, checked with `anchor_probe`, following
    ANCHOR-MAINTENANCE.md step by step. No C change when only values moved; values the code shows are read from it, not
    edited.
@@ -43,7 +44,8 @@ Makefile, format) apply too.
   `DobbyHook` from a feature.
 - Report `pending` until the outcome is known; write `failed` only when it is established (spec, "Status file").
 - A new pure source goes in `PURE_SRCS` of `components/enabler/Makefile` and gets cases in `tests/enabler_test.c`;
-  hook code goes in `RUNTIME_SRCS`.
+  hook code goes in `RUNTIME_SRCS`. What the constructor does, and in which order, is tested by `tests/load/`, which
+  `make test` runs on the whole enabler in stand-ins for Steam's processes.
 - A new or renamed feature updates the spec, CONFIGURATION.md (`GLUON_ENABLER_DISABLE`) and
   `components/app/Sources/GluonCore/Domain/EnablerFeature.swift` together; a new feature needs an ADR.
 

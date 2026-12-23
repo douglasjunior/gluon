@@ -1,3 +1,4 @@
+#include "core/crash_guard.h"
 #include "core/enabler_config.h"
 #include "core/enabler_io.h"
 #include "core/enabler_process.h"
@@ -3098,6 +3099,308 @@ static void write_bytes(const char *path, const void *data, size_t len) {
     fclose(f);
 }
 
+/* ---- crash guard --------------------------------------------------------------------------------------------------
+ */
+
+static void remove_dir_files(const char *dir);
+
+enum {
+    DUMP_BYTES = 256,
+    DUMP_TIMESTAMP_AT = 20,
+    DUMP_DIRECTORY_AT = 32,
+    DUMP_MISC_AT = 96,
+    DUMP_EXCEPTION_AT = 160,
+    DUMP_MISC_BYTES = 24,
+    DUMP_EXCEPTION_BYTES = 32,
+    DUMP_STREAM_MISC = 15,
+    DUMP_STREAM_EXCEPTION = 6,
+    DUMP_STREAM_OTHER = 3,
+};
+
+static const CrashGuardProcess k_crashed_process = {.pid = 99999999, .start = 1000000};
+
+/* A minidump of process written after seconds: a header, a directory of a misc info stream (the process id and start
+ * time) and, for a crash, an exception stream. */
+static void make_dump(uint8_t *dump, CrashGuardProcess process, uint32_t after, bool crash) {
+    memset(dump, 0, DUMP_BYTES);
+    memcpy(dump, "MDMP", 4);
+    put_u32_le(dump + 8, 2);
+    put_u32_le(dump + 12, DUMP_DIRECTORY_AT);
+    put_u32_le(dump + DUMP_TIMESTAMP_AT, process.start + after);
+    uint8_t *entry = dump + DUMP_DIRECTORY_AT;
+    put_u32_le(entry, DUMP_STREAM_MISC);
+    put_u32_le(entry + 4, DUMP_MISC_BYTES);
+    put_u32_le(entry + 8, DUMP_MISC_AT);
+    put_u32_le(entry + 12, crash ? DUMP_STREAM_EXCEPTION : DUMP_STREAM_OTHER);
+    put_u32_le(entry + 16, DUMP_EXCEPTION_BYTES);
+    put_u32_le(entry + 20, DUMP_EXCEPTION_AT);
+    put_u32_le(dump + DUMP_MISC_AT, DUMP_MISC_BYTES);
+    put_u32_le(dump + DUMP_MISC_AT + 4, 3); /* the pid and the times are present */
+    put_u32_le(dump + DUMP_MISC_AT + 8, process.pid);
+    put_u32_le(dump + DUMP_MISC_AT + 12, process.start);
+}
+
+/* A folder under the test folder; its files' modification times are now, after k_crashed_process started. */
+static void make_dumps_dir(char *dir) {
+    GLUON_ASSERT(mkdtemp(dir) != NULL);
+}
+
+static void write_dump(const char *dir, const char *name, const uint8_t *dump, size_t len) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    write_bytes(path, dump, len);
+}
+
+static bool crash_in_dump(const uint8_t *dump, size_t len) {
+    char dir[] = GLUON_TEST_TMP "/dumps-test.XXXXXX";
+    make_dumps_dir(dir);
+    write_dump(dir, "crash_1.dmp", dump, len);
+    bool crashed = crash_guard_has_crash(dir, k_crashed_process);
+    remove_dir_files(dir);
+    return crashed;
+}
+
+static void test_crash_guard_counts_only_a_crash_dump_of_that_process(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    GLUON_ASSERT(crash_in_dump(dump, sizeof(dump)));
+
+    /* A failed assertion writes a dump without an exception stream. */
+    make_dump(dump, k_crashed_process, 16, false);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    CrashGuardProcess other = k_crashed_process;
+    other.pid++;
+    make_dump(dump, other, 16, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    other = k_crashed_process;
+    other.start++; /* the pid, used again */
+    make_dump(dump, other, 16, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    /* Written before the process started, or long after. */
+    make_dump(dump, k_crashed_process, 0, true);
+    put_u32_le(dump + DUMP_TIMESTAMP_AT, k_crashed_process.start - 1);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    make_dump(dump, k_crashed_process, CRASH_GUARD_WINDOW_SECONDS, true);
+    GLUON_ASSERT(crash_in_dump(dump, sizeof(dump)));
+    make_dump(dump, k_crashed_process, CRASH_GUARD_WINDOW_SECONDS + 1, true);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+
+    /* Misc info that does not state the start time. */
+    make_dump(dump, k_crashed_process, 16, true);
+    put_u32_le(dump + DUMP_MISC_AT + 4, 1);
+    GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+}
+
+static void test_crash_guard_rejects_truncated_and_hostile_dumps(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    for (size_t len = 0; len < DUMP_EXCEPTION_AT + DUMP_EXCEPTION_BYTES; len += 4) {
+        GLUON_ASSERT(!crash_in_dump(dump, len));
+    }
+
+    static const struct {
+        size_t at;
+        uint32_t value;
+    } k_hostile[] = {
+        {0, 0},                                   /* signature */
+        {8, 0xffffffffU},                         /* stream count */
+        {12, 0xfffffff0U},                        /* directory */
+        {DUMP_DIRECTORY_AT + 4, 0xffffffffU},     /* misc info size */
+        {DUMP_DIRECTORY_AT + 8, 0xfffffff0U},     /* misc info */
+        {DUMP_DIRECTORY_AT + 16, 0xffffffffU},    /* exception stream size */
+        {DUMP_DIRECTORY_AT + 16, 0},              /* an empty exception stream */
+        {DUMP_DIRECTORY_AT + 20, DUMP_BYTES - 4}, /* exception stream past the end */
+    };
+    for (size_t i = 0; i < sizeof(k_hostile) / sizeof(k_hostile[0]); i++) {
+        make_dump(dump, k_crashed_process, 16, true);
+        put_u32_le(dump + k_hostile[i].at, k_hostile[i].value);
+        GLUON_ASSERT(!crash_in_dump(dump, sizeof(dump)));
+    }
+}
+
+static void test_crash_guard_reads_only_regular_files_and_follows_no_links(void) {
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, k_crashed_process, 16, true);
+    char real[] = GLUON_TEST_TMP "/dumps-real.XXXXXX";
+    make_dumps_dir(real);
+    write_dump(real, "crash_1.dmp", dump, sizeof(dump));
+    GLUON_ASSERT(crash_guard_has_crash(real, k_crashed_process));
+
+    char dir[] = GLUON_TEST_TMP "/dumps-test.XXXXXX";
+    make_dumps_dir(dir);
+    char target[512], path[512];
+    snprintf(target, sizeof(target), "%s/crash_1.dmp", real);
+    snprintf(path, sizeof(path), "%s/link.dmp", dir);
+    GLUON_ASSERT(symlink(target, path) == 0);
+    snprintf(path, sizeof(path), "%s/pipe.dmp", dir);
+    GLUON_ASSERT(mkfifo(path, 0600) == 0);
+    write_dump(dir, "crash.txt", dump, sizeof(dump));
+    GLUON_ASSERT(!crash_guard_has_crash(dir, k_crashed_process));
+
+    /* The folder itself as a link, and no folder. */
+    snprintf(path, sizeof(path), "%s/linked", dir);
+    GLUON_ASSERT(symlink(real, path) == 0);
+    GLUON_ASSERT(!crash_guard_has_crash(path, k_crashed_process));
+    GLUON_ASSERT(!crash_guard_has_crash("/nonexistent/dumps", k_crashed_process));
+    remove_dir_files(dir);
+    remove_dir_files(real);
+}
+
+static CrashGuardKey guard_key(void) {
+    return (CrashGuardKey){.steamclient_uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                           .reference_build = "1000",
+                           .enabler_uuid = "11111111-2222-3333-4444-555555555555"};
+}
+
+/* A record and a dumps folder, with processes that are not running. */
+typedef struct {
+    char dir[sizeof(GLUON_TEST_TMP "/guard-test.XXXXXX")];
+    char record[256];
+    uint32_t next_pid;
+} GuardFixture;
+
+static void guard_setup(GuardFixture *g) {
+    memcpy(g->dir, GLUON_TEST_TMP "/guard-test.XXXXXX", sizeof(g->dir));
+    make_dumps_dir(g->dir);
+    snprintf(g->record, sizeof(g->record), "%s/record", g->dir);
+    g->next_pid = 90000000;
+}
+
+/* One start of Steam: whether it may hook. crash leaves a crash dump of it behind. */
+static bool guard_start(GuardFixture *g, const CrashGuardKey *key, bool crash) {
+    CrashGuardProcess self = {.pid = g->next_pid++, .start = 1000000};
+    bool admitted = crash_guard_decide(g->record, g->dir, key, self);
+    if (admitted) crash_guard_record_attempt(g->record, g->dir, key, self);
+    if (crash) {
+        uint8_t dump[DUMP_BYTES];
+        make_dump(dump, self, 16, true);
+        char name[32];
+        snprintf(name, sizeof(name), "crash_%u.dmp", self.pid);
+        write_dump(g->dir, name, dump, sizeof(dump));
+    }
+    return admitted;
+}
+
+static void test_crash_guard_refuses_after_two_crashed_attempts_in_a_row(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, true)); /* one crash can be Steam's own */
+    GLUON_ASSERT(!crash_guard_refused(g.record, &key));
+    GLUON_ASSERT(!guard_start(&g, &key, false));
+    /* What the processes that only follow steam_osx's decision read. */
+    GLUON_ASSERT(crash_guard_refused(g.record, &key));
+    CrashGuardKey other = key;
+    other.enabler_uuid[0] = '9';
+    GLUON_ASSERT(!crash_guard_refused(g.record, &other));
+    GLUON_ASSERT(!crash_guard_refused("/nonexistent/record", &key));
+    GLUON_ASSERT(!guard_start(&g, &key, false)); /* it stays refused: a refused start is no attempt */
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_forgets_a_crash_after_an_attempt_without_one(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    GLUON_ASSERT(guard_start(&g, &key, false));
+    remove_dir_files(g.dir);
+}
+
+/* A start that exits before it hooks, such as a client that updates itself and restarts, takes the verdict on the
+ * attempt before it and is none of its own. */
+static void test_crash_guard_counts_no_start_that_hooked_nothing(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    CrashGuardProcess unhooked = {.pid = 90000300, .start = 1000000};
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, unhooked));
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(!guard_start(&g, &key, false));
+    remove_dir_files(g.dir);
+}
+
+/* A restart that overlaps: the new process decides while the old one, which did not crash, still runs, and hooks once
+ * the old one is gone. */
+static void test_crash_guard_judges_an_attempt_that_ended_before_the_next_one_hooked(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    GLUON_ASSERT(guard_start(&g, &key, true));
+    GLUON_ASSERT(guard_start(&g, &key, false)); /* its attempt is not judged yet */
+    CrashGuardProcess next = {.pid = 90000400, .start = 1000000};
+    crash_guard_record_attempt(g.record, g.dir, &key, next);
+    uint8_t dump[DUMP_BYTES];
+    make_dump(dump, next, 16, true);
+    write_dump(g.dir, "crash_next.dmp", dump, sizeof(dump));
+    GLUON_ASSERT(guard_start(&g, &key, false)); /* one crash since the clean attempt, not two */
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_starts_over_for_another_build_reference_or_enabler(void) {
+    for (int changed = 0; changed < 3; changed++) {
+        GuardFixture g;
+        guard_setup(&g);
+        CrashGuardKey key = guard_key();
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(!guard_start(&g, &key, false));
+        char *part = changed == 0 ? key.steamclient_uuid : changed == 1 ? key.reference_build : key.enabler_uuid;
+        part[0] = '9';
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(guard_start(&g, &key, true));
+        GLUON_ASSERT(!guard_start(&g, &key, false));
+        remove_dir_files(g.dir);
+    }
+}
+
+static void test_crash_guard_survives_a_bad_record(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    static const char *const k_records[] = {"", "garbage", "gluon-crash-guard 1\nA B C 9\n"};
+    for (size_t i = 0; i < sizeof(k_records) / sizeof(k_records[0]); i++) {
+        write_bytes(g.record, k_records[i], strlen(k_records[i]));
+        GLUON_ASSERT(guard_start(&g, &key, false));
+    }
+    /* A record that cannot be written keeps nobody out. */
+    CrashGuardProcess self = {.pid = 90000100, .start = 1000000};
+    GLUON_ASSERT(crash_guard_decide("/nonexistent/record", g.dir, &key, self));
+    crash_guard_record_attempt("/nonexistent/record", g.dir, &key, self);
+    remove_dir_files(g.dir);
+}
+
+static void test_crash_guard_leaves_the_record_of_a_running_process(void) {
+    GuardFixture g;
+    guard_setup(&g);
+    CrashGuardKey key = guard_key();
+    CrashGuardProcess running;
+    GLUON_ASSERT(crash_guard_current_process(&running));
+    GLUON_ASSERT(running.pid == (uint32_t)getpid() && running.start != 0);
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, running));
+    crash_guard_record_attempt(g.record, g.dir, &key, running);
+    size_t len = 0;
+    char *before = enabler_read_file_bounded(g.record, 4096, &len);
+    GLUON_ASSERT(before != NULL);
+
+    /* A second process while the first runs, such as one that hands a steam:// URL to it. */
+    CrashGuardProcess second = {.pid = 90000200, .start = 1000000};
+    GLUON_ASSERT(crash_guard_decide(g.record, g.dir, &key, second));
+    crash_guard_record_attempt(g.record, g.dir, &key, second);
+    char *after = enabler_read_file_bounded(g.record, 4096, &len);
+    GLUON_ASSERT(after != NULL && strcmp(before, after) == 0);
+    free(before);
+    free(after);
+    remove_dir_files(g.dir);
+}
+
 static void test_macho_file_arm64_uuid(void) {
     char tmp_dir[] = GLUON_TEST_TMP "/macho-test.XXXXXX";
     GLUON_ASSERT(mkdtemp(tmp_dir) != NULL);
@@ -4058,6 +4361,16 @@ int main(void) {
     GLUON_RUN_TEST(test_config_disable_list);
     GLUON_RUN_TEST(test_process_classification);
     GLUON_RUN_TEST(test_terminate_policy);
+    GLUON_RUN_TEST(test_crash_guard_counts_only_a_crash_dump_of_that_process);
+    GLUON_RUN_TEST(test_crash_guard_rejects_truncated_and_hostile_dumps);
+    GLUON_RUN_TEST(test_crash_guard_reads_only_regular_files_and_follows_no_links);
+    GLUON_RUN_TEST(test_crash_guard_refuses_after_two_crashed_attempts_in_a_row);
+    GLUON_RUN_TEST(test_crash_guard_forgets_a_crash_after_an_attempt_without_one);
+    GLUON_RUN_TEST(test_crash_guard_counts_no_start_that_hooked_nothing);
+    GLUON_RUN_TEST(test_crash_guard_judges_an_attempt_that_ended_before_the_next_one_hooked);
+    GLUON_RUN_TEST(test_crash_guard_starts_over_for_another_build_reference_or_enabler);
+    GLUON_RUN_TEST(test_crash_guard_survives_a_bad_record);
+    GLUON_RUN_TEST(test_crash_guard_leaves_the_record_of_a_running_process);
     GLUON_RUN_TEST(test_read_fd_bounded);
     GLUON_RUN_TEST(test_terminate_action_scan_window);
     printf("enabler unit tests: %d passed\n", g_gluon_tests_run);

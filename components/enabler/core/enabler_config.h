@@ -13,6 +13,8 @@ typedef struct {
     char anchors_dir[512];
     char steam_support[512];
     char compat_tools_dir[512];
+    char crash_guard_file[PATH_MAX]; /* the crash guard's record */
+    char crash_dumps_dir[64];        /* where Steam's crash handler writes its minidumps */
     char steamclient_path[PATH_MAX]; /* the steamclient.dylib this process loads */
     EnablerSteamBuild build;         /* filled by enabler_init once the reference is loaded */
     char disable_list[256];

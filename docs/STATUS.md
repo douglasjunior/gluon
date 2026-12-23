@@ -187,13 +187,10 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 - **Rosetta 2** is only guaranteed through macOS 27 ([0005](adr/0005-rosetta-2-for-x86-translation.md)).
 - **In try-out mode a Steam self-update drops the enabler:** Steam restarts without it, so games do not show with Gluon
   until Steam is reopened from Gluon. Installed mode is not affected.
-- **Nothing stops a crash loop on an untested Steam build:** the values no code confirms (`unverified_layout`,
-  [ANCHOR-MAINTENANCE.md](ANCHOR-MAINTENANCE.md), step 5) are used on it, and a moved one could crash Steam on every
-  start with the enabler. Way out: open Steam without Gluon (Restore Steam in installed mode), or set
-  `GLUON_ENABLER_DISABLE`. Planned: a protection
-  based on the minidump Steam's crash handler writes in `/tmp/dumps`. Measured on build 1797911173: a bad pointer in
-  `steam_osx` left one with an exception stream and the process id, a failed assertion left one without that stream,
-  and macOS wrote no crash report.
+- **The crash-loop guard on an untested Steam build covers a crash at start only:** in Steam (build 1797911173, with a
+  reference of another build) two real faults in `steam_osx` about 15 seconds after start left the record at 0, then 1,
+  and on the third start every feature, `webpatch` included, was `failed` with the guard's reason and Steam stayed up.
+  It does not cover a crash later than 300 seconds; there, open Steam without Gluon or set `GLUON_ENABLER_DISABLE`.
 - **A new anchor file ships only with a Gluon release.** Planned: delivering it through the signed runtime catalog.
 - **Some enabler values are still checked against numbers in the anchor file** instead of being read from the code: the
   `compat_webui` message plumbing, `terminate_fallback` and `ceg_servicecall`.
