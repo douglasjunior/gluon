@@ -94,10 +94,11 @@ The variant is a launcher input, not a build option of it: `VariantResolver` pic
 (`D3D12Routing.decide` reads its launch arguments and install, and needs no runtime; only a launch argument makes
 Direct3D 12 a requirement), and a pick the user did not make that does not satisfy it (`WineVariant.satisfies`, over
 `supportsD3D12` and `supportsD3DMetal`) is replaced by the first runtime that does and runs on this macOS, so the rule
-follows the properties when `arm64` gains Direct3D 12. The launcher records the requirement in the game's file so that
-Gluon.app resolves the same runtime for its labels and menus. `GLUON_RUNTIME_ROOT` forces a runtime directory
-(`smoke.sh`, `bench.sh`). A game has one prefix per variant: `compatdata/<appid>/pfx` is the active one, so Steam Cloud
-keeps working, and the others are parked as `pfx.<variant>`; `PrefixSlots` swaps them and carries the user's saves
+follows the properties when `arm64` gains Direct3D 12. The launcher records what each start of the game decided
+(`GameStart`) in the game's file, so that Gluon.app resolves the same runtime for its labels, menus and programs.
+`GLUON_RUNTIME_ROOT` forces a runtime directory (`smoke.sh`, `bench.sh`). A game has one prefix per variant:
+`compatdata/<appid>/pfx` is the active one, so Steam Cloud keeps working, and the others are parked as `pfx.<variant>`;
+`PrefixSlots` swaps them and carries the user's saves
 along, finishing a swap a stopped launch left half done. While a game runs, the launcher holds `RuntimeLock` (shared) on
 its runtime and Gluon.app takes it exclusively to update or remove one, so neither replaces what the other uses. The
 GPTK imported by the user lives in `<app support>/gptk` for every runtime.
@@ -156,8 +157,8 @@ already names D3DMetal) gives the game's `RuntimeRequirement` (a finding from a 
 one from the install's files nothing), which the runtime choice and the failed-run offer take. The game's own arguments
 decide first and the install's file names otherwise ([ADR 0041](adr/0041-d3d12-from-the-game-command-line.md)). What
 runs beside the game for it, a program of its Windows ([ADR 0069](adr/0069-open-another-program-in-a-games-windows.md))
-and Steam's install script evaluator ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)), is
-routed on the program and Direct3D switch the game's last start recorded.
+and Steam's install script evaluator ([ADR 0072](adr/0072-run-steams-install-script-evaluator-from-gluons-copy.md)),
+follows what the game's last start recorded (`D3D12Routing.follow`).
 `GLUON_NO_QUIRKS=1` is the one switch for the table, the routing and the lower DirectX state.
 `SteamRegistry.ensureSteamPath` writes `HKCU\Software\Valve\Steam` `SteamPath`/`SteamExe` and `HKLM\...\Valve\Steam`
 `InstallPath` only when missing or different in `user.reg`. Why and how:

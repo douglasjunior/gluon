@@ -4,7 +4,8 @@ import Foundation
 /// reads the game's own launch arguments first and the install's files otherwise. It runs after the per-game table
 /// (`Quirks`), so an exported or table-set GLUON_D3D11 always wins. `decide` is the one place that says what a game
 /// requires of its runtime (`Outcome.requirement`); it needs no runtime, so the launcher asks it before choosing one
-/// (`VariantResolver`). `apply` then sets the variable for the game `decide` routed.
+/// (`VariantResolver`). What runs beside the game is not routed from its own command line: it takes what the game's
+/// last start recorded (`follow`). `apply` then sets the variable for what `decide` or `follow` routed.
 enum D3D12Routing {
     enum Outcome: Equatable {
         /// Detection did not run (opted out, GLUON_D3D11 names another backend, no program) or found nothing, or the
@@ -15,6 +16,8 @@ enum D3D12Routing {
         /// GLUON_D3D11 already names D3DMetal, set by the per-game table or by the user: whoever set it decided the
         /// game needs it, and nothing is left to detect.
         case preset
+        /// What the game's last start decided, for what runs beside the game.
+        case recorded(GameStart)
 
         /// What the game requires of its runtime: a run that asks for Direct3D 12 needs a backend for it, and Direct3D
         /// 12 files in the install require nothing, since such a game may run another version (ADR 0057). A preset
@@ -24,6 +27,16 @@ enum D3D12Routing {
             case .notRouted: return .none
             case .routed(let finding): return finding.requiresDirect3D12 ? .direct3D12 : .none
             case .preset: return .d3dMetal
+            case .recorded(let start): return start.requirement
+            }
+        }
+
+        /// The game is sent to D3DMetal on a runtime that has it.
+        var usesD3DMetal: Bool {
+            switch self {
+            case .notRouted: return false
+            case .routed, .preset: return true
+            case .recorded(let start): return start.usesD3DMetal
             }
         }
     }
@@ -42,20 +55,46 @@ enum D3D12Routing {
     /// per-game table's defaults count as set, as `EnvBuilder` applies them before `apply`. `cacheDir` holds the
     /// detector's cache.
     static func decide(env: [String: String], args: [String], cacheDir: String, ops: Ops) -> Outcome {
-        var decided = env
-        Quirks.applyDefaults(env: &decided)
-        if let raw = decided.nonEmpty(EnvKey.d3d11), Backend(rawValue: raw.lowercased()) == .d3dmetal { return .preset }
+        let decided = tableDefaults(env)
+        if isPreset(decided) { return .preset }
         guard isUndecided(env: decided), let program = args.first else { return .notRouted }
         let finding = D3D12Detector.finding(cacheDir: cacheDir, env: env, program: program,
                                             arguments: args.dropFirst(), ops: ops)
         return finding.map(Outcome.routed) ?? .notRouted
     }
 
+    /// The outcome for what runs beside the game whose last start was `start`. Before the first start nothing is
+    /// recorded, and only what needs no command line decides: GLUON_D3D11 as the per-game table or the environment
+    /// sets it.
+    static func follow(_ start: GameStart?, env: [String: String]) -> Outcome {
+        if let start { return .recorded(start) }
+        return isPreset(tableDefaults(env)) ? .preset : .notRouted
+    }
+
+    private static func tableDefaults(_ env: [String: String]) -> [String: String] {
+        var decided = env
+        Quirks.applyDefaults(env: &decided)
+        return decided
+    }
+
+    private static func isPreset(_ env: [String: String]) -> Bool {
+        env.nonEmpty(EnvKey.d3d11).flatMap { Backend(rawValue: $0.lowercased()) } == .d3dmetal
+    }
+
     /// Sends a routed game to D3DMetal on a runtime that has it. Elsewhere the game keeps the runtime's own backends,
     /// with no notice, as a run there is not a D3DMetal run.
     static func apply(_ outcome: Outcome, variant: WineVariant, env: inout [String: String], ops: Ops) {
-        guard case .routed(let finding) = outcome, variant.supportsD3DMetal else { return }
+        guard outcome.usesD3DMetal, variant.supportsD3DMetal else { return }
+        switch outcome {
+        case .routed(let finding):
+            ops.notice(notice(reason: finding.reason))
+        case .recorded:
+            // GLUON_D3D11 set here already (the per-game table) wins, as it does for the game.
+            guard env.nonEmpty(EnvKey.d3d11) == nil else { return }
+            ops.notice("gluon: using D3DMetal dxgi, as the game's last start did\n")
+        case .notRouted, .preset:
+            return
+        }
         env[EnvKey.d3d11] = Backend.d3dmetal.rawValue
-        ops.notice(notice(reason: finding.reason))
     }
 }

@@ -88,6 +88,22 @@ final class D3D12RoutingTests: XCTestCase {
         XCTAssertEqual(D3D12Routing.Outcome.notRouted.requirement, RuntimeRequirement.none)
     }
 
+    func testWhatRunsBesideTheGameFollowsItsLastStart() {
+        let started = GameStart(requirement: .none, usesD3DMetal: true)
+        XCTAssertEqual(D3D12Routing.follow(started, env: ["SteamAppId": "7"]), .recorded(started))
+        XCTAssertEqual(D3D12Routing.follow(nil, env: ["SteamAppId": "7"]), .notRouted)
+        XCTAssertEqual(D3D12Routing.follow(nil, env: ["SteamAppId": "990080"]), .preset, "the per-game table sets it")
+
+        var env: [String: String] = [:]
+        var notices: [String] = []
+        let ops = testOps(stderr: { notices.append($0) })
+        D3D12Routing.apply(.recorded(started), variant: .arm64, env: &env, ops: ops)
+        XCTAssertEqual(env, [:], "a runtime without D3DMetal keeps its own backends")
+        D3D12Routing.apply(.recorded(started), variant: .cx, env: &env, ops: ops)
+        XCTAssertEqual(env, ["GLUON_D3D11": "d3dmetal"])
+        XCTAssertEqual(notices, ["gluon: using D3DMetal dxgi, as the game's last start did\n"])
+    }
+
     func testTheDecisionNeedsNoRuntimeAndChangesNoEnvironment() {
         let exe = d3d12Game()
         let env = ["SteamAppId": "7", "HOME": FileSystem.join(tmp, "home")]

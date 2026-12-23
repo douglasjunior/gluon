@@ -11,6 +11,9 @@ public enum ProgramStartDecision: Equatable, Sendable {
     /// The prefix belongs to another runtime than `wanted`. Only a start of the game switches it: a program never
     /// does.
     case needsGameStart(wanted: WineVariant)
+    /// The prefix belongs to another runtime than the program would use because the game's launch options in Steam put
+    /// it there, so starting the game again changes nothing until they are removed.
+    case heldByLaunchOptions(running: WineVariant)
     case start
 
     /// - Parameters:
@@ -19,11 +22,14 @@ public enum ProgramStartDecision: Equatable, Sendable {
     ///   - prefixVariant: the variant the active prefix belongs to; nil when its marker is unreadable, which the
     ///     launcher reports itself.
     ///   - serverRunning: a Wine server is running in the prefix.
+    ///   - launchOptionsVariant: the runtime the game's launch options put its last start on
+    ///     (`GameStart.launchOptionsVariant`).
     public static func decide(variant: WineVariant, installed: Bool, prefixVariant: WineVariant?,
-                              serverRunning: Bool) -> ProgramStartDecision {
+                              serverRunning: Bool, launchOptionsVariant: WineVariant?) -> ProgramStartDecision {
         guard installed else { return .needsRuntime(variant) }
         guard let prefixVariant, prefixVariant != variant else { return .start }
-        return serverRunning ? .refuseWhileRunning(running: prefixVariant, wanted: variant)
+        if serverRunning { return .refuseWhileRunning(running: prefixVariant, wanted: variant) }
+        return prefixVariant == launchOptionsVariant ? .heldByLaunchOptions(running: prefixVariant)
             : .needsGameStart(wanted: variant)
     }
 }

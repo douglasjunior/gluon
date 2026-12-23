@@ -20,19 +20,15 @@ extension D3D12Detector {
     private static let direct3D12Switches: Set<String> = ["-dx12", "-d3d12", "-force-d3d12"]
     private static let direct3D11Switches: Set<String> = ["-dx11", "-d3d11", "-force-d3d11"]
 
-    /// The switch among the game's own arguments (the program excluded) that names a version, as it was written, or
-    /// nil when none does. When switches conflict, Gluon's rule is that the last one wins.
-    static func rendererSwitch(in arguments: ArraySlice<String>) -> String? {
-        arguments.last {
-            let lower = $0.lowercased()
-            return direct3D12Switches.contains(lower) || direct3D11Switches.contains(lower)
-        }
-    }
-
-    /// What `rendererSwitch` asks for.
+    /// What the game's own arguments (the program excluded) ask for, or nil when none names a version. When switches
+    /// conflict, Gluon's rule is that the last one wins.
     static func rendererRequest(in arguments: ArraySlice<String>) -> RendererRequest? {
-        guard let argument = rendererSwitch(in: arguments) else { return nil }
-        return direct3D12Switches.contains(argument.lowercased()) ? .direct3D12(argument: argument) : .direct3D11
+        for argument in arguments.reversed() {
+            let lower = argument.lowercased()
+            if direct3D12Switches.contains(lower) { return .direct3D12(argument: argument) }
+            if direct3D11Switches.contains(lower) { return .direct3D11 }
+        }
+        return nil
     }
 
     /// regex DefaultGraphicsRHI\s*=\s*DefaultGraphicsRHI_DX12 (ASCII case-insensitive) over bytes.

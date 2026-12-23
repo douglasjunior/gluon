@@ -44,12 +44,10 @@ public enum Launcher {
             ops.fatal("gluon: runprogram needs the game's Steam app id in \(EnvKey.steamAppId)\n")
             return nil
         }
-        let routed = routingArguments(verb: verb, args: args, appSupport: appSupport, appId: appId)
-        let routing = D3D12Routing.decide(env: env, args: routed, cacheDir: Context.cacheDir(env: env), ops: ops)
+        let routing = route(verb: verb, args: args, env: env, ops: ops)
         if verb.isGameStart {
             GameState.update(appSupport: appSupport, appId: appId, ops: ops) {
-                $0.requirement = routing.requirement
-                $0.rendererSwitch = D3D12Detector.rendererSwitch(in: args.dropFirst())
+                $0.lastStart = GameStart(requirement: routing.requirement, usesD3DMetal: routing.usesD3DMetal)
             }
         }
         let resolution: VariantResolver.Resolution
@@ -65,19 +63,33 @@ public enum Launcher {
             return nil
         }
         PendingRuntime.clear(appSupport: appSupport, appId: appId, ops: ops)
+        if verb.isGameStart {
+            recordLaunchOptionsVariant(resolution, appSupport: appSupport, appId: appId, ops: ops)
+        }
         return Context(resolution: resolution, env: env, routing: routing)
     }
 
-    /// What `D3D12Routing` reads. The game is routed on its own command line. What runs beside it for the game, a
-    /// program Gluon.app opens in its Windows and Steam's install script evaluator, says nothing about it (a launcher
-    /// built on a web engine can look like a Direct3D 12 title) and has to reach the game's runtime, backends and
-    /// prefix, so it is routed on what the game's last start recorded: its program and its Direct3D switch.
-    private static func routingArguments(verb: Verb, args: [String], appSupport: String, appId: String) -> [String] {
+    /// The game is routed on its own command line. What runs beside it for the game, a program Gluon.app opens in its
+    /// Windows and Steam's install script evaluator, says nothing about it (a launcher built on a web engine can look
+    /// like a Direct3D 12 title) and has to reach the game's runtime, backends and prefix, so it follows what the
+    /// game's last start recorded.
+    private static func route(verb: Verb, args: [String], env: [String: String], ops: Ops) -> D3D12Routing.Outcome {
         let isEvaluator = verb == .run && args.first.map(InstallScriptEvaluator.isEvaluator) == true
-        guard verb == .runProgram || isEvaluator else { return args }
-        let game = GameState.load(appSupport: appSupport, appId: appId)
-        guard !game.exe.isEmpty else { return [] }
-        return [game.exe] + [game.rendererSwitch].compactMap { $0 }
+        guard verb == .runProgram || isEvaluator else {
+            return D3D12Routing.decide(env: env, args: args, cacheDir: Context.cacheDir(env: env), ops: ops)
+        }
+        let game = GameState.load(appSupport: Context.appSupportDir(env: env), appId: Context.appId(env))
+        return D3D12Routing.follow(game.lastStart, env: env)
+    }
+
+    /// Completes the record of the game's start with the runtime its launch options put it on, which Gluon.app cannot
+    /// see.
+    private static func recordLaunchOptionsVariant(_ resolution: VariantResolver.Resolution, appSupport: String,
+                                                   appId: String, ops: Ops) {
+        let chosen = VariantResolver.launchOptionsVariant(
+            resolution, appId: appId, game: GameState.load(appSupport: appSupport, appId: appId),
+            settings: GluonSettings.load(appSupport: appSupport), macOS: ops.macOS)
+        GameState.update(appSupport: appSupport, appId: appId, ops: ops) { $0.lastStart?.launchOptionsVariant = chosen }
     }
 
     // MARK: Launch

@@ -48,9 +48,10 @@ runs it) with Gluon's files instead of Steam's.
   notice and the run fails as before.
 - It runs as every `run` does, in the game's prefix with its variant and settings (from `STEAM_COMPAT_DATA_PATH` and
   the app id), except for the routing (`D3D12Routing`): the evaluator's own command line says nothing about the game, so
-  it is routed, unlike any other `run`, on what the game's last start recorded (its program and the Direct3D switch of
-  its command line, as for [0069](0069-open-another-program-in-a-games-windows.md)). Registry keys and installers then
-  land in the prefix the game uses. The scripts of redistributables (228980) run in the same prefix.
+  it follows, unlike any other `run`, what the game's previous start recorded (`GameStart`, as for
+  [0069](0069-open-another-program-in-a-games-windows.md)): Steam runs the script before the start it belongs to, so
+  nothing newer exists. Registry keys and installers then land in the prefix that previous start used. The scripts of
+  redistributables (228980) run in the same prefix.
 
 ### Consequences
 
@@ -61,10 +62,13 @@ runs it) with Gluon's files instead of Steam's.
 - Bad: the first launch after setup waits for them (about 25 seconds for GTA V).
 - Bad: `SteamService.exe` writes `service_log.txt` into Gluon's `legacycompat` folder; the next fetch replaces the
   folder.
-- Bad: a game that was never started has recorded nothing, and Steam runs the script before that first start. The
-  script then goes to the prefix of a game that requires nothing (the user's choice, the quirk, the default), which is
-  not the game's when its command line or install turns out to require another runtime. The same holds for the first
-  run after the launch options change.
+- Bad: a game that was never started has recorded nothing. The script then goes to the prefix Gluon picks without the
+  game's command line (the user's choice, the quirk, the default, and D3DMetal where the quirk table names it), which
+  is not the game's when its command line or install turns out to require another runtime.
+- Bad: the first run after the launch options change goes by the previous start, so its keys and installers can land in
+  the other variant's prefix. Steam does not give the evaluator the launch options at all, so for a game they keep on
+  another runtime (`GLUON_VARIANT`) the script runs in the prefix of Gluon's own pick, and the game's prefix does not
+  get it.
 - Bad: the evaluator has no bridge to Steam, as with any `run`; a step that needs the client is untested.
 
 ## More Information

@@ -243,15 +243,39 @@ final class VariantResolverTests: XCTestCase {
         settings.defaultVariant = .arm64
         var game = GameState()
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64)
-        game.requirement = .direct3D12
+        game.lastStart = GameStart(requirement: .direct3D12, usesD3DMetal: true)
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
-        game.requirement = .d3dMetal
+        game.lastStart = GameStart(requirement: .d3dMetal, usesD3DMetal: true)
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .cx)
         XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .direct3D12, settings: settings, macOS: new), .cx)
         XCTAssertEqual(VariantResolver.defaultFor(appId: "70", requirement: .none, settings: settings, macOS: new), .arm64)
         game.variant = .arm64
         XCTAssertEqual(VariantResolver.effective(appId: "70", game: game, settings: settings, macOS: new), .arm64,
                        "the user's choice stays")
+    }
+
+    func testAQuirkThatSetsD3DMetalCountsBeforeTheGamesFirstStartAndTheRecordAfterIt() {
+        var game = GameState()
+        XCTAssertEqual(VariantResolver.requirement(appId: "292030", game: game), .d3dMetal)
+        game.lastStart = GameStart(requirement: .none, usesD3DMetal: false)
+        XCTAssertEqual(VariantResolver.requirement(appId: "292030", game: game), RuntimeRequirement.none,
+                       "the launch options of that start kept D3DMetal off")
+    }
+
+    func testLaunchOptionsChoseTheRuntimeWhenTheEnvironmentNamedItOrChangedThePick() {
+        var settings = GluonSettings()
+        settings.defaultVariant = .cx
+        func recorded(_ variant: WineVariant, _ source: VariantResolver.Source, appId: String = "70") -> WineVariant? {
+            let resolution = VariantResolver.Resolution(variant: variant, source: source, runtime: "/r",
+                                                        isInstalled: true)
+            return VariantResolver.launchOptionsVariant(resolution, appId: appId, game: GameState(), settings: settings,
+                                                        macOS: new)
+        }
+        XCTAssertNil(recorded(.cx, .settings))
+        XCTAssertEqual(recorded(.arm64, .variable), .arm64)
+        XCTAssertEqual(recorded(.cx, .variable), .cx, "it keeps deciding after the choice in Gluon.app changes")
+        XCTAssertEqual(recorded(.arm64, .runtimeRoot), .arm64)
+        XCTAssertEqual(recorded(.cx, .settings, appId: "312660"), .cx, "GLUON_NO_QUIRKS skipped the quirk's arm64")
     }
 
     func testTheAppSkipsWhatTheLauncherSkips() {

@@ -53,12 +53,15 @@ Steam's `gluon_proton` links to.
   rejected: a slow prefix setup ends late, and a program's own start can end early.
 - **What the program shares with the game.** Everything the game's launch computes: runtime, variant, settings, quirk
   defaults, FEX options by program name, prefix setup. The routing (`D3D12Routing`) is never decided from the argument,
-  so the program cannot change the runtime, the backends or the DLLs placed in the game's prefix. It is decided from
-  what the game's last start recorded in `GameState`: the program it ran (`exe`) and the Direct3D switch of its command
-  line (`rendererSwitch`), so a game that is Direct3D 11 or 12 only by a launch option is routed the same way. The verb
-  never records anything about the game, never applies `exe_replace`, has no bridge and no overlay (the overlay is the
-  game's, through Steam), and writes its own log, one per game
-  ([CONFIGURATION.md](../CONFIGURATION.md#open-another-program-in-a-games-windows)), so `last-run.log` stays the game's.
+  so the program cannot change the runtime, the backends or the DLLs placed in the game's prefix. It follows what the
+  game's last start recorded in `GameState` (`GameStart`: the requirement and whether it was routed to D3DMetal), which
+  is also what Home resolves the game's runtime from, so the two cannot disagree, and a game that is Direct3D 11 or 12,
+  or on D3DMetal, only by a launch option is followed the same way. Before the first start, only GLUON_D3D11 as the
+  per-game table sets it counts. Routing the program again on the recorded command line was rejected: the launch
+  options that set variables are not on it. The verb never records anything about the game, never applies
+  `exe_replace`, has no bridge and no overlay (the overlay is the game's, through Steam), and writes its own log, one
+  per game ([CONFIGURATION.md](../CONFIGURATION.md#open-another-program-in-a-games-windows)), so `last-run.log` stays
+  the game's.
 - **The prefix is the one the game left.** `runprogram` never switches, creates or parks a prefix
   (`Verb.switchesPrefix`): when the active prefix is missing or belongs to another variant than the resolved one, the
   launcher refuses before anything moves and ends with the failure status. Only a start of the game, or another of
@@ -84,7 +87,9 @@ Steam's `gluon_proton` links to.
   entry: the feature never creates one.
 - **Rules.** A runtime that is not installed offers the existing download. A prefix of another variant than the one the
   program would use is refused by Home before the launcher is run: while a `wineserver` runs in it, with a request to
-  close the game first, and otherwise with a request to start the game from Steam once, which switches the prefix. The
+  close the game first, and otherwise with a request to start the game from Steam once, which switches the prefix. When
+  the prefix is on the runtime the last start's launch options chose (`GameStart.launchOptionsVariant`), a start would
+  not switch it, and Home asks instead to remove those options. The
   server's socket is found from the prefix folder's device and inode and counts when it accepts a connection
   (`GamePrefix.hasLiveServer`). The game may be running, and Steam need not be. One program is open per game at a time:
   two launchers starting together would set the same prefix up twice and truncate the same log.
@@ -100,8 +105,8 @@ Steam's `gluon_proton` links to.
 - Good: shortcuts behave as on Windows without Gluon reading their format.
 - Good: one more verb, but the same `context`/`prepare` path as the game, so the program cannot drift from it.
 - Bad: after the game's runtime changes, no program opens until the game has been started once from Steam.
-- Bad: Steam's launch options do not reach a program, so a game that runs on a runtime only through `GLUON_VARIANT`
-  there gets its programs refused.
+- Bad: Steam's launch options do not reach a program, so a game that runs on a runtime only through them gets its
+  programs refused until the options are removed or that runtime is chosen in Gluon.app.
 - Bad: the launcher stays up while anything runs in the prefix, including a game started from Steam; the app shows the
   program as running until then.
 - Bad: a program shares the game's prefix state and can break it, as on Windows. Quitting Gluon.app does not stop it.

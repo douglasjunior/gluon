@@ -319,6 +319,7 @@
 "Programs in a game's Windows open with the same runtime as the game. Download it, then open the program again." = "Os programas do Windows de um jogo abrem com o mesmo runtime do jogo. Baixe-o e abra o programa de novo.";
 "Close %@ first. It runs on %@, and this program would use %@." = "Feche antes %@. Ele roda com %@, e este programa usaria %@.";
 "Start %@ from Steam once so its Windows switches to %@, then open the program again." = "Inicie %@ pela Steam uma vez para que o Windows do jogo mude para %@ e depois abra o programa de novo.";
+"%@ last ran on %@ because of its launch options in Steam. Remove the GLUON_ variables from them and start it from Steam once, then open the program again." = "%@ rodou pela última vez no %@ por causa das opções de inicialização na Steam. Remova delas as variáveis GLUON_, inicie o jogo pela Steam uma vez e depois abra o programa de novo.";
 "%@ did not open" = "%@ não abriu";
 "Gluon could not open it in this game's Windows. The log has the details." = "O Gluon não conseguiu abri-lo no Windows deste jogo. O log tem os detalhes.";
 "Show log" = "Mostrar o log";

@@ -32,7 +32,9 @@ extension AppModel {
         let variant = effectiveVariant(of: appId)
         let decision = ProgramStartDecision.decide(variant: variant, installed: isInstalled(variant),
                                                    prefixVariant: prefix.activeVariant(),
-                                                   serverRunning: prefix.hasLiveServer())
+                                                   serverRunning: prefix.hasLiveServer(),
+                                                   launchOptionsVariant: gameStates[appId]?.lastStart?
+                                                       .launchOptionsVariant)
         switch decision {
         case .needsRuntime(let needed):
             presented = .programNeedsRuntime(ProgramRuntimeOffer(gameName: gameName, variant: needed))
@@ -42,6 +44,11 @@ extension AppModel {
         case .needsGameStart(let wanted):
             homeNote = L("Start %@ from Steam once so its Windows switches to %@, then open the program again.",
                          gameName, wanted.title)
+        case .heldByLaunchOptions(let running):
+            homeNote = L("""
+                %@ last ran on %@ because of its launch options in Steam. Remove the GLUON_ variables from them and \
+                start it from Steam once, then open the program again.
+                """, gameName, running.title)
         case .start:
             start(file, installation: installation, gameName: gameName, variant: variant)
         }
