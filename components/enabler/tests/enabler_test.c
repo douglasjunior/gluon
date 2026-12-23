@@ -2545,6 +2545,12 @@ static void test_compat_proto_encodes_tools_response(void) {
     };
     GLUON_ASSERT(rlen == (int)sizeof(expected) && memcmp(resp, expected, sizeof(expected)) == 0);
     GLUON_ASSERT(compat_proto_encode_get_tools_resp(resp, 8, tools, 1, "gluon_proton", "gluon_proton") == -1);
+
+    /* A game left on the default: the UI matches the selected tool with ===, so the empty name must be sent. */
+    static const uint8_t k_empty_selected[] = {0x1a, 0x00};
+    rlen = compat_proto_encode_get_tools_resp(resp, sizeof(resp), tools, 1, "", "gluon_proton");
+    GLUON_ASSERT(rlen > 0);
+    GLUON_ASSERT(memmem(resp, (size_t)rlen, k_empty_selected, sizeof(k_empty_selected)) != NULL);
 }
 
 static void test_webpatch_targets_every_steamui_script(void) {
