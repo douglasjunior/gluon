@@ -1,0 +1,79 @@
+name: "🛠️ Problem with Gluon (English)"
+description: "The setup, the Gluon window, an update or the connection to Steam does not work."
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! If the problem is with one game, use the game report instead. Please search the open issues first.
+        Fields marked with * are required.
+  - type: textarea
+    id: details
+    attributes:
+      label: "What happened?"
+      description: >-
+        What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      placeholder: "1. Open Gluon\n2. Click ...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "Error message, screenshots or video"
+      description: >-
+        Paste the exact text of the error, or drag the images here.
+  - type: input
+    id: gluon
+    attributes:
+      label: "Gluon version"
+      description: >-
+        In the Gluon window: **Settings** → **About**.
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: input
+    id: steam
+    attributes:
+      label: "Steam version"
+      description: >-
+        In Steam, open the **Steam** menu → **About Steam** and copy the version number. Say so if you use the Steam beta.
+      placeholder: "1797911173"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: "Your Mac: model, chip and memory"
+      description: >-
+        Apple menu → **About This Mac**.
+      placeholder: "MacBook Pro 14-inch, M3 Pro, 18 GB"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: "macOS version"
+      description: >-
+        In the same **About This Mac** window.
+      placeholder: "macOS 15.4"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: "Log"
+      description: >-
+        In the Gluon window, open **Settings** → **Show logs in Finder** and drag `setup.log` here.
+        Logs can show your Mac user name and folder names: remove anything you do not want to be public.
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Anything else?"
+      description: >-
+        For example: it worked in an earlier version of Gluon, an external display or a controller is connected, or the game is on an external drive.

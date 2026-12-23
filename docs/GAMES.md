@@ -81,12 +81,6 @@ the Steam overlay and Steam Cloud were not exercised for them. A row names the W
 
 ## How to report a game
 
-Open an issue or pull request with:
-
-1. The game, Steam app id, and the graphics API it uses.
-2. The runtime the game ran on (`cx` or `arm64`), your Mac model and macOS version, and whether GPTK was imported.
-3. What works and what does not (start-up, rendering, input, saves, overlay), and any launch options you used.
-4. The log `~/Library/Application Support/gluon/last-run.log`, ideally captured with
-   `/usr/bin/env GLUON_LOG=1 %command%` as the launch option.
-5. If you add a per-game fix, a quirk entry (`components/launcher/Sources/GluonKit/Environment/Quirks.swift`) with a
-   one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
+Open a [game report](https://github.com/douglasjunior/gluon/issues/new/choose), in English or Portuguese. If you wrote a
+per-game fix, open a pull request with the quirk entry (`components/launcher/Sources/GluonKit/Environment/Quirks.swift`)
+and a one-line reason, as described in [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
