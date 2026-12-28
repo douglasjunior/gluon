@@ -38,7 +38,7 @@ enum GameDrive {
     static func sync(library: GameLibrary.Lookup, env: [String: String], prefix: String, ops: Ops) {
         let target = target(library: library, env: env)
         guard target != .keep else { return }
-        let path = FileSystem.join(prefix, "dosdevices", drive)
+        let path = FileSystem.join(PrefixSlots.dosDevices(of: prefix), drive)
         do {
             if FileSystem.isLink(path) {
                 if case .link(let folder) = target, FileSystem.readlink(path) == folder { return }

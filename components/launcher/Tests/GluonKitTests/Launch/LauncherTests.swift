@@ -243,6 +243,7 @@ final class LauncherTests: XCTestCase {
         mkdir(install)
         let c = makeContext(tmp, ["SteamAppId": "7670", "STEAM_COMPAT_INSTALL_PATH": install,
                                   "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")])
+        write(FileSystem.join(tmp, "cd/pfx", PrefixSlots.bootMarkerName))
         write(FileSystem.join(LegacyCompat.sourceDir(appSupport: c.appSupportDir), "Steam.dll"), "valve")
         let exe = installGame(in: c)
         chmod(library, 0o555)

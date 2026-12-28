@@ -14,6 +14,8 @@ enum EnvBuilder {
     /// asked to hide for this game (`LowerDirectX`).
     static func build(ctx: Context, env input: [String: String], hiding: DirectXVersion? = nil, ops: Ops) -> Result {
         var env = input
+        // With SIP disabled, dyld can try Steam's libraries in arm64e system tools such as arch.
+        env.removeValue(forKey: EnvKey.dyldInsertLibraries)
         tune(ctx: ctx, env: &env, ops: ops)
         Quirks.applyDefaults(env: &env)
         Quirks.applyFexConfig(ctx: ctx, env: &env, ops: ops)

@@ -2,8 +2,8 @@
 enum WineCommand {
     private static let dyldKeys = [EnvKey.dyldFallbackLibraryPath, EnvKey.dyldFallbackFrameworkPath]
 
-    /// `<root>/bin/wine`, wrapped in `arch -x86_64` when Wine runs under Rosetta. /usr/bin/arch is SIP-protected and
-    /// strips DYLD_* variables, so they are re-applied through env after it.
+    /// `<root>/bin/wine`, wrapped in `arch -x86_64` when Wine runs under Rosetta. With SIP enabled, /usr/bin/arch strips
+    /// the fallback library and framework paths, so they are re-applied through env after it.
     static func wine(root: String, env: [String: String], translation: WineVariant.Translation) -> [String] {
         tool("wine", root: root, env: env, translation: translation)
     }

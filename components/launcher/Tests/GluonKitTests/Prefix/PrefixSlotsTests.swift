@@ -115,6 +115,15 @@ final class PrefixSlotsTests: XCTestCase {
         XCTAssertEqual(PrefixSlots(prefix: prefix + "/", ops: testOps(stderr: { _ in })).parked(.arm64), prefix + ".arm64")
     }
 
+    func testRequiringAnActivePrefixChecksTheDriveAndVariant() throws {
+        XCTAssertThrowsError(try slots().requireActive(.cx)) {
+            XCTAssertEqual($0 as? PrefixSlots.Failure, .notActive(.cx))
+        }
+        mkdir(FileSystem.join(prefix, "drive_c"))
+        XCTAssertNoThrow(try slots().requireActive(.cx))
+        XCTAssertThrowsError(try slots().requireActive(.arm64))
+    }
+
     func testADryRunReportsTheSwitchAndMovesNothing() throws {
         write(FileSystem.join(prefix, "drive_c/cx.txt"), "cx")
         let ops = testOps(dryRun: true, stderr: { _ in })

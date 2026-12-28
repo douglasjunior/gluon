@@ -41,7 +41,7 @@ described in [CONFIGURATION.md](../../../../docs/CONFIGURATION.md) and [ARCHITEC
 | `STEAM_COMPAT_TOOL_PATHS`, `STEAM_EXTRA_COMPAT_TOOLS_PATHS` | `compatibilitytools.d` paths | Steam's compatibility-tool contract |
 | `Steam3Master`, `SteamUser`, `SteamClientLaunch`, `SteamEnv` | Client connection data | Steamworks inside the game |
 | `DYLD_FALLBACK_LIBRARY_PATH` | Game, Steam client and system folders | The launcher prepends Gluon's own libraries |
-| `DYLD_INSERT_LIBRARIES` | Absent | Must never reach `gluon` or Wine |
+| `DYLD_INSERT_LIBRARIES` | Absent with SIP enabled. Can carry `steamloader.dylib` with SIP disabled. | `EnvBuilder` drops it from Wine's environment ([ADR 0079](../../../../docs/adr/0079-require-a-successful-prefix-boot.md)). |
 
 Launch options: Steam on macOS does not run `VAR=value %command%` through a shell; it tries to execute `VAR=value` and
 fails with `AppError_46` / OS Error 260 ("Failed to spawn process" in `console_log.txt`). `/usr/bin/env VAR=value

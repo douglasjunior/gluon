@@ -8,8 +8,7 @@ public struct GamePrefix: Equatable {
     /// Where the folders of Wine's servers are (`defaultServerDirectory`).
     private let serverDirectory: String
 
-    /// The prefix of the game whose Steam data folder is `compatData`, or nil when the game never ran (there is no
-    /// `drive_c` in it). Opening a program never creates a prefix.
+    /// Finds the active prefix for reset or opening a program, even if its boot is incomplete.
     public init?(compatData: String, serverDirectory: String? = nil) {
         let path = PrefixSlots.activePrefix(in: compatData)
         guard FileSystem.isDir(PrefixSlots.driveC(of: path)) else { return nil }

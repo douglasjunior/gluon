@@ -244,6 +244,21 @@ not staged, and D3D12 via D3DMetal is skipped unless GPTK is imported.
 
 ## Diagnoses worth keeping
 
+### A failed Wine boot leaves the game unable to start (issue 47)
+
+With SIP disabled, Steam's inherited `DYLD_INSERT_LIBRARIES` can make dyld reject `steamloader.dylib` in the arm64e
+`/usr/bin/arch` process. A failed `wineboot` could then leave Gluon to create `drive_c` and `dosdevices/s:`, which
+made the next launch skip setup. Wine creates `drive_c` and its default drive links only when it creates `dosdevices`.
+On macOS 27.2.1, the installed `cx` runtime's `wineboot -u` timed out at 45 seconds on separate copies of the incomplete
+prefix with only `s:` and with `c:` added. Both runs wrote `.update-timestamp`. With both default links restored, boot
+exited with status 0 in 8.7 seconds. On a fresh copy, `gluon run cmd /c ver` printed `Microsoft Windows 10.0.19045`
+in 10.4 seconds on the first launch and 1.1 seconds on the second, with the boot marker retained.
+With only `dosdevices/s:` and no `drive_c`, the same command recovered fresh scratch prefixes on both variants. It
+printed the same Windows version in 9.6 seconds on `cx` and 7.9 seconds on `arm64`. Both prefixes had the boot marker,
+the native `system32/kernel32.dll` and all three drive links.
+[ADR 0079](adr/0079-require-a-successful-prefix-boot.md) records how the launcher handles first boot and the inherited
+environment.
+
 ### The Witcher 3 start-up crash (prefix layout bisect)
 
 Symptom: about two of three starts died (`Unhandled page fault ... at 00000001428104B0`, engine allocator) or froze on

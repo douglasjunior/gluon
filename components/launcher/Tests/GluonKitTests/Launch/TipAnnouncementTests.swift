@@ -72,6 +72,8 @@ final class TipAnnouncementTests: XCTestCase {
                    "SteamGameId": "271590", "STEAM_COMPAT_DATA_PATH": FileSystem.join(tmp, "cd")]
         // GTA V's quirk names arm64.
         let runtime = FileSystem.join(support, "runtimes/arm64")
+        write(FileSystem.join(tmp, "cd/pfx", PrefixSlots.markerName), "arm64\n")
+        write(FileSystem.join(tmp, "cd/pfx", PrefixSlots.bootMarkerName))
         write(FileSystem.join(runtime, "share/gluon/variant"), "arm64\n")
         write(FileSystem.join(runtime, "bin/wine"), "#!/bin/sh\necho started > \"\(tmp)/started\"\n")
         chmod(FileSystem.join(runtime, "bin/wine"), 0o755)

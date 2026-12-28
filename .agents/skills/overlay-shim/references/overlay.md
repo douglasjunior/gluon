@@ -8,16 +8,17 @@ Proton (checked on commit `164e0ccd`) does nothing special for the overlay: Stea
 in `LD_PRELOAD`, Proton's `proton` script copies its environment (`self.env = dict(os.environ)`) and every Wine process,
 wineserver included, runs with it, so a game without Steamworks has the overlay. The macOS equivalent differs in what
 macOS requires: Steam passes the libraries as `STEAM_DYLD_INSERT_LIBRARIES`, a name dyld ignores, so the tool decides
-which process gets them (`/usr/bin/arch` and `/usr/bin/env`, which start Wine, are SIP-protected and drop `DYLD_*`
-anyway), and Gluon loads them with `dlopen`, not through dyld's insertion, because the shim applies the overlay's
+which process gets them. With SIP enabled, the system tools that start Wine drop `DYLD_*`.
+Gluon loads the overlay libraries with `dlopen` so the shim applies the overlay's
 `__interpose` entries itself and leaves the system libraries alone. The overlay belongs in the game's programs only:
 Wine's own programs (`wineserver`, `services.exe`, `explorer.exe`, `conhost.exe`, `winedbg.exe`, `cmd.exe`, ...) never
 render the game.
 
 1. The launcher, when Steam passes overlay libraries and `lib/libgluon_overlay_loader.dylib` exists, sets
    `GLUON_GAME_DYLD_INSERT_LIBRARIES` to the loader's path, `GLUON_OVERLAY_SHIM` to the shim and appends the GL fix to
-   `STEAM_DYLD_INSERT_LIBRARIES` ([CONFIGURATION.md](../../../../docs/CONFIGURATION.md) has the opt-outs). Nothing sets
-   `DYLD_INSERT_LIBRARIES` for Wine.
+   `STEAM_DYLD_INSERT_LIBRARIES` ([CONFIGURATION.md](../../../../docs/CONFIGURATION.md) has the opt-outs).
+   `EnvBuilder` removes inherited `DYLD_INSERT_LIBRARIES` before starting Wine
+   ([ADR 0079](../../../../docs/adr/0079-require-a-successful-prefix-boot.md)).
 2. `gluon_bridge.exe`, just before it starts the game, sets two Windows variables: `__CX_UNIX_DYLD_INSERT_LIBRARIES`,
    the value of `GLUON_GAME_DYLD_INSERT_LIBRARIES`, and `__CX_UNIX_GLUON_GAME_DIRECTORY`, the Windows form (Wine's
    `wine_get_dos_file_name`) of `STEAM_COMPAT_INSTALL_PATH`, the game's install directory that Steam passes. Wine's

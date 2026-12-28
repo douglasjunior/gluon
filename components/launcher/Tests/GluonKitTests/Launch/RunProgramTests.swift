@@ -39,6 +39,7 @@ final class RunProgramTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: compat)
         mkdir(FileSystem.join(prefix, "drive_c"))
         write(FileSystem.join(prefix, ".gluon-variant"), variant.rawValue + "\n")
+        write(FileSystem.join(prefix, PrefixSlots.bootMarkerName))
     }
 
     private func saveGame(variant: WineVariant? = nil) {
@@ -49,7 +50,15 @@ final class RunProgramTests: XCTestCase {
 
     private func run(_ argv: [String], env: [String: String]? = nil, dryRun: Bool = false,
                      console: @escaping (String) -> Void = { _ in }) -> Int32 {
-        Launcher.main(argv: ["gluon"] + argv, env: env ?? environment(), ops: testOps(dryRun: dryRun, stderr: console))
+        let ops = testOps(dryRun: dryRun, stderr: console, runner: { command, environment, _ in
+            if command.suffix(2).elementsEqual(["wineboot", "-u"]), let prefix = environment["WINEPREFIX"] {
+                let kernel = FileSystem.join(prefix, "drive_c/windows/system32/kernel32.dll")
+                if !FileSystem.isFile(kernel) { write(kernel) }
+                write(FileSystem.join(self.tmp, "boot-args"), command.suffix(2).joined(separator: " "))
+            }
+            return 0
+        })
+        return Launcher.main(argv: ["gluon"] + argv, env: env ?? environment(), ops: ops)
     }
 
     private func read(_ path: String) -> String { String(decoding: FileSystem.readBytes(path) ?? [], as: UTF8.self) }
@@ -199,6 +208,19 @@ final class RunProgramTests: XCTestCase {
         assertRefusedBeforeAnythingMoves()
     }
 
+    func testAProgramBootsAnUnmarkedActivePrefixInPlace() throws {
+        installRuntime(.cx)
+        let marker = FileSystem.join(prefix, PrefixSlots.bootMarkerName)
+        try FileManager.default.removeItem(atPath: marker)
+        let kernel = FileSystem.join(prefix, "drive_c/windows/system32/kernel32.dll")
+        write(kernel, "existing kernel")
+        XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
+        XCTAssertTrue(FileSystem.isFile(marker))
+        XCTAssertEqual(read(kernel), "existing kernel")
+        XCTAssertEqual(read(FileSystem.join(tmp, "boot-args")), "wineboot -u")
+        XCTAssertFalse(FileSystem.entryExists(prefix + ".cx"))
+    }
+
     func testAProgramWithNoGameDataFolderStartsNoWine() {
         installRuntime(.cx)
         var env = environment()
@@ -243,6 +265,7 @@ final class RunProgramTests: XCTestCase {
         XCTAssertEqual(run(["runprogram", "/x.lnk"]), 0)
         let other = FileSystem.join(tmp, "lib/steamapps/compatdata/8")
         mkdir(FileSystem.join(other, "pfx/drive_c"))
+        write(FileSystem.join(other, "pfx", PrefixSlots.bootMarkerName))
         let env = environment(["SteamAppId": "8", "SteamGameId": "8", "STEAM_COMPAT_DATA_PATH": other])
         let first = programLog
         XCTAssertEqual(run(["runprogram", "/y.lnk"], env: env), 0)
