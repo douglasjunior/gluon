@@ -7,9 +7,11 @@ description: How to debug a Windows game under Gluon and change what the Swift l
 
 Owning docs: [CONFIGURATION.md](../../../docs/CONFIGURATION.md) (variables, settings, launch options),
 [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) ("Graphics backends", "Tool and runtimes", "Per-game quirks"),
-[GAMES.md](../../../docs/GAMES.md), CONTRIBUTING.md ("Adding a per-game quirk"), ADRs 0006, 0012 and 0014. The pipeline
-order is `EnvBuilder.build` in `components/launcher/Sources/GluonKit/Environment/EnvBuilder.swift`; read it rather
-than a summary.
+[GAMES.md](../../../docs/GAMES.md), CONTRIBUTING.md ("Adding a per-game quirk"), ADRs 0006, 0012 and 0014. Diagnoses are
+in this skill's references: [diagnoses.md](references/diagnoses.md) (prefix, D3D12, overlay, CEG, DXMT and per-game
+causes), [bioshock.md](references/bioshock.md) (BioShock, Batman: Arkham Origins, SteamStub) and
+[gta-v.md](references/gta-v.md) (GTA V and IV, install scripts). The pipeline order is `EnvBuilder.build` in
+`components/launcher/Sources/GluonKit/Environment/EnvBuilder.swift`; read it rather than a summary.
 
 ## Debugging a game
 
@@ -19,8 +21,8 @@ than a summary.
    a failed `Steam.dll` placement) start with `gluon: ` and open the log, ahead of the game output.
 3. Isolate with launch options: `GLUON_NO_QUIRKS=1` (is a quirk the cause?), another `GLUON_D3D11`/`GLUON_D3D12` value,
    `GLUON_MSYNC=0`, `GLUON_NO_OVERLAY_SHIM=1`, `GLUON_OVERLAY_GLFIX=0`.
-4. Check `docs/STATUS.md` ("Known issues", "Diagnoses worth keeping") before diagnosing again; record a new diagnosis
-   there.
+4. Check [STATUS.md](../../../docs/STATUS.md) ("Known issues") and the references above before diagnosing again. Record a
+   new diagnosis in a reference; an open problem also gets a short entry under "Known issues" that links to it.
 
 ## Verifying a launcher change without Wine
 
@@ -43,7 +45,7 @@ Follow CONTRIBUTING.md ("Adding a per-game quirk"). What it does not say:
   is `D3D12Routing` (`Detection/D3D12Routing.swift`), a step after the table, not part of `Quirks`; its outcome, not a
   Bool, is what `RunSuggestionPolicy` takes as an `OtherCause`.
 - A D3D12 title needs `GLUON_D3D11=d3dmetal` because DXMT's and D3DMetal's `dxgi.dll` cannot share a process
-  (STATUS.md, "D3D12 on The Witcher 3 and Hogwarts Legacy").
+  ([diagnoses.md](references/diagnoses.md), "D3D12 on The Witcher 3 and Hogwarts Legacy").
 
 ## Adding a variable or a setting
 
@@ -59,5 +61,5 @@ Follow CONTRIBUTING.md ("Adding a per-game quirk"). What it does not say:
 ## Prefix changes
 
 `Prefix/` code runs on every launch: keep it idempotent, never delete user data (conflicts go to the backup folder,
-ADR 0014), and keep `steamuser` a link to Wine's own profile; STATUS.md ("The Witcher 3 start-up crash") shows what
-breaks otherwise. Cover each change in `PrefixSetupTests` or `ProfileLayoutTests`.
+ADR 0014), and keep `steamuser` a link to Wine's own profile; [diagnoses.md](references/diagnoses.md) ("The Witcher 3
+start-up crash") shows what breaks otherwise. Cover each change in `PrefixSetupTests` or `ProfileLayoutTests`.

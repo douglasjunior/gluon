@@ -33,4 +33,6 @@ those calls with an unsynchronized mapped write. Result: no decay over 120 s, ov
 
 ## More Information
 
-Commits `db7c747`, `b391431`; analysis in [STATUS.md](../STATUS.md), [CONFIGURATION.md](../CONFIGURATION.md).
+Commits `db7c747`, `b391431`; analysis in
+[diagnoses.md](../../.agents/skills/game-compatibility/references/diagnoses.md#steam-overlay-fps-decay-on-opengl-titles),
+[CONFIGURATION.md](../CONFIGURATION.md).

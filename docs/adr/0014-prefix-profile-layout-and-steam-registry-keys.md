@@ -37,4 +37,5 @@ every launch.
 
 ## More Information
 
-Commits `5b882a6`, `00858cc`, `7f91e86`, `0471509`. The full bisect table is in [STATUS.md](../STATUS.md).
+Commits `5b882a6`, `00858cc`, `7f91e86`, `0471509`. The full bisect table is in
+[diagnoses.md](../../.agents/skills/game-compatibility/references/diagnoses.md#the-witcher-3-start-up-crash-prefix-layout-bisect).

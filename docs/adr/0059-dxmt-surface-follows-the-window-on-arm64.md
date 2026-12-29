@@ -5,11 +5,12 @@
 
 ## Context and Problem Statement
 
-With emulated mode changes ([0045](0045-emulate-display-mode-changes.md)) a game that asks for a fullscreen mode the
-Mac lacks gets a window of the mode's virtual size, and win32u maps it to the raw rect of the display. On the `arm64`
+With emulated mode changes ([0045](0045-emulate-display-mode-changes.md)) a game that asks for a fullscreen mode the Mac
+lacks gets a window of the mode's virtual size, and win32u maps it to the raw rect of the display. On the `arm64`
 variant a DXMT game whose swapchain was created before the mode change drew into a view that kept its creation size: the
 image and the Steam overlay, which draws into the same drawable, covered only the top-left part of the display (measured
-in [STATUS.md](../STATUS.md)).
+in
+[diagnoses.md](../../.agents/skills/game-compatibility/references/diagnoses.md#dxmt-fullscreen-scaling-after-an-emulated-mode-change-arm64)).
 
 Wine 12 gives each window's Metal view to a client surface. win32u resizes a surface with every window position change
 (`update_client_surfaces`) only while the surface is on its list of used surfaces, which only the internal
@@ -65,6 +66,7 @@ modes that 0045 provides, and the third shares a Metal view between two swapchai
 
 [winemac-dxmt-metal-view.patch](../../patches/wine-arm64/winemac-dxmt-metal-view.patch),
 [win32u-export-use-client-surface.patch](../../patches/wine-arm64/win32u-export-use-client-surface.patch),
-[STATUS.md](../STATUS.md). The `cx` variant creates every client surface on win32u's list of surfaces to update
-(`client_surface_create` in its `dlls/win32u/window.c`), so it does not need this. The smoke item "DXMT's surface
-follows its window and ends with its swapchain" (`tests/samples/dxmt_surface_test.c`) checks the mechanism.
+[diagnoses.md](../../.agents/skills/game-compatibility/references/diagnoses.md#dxmt-fullscreen-scaling-after-an-emulated-mode-change-arm64).
+The `cx` variant creates every client surface on win32u's list of surfaces to update (`client_surface_create` in its
+`dlls/win32u/window.c`), so it does not need this. The smoke item "DXMT's surface follows its window and ends with its
+swapchain" (`tests/samples/dxmt_surface_test.c`) checks the mechanism.

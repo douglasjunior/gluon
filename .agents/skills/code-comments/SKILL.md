@@ -31,7 +31,7 @@ its history. Commits carry the history; ADRs carry the reasons for decisions.
 
 - What the code does line by line; prefer a named function or constant over a comment that explains a block.
 - History: "now", "previously", "fixed", "was crashing because", dates, names. A diagnosis worth keeping goes to
-  `docs/STATUS.md` ("Diagnoses worth keeping") or an ADR.
+  a reference of the area's skill or an ADR.
 - `TODO`, `FIXME`, commented-out code. Pending work goes to `docs/STATUS.md`.
 - Steam build ids, offsets, addresses, strides or immediates: they live only in the anchor files and tests. Describe
   the structure instead ("the byte-sized flag read before the first call").

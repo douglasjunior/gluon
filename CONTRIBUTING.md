@@ -84,7 +84,8 @@ user belongs in a quirk, not in a tip or a launch option they must set.
 - The shipped implementation is Swift: `components/launcher/Sources/GluonKit/Environment/Quirks.swift` (`Quirks.table`).
 - Add the entry with a one-line comment explaining why, add or adjust a test in
   `components/launcher/Tests/GluonKitTests`, record the game in [docs/GAMES.md](docs/GAMES.md) and the diagnosis in
-  [docs/STATUS.md](docs/STATUS.md). How quirks and automatic DirectX 12 detection work:
+  the [game-compatibility references](.agents/skills/game-compatibility/references), with a short entry in
+  [docs/STATUS.md](docs/STATUS.md) for what stays open. How quirks and automatic DirectX 12 detection work:
   [ADR 0012](docs/adr/0012-per-game-quirks-and-automatic-d3d12-detection.md) and "Per-game quirks" in
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - `GLUON_NO_QUIRKS=1` turns all of it off, which is handy to verify a quirk is needed.

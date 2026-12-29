@@ -127,6 +127,9 @@ Measured statically on build 1797451042 (`steamclient.dylib` and `steamui.dylib`
   Gluon.
 - Measured in Steam with `native_build_check` disabled: Left 4 Dead 2 left on the default ran its Mac build
   (`Tool 0 "" is unknown`); with it, Gluon (`Command prefix for tool 0`).
+- Validated with Left 4 Dead 2 left on the default. Not tried: a game whose Mac build is installed (Half-Life 2,
+  Portal), which should download its Windows build first, and a native 64-bit Mac game left on the default, which should
+  keep its Mac build.
 - Opening a game's Compatibility tab and leaving it on the default writes a `CompatToolMapping` entry whose `"name"` is
   empty (`"name" ""`) in `config.vdf`; Steam treats it as no tool of the game's own, so the game follows the global
   default (`Command prefix for tool 0` in `compat_log.txt`). Forcing a tool writes that tool's name.
@@ -260,6 +263,10 @@ The rules:
 
 The folder is writable by everyone: the enabler reads only the user's own regular files there, follows no links and
 bounds what it reads.
+
+Measured in Steam (build 1797911173, with a reference of another build): two real faults in `steam_osx` about 15 seconds
+after start left the record at 0, then 1, and on the third start every feature, `webpatch` included, was `failed` with
+the guard's reason and Steam stayed up.
 
 ### Status file
 

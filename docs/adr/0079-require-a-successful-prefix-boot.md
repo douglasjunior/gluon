@@ -5,13 +5,13 @@
 
 ## Context
 
-A failed first Wine boot can leave files in the prefix. Steam Cloud can also populate the Windows profile before
-Wine starts. With SIP disabled, Steam's inherited `DYLD_INSERT_LIBRARIES` can cause dyld to kill
-`/usr/bin/arch` when `steamloader.dylib` lacks an arm64e slice. In issue 47, prefix setup continued after Wine
-failed and left a `dosdevices` folder with only `s:`. Wine creates `drive_c`, `c:` and `z:` only when it creates
-that folder itself (`setup_config_dir` in `dlls/ntdll/unix/server.c` in the CodeWeavers Wine source). Wine's
-`update_wineprefix` can report an installation failure without changing the exit status. See the scratch
-prefix measurements in [STATUS.md](../STATUS.md#a-failed-wine-boot-leaves-the-game-unable-to-start-issue-47).
+A failed first Wine boot can leave files in the prefix. Steam Cloud can also populate the Windows profile before Wine
+starts. With SIP disabled, Steam's inherited `DYLD_INSERT_LIBRARIES` can cause dyld to kill `/usr/bin/arch` when
+`steamloader.dylib` lacks an arm64e slice. In issue 47, prefix setup continued after Wine failed and left a `dosdevices`
+folder with only `s:`. Wine creates `drive_c`, `c:` and `z:` only when it creates that folder itself (`setup_config_dir`
+in `dlls/ntdll/unix/server.c` in the CodeWeavers Wine source). Wine's `update_wineprefix` can report an installation
+failure without changing the exit status. See the scratch prefix measurements in
+[diagnoses.md](../../.agents/skills/game-compatibility/references/diagnoses.md#a-failed-wine-boot-leaves-the-game-unable-to-start-issue-47).
 
 ## Considered options
 

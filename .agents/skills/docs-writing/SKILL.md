@@ -18,7 +18,8 @@ in that area's skill, under `references/` ([ADR 0078](../../../docs/adr/0078-age
 |---|---|
 | Rules for agents, the check commands | `AGENTS.md` |
 | Contribution and code rules, PR checklist, quirks, localization | `CONTRIBUTING.md` |
-| Current state, known issues, backlog, open decisions, diagnoses, user actions | `docs/STATUS.md` |
+| Current state, known issues, backlog, open decisions, user actions | `docs/STATUS.md` |
+| Game and prefix diagnoses | `game-compatibility/references/` |
 | Components, flow, layers, backends, variants | `docs/ARCHITECTURE.md` |
 | Requirements, build, test, import, register, package, prebuilt runtime | `docs/BUILDING.md` |
 | Environment variables, settings.json, launch options | `docs/CONFIGURATION.md` |
@@ -47,7 +48,8 @@ copying it, unless users need the value itself (as in CONFIGURATION.md).
 4. A changed decision gets a new ADR; an accepted ADR changes only its status line and links. Update the index row in
    `docs/adr/README.md`.
 5. After a significant change, update `docs/STATUS.md` in an existing section; anything that needs the user goes under
-   "User actions" (AGENTS.md).
+   "User actions" (AGENTS.md). A known issue there is a short entry (symptom, whether open, workaround); its
+   investigation goes in the references of the area's skill.
 6. Check that relative links resolve and that no personal path (`/Users/<name>/...`) slipped in; write `~` or `$HOME`.
 
 ## Pitfalls
