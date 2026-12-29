@@ -11,8 +11,8 @@ Gluon ships as `Gluon.app` in a DMG, built by `scripts/package-app.sh` and attac
 in English and pt-BR. It embeds no runtime: setup downloads the Wine variant the user picks as default, and the app
 downloads another when a game is switched to it ([0057](adr/0057-downloaded-runtimes-and-per-game-variant.md)). It requires
 macOS 15 ([0035](adr/0035-steam-build-data-and-repository-checks.md)), the deployment target Gluon builds all its
-native code for, DXMT's `winemetal.so` included (`MIN_MACOS` in `components/native.mk`); only macOS 27.2 has been
-tested.
+native code for, DXMT's `winemetal.so` included (`MIN_MACOS` in `components/native.mk`); Gluon's own tests
+ran only on macOS 27.2.
 
 - **Wine:** CodeWeavers LGPL Wine 26.3.0 with msync ([0009](adr/0009-codeweavers-lgpl-wine-as-wine-base.md),
   [0010](adr/0010-msync-on-by-default.md)), with FreeType and Wine's own fonts so that Win32 dialogs have a size and
@@ -262,8 +262,9 @@ A prefix whose first boot hung and was ended keeps `.update-timestamp`, and on `
 Validated through Steam with DEVOUR (Unity, D3D11) on an Apple M5, macOS 27.2.1: the 0.5.1 launcher hung on a
 half-made `cx` prefix with no window and an empty log. With the fix, that same prefix finished booting in 15 s and the
 window appeared in 30 s; on `arm64` a prefix left by a hung boot gave a window in 37 s. On both variants a
-single-player match started, the keyboard moved the character and the overlay opened and closed. Not validated: macOS
-15 and a Mac with SIP disabled.
+single-player match started, the keyboard moved the character and the overlay opened and closed. The reporter of issue
+47 (M3 Pro, macOS 15.8.3) confirmed 0.5.2: the games that had hung open, with SIP disabled too, except UNBEATABLE,
+which opens and then exits with an error on loading (cause not known).
 [ADR 0079](adr/0079-require-a-successful-prefix-boot.md) records how the launcher handles first boot and the inherited
 environment.
 
@@ -487,7 +488,8 @@ Pending actions that need the user, because they touch the host, `Steam.app` or 
 - **DirectX 12 games:** import Apple's GPTK with `Gluon.app` or `./scripts/import-gptk.sh`.
 - **Steam integration checks that cannot be automated here:** behavior across a real Steam client update, the macOS App
   Management prompt on a clean user account, and clicking Steam's Stop button in its UI.
-- **macOS 15 and 26:** Gluon has only run on macOS 27.2; a run on an older supported macOS is still needed.
+- **macOS 15 and 26:** a user reported games opening on macOS 15.8.3 (issue 47); no test round of Gluon's own has run
+  on a macOS older than 27.2, and nothing is known about macOS 26.
 - **Host tools for the free D3D12 and DXVK work** (`node`, `mako`, `pyyaml`, `glslang`, an x86_64 Vulkan loader) are not
   installed; agents must ask before installing anything.
 - **Runtime catalog key:** generate the key pair with `./scripts/sign-catalog.sh keygen <seed file>`, put the printed
