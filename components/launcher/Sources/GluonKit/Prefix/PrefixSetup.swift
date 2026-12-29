@@ -71,10 +71,23 @@ enum PrefixSetup {
         var activeProcessDlls = ActiveProcessDlls.lsteamclient
     }
 
+    enum Failure: Error, CustomStringConvertible {
+        case wineboot(Int32)
+        case missingWindows(String)
+
+        var description: String {
+            let reason = switch self {
+            case .wineboot(let status): "wineboot ended with status \(status)"
+            case .missingWindows(let file): "wineboot did not install \(file)"
+            }
+            return "the game's Windows could not be set up: " + reason
+        }
+    }
+
     /// Everything done to the prefix before Wine starts the game: the variant's prefix made active, first boot,
     /// profile layout and the user's data carried over from the previous variant's prefix, game drive, Steam keys,
-    /// DLLs and Valve's legacycompat files in the prefix and in the game's Steam library. A file that cannot be placed
-    /// is reported and the launch goes on (ADR 0039).
+    /// DLLs and Valve's legacycompat files in the prefix and in the game's Steam library. A failed first boot stops
+    /// setup. A Valve file that cannot be placed is reported and the launch goes on (ADR 0039).
     @discardableResult
     static func prepare(_ req: Request, ops: Ops) throws -> Outcome {
         let slots = PrefixSlots(prefix: req.prefix, ops: ops)
@@ -83,9 +96,7 @@ enum PrefixSetup {
         } else {
             try slots.requireActive(req.ctx.variant)
         }
-        if !FileSystem.isDir(PrefixSlots.driveC(of: req.prefix)) {
-            ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
-        }
+        try bootIfNeeded(req, slots: slots, ops: ops)
 
         let layout = ProfileLayout(variant: req.ctx.variant, login: req.ctx.login, ops: ops)
         layout.ensureSteamuser(req.prefix)
@@ -106,6 +117,18 @@ enum PrefixSetup {
         }
         return Outcome(legacyCompatFailed: steamDll == .failed || clients.failed,
                        activeProcessDlls: ActiveProcessDlls.choose(valveFilesInPrefix: clients.placed))
+    }
+
+    private static func bootIfNeeded(_ req: Request, slots: PrefixSlots, ops: Ops) throws {
+        guard !slots.isBooted else { return }
+        try slots.prepareForBoot()
+        let status = ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
+        guard status == 0 else { throw Failure.wineboot(status) }
+        // Wine can report success even when its installer did not populate Windows.
+        let coreDll = "kernel32.dll"
+        let installed = FileSystem.join(PrefixSlots.driveC(of: req.prefix), "windows", system64Folder, coreDll)
+        guard ops.dryRun || FileSystem.isFile(installed) else { throw Failure.missingWindows(coreDll) }
+        try slots.markBooted()
     }
 
     private static func install(_ set: DllSet, variant: WineVariant, lib: String, prefix: String, ops: Ops) throws {

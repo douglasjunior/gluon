@@ -152,11 +152,13 @@ final class GameDriveTests: XCTestCase {
     // MARK: From PrefixSetup
 
     func testPreparingAPrefixSetsUpTheDrive() throws {
+        write(FileSystem.join(prefix, PrefixSlots.bootMarkerName))
         try PrefixSetup.prepare(prepareRequest(steamEnv()), ops: Ops(stderr: { _ in }, runner: { _, _, _ in 0 }))
         XCTAssertEqual(FileSystem.readlink(drive), library)
     }
 
     func testAFailureIsANoticeAndTheLaunchGoesOn() throws {
+        write(FileSystem.join(prefix, PrefixSlots.bootMarkerName))
         try FileManager.default.removeItem(atPath: FileSystem.join(prefix, "dosdevices"))
         FileManager.default.createFile(atPath: FileSystem.join(prefix, "dosdevices"), contents: nil)
         var notices: [String] = []

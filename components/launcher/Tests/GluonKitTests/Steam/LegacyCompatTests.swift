@@ -164,7 +164,7 @@ final class LegacyCompatTests: XCTestCase {
         let context = makeContext(tmp, ["GLUON_APP_SUPPORT": appSupport, "SteamAppId": "5",
                                         "STEAM_COMPAT_INSTALL_PATH": installPath])
         let prefix = FileSystem.join(tmp, "pfx")
-        mkdir(FileSystem.join(prefix, "drive_c"))
+        write(FileSystem.join(prefix, PrefixSlots.bootMarkerName))
         chmod(library, 0o555)
         defer { chmod(library, 0o755) }
         let ops = testOps(stderr: { _ in }, runner: { _, _, _ in 0 })

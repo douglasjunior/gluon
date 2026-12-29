@@ -53,6 +53,7 @@ public enum EnvKey {
     static let gstRegistry = "GST_REGISTRY_1_0"
 
     // macOS loader
+    static let dyldInsertLibraries = "DYLD_INSERT_LIBRARIES"
     static let dyldFallbackLibraryPath = "DYLD_FALLBACK_LIBRARY_PATH"
     static let dyldFallbackFrameworkPath = "DYLD_FALLBACK_FRAMEWORK_PATH"
 

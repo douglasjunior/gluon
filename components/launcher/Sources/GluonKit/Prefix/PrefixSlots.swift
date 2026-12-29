@@ -10,6 +10,8 @@ public struct PrefixSlots {
     private static let activeName = "pfx"
     static let driveCName = "drive_c"
     static let markerName = ".gluon-variant"
+    static let bootMarkerName = ".gluon-booted"
+    private static let wineStampName = ".update-timestamp"
     /// Written into the prefix that becomes active in place of another variant's, naming that variant: the user's data
     /// in its parked prefix still has to be carried over (`carryPending`). Removed once it has been.
     static let carryMarkerName = ".gluon-carry-from"
@@ -25,6 +27,8 @@ public struct PrefixSlots {
 
     /// The `C:` drive of the prefix at `prefix`.
     public static func driveC(of prefix: String) -> String { FileSystem.join(prefix, driveCName) }
+
+    static func dosDevices(of prefix: String) -> String { FileSystem.join(prefix, "dosdevices") }
 
     /// Every path a prefix of the game can be at in `compatData`, existing or not: the parked and staged ones, sorted,
     /// then the active one.
@@ -126,7 +130,32 @@ public struct PrefixSlots {
         return path
     }
 
-    /// For a run that must leave the prefixes as they are: throws unless the active prefix exists and is `variant`'s.
+    private var bootMarker: String { FileSystem.join(prefix, Self.bootMarkerName) }
+
+    var isBooted: Bool { FileSystem.isFile(bootMarker) }
+
+    func markBooted() throws { try ops.writeFile(bootMarker, "") }
+
+    /// Undoes what makes Wine skip steps of a first boot that was cut short. Wine writes its stamp before it installs
+    /// Windows, and can skip the install while the stamp is there.
+    func prepareForBoot() throws {
+        let stamp = FileSystem.join(prefix, Self.wineStampName)
+        if FileSystem.entryExists(stamp) { try ops.unlink(stamp) }
+        try completeDefaultDriveLayout()
+    }
+
+    /// An existing dosdevices directory makes Wine skip creating its default drive layout.
+    private func completeDefaultDriveLayout() throws {
+        let drives = Self.dosDevices(of: prefix)
+        guard FileSystem.isDir(drives) else { return }
+        try ops.createDirectories(Self.driveC(of: prefix))
+        for (name, target) in [("c:", "../" + Self.driveCName), ("z:", "/")] {
+            let path = FileSystem.join(drives, name)
+            if !FileSystem.entryExists(path) { try ops.symlink(target, path) }
+        }
+    }
+
+    /// A run that may not switch prefixes needs this variant's active prefix.
     func requireActive(_ variant: WineVariant) throws {
         guard FileSystem.isDir(Self.driveC(of: prefix)), try Self.variant(of: prefix) == variant else {
             throw Failure.notActive(variant)

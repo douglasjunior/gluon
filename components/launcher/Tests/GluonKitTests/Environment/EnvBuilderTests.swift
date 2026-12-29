@@ -154,9 +154,15 @@ final class EnvBuilderTests: XCTestCase {
         XCTAssertNil(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["GLUON_GAME_DYLD_INSERT_LIBRARIES"])
     }
 
-    func testTheLauncherNeverInsertsLibrariesIntoWineItself() {
-        _ = writeOverlayLoader()
-        XCTAssertNil(envFor(["STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"])["DYLD_INSERT_LIBRARIES"])
+    func testWineDropsInheritedDyldInsertionAndKeepsTheOverlayVariables() {
+        let loader = writeOverlayLoader()
+        for variant in WineVariant.allCases {
+            let env = envFor(["DYLD_INSERT_LIBRARIES": "/steam/steamloader.dylib",
+                              "STEAM_DYLD_INSERT_LIBRARIES": "/steam/overlay.dylib"], variant: variant)
+            XCTAssertNil(env["DYLD_INSERT_LIBRARIES"], "\(variant)")
+            XCTAssertEqual(env["STEAM_DYLD_INSERT_LIBRARIES"], "/steam/overlay.dylib")
+            XCTAssertEqual(env["GLUON_GAME_DYLD_INSERT_LIBRARIES"], loader)
+        }
     }
 
     func testSteamStatusFileDefaultsAndUserValueWins() {
