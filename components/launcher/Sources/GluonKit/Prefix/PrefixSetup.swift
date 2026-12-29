@@ -121,7 +121,7 @@ enum PrefixSetup {
 
     private static func bootIfNeeded(_ req: Request, slots: PrefixSlots, ops: Ops) throws {
         guard !slots.isBooted else { return }
-        try slots.completeDefaultDriveLayout()
+        try slots.prepareForBoot()
         let status = ops.wine(req.wine + ["wineboot", "-u"], env: req.env)
         guard status == 0 else { throw Failure.wineboot(status) }
         // Wine can report success even when its installer did not populate Windows.

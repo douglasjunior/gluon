@@ -133,6 +133,26 @@ final class PrefixSetupTests: XCTestCase {
         }
     }
 
+    func testABootThatWasCutShortInstallsWindowsOnTheNextLaunch() throws {
+        try withPlacementFixture { tmp, appSupport, prefix in
+            let request = bootRequest(tmp, appSupport, prefix)
+            let stamp = FileSystem.join(prefix, ".update-timestamp")
+            let registry = FileSystem.join(prefix, "system.reg")
+            write(stamp, "1797976034")
+            write(registry, "registry")
+            try PrefixSetup.prepare(request, ops: testOps(stderr: { _ in }, runner: { cmd, _, _ in
+                if cmd == request.wine + ["wineboot", "-u"] {
+                    // What Wine does on cx while its stamp is there.
+                    guard !FileSystem.entryExists(stamp) else { return 53 }
+                    self.installWindows(prefix)
+                }
+                return 0
+            }))
+            XCTAssertTrue(FileSystem.isFile(FileSystem.join(prefix, PrefixSlots.bootMarkerName)))
+            XCTAssertEqual(text(registry), "registry")
+        }
+    }
+
     func testBootStatusZeroWithoutWindowsStopsSetupAndLeavesNoMarker() throws {
         try withPlacementFixture { tmp, appSupport, prefix in
             let request = bootRequest(tmp, appSupport, prefix)

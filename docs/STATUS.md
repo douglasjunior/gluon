@@ -256,6 +256,14 @@ in 10.4 seconds on the first launch and 1.1 seconds on the second, with the boot
 With only `dosdevices/s:` and no `drive_c`, the same command recovered fresh scratch prefixes on both variants. It
 printed the same Windows version in 9.6 seconds on `cx` and 7.9 seconds on `arm64`. Both prefixes had the boot marker,
 the native `system32/kernel32.dll` and all three drive links.
+A prefix whose first boot hung and was ended keeps `.update-timestamp`, and on `cx` `wineboot -u` then ends with status
+53, because nothing is installed for it to run. Without that file it recovers, registry kept (28 s on `cx`, 24 s on
+`arm64`, six boots at once).
+Validated through Steam with DEVOUR (Unity, D3D11) on an Apple M5, macOS 27.2.1: the 0.5.1 launcher hung on a
+half-made `cx` prefix with no window and an empty log. With the fix, that same prefix finished booting in 15 s and the
+window appeared in 30 s; on `arm64` a prefix left by a hung boot gave a window in 37 s. On both variants a
+single-player match started, the keyboard moved the character and the overlay opened and closed. Not validated: macOS
+15 and a Mac with SIP disabled.
 [ADR 0079](adr/0079-require-a-successful-prefix-boot.md) records how the launcher handles first boot and the inherited
 environment.
 

@@ -21,12 +21,13 @@ prefix measurements in [STATUS.md](../STATUS.md#a-failed-wine-boot-leaves-the-ga
 
 ## Decision
 
-Use the marker owned by `PrefixSlots` beside the variant marker. If it is absent, prepare the prefix in place.
-Create any missing parts of Wine's default drive layout when `dosdevices` already exists. Write the marker after
+Use the marker owned by `PrefixSlots` beside the variant marker. If it is absent, prepare the prefix in place. Remove
+Wine's `.update-timestamp`, which Wine writes before it installs Windows and which can make it skip the install, and
+create any missing parts of Wine's default drive layout when `dosdevices` already exists. Write the marker after
 `wineboot -u` exits with status 0 and `drive_c/windows/system32/kernel32.dll` exists as a file. A failed check stops
-setup before profile changes, DLL placement, Steam registry writes and program start. A program opened from
-Gluon.app can finish booting the active prefix when it already has `drive_c` and belongs to the program's runtime.
-The reset action can still find an incomplete prefix.
+setup before profile changes, DLL placement, Steam registry writes and program start. A program opened from Gluon.app
+can finish booting the active prefix when it already has `drive_c` and belongs to the program's runtime. The reset
+action can still find an incomplete prefix.
 
 `EnvBuilder` removes inherited `DYLD_INSERT_LIBRARIES` before any Wine invocation. The overlay uses
 `STEAM_DYLD_INSERT_LIBRARIES` and `GLUON_GAME_DYLD_INSERT_LIBRARIES` as described in

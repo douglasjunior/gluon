@@ -11,6 +11,7 @@ public struct PrefixSlots {
     static let driveCName = "drive_c"
     static let markerName = ".gluon-variant"
     static let bootMarkerName = ".gluon-booted"
+    private static let wineStampName = ".update-timestamp"
     /// Written into the prefix that becomes active in place of another variant's, naming that variant: the user's data
     /// in its parked prefix still has to be carried over (`carryPending`). Removed once it has been.
     static let carryMarkerName = ".gluon-carry-from"
@@ -135,8 +136,16 @@ public struct PrefixSlots {
 
     func markBooted() throws { try ops.writeFile(bootMarker, "") }
 
+    /// Undoes what makes Wine skip steps of a first boot that was cut short. Wine writes its stamp before it installs
+    /// Windows, and can skip the install while the stamp is there.
+    func prepareForBoot() throws {
+        let stamp = FileSystem.join(prefix, Self.wineStampName)
+        if FileSystem.entryExists(stamp) { try ops.unlink(stamp) }
+        try completeDefaultDriveLayout()
+    }
+
     /// An existing dosdevices directory makes Wine skip creating its default drive layout.
-    func completeDefaultDriveLayout() throws {
+    private func completeDefaultDriveLayout() throws {
         let drives = Self.dosDevices(of: prefix)
         guard FileSystem.isDir(drives) else { return }
         try ops.createDirectories(Self.driveC(of: prefix))
